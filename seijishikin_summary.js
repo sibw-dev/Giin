@@ -9,7 +9,7 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-19T17:36:44+09:00",
+  "last_updated": "2026-12-19T19:09:10+09:00",
   "matched_member_count": 607,
   "matched_org_count": 1641,
   "by_member_id": {
@@ -15558,7 +15558,7 @@ window.SEIJISHIKIN_DATA = {
     },
     "539": {
       "total_income": 24243382,
-      "total_expenditure": 3948477,
+      "total_expenditure": 14633022,
       "org_count": 2,
       "orgs": [
         {
@@ -15576,8 +15576,8 @@ window.SEIJISHIKIN_DATA = {
           "pref_code": "00",
           "org_category": "政党の支部",
           "income": 14126621,
-          "expenditure": 160000,
-          "verified": "partial",
+          "expenditure": 10844545,
+          "verified": "exact",
           "pdf_filename": "2025_総務省_自由民主党愛知県参議院比例区第十八支部.pdf",
           "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/003870_0029.pdf"
         }
@@ -21191,7 +21191,7 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-19T17:36:44+09:00",
+      "last_updated": "2026-12-19T19:09:10+09:00",
       "matched_member_count": 607,
       "matched_org_count": 1641,
       "by_member_id": {
@@ -36740,7 +36740,7 @@ window.SEIJISHIKIN_DATA = {
         },
         "539": {
           "total_income": 24243382,
-          "total_expenditure": 3948477,
+          "total_expenditure": 14633022,
           "org_count": 2,
           "orgs": [
             {
@@ -36758,8 +36758,8 @@ window.SEIJISHIKIN_DATA = {
               "pref_code": "00",
               "org_category": "政党の支部",
               "income": 14126621,
-              "expenditure": 160000,
-              "verified": "partial",
+              "expenditure": 10844545,
+              "verified": "exact",
               "pdf_filename": "2025_総務省_自由民主党愛知県参議院比例区第十八支部.pdf",
               "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/003870_0029.pdf"
             }
