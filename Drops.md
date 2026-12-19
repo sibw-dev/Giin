@@ -1,6 +1,6 @@
 # Giin / FundMesh / 政治資金データ基盤 改善・開発マスタードキュメント (Drops.md)
 
-> 最終更新: 2026-12-19  
+> 最終更新: 2026-12-20  
 > 運用規約は [`GLOBAL_RULES.md`](file:///C:/Users/m03k0/.gemini/antigravity/rules/GLOBAL_RULES.md) 第3章7項、および [`AGENTS.md`](file:///d:/dev/Giin/AGENTS.md) に準拠します。  
 > 未着手の将来構想テーマは **「Track（トラック）」** として管理し、着手・完了した個別施策単位にはその時点の最新連番を付与して **「Drop（ドロップ）」** としてアーカイブ化します。  
 > **運用ルール**: 実装完了した Track および CR ID は `1. 今後の改善・開発構想` と `2. 各Trackの詳細` から削除し、必要に応じて `3. 実装済 Drop一覧`（`Drop ID`・`完了日`・`施策名` のみ）および `4. アーカイブ：実装済み一覧（詳細）`（`主な変更対象`・`到達成果・定量数値`・補足事項）へ記録します。  
@@ -18,7 +18,6 @@
 | Track ID | 構想テーマ | 主な対象・内容 | 到達目標・期待価値 | ステータス |
 |:---:|:---|:---|:---|:---:|
 | **Track [DP-Expense-And-Prefecture]** | **`[DP]` 全支出明細データ化（経常経費＋政治活動費）& 47都道府県データ拡充** | **47都道府県 全団体（Phase 2）の寄附・全支出データ拡充**<br>- 47都道府県全団体（約5.2万件 PDF）への寄附・全支出抽出および名寄せ段階拡充 | 政治資金データ基盤の「収入＋全支出」および「総務省＋都道府県」の網羅化、FundMesh・Giin双方への高品質データ供給 | **構想（Phase 2）** |
-| **Track [GI-Data-Sync-Maintenance]** | **`[GI]` Giin データ基盤同期メンテナンス運用** | **データ基盤更新時の適宜反映 & 品質ゲート維持**<br>- `[DP]` データ基盤更新時に `seijishikin_summary.js` / `seijishikin_donors.js` 等を再生成・同期<br>- `testing/run_test_suite.py`（Gate 1〜4）による既存ダッシュボードの整合性維持 | 新規開発工数を抑制しつつ、データ基盤の最新化成果を Giin にも継続反映 | **低優先（随時同期）** |
 | **Track [Search-Filter-UX]** | **`[GI]` フリーワード検索（漢字・ふりがな）& 出身地フィルタ連動拡張** | **氏名/ふりがなインクリメンタル検索 & 棒グラフクリック連動フィルタ**<br>- 氏名・ふりがなによるリアルタイムインクリメンタル検索ボックスの実装<br>- 出身地別棒グラフの地域バークリック時のテーブル連動絞り込み | 特定議員の即時検索、出身地軸での議員探索UXの大幅向上 | **低優先（保留）** |
 | **Track [Analytics-Expansion]** | **`[GI]` 属性分析チャートの拡充（学歴・当選回数）** | **出身校上位ランキング・当選回数分布構成比チャート**<br>- 出身校別（トップ20等）の棒グラフ可視化<br>- 当選回数別の構成比チャート（新人・中堅・ベテラン比率） | 多角的な議会デモグラフィックス分析ダッシュボードへの進化 | **低優先（保留）** |
 | **Track [Repo-Three-Way-Split]** | **`[DP]` / `[GI]` / `[FM]` 物理3リポジトリ分離 & 公開DB 配布基盤整備** | **物理 3 リポジトリ独立化と配布基盤整備**<br>- 将来の Phase 2（47都道府県全団体約5.2万件拡充）等に合わせた物理 3 リポジトリ（`PoliticalFundsData`［`[DP]`］／`Giin`［`[GI]`］／`FundMesh`［`[FM]`］）切り出しと `GIIN_DIR` / `DATA_REPO_DIR` 契約の本番適用<br>- 公開 DB 外部配布基盤（GitHub Releases / R2）は、単一ローカル PC 運用が前提の間は保留（CI 自動化または外部 DB 配布を行う際の前提タスク） | 1リポジトリ＝1責務の明確化、`Giin` 公開リポジトリの軽量化、将来の CI/外部配布対応 | **物理3分割待ち / 配布基盤は保留** |
@@ -28,6 +27,7 @@
 | **Track [DP-FM-MECE-Org-Category]** | **`[DP]`/`[FM]` 政治団体区分の MECE 4区分化 & 直交2属性フラグ管理** | **現行 `org_category`（7区分・非MECE）の再設計と総務省公式名簿突合**<br>- `CR-OC-01/02`（ローカル完了）: 総務省 `2025/12/31` 公式名簿 8 PDF 突合＋MECE 4区分・直交2属性フラグ・号数判定・FundMesh `DetailPopup` バッジ実装<br>- `CR-OC-03`（残）: FundMesh/Giin 検索・フィルタ UI（4区分＋2属性トグル）・本番反映 | 重複・排他漏れのない統計集計、誤分類の解消、資金管理団体・国会議員関係政治団体の横断フィルタ分析の実現 | **進行中（ローカル完了・フィルタUI/本番残）** |
 | **Track [DP-Balance-Adjustment-Elimination]** | **`[DP]`/`[FM]` 「データ調整中」段階的解消（属性優先順）** | **本年収支 ≠ カテゴリ内訳計の解消を重要度順に推進**<br>- Priority 1: `資金管理=1 ／ 国会議員関係=1`（初期 `293/921` → **`0/921 (0.0%)` 完了**）<br>- Priority 2: 残りの `国会議員関係=1`（`791/1,994`）・`資金管理=1`（`699/1,526`）<br>- Priority 3: `資金管理=0 ／ 国会議員関係=0`（`4,284/8,992`）<br>- 報告形式は 4 表（MECE 4区分・属性フラグ・クロス・号数別）を標準化 | 政治資金透明化の中核となる国会議員・資金管理団体のデータ信頼度 100% 化、全体の調整中率低減 | **進行中（Priority 1 完了・Priority 2 次着手）** |
 | **Track [FM-UI-UX]** | **`[FM]` 政治資金フロー可視化ツール UI/UX 改善** | **視認性・探索性・モバイル対応の段階的改善（`CR-FMUX-01`〜`11`）**<br>- 全 11 項目完了: ヘッダー/ポップアップ/ズーム/凡例/クイックジャンプ非重なり・タイトル整理（`政治資金フロー可視化ツール`）・「データ調整中」重複整理（ワーニングバナーのみ維持）・25件打ち切り解消＋インライン絞り込み・戻る/進む履歴＆URL同期・政党クイックジャンプ・リストホバー連動強調・キーボードショートカット＆フィルタリセット・選択時ラベル抑制・コンパクト億円表記＆構成比バー＆0円折りたたみ・凡例網羅化・モバイルボトムシート対応 | グラフ描画領域と操作性の向上、全件閲覧・共有・探索体験の改善 | **完了（CR-FMUX-01〜11 全完了）** |
+| **Track [Support-Funding-Links]** | **`[GI]`/`[FM]` プロジェクト支援リンク追加（GitHub Sponsors / Buy Me a Coffee）** | **継続開発・運用費支援のための外部スポンサーリンク整備**<br>- GitHub Sponsors: `https://github.com/sponsors/m03k0103`<br>- Buy Me a Coffee: `https://buymeacoffee.com/<BMC_USERNAME>` | 継続的なデータ収集・インフラ運用・機能改善の支援導線確保 | **未着手** |
 
 ---
 
@@ -68,16 +68,6 @@
 | CR ID | 分類 | 内容 | 対象ファイル | 状態 |
 |:---:|:---:|:---|:---|:---:|
 | **CR-DP-04** | 全国全団体拡充（Phase 2） | **47都道府県 全団体（約5.2万件 PDF）の寄附・全支出データ化**<br>FundMesh v1.0 公開後の Phase 2 として、残余の都道府県選管届出全団体（約5.2万件）へ寄附・全支出抽出と名寄せを段階的に拡大する | `extract_prefecture_r7.py`<br>`political_funds_db.py` | 構想（Phase 2） |
-
----
-
-### 【Track: GI-Data-Sync-Maintenance】`[GI]` Giin データ基盤同期メンテナンス運用
-
-Giin（国会議員 属性データ可視化ダッシュボード）は当面新規機能開発を行わず低優先（保守運用）とし、`[DP]` データ基盤側の更新（全支出データ・都道府県データ・次年度更新等）が行われた際に、既存の同期生成物および品質ゲートを維持する。
-
-| CR ID | 分類 | 内容 | 対象ファイル | 状態 |
-|:---:|:---:|:---|:---|:---:|
-| **CR-GI-01** | データ同期・品質維持 | **データ基盤 (`base.db`) 更新時の Giin 向け JS 再生成・ゲート検証**<br>`[DP]` の更新時に `pipeline/exporters.py` (`export_summary_js` / `export_donors_js`) で `seijishikin_summary.js` / `seijishikin_donors.js` を再生成して Giin へ反映し、`testing/run_test_suite.py`（Gate 1〜4）および `test_member_name_db.py` の全合格を維持する | `pipeline/exporters.py`<br>`seijishikin_summary.js`<br>`seijishikin_donors.js`<br>`testing/run_test_suite.py` | 低優先（随時同期） |
 
 ---
 
@@ -229,6 +219,21 @@ UI の視認性・レイアウト整合・探索性を段階的に改善する�
 | **CR-FMUX-09** | 情報デザイン | **収支内訳のミニ構成比バー & 億円補助表記**<br>KPI カードへのコンパクト表記併記、内訳割合バー（3px）、`0円` 項目の折りたたみ切替 | `src/components/DetailPopup.tsx` | 完了 |
 | **CR-FMUX-10** | 凡例改善 | **凡例の網羅化（政党・議員・政治団体の区別）**<br>政党（各党色・大円）・議員・政党系団体（各党色）・その他の政治団体（グレー）を凡例に追加 | `src/App.tsx` | 完了 |
 | **CR-FMUX-11** | レスポンシブ | **モバイル・狭幅ウィンドウ対応**<br>`sm` 未満での `DetailPopup` ボトムシート化（`.detail-popup-sheet`）と凡例自動退避 | `src/index.css`<br>`src/components/DetailPopup.tsx`<br>`src/App.tsx` | 完了 |
+
+---
+
+### 【Track: Support-Funding-Links】`[GI]`/`[FM]` プロジェクト支援リンク追加（GitHub Sponsors / Buy Me a Coffee）
+
+GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
+
+- **追加するリンク情報**:
+  - GitHub Sponsors: `https://github.com/sponsors/m03k0103`
+  - Buy Me a Coffee: `https://buymeacoffee.com/<BMC_USERNAME>`
+
+| CR ID | 分類 | 内容 | 対象ファイル | 状態 |
+|:---:|:---:|:---|:---|:---:|
+| **CR-SUP-01** | UI リンク追加 | **公開画面への支援リンク配置**<br>GitHub Sponsors および Buy Me a Coffee への外部リンク（`target="_blank" rel="noopener noreferrer"`）を控えめかつ分かりやすく配置 | `index.html`（Giin）<br>FundMesh UI（`src/App.tsx` / `src/components/HeaderBar.tsx` 等） | 未着手 |
+| **CR-SUP-02** | リポジトリ整備 | **`.github/FUNDING.yml` および `README.md` への支援リンク追記**<br>GitHub の Sponsor ボタンおよび README に両支援リンクを反映（`<BMC_USERNAME>` は確定値へ差し替え） | `.github/FUNDING.yml`<br>`README.md` | 未着手 |
 
 ---
 
