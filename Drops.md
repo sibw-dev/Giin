@@ -27,7 +27,7 @@
 | **Track [DP-FM-MECE-Org-Category]** | **`[DP]`/`[FM]` 政治団体区分の MECE 4区分化 & 直交2属性フラグ管理** | **現行 `org_category`（7区分・非MECE）の再設計と総務省公式名簿突合**<br>- `CR-OC-01/02`（ローカル完了）: 総務省 `2025/12/31` 公式名簿 8 PDF 突合＋MECE 4区分・直交2属性フラグ・号数判定・FundMesh `DetailPopup` バッジ実装<br>- `CR-OC-03`（残）: FundMesh/Giin 検索・フィルタ UI（4区分＋2属性トグル）・本番反映 | 重複・排他漏れのない統計集計、誤分類の解消、資金管理団体・国会議員関係政治団体の横断フィルタ分析の実現 | **進行中（ローカル完了・フィルタUI/本番残）** |
 | **Track [DP-Balance-Adjustment-Elimination]** | **`[DP]`/`[FM]` 「データ調整中」段階的解消（属性優先順）** | **本年収支 ≠ カテゴリ内訳計の解消を重要度順に推進**<br>- Priority 1: `資金管理=1 ／ 国会議員関係=1`（初期 `293/921` → **`0/921 (0.0%)` 完了**）<br>- Priority 2: 残りの `国会議員関係=1`（`791/1,994`）・`資金管理=1`（`699/1,526`）<br>- Priority 3: `資金管理=0 ／ 国会議員関係=0`（`4,284/8,992`）<br>- 報告形式は 4 表（MECE 4区分・属性フラグ・クロス・号数別）を標準化 | 政治資金透明化の中核となる国会議員・資金管理団体のデータ信頼度 100% 化、全体の調整中率低減 | **進行中（Priority 1 完了・Priority 2 次着手）** |
 | **Track [FM-UI-UX]** | **`[FM]` 政治資金フロー可視化ツール UI/UX 改善** | **視認性・探索性・モバイル対応の段階的改善（`CR-FMUX-01`〜`11`）**<br>- 第1弾（`CR-FMUX-01`〜`03`）完了: ヘッダー/ポップアップ/ズーム/凡例の重なり解消・タイトル整理（`政治資金フロー可視化ツール`）・「データ調整中」重複整理（ワーニングバナーのみ維持）・`DetailPopup` 25件打ち切り解消＋インライン絞り込み<br>- 次弾（`CR-FMUX-04`〜`11`）: 戻る履歴・URL同期・政党ジャンプ・ホバー連動・ショートカット・ラベル抑制・構成比バー・凡例網羅・モバイル対応 | グラフ描画領域と操作性の向上、全件閲覧・共有・探索体験の改善 | **進行中（CR-FMUX-01〜03 完了）** |
-| **Track [Codebase-Refactoring-And-Modularization]** | **`[DP]`/`[GI]` 重複ロジック統合・デッドコード整理・巨大モジュール分割** | **2026-12-20 静的解析に基づく4段階リファクタリング（`CR-RF-01`〜`04`）**<br>- `CR-RF-01`（完了・Drop 96）: 未使用関数2件削除・旧互換エイリアス16件撤去・重複OCRヘルパー共通化・単発スクリプト7件隔離（`scripts/oneoff/`）<br>- `CR-RF-02`（次）: 収支内訳合算SQL・`PREFECTURES`・`io_utils`/`paths`/`open_sqlite`・UTF-8 stdio 統一・`load_party_colors_js` 改名<br>- `CR-RF-03`: 非表示 `donor-lookup` タブ/モーダル撤去と `app.js` 構造整理<br>- `CR-RF-04`: `core_etl.build_core()` 分割・`pipeline/forms/` & `pipeline/base_db/` パッケージ分割 | 保守性向上、重複不具合リスク排除、AIコンテキスト効率・テスト容易性の改善 | **進行中（Drop 96 完了）** |
+| **Track [Codebase-Refactoring-And-Modularization]** | **`[DP]`/`[GI]` 重複ロジック統合・デッドコード整理・巨大モジュール分割** | **2026-12-20 静的解析に基づく4段階リファクタリング（`CR-RF-01`〜`04`）**<br>- `CR-RF-01`（完了・Drop 96）: 未使用関数2件削除・旧互換エイリアス16件撤去・重複OCRヘルパー共通化・単発スクリプト7件隔離（`scripts/oneoff/`）<br>- `CR-RF-02`（完了・Drop 97）: 収支内訳合算SQL・`PREFECTURES`・`io_utils`/`paths`/`open_sqlite`・UTF-8 stdio 統一・`load_party_colors_js` 改名<br>- `CR-RF-03`（次）: 非表示 `donor-lookup` タブ/モーダル撤去と `app.js` 構造整理<br>- `CR-RF-04`: `core_etl.build_core()` 分割・`pipeline/forms/` & `pipeline/base_db/` パッケージ分割 | 保守性向上、重複不具合リスク排除、AIコンテキスト効率・テスト容易性の改善 | **進行中（Drop 96〜97 完了）** |
 
 ---
 
@@ -212,16 +212,17 @@ UI の視認性・レイアウト整合・探索性を段階的に改善する�
 | CR ID | 分類 | 内容 | 対象ファイル | 状態 |
 |:---:|:---:|:---|:---|:---:|
 | **CR-RF-01** | Quick Win（デッドコード・重複OCR・単発隔離） | 未使用関数 2 件削除・旧互換エイリアス 16 件撤去・`render_page_bgr`/`build_deim_row_grid` の `pipeline/extractor.py` 共通化・完了済み単発スクリプト 7 件の `scripts/oneoff/` 隔離 | `pipeline/column_constraints.py`, `pipeline/build_form_specs.py`, `pipeline/domain.py`, `pipeline/org_matching.py`, `pipeline/extractor.py`, `scripts/oneoff/*` | **完了（Drop 96）** |
-| **CR-RF-02** | 共通基盤統一 | 収支内訳合算 SQL・47都道府県定数（`[DP]`）・`paths.py`/`io_utils.py`/`open_sqlite(timeout=30.0)`・UTF-8 stdio 初期化統一・`giin/storage.py:load_party_colors_js` 改名 | `pipeline/core_schema.py`, `pipeline/domain.py`, `pipeline/paths.py`, `pipeline/io_utils.py`, `giin/storage.py`, 各 `scripts/*.py` | 未着手 |
+| **CR-RF-02** | 共通基盤統一 | 収支内訳合算 SQL・47都道府県定数（`[DP]`）・`paths.py`/`io_utils.py`/`open_sqlite(timeout=30.0)`・UTF-8 stdio 初期化統一・`giin/storage.py:load_party_colors_js` 改名 | `pipeline/core_schema.py`, `pipeline/domain.py`, `pipeline/paths.py`, `pipeline/io_utils.py`, `giin/storage.py`, 各 `scripts/*.py` | **完了（Drop 97）** |
 | **CR-RF-03** | `[GI]` デッド UI 整理 | 非表示 `donor-lookup` タブ・`donor-detail-modal` の HTML/CSS/JS/テスト撤去と `app.js` 構造整理 | `index.html`, `style.css`, `app.js`, `testing/giin/test_render_runtime.js`, `testing/run_test_suite.py` | 未着手 |
 | **CR-RF-04** | 巨大モジュール分割 | `pipeline/core_etl.py:build_core()` フェーズ分割、`pipeline/forms/` および `pipeline/base_db/` パッケージ分割（既存公開シンボル互換維持） | `pipeline/core_etl.py`, `pipeline/forms/`, `pipeline/base_db/` | 未着手 |
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 96）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 97）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 97** | 2026-12-20 | **`[DP]`/`[GI]` 共通基盤統一（収支内訳SQL・47都道府県定数・`paths.py`/`io_utils.py`・全SQLite `timeout=30.0`・UTF-8 stdio・`load_party_colors_js` 改名）(`CR-RF-02`)** |
 | **Drop 96** | 2026-12-20 | **`[DP]` デッドコード2件削除・旧互換エイリアス16件撤去・重複OCRグリッドヘルパー共通化・単発修復スクリプト7件の `scripts/oneoff/` 隔離 (`CR-RF-01`)** |
 | **Drop 95** | 2026-12-19 | **`[DP]`/`[FM]` 3種別（`政党`・`政治資金団体`・`第18条の2第1項`）の「データ調整中」完全ゼロ化（汎用 L2 Pattern J/K 修復＋27件原本PDF目視確定・ローカル反映）** |
 | **Drop 94** | 2026-12-19 | **`[DP]`/`[FM]` 目視レビュー（83件）横断品質改善 Wave 1〜3 完了（和文空白除去・ノイズ遮断・政党リンク・議員統合・重度誤読8件統合・確定値反映・FundMesh ローカル再同期）** |
@@ -321,6 +322,14 @@ UI の視認性・レイアウト整合・探索性を段階的に改善する�
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 97】`[DP]`/`[GI]` 共通基盤統一（SQL・都道府県・`paths`/`io_utils`・SQLite timeout・UTF-8 stdio・`load_party_colors_js`）(`CR-RF-02`)（2026-12-20）
+- **主な変更対象**: `pipeline/core_schema.py`, `pipeline/paths.py`, `pipeline/domain.py`, `pipeline/io_utils.py`, `pipeline/db.py`, `pipeline/mic_registry.py`, `pipeline/org_matching.py`, `pipeline/exporters.py`, `pipeline/cleansing/address.py`, `pipeline/cleansing/abr_geocoder.py`, `pipeline/cleansing/runner.py`, `pipeline/entity_id/nta_web_api.py`, `pipeline/entity_id/nta_index.py`, `pipeline/entity_id/resolver.py`, `pipeline/entity_resolution/guards.py`, `pipeline/entity_resolution/candidate_finder.py`, `giin/storage.py`, `giin/member_name_db.py`, `giin/wiki_client.py`, `scraper.py`, `run_batch.py`, `scripts/*`, `testing/dp/test_shared_helpers.py` (新規), `Drops.md`
+- **到達成果・定量数値**:
+  1. `pipeline/core_schema.py` に `INCOME_BREAKDOWN_COLS` / `EXPENSE_BREAKDOWN_COLS` / `income_breakdown_sum_sql()` / `expense_breakdown_sum_sql()` を定義し、`ci_muse_sync.py` / `reocr_100m_targets.py` の重複 SQL を統一。
+  2. `pipeline/domain.py` に `PREFECTURE_NAMES` / `PREFECTURE_NAMES_BY_LEN` / `PREF_CODE_TO_NAME` / `PREF_NAME_TO_JIS_CODE` を追加し、`[DP]` 側 5 ファイルの 47 都道府県重複ハードコードを一本化（`giin/parsers.py` は独立境界維持）。
+  3. `pipeline/paths.py` に `get_default_public_db()`、`pipeline/io_utils.py` に `configure_utf8_stdio()` / `open_sqlite()` / `sha256_file()` / `table_exists()` を集約し、全 `sqlite3.connect` の `timeout=30.0` 漏れを **0 件** 化（AST 検査済み）。
+  4. `giin/storage.py` に `[GI]` 独立の `configure_utf8_stdio()` を追加し、`load_party_colors` を `load_party_colors_js` へ改名して `[DP]` 側 `load_party_colors` との同名衝突を解消。
 
 ### 【Drop 96】`[DP]` デッドコード削除・旧互換エイリアス撤去・重複OCRヘルパー共通化・単発スクリプト隔離 (`CR-RF-01`)（2026-12-20）
 - **主な変更対象**: `pipeline/column_constraints.py`, `pipeline/build_form_specs.py`, `pipeline/domain.py`, `pipeline/org_matching.py`, `pipeline/core_etl.py`, `pipeline/extractor.py`, `scripts/recover_missing_form13.py`, `scripts/reocr_100m_targets.py`, `scripts/oneoff/*`, `testing/dp/test_inter_org_and_roundtrip_fixes.py`, `testing/dp/test_wave1_name_cleanup.py`, `Drops.md`

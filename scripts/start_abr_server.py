@@ -22,12 +22,6 @@ import urllib.parse
 import urllib.request
 from typing import Optional
 
-if sys.platform == "win32":
-    try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-    except Exception:
-        pass
 
 GIIN_ROOT = Path(__file__).resolve().parent.parent
 if str(GIIN_ROOT) not in sys.path:
@@ -57,11 +51,8 @@ FALLBACK_PORT = 8063
 PRIMARY_CMD_PORT = 8143
 
 
-from pipeline.io_utils import atomic_write_text as _atomic_write_text_io
-
-
-def atomic_write_text(target: Path, content: str, retries: int = 6) -> None:
-    _atomic_write_text_io(target, content, retries=retries)
+from pipeline.io_utils import atomic_write_text, configure_utf8_stdio
+configure_utf8_stdio()
 
 
 def read_int_file(file_path: Path) -> Optional[int]:

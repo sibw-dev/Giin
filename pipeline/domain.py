@@ -16,7 +16,7 @@ from urllib.parse import unquote, urlparse
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-from pipeline.paths import get_default_base_db
+from pipeline.paths import get_default_base_db, get_default_public_db
 
 DEFAULT_BASE_DB_PATH = str(get_default_base_db())
 DEFAULT_DATA_JS = str(REPO_ROOT / "data.js")
@@ -26,7 +26,7 @@ DEFAULT_SUMMARY_JS_PATH = str(REPO_ROOT / "seijishikin_summary.js")
 DEFAULT_PAGES_CSV = str(REPO_ROOT / "data" / "r7_pages.csv")
 DEFAULT_PARTY_COLORS_JSON = str(REPO_ROOT / "pipeline" / "cleansing" / "dictionaries" / "party_colors.json")
 DEFAULT_PARTY_COLORS_JS = str(REPO_ROOT / "party_colors.js")
-DEFAULT_PUBLIC_DB_PATH = str(REPO_ROOT / "data" / "political_funds_public.db")
+DEFAULT_PUBLIC_DB_PATH = str(get_default_public_db())
 
 MIN_DELAY = 0.35
 
@@ -165,6 +165,10 @@ PREFECTURES: List[Tuple[str, str, str]] = [
 ]
 
 PREF_NAME_TO_CODE: Dict[str, str] = {name: code for code, name, _ in PREFECTURES}
+PREF_CODE_TO_NAME: Dict[str, str] = {code: name for code, name, _ in PREFECTURES if code != "00"}
+PREF_NAME_TO_JIS_CODE: Dict[str, str] = {name: code for code, name, _ in PREFECTURES if code != "00"}
+PREFECTURE_NAMES: Tuple[str, ...] = tuple(name for code, name, _ in PREFECTURES if code != "00")
+PREFECTURE_NAMES_BY_LEN: Tuple[str, ...] = tuple(sorted(PREFECTURE_NAMES, key=len, reverse=True))
 
 MECE_4_ORG_CATEGORIES = frozenset(
     {

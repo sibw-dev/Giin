@@ -12,7 +12,19 @@ DATA_TEST_PATH = 'data_test.js'
 PALETTE_JS_PATH = os.path.join(REPO_ROOT, 'party_colors.js')
 
 
-def load_party_colors(filepath=PALETTE_JS_PATH):
+def configure_utf8_stdio():
+    """Windows 環境で stdout/stderr を UTF-8 (errors='replace') へ再設定する。"""
+    if sys.platform != 'win32':
+        return
+    for stream in (sys.stdout, sys.stderr):
+        if stream and hasattr(stream, 'reconfigure'):
+            try:
+                stream.reconfigure(encoding='utf-8', errors='replace')
+            except Exception:
+                pass
+
+
+def load_party_colors_js(filepath=PALETTE_JS_PATH):
     """party_colors.js (window.PARTY_COLOR_MAP) から政党別 HEX カラー辞書を読み込む。"""
     if not os.path.exists(filepath):
         return {}

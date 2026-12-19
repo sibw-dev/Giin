@@ -16,22 +16,19 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import unicodedata
 
-if sys.platform == "win32":
-    try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-    except Exception:
-        pass
-
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-from pipeline.domain import normalize_pdf_filename, strip_pdf_noise
+from pipeline.io_utils import configure_utf8_stdio as _configure_utf8_stdio
+_configure_utf8_stdio()
+
+from pipeline.domain import PREF_CODE_TO_NAME as _DOMAIN_PREF_CODE_TO_NAME, normalize_pdf_filename, strip_pdf_noise
+from pipeline.paths import get_default_public_db
 from pipeline.io_utils import atomic_write_text as _atomic_write_text_io
 from pipeline.io_utils import utc_now_iso as _utc_now
 
-DEFAULT_PUBLIC_DB_PATH = os.path.join(BASE_DIR, "data", "political_funds_public.db")
+DEFAULT_PUBLIC_DB_PATH = str(get_default_public_db())
 DEFAULT_INDEX_META_PATH = (
     os.path.join(BASE_DIR, "Reports", "2025", "index_meta.json")
     if os.path.exists(os.path.join(BASE_DIR, "Reports", "2025", "index_meta.json"))
@@ -65,19 +62,7 @@ BENCHMARK_CHECK_KEYS: Tuple[str, ...] = (
     "form13_grand_total",
 )
 
-PREF_CODE_TO_NAME: Dict[str, str] = {
-    "00": "総務省",
-    "01": "北海道", "02": "青森県", "03": "岩手県", "04": "宮城県", "05": "秋田県",
-    "06": "山形県", "07": "福島県", "08": "茨城県", "09": "栃木県", "10": "群馬県",
-    "11": "埼玉県", "12": "千葉県", "13": "東京都", "14": "神奈川県", "15": "新潟県",
-    "16": "富山県", "17": "石川県", "18": "福井県", "19": "山梨県", "20": "長野県",
-    "21": "岐阜県", "22": "静岡県", "23": "愛知県", "24": "三重県", "25": "滋賀県",
-    "26": "京都府", "27": "大阪府", "28": "兵庫県", "29": "奈良県", "30": "和歌山県",
-    "31": "鳥取県", "32": "島根県", "33": "岡山県", "34": "広島県", "35": "山口県",
-    "36": "徳島県", "37": "香川県", "38": "愛媛県", "39": "高知県", "40": "福岡県",
-    "41": "佐賀県", "42": "長崎県", "43": "熊本県", "44": "大分県", "45": "宮崎県",
-    "46": "鹿児島県", "47": "沖縄県",
-}
+PREF_CODE_TO_NAME: Dict[str, str] = {"00": "総務省", **_DOMAIN_PREF_CODE_TO_NAME}
 
 
 def atomic_write_text(path: str, content: str, retries: int = 8) -> str:
@@ -144,7 +129,7 @@ def load_ground_truth_pool(
             if fn:
                 index_by_pdf[str(fn)] = ent
 
-    conn = sqlite3.connect(public_db_path)
+    conn = sqlite3.connect(public_db_path, timeout=30.0)
     conn.row_factory = sqlite3.Row
     try:
         placeholders = ",".join("?" for _ in VERIFIED_STATUSES)
@@ -530,7 +515,7 @@ def evaluate_base_db(
     run_meta: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Score extracted Base DB tables against selected ground-truth items and aggregate Pareto causes."""
-    conn = sqlite3.connect(base_db_path)
+    conn = sqlite3.connect(base_db_path, timeout=30.0)
     conn.row_factory = sqlite3.Row
     try:
         reports = conn.execute("SELECT * FROM base_reports ORDER BY report_uid").fetchall()

@@ -755,11 +755,8 @@ def export_member_name_db_json(
 
 
 def _main(argv: Optional[Sequence[str]] = None) -> int:
-    if sys.platform == "win32":
-        if sys.stdout and hasattr(sys.stdout, "reconfigure"):
-            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-        if sys.stderr and hasattr(sys.stderr, "reconfigure"):
-            sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    from .io_utils import configure_utf8_stdio
+    configure_utf8_stdio()
 
     parser = argparse.ArgumentParser(description="Export SSoT outputs from base.db v_public_* views")
     parser.add_argument(
@@ -812,7 +809,7 @@ def _main(argv: Optional[Sequence[str]] = None) -> int:
     if args.member_name_db:
         results["member_name_db"] = export_member_name_db_json(args.base_db, args.member_name_db)
     if args.audit_discrepancy:
-        target_pub = args.public_db or str(Path(__file__).resolve().parents[1] / "data" / "political_funds_public.db")
+        target_pub = args.public_db or str(pfdb.DEFAULT_PUBLIC_DB_PATH)
         if not os.path.exists(target_pub):
             raise FileNotFoundError(f"[FAIL-FAST] Required public DB not found for --audit-discrepancy: {target_pub}")
         pub_conn = sqlite3.connect(target_pub, timeout=30.0)

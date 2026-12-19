@@ -71,7 +71,7 @@ def build_nta_index_from_zip(
         if os.path.exists(p):
             os.remove(p)
 
-    conn = sqlite3.connect(tmp_db)
+    conn = sqlite3.connect(tmp_db, timeout=30.0)
     conn.execute("PRAGMA journal_mode = MEMORY;")
     conn.execute("PRAGMA synchronous = OFF;")
     conn.execute("PRAGMA temp_store = MEMORY;")

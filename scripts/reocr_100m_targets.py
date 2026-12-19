@@ -55,7 +55,10 @@ from pipeline.paths import get_default_base_db, get_private_data_dir  # noqa: E4
 from scripts.recover_missing_form13 import recover_report_form13  # noqa: E402
 
 DEFAULT_BASE_DB = str(get_default_base_db())
-DEFAULT_PUBLIC_DB = os.path.join(BASE_DIR, "data", "political_funds_public.db")
+from pipeline.core_schema import expense_breakdown_sum_sql, income_breakdown_sum_sql
+from pipeline.paths import get_default_public_db
+
+DEFAULT_PUBLIC_DB = str(get_default_public_db())
 
 if sys.platform == "win32":
     for _stream in (sys.stdout, sys.stderr):
@@ -150,17 +153,11 @@ def load_target_uids(
         pconn.row_factory = sqlite3.Row
         try:
             rows = pconn.execute(
-                """
-                SELECT r.report_uid,
-                       COALESCE(r.income_current_year, 0) AS ic,
-                       (COALESCE(r.dues_amount,0)+COALESCE(r.donation_individual,0)+COALESCE(r.donation_corp,0)
-                        +COALESCE(r.donation_political_org,0)+COALESCE(r.donation_anonymous,0)
-                        +COALESCE(r.business_income_total,0)+COALESCE(r.loan_income_total,0)
-                        +COALESCE(r.grant_income_total,0)+COALESCE(r.other_income_total,0)) AS inc_bd,
-                       COALESCE(r.total_expense, 0) AS te,
-                       (COALESCE(r.ordinary_expense_total,0)+COALESCE(r.political_expense_total,0)) AS exp_bd
-                  FROM reports r
-                """
+                f"SELECT r.report_uid, COALESCE(r.income_current_year, 0) AS ic, "
+                f"({income_breakdown_sum_sql('r')}) AS inc_bd, "
+                f"COALESCE(r.total_expense, 0) AS te, "
+                f"({expense_breakdown_sum_sql('r')}) AS exp_bd "
+                f"FROM reports r"
             ).fetchall()
             for r in rows:
                 ic = int(r["ic"])

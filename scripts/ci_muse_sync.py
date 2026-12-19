@@ -37,6 +37,7 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from pipeline.io_utils import atomic_write_json, atomic_write_text
+from pipeline.core_schema import expense_breakdown_sum_sql, income_breakdown_sum_sql
 from pipeline.paths import get_default_base_db
 from scripts.sync_muse_sheet_overrides import _load_service_account_info
 
@@ -48,16 +49,8 @@ def compute_public_db_metrics(public_db_path: Path) -> Dict[str, Any]:
     conn = sqlite3.connect(f"file:{public_db_path}?mode=ro", uri=True, timeout=30.0)
     try:
         rows = conn.execute(
-            """
-            SELECT COALESCE(income_current_year, 0),
-                   COALESCE(dues_amount,0)+COALESCE(donation_individual,0)+COALESCE(donation_corp,0)
-                   +COALESCE(donation_political_org,0)+COALESCE(donation_anonymous,0)
-                   +COALESCE(business_income_total,0)+COALESCE(loan_income_total,0)
-                   +COALESCE(grant_income_total,0)+COALESCE(other_income_total,0),
-                   COALESCE(total_expense, 0),
-                   COALESCE(ordinary_expense_total,0)+COALESCE(political_expense_total,0)
-            FROM reports
-            """
+            f"SELECT COALESCE(income_current_year, 0), {income_breakdown_sum_sql()}, "
+            f"COALESCE(total_expense, 0), {expense_breakdown_sum_sql()} FROM reports"
         ).fetchall()
     finally:
         conn.close()

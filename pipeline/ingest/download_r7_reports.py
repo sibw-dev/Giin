@@ -44,18 +44,9 @@ from pipeline.ingest.build_r7_download_list import (
 )
 from pipeline.io_utils import atomic_write_bytes, atomic_write_json
 
-# Windows環境におけるコンソール文字化け（CP932 / UTF-8）対策
-if sys.platform == 'win32':
-    if sys.stdout and hasattr(sys.stdout, 'reconfigure'):
-        try:
-            sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-        except Exception:
-            pass
-    if sys.stderr and hasattr(sys.stderr, 'reconfigure'):
-        try:
-            sys.stderr.reconfigure(encoding='utf-8', errors='replace')
-        except Exception:
-            pass
+from pipeline.io_utils import configure_utf8_stdio
+
+configure_utf8_stdio()
 
 DEFAULT_DOWNLOAD_DELAY = 0.6
 DEFAULT_FAILED_CSV = os.path.join(DEFAULT_REPORTS_ROOT, 'download_failed.csv')

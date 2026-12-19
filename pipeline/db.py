@@ -2,7 +2,6 @@
 """SQLite WAL-mode job & extraction persistence layer for resumable PDF batch processing."""
 
 from datetime import datetime, timezone
-import hashlib
 import os
 from pathlib import Path
 import re
@@ -24,12 +23,7 @@ def _fmt_duration(seconds: float) -> str:
     return f"{h:02d}:{m:02d}:{s:02d}" if h > 0 else f"{m:02d}:{s:02d}"
 
 
-def _compute_sha256(file_path: str) -> str:
-    digest = hashlib.sha256()
-    with open(file_path, "rb") as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+from .io_utils import sha256_file as _compute_sha256
 
 
 def connect_db(db_path: str, timeout: float = 30.0) -> sqlite3.Connection:

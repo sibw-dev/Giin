@@ -16,7 +16,6 @@ from __future__ import annotations
 import argparse
 from collections import defaultdict
 import csv
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -26,22 +25,18 @@ import sqlite3
 import sys
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from pipeline.io_utils import sha256_file as _sha256_file, table_exists as _table_exists  # noqa: E402
+from pipeline.paths import get_default_base_db, get_default_batch_db  # noqa: E402
+
 _SURPLUS_SUFFIX_RE = re.compile(r"(?:_unnamed|_\d+|_r\d+-\d+|_\d+_\d+)$")
 
 
 def _norm_key(p: str) -> str:
     return os.path.normcase(os.path.normpath(os.path.abspath(p)))
-
-
-def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        while True:
-            chunk = f.read(1024 * 1024)
-            if not chunk:
-                break
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def _load_db_file_paths(db_path: Path) -> Set[str]:
@@ -123,16 +118,6 @@ def _base_row_score(conn: sqlite3.Connection, file_id: int, report_uid: int, has
         if row:
             verified = 1 if (row[0] == "parsed" or row[1]) else 0
     return (done_cnt, verified, -file_id)
-
-
-def _table_exists(conn: sqlite3.Connection, table_name: str) -> bool:
-    return (
-        conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?",
-            (table_name,),
-        ).fetchone()
-        is not None
-    )
 
 
 def _table_has_column(conn: sqlite3.Connection, table_name: str, col_name: str) -> bool:
@@ -420,8 +405,10 @@ def consolidate_pdf_storage(
     ss26_pdfs_dir = root / "seijishikin_reports" / "SS20261127" / "pdfs"
     ss25_pdfs_dir = root / "seijishikin_reports" / "SS20251128" / "pdfs"
     dl_csv = root / "Reports" / "2025_download_list.csv"
-    base_db = (base_db_path or (root / "data" / "private" / "phase1_r7_refresh" / "base.db")).resolve()
-    batch_db = (batch_db_path or (root / "data" / "private" / "phase1_r7_refresh" / "batch.db")).resolve()
+    default_base = get_default_base_db() if root == _REPO_ROOT.resolve() else (root / "data" / "private" / "phase1_r7_refresh" / "base.db")
+    default_batch = get_default_batch_db() if root == _REPO_ROOT.resolve() else (root / "data" / "private" / "phase1_r7_refresh" / "batch.db")
+    base_db = (base_db_path or default_base).resolve()
+    batch_db = (batch_db_path or default_batch).resolve()
 
     if not rep25_dir.exists():
         raise FileNotFoundError(f"[FAIL-FAST] Reports/2025 directory not found: {rep25_dir}")

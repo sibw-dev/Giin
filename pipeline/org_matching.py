@@ -20,6 +20,7 @@ from .domain import (
     CORP_RECIPIENT_RE,
     PARTY_MATCH_RULES,
     POLITICAL_RECIPIENT_RE,
+    PREFECTURE_NAMES,
     REPO_ROOT,
     infer_party_from_text,
     strip_pdf_noise,
@@ -38,9 +39,7 @@ _PART_SUFFIX_RE = re.compile(
 )
 _STAGING_ID_SUFFIX_RE = re.compile(r"__\d+$")
 _PREF_PREFIX_SPLIT_RE = re.compile(
-    r"^\d{4}_(?:北海道|青森県|岩手県|宮城県|秋田県|山形県|福島県|茨城県|栃木県|群馬県|埼玉県|千葉県|東京都|神奈川県|"
-    r"新潟県|富山県|石川県|福井県|山梨県|長野県|岐阜県|静岡県|愛知県|三重県|滋賀県|京都府|大阪府|兵庫県|奈良県|和歌山県|"
-    r"鳥取県|島根県|岡山県|広島県|山口県|徳島県|香川県|愛媛県|高知県|福岡県|佐賀県|長崎県|熊本県|大分県|宮崎県|鹿児島県|沖縄県|総務省)_"
+    rf"^\d{{4}}_(?:{'|'.join(PREFECTURE_NAMES)}|総務省)_"
 )
 _LEADING_MUNI_CODE_RE = re.compile(r"^\d{3,5}_(?=\S)")
 _DUPLICATE_LATIN_UNDERSCORE_RE = re.compile(r"^([a-zA-Z0-9]+)_\1$")

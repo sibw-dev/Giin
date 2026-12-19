@@ -81,7 +81,7 @@ class LocalNtaCorporateResolver:
             raise FileNotFoundError(
                 f"[FAIL-FAST] Required NTA corporate number index DB not found: {self._index_db_path}"
             )
-        conn = sqlite3.connect(f"file:{self._index_db_path}?mode=ro", uri=True)
+        conn = sqlite3.connect(f"file:{self._index_db_path}?mode=ro", uri=True, timeout=30.0)
         conn.row_factory = sqlite3.Row
         self._conn = conn
         return conn

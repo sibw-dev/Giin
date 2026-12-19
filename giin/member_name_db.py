@@ -17,18 +17,9 @@ import time
 import unicodedata
 from datetime import datetime, timezone, timedelta
 
-# Windows環境におけるコンソール文字化け（CP932 / UTF-8）対策
-if sys.platform == 'win32':
-    if sys.stdout and hasattr(sys.stdout, 'reconfigure'):
-        try:
-            sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-        except Exception:
-            pass
-    if sys.stderr and hasattr(sys.stderr, 'reconfigure'):
-        try:
-            sys.stderr.reconfigure(encoding='utf-8', errors='replace')
-        except Exception:
-            pass
+from .storage import configure_utf8_stdio
+
+configure_utf8_stdio()
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DATA_JS_PATH = os.path.join(_REPO_ROOT, 'data.js')
