@@ -1256,6 +1256,109 @@ def _load_pref_hint_lookup() -> Dict[str, str]:
     return {code: name for code, name, _ in pfdb.PREFECTURES if code != "00"}
 
 
+def _reset_and_drop_core_indexes(conn: sqlite3.Connection) -> None:
+    """Drop secondary indexes inside the active transaction and clear core_* tables before bulk rebuild."""
+    for idx_name in CORE_INDEX_NAMES:
+        conn.execute(f"DROP INDEX IF EXISTS {idx_name}")
+    conn.execute("DELETE FROM core_inter_org_reconciliation")
+    conn.execute("DELETE FROM core_income_lines")
+    conn.execute("DELETE FROM core_expense_lines")
+    conn.execute("DELETE FROM core_org_politician_links")
+    conn.execute("DELETE FROM core_org_party_links")
+    conn.execute("DELETE FROM core_reports")
+    conn.execute("DELETE FROM core_organizations")
+
+
+def _insert_core_orgs_and_links(
+    conn: sqlite3.Connection,
+    org_map: Dict[str, Tuple[Any, ...]],
+    pol_link_rows: Dict[Tuple[Any, ...], Tuple[Any, ...]],
+    party_link_rows: Dict[Tuple[Any, ...], Tuple[Any, ...]],
+    stats: Dict[str, Any],
+) -> None:
+    """Bulk-insert organizations and politician/party links into core_* tables."""
+    org_rows_list = list(org_map.values())
+    conn.executemany(
+        """
+        INSERT INTO core_organizations(
+            entity_id, org_name, org_category, law_clause,
+            is_fund_management_org, is_diet_member_related_org,
+            representative_name, treasurer_name, pref_code, source_pdf_name, org_source_pdf_name
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        org_rows_list,
+    )
+    stats["organizations"] = len(org_rows_list)
+
+    if pol_link_rows:
+        conn.executemany(
+            """
+            INSERT INTO core_org_politician_links(
+                org_entity_id, politician_entity_id, fiscal_year, is_primary,
+                match_status, ocr_verified, source_candidate_name, source_pdf_name, org_source_pdf_name
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            list(pol_link_rows.values()),
+        )
+        stats["politician_links"] = len(pol_link_rows)
+
+    if party_link_rows:
+        conn.executemany(
+            """
+            INSERT INTO core_org_party_links(
+                org_entity_id, party_entity_id, is_headquarters, link_source, confidence, matched_rule, is_verified
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            list(party_link_rows.values()),
+        )
+        stats["party_links"] = len(party_link_rows)
+
+
+def _finalize_core_postprocess_and_indexes(
+    conn: sqlite3.Connection,
+    org_map: Dict[str, Tuple[Any, ...]],
+    pending_org_merges: List[Tuple[str, str]],
+    party_eid_by_name: Dict[str, str],
+    norm_fys: Sequence[str],
+    pre_entity_count: int,
+    stats: Dict[str, Any],
+) -> None:
+    """Clean entity canonical names, sync clusters, run reconciliations, and rebuild secondary indexes."""
+    now_ent_ts = _utc_now()
+    ent_canon_now = {
+        str(r[0]): str(r[1] or "")
+        for r in conn.execute("SELECT entity_id, canonical_name FROM entities WHERE entity_type = 'political_org'").fetchall()
+    }
+    org_name_updates = [
+        (tup[1], normalize_compact_text(tup[1]), now_ent_ts, eid)
+        for eid, tup in org_map.items()
+        if eid in ent_canon_now and ent_canon_now.get(eid) != tup[1]
+    ]
+    if org_name_updates:
+        conn.executemany(
+            "UPDATE entities SET canonical_name = ?, entity_key = ?, updated_at = ? WHERE entity_id = ?",
+            org_name_updates,
+        )
+
+    sync_clusters_from_entities(conn)
+    stats["political_org_reconcile"] = reconcile_political_org_clusters(
+        conn,
+        org_map=org_map,
+        pending_org_merges=pending_org_merges,
+    )
+    stats["individual_politician_reconcile"] = reconcile_individual_politician_clusters(conn)
+    stats["counterparty_party_links_added"] = add_counterparty_party_links(conn, party_eid_by_name)
+    stats["inter_org_reconciliation"] = build_inter_org_reconciliation(
+        conn,
+        fiscal_year=norm_fys[0] if len(norm_fys) == 1 else "R7",
+    )
+    for idx_sql in CORE_INDEX_STATEMENTS:
+        conn.execute(idx_sql)
+    post_entity_count = int(conn.execute("SELECT COUNT(*) FROM entities").fetchone()[0])
+    stats["pre_entity_count"] = pre_entity_count
+    stats["post_entity_count"] = post_entity_count
+
+
 def build_core(
     conn: sqlite3.Connection,
     *,
@@ -1342,16 +1445,8 @@ def build_core(
 
             # Purge core_* rows for non-target fiscal years (drops R6 cleanly) & target years before rebuild
             # Drop secondary indexes inside the transaction (using execute, never executescript) for bulk rebuild speed
-            for idx_name in CORE_INDEX_NAMES:
-                conn.execute(f"DROP INDEX IF EXISTS {idx_name}")
+            _reset_and_drop_core_indexes(conn)
             ph_fy = ",".join("?" for _ in norm_fys)
-            conn.execute("DELETE FROM core_inter_org_reconciliation")
-            conn.execute("DELETE FROM core_income_lines")
-            conn.execute("DELETE FROM core_expense_lines")
-            conn.execute("DELETE FROM core_org_politician_links")
-            conn.execute("DELETE FROM core_org_party_links")
-            conn.execute("DELETE FROM core_reports")
-            conn.execute("DELETE FROM core_organizations")
 
             member_db, by_dmid, by_compact_name, kanji_keys, pol_meta, pid_to_eid = _build_core_politician_lookup(
                 conn, member_db_path=member_db_path
@@ -1659,41 +1754,7 @@ def build_core(
                 eligible_items.append((uid, sr, org_eid, org_name, pref_code, norm_fy, pdf_url, local_pdf, src_pdf))
 
             # Insert organizations & links
-            org_rows_list = list(org_map.values())
-            conn.executemany(
-                """
-                INSERT INTO core_organizations(
-                    entity_id, org_name, org_category, law_clause,
-                    is_fund_management_org, is_diet_member_related_org,
-                    representative_name, treasurer_name, pref_code, source_pdf_name, org_source_pdf_name
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                org_rows_list,
-            )
-            stats["organizations"] = len(org_rows_list)
-
-            if pol_link_rows:
-                conn.executemany(
-                    """
-                    INSERT INTO core_org_politician_links(
-                        org_entity_id, politician_entity_id, fiscal_year, is_primary,
-                        match_status, ocr_verified, source_candidate_name, source_pdf_name, org_source_pdf_name
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    list(pol_link_rows.values()),
-                )
-                stats["politician_links"] = len(pol_link_rows)
-
-            if party_link_rows:
-                conn.executemany(
-                    """
-                    INSERT INTO core_org_party_links(
-                        org_entity_id, party_entity_id, is_headquarters, link_source, confidence, matched_rule, is_verified
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    list(party_link_rows.values()),
-                )
-                stats["party_links"] = len(party_link_rows)
+            _insert_core_orgs_and_links(conn, org_map, pol_link_rows, party_link_rows, stats)
 
             # Build reports & income/expense detail rows in batched chunks
             report_rows_batch: List[Tuple[Any, ...]] = []
@@ -2411,40 +2472,16 @@ def build_core(
                     expense_rows_batch,
                 )
 
-            # Update dirty canonical_name / entity_key on filing org entities (e.g. '1014_...', '_11teiki07_1')
-            now_ent_ts = _utc_now()
-            ent_canon_now = {
-                str(r[0]): str(r[1] or "")
-                for r in conn.execute("SELECT entity_id, canonical_name FROM entities WHERE entity_type = 'political_org'").fetchall()
-            }
-            org_name_updates = [
-                (tup[1], normalize_compact_text(tup[1]), now_ent_ts, eid)
-                for eid, tup in org_map.items()
-                if eid in ent_canon_now and ent_canon_now.get(eid) != tup[1]
-            ]
-            if org_name_updates:
-                conn.executemany(
-                    "UPDATE entities SET canonical_name = ?, entity_key = ?, updated_at = ? WHERE entity_id = ?",
-                    org_name_updates,
-                )
-
-            sync_clusters_from_entities(conn)
-            stats["political_org_reconcile"] = reconcile_political_org_clusters(
+            # Post-process canonical names, cluster reconciliations, and rebuild secondary indexes
+            _finalize_core_postprocess_and_indexes(
                 conn,
                 org_map=org_map,
                 pending_org_merges=pending_org_merges,
+                party_eid_by_name=party_eid_by_name,
+                norm_fys=norm_fys,
+                pre_entity_count=pre_entity_count,
+                stats=stats,
             )
-            stats["individual_politician_reconcile"] = reconcile_individual_politician_clusters(conn)
-            stats["counterparty_party_links_added"] = add_counterparty_party_links(conn, party_eid_by_name)
-            stats["inter_org_reconciliation"] = build_inter_org_reconciliation(
-                conn,
-                fiscal_year=norm_fys[0] if len(norm_fys) == 1 else "R7",
-            )
-            for idx_sql in CORE_INDEX_STATEMENTS:
-                conn.execute(idx_sql)
-            post_entity_count = int(conn.execute("SELECT COUNT(*) FROM entities").fetchone()[0])
-            stats["pre_entity_count"] = pre_entity_count
-            stats["post_entity_count"] = post_entity_count
 
         if conn.in_transaction:
             _run_in_tx()

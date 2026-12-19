@@ -27,7 +27,6 @@
 | **Track [DP-FM-MECE-Org-Category]** | **`[DP]`/`[FM]` 政治団体区分の MECE 4区分化 & 直交2属性フラグ管理** | **現行 `org_category`（7区分・非MECE）の再設計と総務省公式名簿突合**<br>- `CR-OC-01/02`（ローカル完了）: 総務省 `2025/12/31` 公式名簿 8 PDF 突合＋MECE 4区分・直交2属性フラグ・号数判定・FundMesh `DetailPopup` バッジ実装<br>- `CR-OC-03`（残）: FundMesh/Giin 検索・フィルタ UI（4区分＋2属性トグル）・本番反映 | 重複・排他漏れのない統計集計、誤分類の解消、資金管理団体・国会議員関係政治団体の横断フィルタ分析の実現 | **進行中（ローカル完了・フィルタUI/本番残）** |
 | **Track [DP-Balance-Adjustment-Elimination]** | **`[DP]`/`[FM]` 「データ調整中」段階的解消（属性優先順）** | **本年収支 ≠ カテゴリ内訳計の解消を重要度順に推進**<br>- Priority 1: `資金管理=1 ／ 国会議員関係=1`（初期 `293/921` → **`0/921 (0.0%)` 完了**）<br>- Priority 2: 残りの `国会議員関係=1`（`791/1,994`）・`資金管理=1`（`699/1,526`）<br>- Priority 3: `資金管理=0 ／ 国会議員関係=0`（`4,284/8,992`）<br>- 報告形式は 4 表（MECE 4区分・属性フラグ・クロス・号数別）を標準化 | 政治資金透明化の中核となる国会議員・資金管理団体のデータ信頼度 100% 化、全体の調整中率低減 | **進行中（Priority 1 完了・Priority 2 次着手）** |
 | **Track [FM-UI-UX]** | **`[FM]` 政治資金フロー可視化ツール UI/UX 改善** | **視認性・探索性・モバイル対応の段階的改善（`CR-FMUX-01`〜`11`）**<br>- 第1弾（`CR-FMUX-01`〜`03`）完了: ヘッダー/ポップアップ/ズーム/凡例の重なり解消・タイトル整理（`政治資金フロー可視化ツール`）・「データ調整中」重複整理（ワーニングバナーのみ維持）・`DetailPopup` 25件打ち切り解消＋インライン絞り込み<br>- 次弾（`CR-FMUX-04`〜`11`）: 戻る履歴・URL同期・政党ジャンプ・ホバー連動・ショートカット・ラベル抑制・構成比バー・凡例網羅・モバイル対応 | グラフ描画領域と操作性の向上、全件閲覧・共有・探索体験の改善 | **進行中（CR-FMUX-01〜03 完了）** |
-| **Track [Codebase-Refactoring-And-Modularization]** | **`[DP]`/`[GI]` 重複ロジック統合・デッドコード整理・巨大モジュール分割** | **2026-12-20 静的解析に基づく4段階リファクタリング（`CR-RF-01`〜`04`）**<br>- `CR-RF-01`（完了・Drop 96）: 未使用関数2件削除・旧互換エイリアス16件撤去・重複OCRヘルパー共通化・単発スクリプト7件隔離（`scripts/oneoff/`）<br>- `CR-RF-02`（完了・Drop 97）: 収支内訳合算SQL・`PREFECTURES`・`io_utils`/`paths`/`open_sqlite`・UTF-8 stdio 統一・`load_party_colors_js` 改名<br>- `CR-RF-03`（完了・Drop 98）: 非表示 `donor-lookup` タブ/モーダル撤去と `app.js` 構造整理<br>- `CR-RF-04`（次）: `core_etl.build_core()` 分割・`pipeline/forms/` & `pipeline/base_db/` パッケージ分割 | 保守性向上、重複不具合リスク排除、AIコンテキスト効率・テスト容易性の改善 | **進行中（Drop 96〜98 完了）** |
 
 ---
 
@@ -205,23 +204,11 @@ UI の視認性・レイアウト整合・探索性を段階的に改善する�
 
 ---
 
-### 【Track: Codebase-Refactoring-And-Modularization】`[DP]`/`[GI]` 重複ロジック統合・デッドコード整理・巨大モジュール分割
-
-2026-12-20 実施の AST 解析・クロスリファレンス監査で特定した重複ロジック・デッドコード・巨大モジュールを 4 つの Drop（Drop 96〜99）へ段階分割して整理する。
-
-| CR ID | 分類 | 内容 | 対象ファイル | 状態 |
-|:---:|:---:|:---|:---|:---:|
-| **CR-RF-01** | Quick Win（デッドコード・重複OCR・単発隔離） | 未使用関数 2 件削除・旧互換エイリアス 16 件撤去・`render_page_bgr`/`build_deim_row_grid` の `pipeline/extractor.py` 共通化・完了済み単発スクリプト 7 件の `scripts/oneoff/` 隔離 | `pipeline/column_constraints.py`, `pipeline/build_form_specs.py`, `pipeline/domain.py`, `pipeline/org_matching.py`, `pipeline/extractor.py`, `scripts/oneoff/*` | **完了（Drop 96）** |
-| **CR-RF-02** | 共通基盤統一 | 収支内訳合算 SQL・47都道府県定数（`[DP]`）・`paths.py`/`io_utils.py`/`open_sqlite(timeout=30.0)`・UTF-8 stdio 初期化統一・`giin/storage.py:load_party_colors_js` 改名 | `pipeline/core_schema.py`, `pipeline/domain.py`, `pipeline/paths.py`, `pipeline/io_utils.py`, `giin/storage.py`, 各 `scripts/*.py` | **完了（Drop 97）** |
-| **CR-RF-03** | `[GI]` デッド UI 整理 | 非表示 `donor-lookup` タブ・`donor-detail-modal` の HTML/CSS/JS/テスト撤去と `app.js` 構造整理 | `index.html`, `style.css`, `app.js`, `testing/giin/test_render_runtime.js`, `testing/run_test_suite.py` | **完了（Drop 98）** |
-| **CR-RF-04** | 巨大モジュール分割 | `pipeline/core_etl.py:build_core()` フェーズ分割、`pipeline/forms/` および `pipeline/base_db/` パッケージ分割（既存公開シンボル互換維持） | `pipeline/core_etl.py`, `pipeline/forms/`, `pipeline/base_db/` | 未着手 |
-
----
-
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 98）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 99）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 99** | 2026-12-20 | **`[DP]` 巨大モジュール分割（`pipeline/forms/` 7サブモジュール・`pipeline/base_db/` 8サブモジュール・`core_etl.build_core()` フェーズ抽出）(`CR-RF-04` / Track 完了)** |
 | **Drop 98** | 2026-12-20 | **`[GI]` 非表示タブ `donor-lookup`・`donor-detail-modal` の HTML/CSS/JS/テスト完全撤去と `app.js` 整理 (`-431`行) (`CR-RF-03`)** |
 | **Drop 97** | 2026-12-20 | **`[DP]`/`[GI]` 共通基盤統一（収支内訳SQL・47都道府県定数・`paths.py`/`io_utils.py`・全SQLite `timeout=30.0`・UTF-8 stdio・`load_party_colors_js` 改名）(`CR-RF-02`)** |
 | **Drop 96** | 2026-12-20 | **`[DP]` デッドコード2件削除・旧互換エイリアス16件撤去・重複OCRグリッドヘルパー共通化・単発修復スクリプト7件の `scripts/oneoff/` 隔離 (`CR-RF-01`)** |
@@ -323,6 +310,14 @@ UI の視認性・レイアウト整合・探索性を段階的に改善する�
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 99】`[DP]` 巨大モジュール分割（`pipeline/forms/`, `pipeline/base_db/`, `core_etl.build_core()`）(`CR-RF-04`・Track完了)（2026-12-20）
+- **主な変更対象**: `pipeline/forms/`（7サブモジュール＋`__init__.py`、`pipeline/forms.py` 廃止）, `pipeline/base_db/`（8サブモジュール＋`__init__.py`、`pipeline/base_db.py` 廃止）, `pipeline/core_etl.py`, `Drops.md`
+- **到達成果・定量数値**:
+  1. `pipeline/forms.py`（4,827L）を非循環 DAG 7 サブモジュール（`classifier`, `amount_cells`, `legacy`, `details`, `cover`, `summary`, `assets`）へ分割し、`__init__.py` にて全 76 定義シンボルを再エクスポート（`classifier.py` の `form_specs.json` パス深度補正済み）。
+  2. `pipeline/base_db.py`（6,774L）を非循環 DAG 8 サブモジュール（`schema`, `metadata`, `reconcile_donations`, `inserters`, `reconcile_summary`, `reconcile_cross_form`, `sync`, `exports`）へ分割し、`__init__.py` にて全 80 定義シンボルを再エクスポート（`metadata.py` の `parents[2]` 補正済み、`sync.py` は `pipeline.base_db._reconcile_report_cross_forms` 経由でモック互換維持）。
+  3. `pipeline/core_etl.py:build_core()` の前処理（インデックス削除＋テーブル初期化）・組織/リンク投入・後処理（名称更新・名寄せ・突合・インデックス再構築）を 3 つのプライベートヘルパー関数へ抽出。
+  4. 本 Drop をもって `Track [Codebase-Refactoring-And-Modularization]`（`CR-RF-01`〜`04` → Drop 96〜99）を完了・アーカイブ化。
 
 ### 【Drop 98】`[GI]` 非表示タブ `donor-lookup`・`donor-detail-modal` 撤去と `app.js` 整理 (`CR-RF-03`)（2026-12-20）
 - **主な変更対象**: `index.html`, `style.css`, `app.js`, `testing/giin/test_render_runtime.js`, `testing/run_test_suite.py`, `Drops.md`
