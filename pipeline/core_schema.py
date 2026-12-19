@@ -12,7 +12,7 @@ from pipeline.entity_id.registry import (
     init_entity_schema,
 )
 
-CORE_REPORTS_BREAKDOWN_COLS: Tuple[str, ...] = (
+INCOME_BREAKDOWN_COLS: Tuple[str, ...] = (
     "dues_amount",
     "donation_individual",
     "donation_corp",
@@ -22,9 +22,26 @@ CORE_REPORTS_BREAKDOWN_COLS: Tuple[str, ...] = (
     "loan_income_total",
     "grant_income_total",
     "other_income_total",
+)
+
+EXPENSE_BREAKDOWN_COLS: Tuple[str, ...] = (
     "ordinary_expense_total",
     "political_expense_total",
 )
+
+CORE_REPORTS_BREAKDOWN_COLS: Tuple[str, ...] = INCOME_BREAKDOWN_COLS + EXPENSE_BREAKDOWN_COLS
+
+
+def income_breakdown_sum_sql(alias: str = "") -> str:
+    """Return SQL expression summing the 9 income breakdown columns (COALESCE to 0)."""
+    pfx = f"{alias}." if alias else ""
+    return " + ".join(f"COALESCE({pfx}{col}, 0)" for col in INCOME_BREAKDOWN_COLS)
+
+
+def expense_breakdown_sum_sql(alias: str = "") -> str:
+    """Return SQL expression summing the 2 expense breakdown columns (COALESCE to 0)."""
+    pfx = f"{alias}." if alias else ""
+    return " + ".join(f"COALESCE({pfx}{col}, 0)" for col in EXPENSE_BREAKDOWN_COLS)
 
 CORE_DDL = """
 CREATE TABLE IF NOT EXISTS core_prefectures (

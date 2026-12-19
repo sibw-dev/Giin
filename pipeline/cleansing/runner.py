@@ -15,7 +15,7 @@ def run_dry_run(db_path: str) -> Dict[str, int]:
     if not os.path.exists(db_path):
         raise FileNotFoundError(f"SQLite DB not found: {db_path}")
 
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(db_path, timeout=30.0)
     conn.row_factory = sqlite3.Row
     try:
         rows = [

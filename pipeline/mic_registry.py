@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 from functools import lru_cache
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -131,8 +130,7 @@ def _iter_pdf_table_rows(pdf_path: Path) -> List[List[str]]:
     return rows
 
 
-def _file_sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+from .io_utils import sha256_file as _file_sha256
 
 
 def parse_mic_registry_dir(list_dir: Path = DEFAULT_LIST_DIR) -> Dict[str, Any]:

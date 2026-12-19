@@ -269,12 +269,8 @@ def _worker_process_main(
     progress_counter: Any = None,
 ) -> None:
     """Spawned worker loop for parallel page extraction against SQLite WAL queue."""
-    if sys.platform == "win32":
-        try:
-            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-            sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-        except Exception:
-            pass
+    from pipeline.io_utils import configure_utf8_stdio
+    configure_utf8_stdio()
 
     w_dev = cfg["worker_device"]
     w_threads = cfg["intra_threads"]

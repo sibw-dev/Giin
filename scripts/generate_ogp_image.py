@@ -16,24 +16,15 @@ from typing import Dict, List, Optional, Tuple
 
 from PIL import Image, ImageDraw, ImageFont
 
-if sys.platform == 'win32':
-    if sys.stdout and hasattr(sys.stdout, 'reconfigure'):
-        try:
-            sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-        except Exception:
-            pass
-    if sys.stderr and hasattr(sys.stderr, 'reconfigure'):
-        try:
-            sys.stderr.reconfigure(encoding='utf-8', errors='replace')
-        except Exception:
-            pass
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
 from giin.storage import load_diet_data as _storage_load_diet_data
-from giin.storage import load_party_colors
+from giin.storage import configure_utf8_stdio, load_party_colors_js as load_party_colors
+
+configure_utf8_stdio()
 
 DATA_JS_PATH = os.path.join(ROOT_DIR, 'data.js')
 PALETTE_JS_PATH = os.path.join(ROOT_DIR, 'party_colors.js')

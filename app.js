@@ -23,7 +23,6 @@ let availableFiscalYears = ['令和6年'];
 let currentFiscalYear = '令和6年';
 let seijishikinYears = {};
 let seijishikinDonors = [];
-let donorLookupVisibleLimit = 100;
 
 function fiscalYearShortLabel(fiscalYear, yearData = null) {
     if (yearData && yearData.short_label) {
@@ -161,13 +160,11 @@ function handleFiscalYearChange(explicitYear) {
     if (Array.isArray(yearDonors)) {
         seijishikinDonors = yearDonors;
     }
-    donorLookupVisibleLimit = 100;
     updateFiscalYearUI();
     updateSortHeaders();
     renderMembersList();
     populateDonorScopeValues();
     renderDonorAnalytics();
-    renderDonorLookup();
 }
 
 
@@ -229,7 +226,6 @@ const DATA_TAB_PANELS = [
 
 let activeTabId = 'summary-tab-panel';
 let activeMemberModalId = null;
-let activeDonorModalKey = null;
 let isRestoringUrlState = false;
 let hasInitializedUrlSync = false;
 let shareToastTimer = null;
@@ -297,8 +293,6 @@ function buildUrlSearchParams() {
     }
     if (activeMemberModalId) {
         params.set('member', String(activeMemberModalId));
-    } else if (activeDonorModalKey) {
-        params.set('donor', String(activeDonorModalKey));
     }
 
     const defaultFy = availableFiscalYears[0] || '令和6年';
@@ -327,10 +321,7 @@ function buildUrlSearchParams() {
         ['d_type', 'donor-type-filter', 'all'],
         ['d_metric', 'donor-metric-mode', 'count'],
         ['d_color', 'donor-party-color-mode', 'color'],
-        ['d_csort', 'donor-party-compare-sort', 'total_desc'],
-        // 寄附者参照
-        ['dl_type', 'donor-lookup-type', 'all'],
-        ['dl_sort', 'donor-lookup-sort', 'total_desc']
+        ['d_csort', 'donor-party-compare-sort', 'total_desc']
     ];
     filterMap.forEach(([paramKey, elemId, defVal]) => {
         const val = getSelectValue(elemId, defVal);
@@ -338,14 +329,6 @@ function buildUrlSearchParams() {
             params.set(paramKey, val);
         }
     });
-
-    if (typeof document !== 'undefined') {
-        const searchEl = document.getElementById('donor-search-input');
-        const qVal = searchEl && searchEl.value && searchEl.value !== 'all' ? String(searchEl.value).trim() : '';
-        if (qVal) {
-            params.set('dq', qVal);
-        }
-    }
 
     if (currentSort && (currentSort.field !== 'id' || currentSort.direction !== 1)) {
         params.set('sort', currentSort.field);
@@ -376,13 +359,6 @@ function updateDocumentTitle() {
             return;
         }
     }
-    if (activeDonorModalKey) {
-        const rawDonor = (seijishikinDonors || []).find(d => String(d.k || '') === String(activeDonorModalKey));
-        if (rawDonor && rawDonor.n) {
-            document.title = `${rawDonor.n}（寄附者詳細） | ${DEFAULT_PAGE_TITLE}`;
-            return;
-        }
-    }
     if (activeTabId === 'members-section') {
         const parts = [];
         const house = getSelectValue('filter-house', 'all');
@@ -398,10 +374,6 @@ function updateDocumentTitle() {
         const val = getSelectValue('donor-scope-value', 'all');
         const prefix = (scope === 'party' && val !== 'all') ? `寄附者分析（${val}）` : '政治資金 寄附者分析';
         document.title = `${prefix} | ${DEFAULT_PAGE_TITLE}`;
-        return;
-    }
-    if (activeTabId === 'donor-lookup-section') {
-        document.title = `寄附者別 寄附先参照 | ${DEFAULT_PAGE_TITLE}`;
         return;
     }
     document.title = DEFAULT_PAGE_TITLE;
@@ -505,23 +477,12 @@ function restoreStateFromUrl(searchOverride = null) {
         setSelectValueSafe('donor-party-compare-sort', params.get('d_csort') || 'total_desc');
         renderDonorAnalytics();
 
-        // 6. 寄附者参照
-        const searchEl = document.getElementById('donor-search-input');
-        if (searchEl) {
-            searchEl.value = params.get('dq') || '';
-        }
-        setSelectValueSafe('donor-lookup-type', params.get('dl_type') || 'all');
-        setSelectValueSafe('donor-lookup-sort', params.get('dl_sort') || 'total_desc');
-        renderDonorLookup();
-
-        // 7. 詳細モーダル復元（非表示化中の寄附先参照モーダルは復元抑止）
+        // 6. 詳細モーダル復元
         const memberParam = params.get('member');
         if (memberParam) {
-            closeDonorModal();
             openMemberModal(memberParam, fyParam || null);
         } else {
             closeMemberModal();
-            closeDonorModal();
         }
     } finally {
         isRestoringUrlState = false;
@@ -633,24 +594,6 @@ function switchDataTab(targetSectionId) {
         }
     });
 
-    // 非表示化対象の「寄附者別 寄附先参照」タブ・パネルを常に非表示に固定
-    const hiddenLookupPanel = document.getElementById('donor-lookup-section');
-    const hiddenLookupBtn = document.getElementById('tab-btn-donor-lookup');
-    if (hiddenLookupPanel) {
-        if (hiddenLookupPanel.setAttribute) hiddenLookupPanel.setAttribute('hidden', '');
-        hiddenLookupPanel.hidden = true;
-    }
-    if (hiddenLookupBtn) {
-        if (hiddenLookupBtn.setAttribute) {
-            hiddenLookupBtn.setAttribute('hidden', '');
-            hiddenLookupBtn.setAttribute('aria-selected', 'false');
-        }
-        hiddenLookupBtn.hidden = true;
-        if (hiddenLookupBtn.classList && hiddenLookupBtn.classList.remove) {
-            hiddenLookupBtn.classList.remove('is-active');
-        }
-    }
-
     syncUrlWithState();
 }
 
@@ -736,50 +679,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const donorMetricModeEl = document.getElementById('donor-metric-mode');
     if (donorMetricModeEl) donorMetricModeEl.addEventListener('change', renderDonorAnalytics);
 
-    const donorSearchEl = document.getElementById('donor-search-input');
-    if (donorSearchEl) {
-        donorSearchEl.addEventListener('input', () => {
-            donorLookupVisibleLimit = 100;
-            renderDonorLookup();
-        });
-    }
-    const donorLookupTypeEl = document.getElementById('donor-lookup-type');
-    if (donorLookupTypeEl) {
-        donorLookupTypeEl.addEventListener('change', () => {
-            donorLookupVisibleLimit = 100;
-            renderDonorLookup();
-        });
-    }
-    const donorLookupSortEl = document.getElementById('donor-lookup-sort');
-    if (donorLookupSortEl) {
-        donorLookupSortEl.addEventListener('change', () => {
-            donorLookupVisibleLimit = 100;
-            renderDonorLookup();
-        });
-    }
-    const donorLoadMoreEl = document.getElementById('donor-load-more-btn');
-    if (donorLoadMoreEl) {
-        donorLoadMoreEl.addEventListener('click', () => {
-            donorLookupVisibleLimit += 100;
-            renderDonorLookup();
-        });
-    }
-    const donorTbody = document.querySelector('#donor-lookup-table tbody');
-    if (donorTbody && donorTbody.addEventListener) {
-        donorTbody.addEventListener('click', (e) => {
-            const donorBtn = e.target && e.target.closest ? e.target.closest('.donor-name-btn') : null;
-            if (donorBtn) {
-                const donorKey = donorBtn.getAttribute('data-donor-key');
-                if (donorKey) openDonorModal(donorKey);
-                return;
-            }
-            const btn = e.target && e.target.closest ? e.target.closest('.donor-member-link-btn') : null;
-            if (btn) {
-                const memberId = btn.getAttribute('data-member-id');
-                if (memberId) openMemberModal(memberId);
-            }
-        });
-    }
 
     const shareUrlBtn = document.getElementById('share-url-btn');
     if (shareUrlBtn && shareUrlBtn.addEventListener) {
@@ -957,7 +856,6 @@ async function fetchData() {
         renderMembersList();
         populateDonorScopeValues();
         renderDonorAnalytics();
-        renderDonorLookup();
         restoreStateFromUrl();
 
     } catch (e) {
@@ -1564,19 +1462,6 @@ function initMemberModal() {
         });
     }
 
-    const donorModal = document.getElementById('donor-detail-modal');
-    const donorCloseBtn = document.getElementById('donor-modal-close-btn');
-    const donorBodyEl = document.getElementById('modal-donor-body');
-    if (donorCloseBtn) {
-        donorCloseBtn.addEventListener('click', closeDonorModal);
-    }
-    if (donorModal) {
-        donorModal.addEventListener('click', (e) => {
-            if (e.target === donorModal) {
-                closeDonorModal();
-            }
-        });
-    }
     const memberFooterEl = document.getElementById('modal-member-footer');
     if (memberFooterEl && memberFooterEl.addEventListener) {
         memberFooterEl.addEventListener('click', (e) => {
@@ -1584,34 +1469,9 @@ function initMemberModal() {
             if (shareBtn) copyShareUrl();
         });
     }
-    const donorFooterEl = document.getElementById('modal-donor-footer');
-    if (donorFooterEl && donorFooterEl.addEventListener) {
-        donorFooterEl.addEventListener('click', (e) => {
-            const shareBtn = e.target && e.target.closest ? e.target.closest('.modal-share-btn') : null;
-            if (shareBtn) copyShareUrl();
-        });
-    }
-    if (donorBodyEl && donorBodyEl.addEventListener) {
-        donorBodyEl.addEventListener('click', (e) => {
-            const memBtn = e.target && e.target.closest ? e.target.closest('.donor-member-link-btn') : null;
-            if (memBtn) {
-                const memberId = memBtn.getAttribute('data-member-id');
-                const yr = memBtn.getAttribute('data-modal-year') || null;
-                if (memberId) {
-                    closeDonorModal();
-                    openMemberModal(memberId, yr);
-                }
-            }
-        });
-    }
 
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
-            const activeDonorModal = document.getElementById('donor-detail-modal');
-            if (activeDonorModal && !activeDonorModal.hidden && activeDonorModal.getAttribute('hidden') === null) {
-                closeDonorModal();
-                return;
-            }
             const activeModal = document.getElementById('member-detail-modal');
             if (activeModal && !activeModal.hidden && activeModal.getAttribute('hidden') === null) {
                 closeMemberModal();
@@ -1723,7 +1583,6 @@ function openMemberModal(memberId, modalYear = null) {
     if (!m) return;
 
     activeMemberModalId = String(m.id);
-    activeDonorModalKey = null;
 
     const nameEl = document.getElementById('modal-member-name');
     const furiEl = document.getElementById('modal-member-furigana');
@@ -2583,296 +2442,6 @@ function renderDonorPartyComparison() {
         summaryEl.textContent = `表示対象: ${items.length} 政党・会派（区分: ${typeNote} / 政党名クリックで上段の詳細グラフを該当政党に切替）`;
     }
     syncUrlWithState();
-}
-
-/**
- * 個人・団体別 寄附先逆引き検索のフィルタ・集計・ソート
- */
-function filterDonorLookup(donors, query = '', donorType = 'all', sortBy = 'total_desc', membersList = null) {
-    const memberMap = buildMemberLookupMap(membersList);
-    const list = Array.isArray(donors) ? donors : [];
-    const q = String(query || '').normalize('NFKC').trim().toLowerCase();
-
-    const matched = [];
-    list.forEach(d => {
-        if (!d) return;
-        const dType = d.t || '個人';
-        if (donorType && donorType !== 'all' && dType !== donorType) return;
-
-        const partyMap = {};
-        const memAgg = {};
-        (d.gifts || []).forEach(g => {
-            if (!g) return;
-            const mid = String(g.mid || '');
-            const mem = memberMap[mid];
-            const memName = (mem && mem.name) ? mem.name : (mid ? `ID:${mid}` : '-');
-            const party = (mem && mem.party) ? mem.party : (g.party || '不明');
-            const amt = Number(g.amt) || 0;
-            if (amt <= 0) return;
-
-            partyMap[party] = (partyMap[party] || 0) + amt;
-            if (!memAgg[mid]) {
-                memAgg[mid] = { mid, name: memName, party, amount: 0, orgs: [] };
-            }
-            memAgg[mid].amount += amt;
-            if (g.org && !memAgg[mid].orgs.includes(g.org)) {
-                memAgg[mid].orgs.push(g.org);
-            }
-        });
-
-        const partyTotals = Object.entries(partyMap)
-            .map(([party, amount]) => ({ party, amount }))
-            .sort((a, b) => b.amount - a.amount);
-        const memberTotals = Object.values(memAgg).sort((a, b) => b.amount - a.amount);
-        if (memberTotals.length === 0) return;
-
-        if (q) {
-            const hay = [
-                d.n || '',
-                d.p || '',
-                d.o || '',
-                ...partyTotals.map(x => x.party),
-                ...memberTotals.map(x => `${x.name} ${x.orgs.join(' ')}`)
-            ].join(' ').normalize('NFKC').toLowerCase();
-            if (!hay.includes(q)) return;
-        }
-
-        matched.push({
-            donorKey: d.k || '',
-            donorType: dType,
-            donorName: d.n || '-',
-            prefecture: d.p || '不明',
-            occupation: d.o || 'その他・不明',
-            totalAmount: Number(d.total) || memberTotals.reduce((acc, m) => acc + m.amount, 0),
-            partyTotals,
-            memberTotals
-        });
-    });
-
-    matched.sort((a, b) => {
-        if (sortBy === 'members_desc') {
-            if (b.memberTotals.length !== a.memberTotals.length) {
-                return b.memberTotals.length - a.memberTotals.length;
-            }
-            return b.totalAmount - a.totalAmount;
-        }
-        if (sortBy === 'name_asc') {
-            return a.donorName.localeCompare(b.donorName, 'ja') || (b.totalAmount - a.totalAmount);
-        }
-        if (b.totalAmount !== a.totalAmount) return b.totalAmount - a.totalAmount;
-        return a.donorName.localeCompare(b.donorName, 'ja');
-    });
-
-    return matched;
-}
-
-function getDonorTypeBadgeClass(donorType) {
-    if (donorType === '個人') return 'donor-badge is-individual';
-    if (donorType === '政治団体') return 'donor-badge is-party-org';
-    return 'donor-badge is-corp';
-}
-
-/**
- * 個人・団体別 寄附先逆引きテーブルを描画
- */
-function renderDonorLookup() {
-    if (typeof document === 'undefined') return;
-    const tbody = document.querySelector('#donor-lookup-table tbody');
-    if (!tbody) return;
-
-    const searchEl = document.getElementById('donor-search-input');
-    const typeEl = document.getElementById('donor-lookup-type');
-    const sortEl = document.getElementById('donor-lookup-sort');
-    const infoEl = document.getElementById('donor-lookup-info');
-    const moreBtn = document.getElementById('donor-load-more-btn');
-
-    const query = searchEl ? (searchEl.value === 'all' ? '' : searchEl.value) : '';
-    const donorType = typeEl ? typeEl.value : 'all';
-    const sortBy = (sortEl && sortEl.value && sortEl.value !== 'all') ? sortEl.value : 'total_desc';
-
-    const matched = filterDonorLookup(seijishikinDonors, query, donorType, sortBy);
-    const visible = matched.slice(0, donorLookupVisibleLimit);
-
-    tbody.innerHTML = '';
-    const fragment = document.createDocumentFragment();
-
-    if (visible.length === 0) {
-        const tr = document.createElement('tr');
-        tr.innerHTML = `<td colspan="7">${escapeHtml('該当する寄附者データがありません。')}</td>`;
-        fragment.appendChild(tr);
-    } else {
-        visible.forEach(item => {
-            const tr = document.createElement('tr');
-            const badgeCls = getDonorTypeBadgeClass(item.donorType);
-
-            tr.innerHTML = `
-                <td><button type="button" class="member-name-btn donor-name-btn" data-donor-key="${escapeHtml(item.donorKey)}" title="寄附先の詳細を表示">${escapeHtml(item.donorName)}</button></td>
-                <td><span class="${escapeHtml(badgeCls)}">${escapeHtml(item.donorType)}</span></td>
-                <td>${escapeHtml(item.prefecture)}</td>
-                <td>${escapeHtml(item.occupation)}</td>
-                <td class="num-cell">${escapeHtml(formatYen(item.totalAmount))}</td>
-                <td class="num-cell">${escapeHtml(`${item.partyTotals.length}党`)}</td>
-                <td class="num-cell">${escapeHtml(`${item.memberTotals.length}名`)}</td>
-            `;
-            fragment.appendChild(tr);
-        });
-    }
-
-    if (fragment !== tbody) tbody.appendChild(fragment);
-    if (infoEl) {
-        infoEl.textContent = `表示: ${visible.length} 件 / 該当 ${matched.length} 件（全 ${seijishikinDonors.length} 件）`;
-    }
-    if (moreBtn) {
-        if (matched.length > visible.length) {
-            moreBtn.hidden = false;
-            if (moreBtn.removeAttribute) moreBtn.removeAttribute('hidden');
-            moreBtn.textContent = `さらに表示（残り ${matched.length - visible.length} 件）`;
-        } else {
-            moreBtn.hidden = true;
-            if (moreBtn.setAttribute) moreBtn.setAttribute('hidden', '');
-        }
-    }
-    syncUrlWithState();
-}
-
-/**
- * 寄附者詳細ポップアップモーダルを開く（政党別寄附額・政治家別寄附先一覧）
- */
-function openDonorModal(donorKey, requestedYear = null) {
-    if (typeof document === 'undefined') return;
-    const modal = document.getElementById('donor-detail-modal');
-    if (!modal) return;
-
-    const activeYear = (requestedYear && seijishikinYears[requestedYear]) ? requestedYear : currentFiscalYear;
-    const activeDonors = resolveDonorsForYear(activeYear) || seijishikinDonors;
-    const rawDonor = (activeDonors || []).find(d => String(d.k || '') === String(donorKey));
-    if (!rawDonor) return;
-
-    const agg = filterDonorLookup([rawDonor], '', 'all', 'total_desc')[0];
-    if (!agg) return;
-
-    activeDonorModalKey = String(donorKey);
-    activeMemberModalId = null;
-
-    const nameEl = document.getElementById('modal-donor-name');
-    const metaEl = document.getElementById('modal-donor-meta');
-    const bodyEl = document.getElementById('modal-donor-body');
-    const footerEl = document.getElementById('modal-donor-footer');
-
-    const yearDisplay = activeYear.endsWith('分') ? activeYear : `${activeYear}分`;
-    if (nameEl) nameEl.textContent = agg.donorName;
-    if (metaEl) metaEl.textContent = `${agg.donorType} / ${agg.prefecture} / ${yearDisplay}`;
-
-    const partyRowsHtml = agg.partyTotals.map(pt => `
-        <tr>
-            <td>${escapeHtml(pt.party)}</td>
-            <td class="num-cell">${escapeHtml(formatYen(pt.amount))}</td>
-        </tr>
-    `).join('');
-
-    const memberRowsHtml = agg.memberTotals.map(mt => `
-        <tr>
-            <td><button type="button" class="donor-member-link-btn" data-member-id="${escapeHtml(mt.mid)}" data-modal-year="${escapeHtml(activeYear)}" title="議員詳細を開く">${escapeHtml(mt.name)}</button></td>
-            <td>${escapeHtml(mt.party || '-')}</td>
-            <td>${escapeHtml((mt.orgs || []).join(' / ') || '-')}</td>
-            <td class="num-cell">${escapeHtml(formatYen(mt.amount))}</td>
-        </tr>
-    `).join('');
-
-    if (bodyEl) {
-        bodyEl.innerHTML = `
-            <dl class="modal-detail-grid">
-                <div class="modal-detail-item">
-                    <dt>区分</dt>
-                    <dd>${escapeHtml(agg.donorType)}</dd>
-                </div>
-                <div class="modal-detail-item">
-                    <dt>都道府県</dt>
-                    <dd>${escapeHtml(agg.prefecture)}</dd>
-                </div>
-                <div class="modal-detail-item">
-                    <dt>職業・種別</dt>
-                    <dd>${escapeHtml(agg.occupation)}</dd>
-                </div>
-                <div class="modal-detail-item">
-                    <dt>対象年度</dt>
-                    <dd>${escapeHtml(yearDisplay)}</dd>
-                </div>
-                <div class="modal-detail-item">
-                    <dt>寄附総額</dt>
-                    <dd>${escapeHtml(formatYen(agg.totalAmount))}</dd>
-                </div>
-                <div class="modal-detail-item">
-                    <dt>寄附先数</dt>
-                    <dd>${escapeHtml(`${agg.partyTotals.length}党 / ${agg.memberTotals.length}名`)}</dd>
-                </div>
-            </dl>
-
-            <section class="modal-finance-section">
-                <div class="modal-finance-header">
-                    <span class="modal-finance-title">政党別寄附額（${escapeHtml(yearDisplay)}）</span>
-                    <span class="modal-finance-sub">詳細住所非表示（市区町村以下非公開）</span>
-                </div>
-                <table class="modal-finance-table">
-                    <thead>
-                        <tr>
-                            <th>政党・会派</th>
-                            <th class="num-col">寄附額</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${partyRowsHtml}
-                    </tbody>
-                </table>
-            </section>
-
-            <section class="modal-finance-section">
-                <div class="modal-finance-header">
-                    <span class="modal-finance-title">政治家別寄附先一覧（${escapeHtml(yearDisplay)}・${escapeHtml(String(agg.memberTotals.length))}名）</span>
-                    <span class="modal-finance-sub">議員名クリックで詳細を表示</span>
-                </div>
-                <table class="modal-finance-table">
-                    <thead>
-                        <tr>
-                            <th>国会議員</th>
-                            <th>会派</th>
-                            <th>受領政治団体</th>
-                            <th class="num-col">寄附額</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${memberRowsHtml}
-                    </tbody>
-                </table>
-            </section>
-        `;
-    }
-
-    if (footerEl) {
-        footerEl.innerHTML = `
-            <span class="modal-source-note">※ 各国会議員関係政治団体の「(その7) 寄附の内訳」集計値です（個人情報保護のため詳細住所非表示）。</span>
-            <div class="modal-footer-actions">
-                <button type="button" class="modal-share-btn" data-share-action="copy">🔗 URLをコピー</button>
-            </div>
-        `;
-    }
-
-    if (modal.removeAttribute) modal.removeAttribute('hidden');
-    modal.hidden = false;
-    if (modal.classList && modal.classList.add) modal.classList.add('is-open');
-    syncUrlWithState();
-}
-
-function closeDonorModal() {
-    if (typeof document === 'undefined') return;
-    const wasOpen = activeDonorModalKey !== null;
-    activeDonorModalKey = null;
-    const modal = document.getElementById('donor-detail-modal');
-    if (!modal) return;
-    if (modal.setAttribute) modal.setAttribute('hidden', '');
-    modal.hidden = true;
-    if (modal.classList && modal.classList.remove) modal.classList.remove('is-open');
-    if (wasOpen) syncUrlWithState();
 }
 
 /**

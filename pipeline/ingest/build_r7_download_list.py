@@ -43,18 +43,9 @@ from pipeline.domain import (
 from pipeline.io_utils import atomic_write_csv as _atomic_write_csv
 from pipeline.io_utils import atomic_write_json
 
-# Windows環境におけるコンソール文字化け（CP932 / UTF-8）対策
-if sys.platform == 'win32':
-    if sys.stdout and hasattr(sys.stdout, 'reconfigure'):
-        try:
-            sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-        except Exception:
-            pass
-    if sys.stderr and hasattr(sys.stderr, 'reconfigure'):
-        try:
-            sys.stderr.reconfigure(encoding='utf-8', errors='replace')
-        except Exception:
-            pass
+from pipeline.io_utils import configure_utf8_stdio
+
+configure_utf8_stdio()
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEFAULT_REPORTS_ROOT = os.path.join(BASE_DIR, 'Reports')

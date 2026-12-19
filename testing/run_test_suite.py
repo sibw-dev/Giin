@@ -112,11 +112,11 @@ def run_gate1_static_checks():
             else:
                 print(f"  ✓ {label} 存在確認")
 
-        # 寄附者別 寄附先参照タブの非表示化確認 (Drop 65)
-        if not re.search(r'<button[^>]*id="tab-btn-donor-lookup"[^>]*\bhidden\b', html):
-            errors.append("index.html の tab-btn-donor-lookup ボタンに hidden 属性がありません")
+        # 寄附者別 寄附先参照タブ撤去確認 (Drop 98)
+        if 'tab-btn-donor-lookup' in html or 'donor-lookup-section' in html or 'donor-detail-modal' in html:
+            errors.append("index.html に撤去済みの donor-lookup / donor-detail-modal 要素が残存しています")
         else:
-            print("  ✓ 寄附者別 寄附先参照タブ (tab-btn-donor-lookup) 非表示確認")
+            print("  ✓ 寄附者別 寄附先参照タブ・モーダル撤去確認 (Drop 98)")
 
     # 1.4. _headers 検査 (pages.dev 検索インデックス防止)
     headers_path = os.path.join(ROOT_DIR, '_headers')

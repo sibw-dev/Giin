@@ -28,11 +28,6 @@ import time
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 import unicodedata
 
-if sys.platform == "win32":
-    if sys.stdout and hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    if sys.stderr and hasattr(sys.stderr, "reconfigure"):
-        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 _GIIN_ROOT = Path(__file__).resolve().parent.parent
 if str(_GIIN_ROOT) not in sys.path:
@@ -62,7 +57,8 @@ from pipeline.exporters import (
 )
 from pipeline.extractor import NdlOcrEngine, _looks_like_usable_text
 from pipeline.forms import parse_son1_cover_structured
-from pipeline.io_utils import atomic_write_json as _atomic_write_json
+from pipeline.io_utils import atomic_write_json as _atomic_write_json, configure_utf8_stdio as _configure_utf8_stdio
+_configure_utf8_stdio()
 from pipeline.io_utils import utc_now_iso as _utc_now
 from pipeline.paths import (
     get_default_abr_cache_db,
@@ -157,13 +153,7 @@ _TRIAGE_WORKER_ENGINE: Optional[NdlOcrEngine] = None
 
 def _triage_pool_init() -> None:
     global _TRIAGE_WORKER_ENGINE
-    if sys.platform == "win32":
-        for s in (sys.stdout, sys.stderr):
-            if s and hasattr(s, "reconfigure"):
-                try:
-                    s.reconfigure(encoding="utf-8", errors="replace")
-                except Exception:
-                    pass
+    _configure_utf8_stdio()
     _TRIAGE_WORKER_ENGINE = NdlOcrEngine(device="cpu", intra_threads=2)
 
 
@@ -734,7 +724,7 @@ def main() -> None:
             print("[STAGE 0] batch.db / abr_geocode_cache.db quick_check skipped (--stage4-only default; pass --full-health-check to run)", flush=True)
     stage_timings["stage0"] = round(time.perf_counter() - t_s0, 2)
 
-    prod_pub = _GIIN_ROOT / "data" / "political_funds_public.db"
+    prod_pub = get_default_public_db(_GIIN_ROOT)
     backup_dir = get_private_data_dir() / "backup_pre_ssot"
     if is_pilot:
         master_pub = str(work_dir / "political_funds_public.db")
@@ -762,7 +752,7 @@ def main() -> None:
         pass2_run_list = json.loads(pass2_manifest.read_text(encoding="utf-8")) if pass2_manifest.exists() else []
         records_cnt = 54946
         if Path(batch_db).exists():
-            c_b = sqlite3.connect(batch_db)
+            c_b = sqlite3.connect(batch_db, timeout=30.0)
             done_jobs = int(c_b.execute("SELECT COUNT(*) FROM page_jobs WHERE status='done'").fetchone()[0])
             skip_jobs = int(c_b.execute("SELECT COUNT(*) FROM page_jobs WHERE is_skipped=1").fetchone()[0])
             err_jobs = int(c_b.execute("SELECT COUNT(*) FROM page_jobs WHERE status='error'").fetchone()[0])

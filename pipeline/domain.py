@@ -16,7 +16,7 @@ from urllib.parse import unquote, urlparse
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-from pipeline.paths import get_default_base_db
+from pipeline.paths import get_default_base_db, get_default_public_db
 
 DEFAULT_BASE_DB_PATH = str(get_default_base_db())
 DEFAULT_DATA_JS = str(REPO_ROOT / "data.js")
@@ -26,7 +26,7 @@ DEFAULT_SUMMARY_JS_PATH = str(REPO_ROOT / "seijishikin_summary.js")
 DEFAULT_PAGES_CSV = str(REPO_ROOT / "data" / "r7_pages.csv")
 DEFAULT_PARTY_COLORS_JSON = str(REPO_ROOT / "pipeline" / "cleansing" / "dictionaries" / "party_colors.json")
 DEFAULT_PARTY_COLORS_JS = str(REPO_ROOT / "party_colors.js")
-DEFAULT_PUBLIC_DB_PATH = str(REPO_ROOT / "data" / "political_funds_public.db")
+DEFAULT_PUBLIC_DB_PATH = str(get_default_public_db())
 
 MIN_DELAY = 0.35
 
@@ -165,6 +165,10 @@ PREFECTURES: List[Tuple[str, str, str]] = [
 ]
 
 PREF_NAME_TO_CODE: Dict[str, str] = {name: code for code, name, _ in PREFECTURES}
+PREF_CODE_TO_NAME: Dict[str, str] = {code: name for code, name, _ in PREFECTURES if code != "00"}
+PREF_NAME_TO_JIS_CODE: Dict[str, str] = {name: code for code, name, _ in PREFECTURES if code != "00"}
+PREFECTURE_NAMES: Tuple[str, ...] = tuple(name for code, name, _ in PREFECTURES if code != "00")
+PREFECTURE_NAMES_BY_LEN: Tuple[str, ...] = tuple(sorted(PREFECTURE_NAMES, key=len, reverse=True))
 
 MECE_4_ORG_CATEGORIES = frozenset(
     {
@@ -292,14 +296,8 @@ def has_column(conn: sqlite3.Connection, table: str, column: str) -> bool:
     return column in cols
 
 
-_has_column = has_column
-
-
 def norm_org_lookup_key(name: str) -> str:
     return re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", name or "")).strip()
-
-
-_norm_org_lookup_key = norm_org_lookup_key
 
 
 def infer_party_from_text(text: str) -> Tuple[Optional[str], str]:
@@ -311,9 +309,6 @@ def infer_party_from_text(text: str) -> Tuple[Optional[str], str]:
             if kw in s:
                 return party_name, kw
     return None, ""
-
-
-_infer_party_from_text = infer_party_from_text
 
 
 def normalize_fiscal_year(label: Optional[str], default: str = "R7") -> str:
@@ -335,9 +330,6 @@ def normalize_fiscal_year(label: Optional[str], default: str = "R7") -> str:
     return text
 
 
-_normalize_fiscal_year = normalize_fiscal_year
-
-
 def resolve_pref_code(name: Optional[str], default: Optional[str] = None) -> Optional[str]:
     """都道府県名または '総務省'/'全国' を pref_code ('00'..'47') へ変換する。"""
     s = (name or "").strip()
@@ -348,9 +340,6 @@ def resolve_pref_code(name: Optional[str], default: Optional[str] = None) -> Opt
     if s in PREF_NAME_TO_CODE:
         return PREF_NAME_TO_CODE[s]
     return default
-
-
-_resolve_pref_code = resolve_pref_code
 
 
 def extract_pdf_filename(local_pdf_path: Optional[str], pdf_url: Optional[str] = None) -> str:

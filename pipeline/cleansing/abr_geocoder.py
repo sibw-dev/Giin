@@ -534,7 +534,7 @@ class AbrGeocoderResolver:
             parent = os.path.dirname(os.path.abspath(self.cache_db_path))
             if parent:
                 os.makedirs(parent, exist_ok=True)
-        conn = sqlite3.connect(self.cache_db_path)
+        conn = sqlite3.connect(self.cache_db_path, timeout=30.0)
         conn.execute("PRAGMA journal_mode = WAL;")
         conn.execute(
             """

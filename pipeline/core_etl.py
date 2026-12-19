@@ -42,17 +42,17 @@ from .entity_id.registry import (
 from .entity_id.validator import is_valid_entity_id
 from .io_utils import utc_now_iso as _utc_now
 from .org_matching import (
-    _clean_listed_org_name,
-    _compute_report_verified_status,
-    _infer_donor_type,
-    _load_entity_alias_cache,
-    _load_seijishikin_overrides_map,
-    _load_soumu_index_meta_lookup,
-    _match_member_candidates_from_cover,
-    _norm_person_key,
-    _normalize_expense_category,
-    _resolve_entity_id_cached,
-    _strip_benchmark_suffix_filename,
+    clean_listed_org_name,
+    compute_report_verified_status,
+    infer_donor_type,
+    load_entity_alias_cache,
+    load_seijishikin_overrides_map,
+    load_soumu_index_meta_lookup,
+    match_member_candidates_from_cover,
+    norm_person_key,
+    normalize_expense_category,
+    resolve_entity_id_cached,
+    strip_benchmark_suffix_filename,
     build_political_org_reconcile_key,
     infer_org_category_and_clause,
     infer_org_classification,
@@ -865,7 +865,7 @@ class _EntityIndex:
         self.indiv_pub: Dict[Tuple[str, str, str], str] = {}
         self.known_eids: Set[str] = set()
 
-        has_priv = pfdb._has_column(conn, "entities", "private_address_key")
+        has_priv = pfdb.has_column(conn, "entities", "private_address_key")
         priv_sel = "COALESCE(private_address_key, '')" if has_priv else "''"
         rows = conn.execute(
             f"""
@@ -899,7 +899,7 @@ class _EntityIndex:
         pref_code: str = "00",
     ) -> str:
         """Return a valid 13-char entity_id, allocating one into entities/entity_clusters if absent."""
-        cand = _resolve_entity_id_cached(raw_eid, alias_map) if raw_eid else ""
+        cand = resolve_entity_id_cached(raw_eid, alias_map) if raw_eid else ""
         if cand and is_valid_entity_id(cand) and cand in self.known_eids:
             return cand
 
@@ -1020,7 +1020,7 @@ def _sync_core_source_urls(conn: sqlite3.Connection, pages_csv_path: Optional[st
     rows_to_upsert: List[Tuple[str, str, str, str, str, str, str]] = []
     with open(pages_csv_path, "r", encoding="utf-8-sig") as f:
         for r in csv.DictReader(f):
-            pref_code = pfdb._resolve_pref_code(r.get("都道府県"))
+            pref_code = pfdb.resolve_pref_code(r.get("都道府県"))
             url = (r.get("URL") or "").strip()
             if not pref_code or not url:
                 continue
@@ -1028,7 +1028,7 @@ def _sync_core_source_urls(conn: sqlite3.Connection, pages_csv_path: Optional[st
             try:
                 fy = keys.fiscal_year_code(raw_fy) if raw_fy else "R7"
             except ValueError:
-                fy = pfdb._normalize_fiscal_year(raw_fy, default="R7")
+                fy = pfdb.normalize_fiscal_year(raw_fy, default="R7")
             rows_to_upsert.append(
                 (
                     pref_code,
@@ -1085,7 +1085,7 @@ def _sync_core_politicians(conn: sqlite3.Connection, data_js_path: Optional[str]
             continue
         house = (mem.get("house") or "").strip()
         office_type = f"{house}議員" if house in ("衆議院", "参議院") else house
-        pref_code = pfdb._resolve_pref_code(mem.get("birthplace"), default="00") or "00"
+        pref_code = pfdb.resolve_pref_code(mem.get("birthplace"), default="00") or "00"
         eid = existing_by_dmid.get(member_id)
         if not eid:
             cl = _clean_name_cached(name)
@@ -1209,9 +1209,9 @@ def _build_core_politician_lookup(
         furi = unicodedata.normalize("NFKC", raw_furi).strip()
         nm_parts = nm.split()
         furi_parts = furi.split()
-        norm_nm = _norm_person_key(nm)
+        norm_nm = norm_person_key(nm)
         aliases = {a for a in (cname, norm_nm) if a}
-        aliases_norm = {_norm_person_key(a) for a in aliases if a}
+        aliases_norm = {norm_person_key(a) for a in aliases if a}
         politician_meta[idx] = {
             "pid": idx,
             "dmid": dmid,
@@ -1242,7 +1242,7 @@ def _build_core_politician_lookup(
             kanji_keys.append((comp_k, pid, str(entry.get("house") or "")))
             seen_key_pid.add((comp_k, pid))
         if pid in politician_meta:
-            nk = _norm_person_key(key)
+            nk = norm_person_key(key)
             if comp_k:
                 politician_meta[pid]["aliases"].add(comp_k)
             if nk:
@@ -1254,6 +1254,109 @@ def _build_core_politician_lookup(
 
 def _load_pref_hint_lookup() -> Dict[str, str]:
     return {code: name for code, name, _ in pfdb.PREFECTURES if code != "00"}
+
+
+def _reset_and_drop_core_indexes(conn: sqlite3.Connection) -> None:
+    """Drop secondary indexes inside the active transaction and clear core_* tables before bulk rebuild."""
+    for idx_name in CORE_INDEX_NAMES:
+        conn.execute(f"DROP INDEX IF EXISTS {idx_name}")
+    conn.execute("DELETE FROM core_inter_org_reconciliation")
+    conn.execute("DELETE FROM core_income_lines")
+    conn.execute("DELETE FROM core_expense_lines")
+    conn.execute("DELETE FROM core_org_politician_links")
+    conn.execute("DELETE FROM core_org_party_links")
+    conn.execute("DELETE FROM core_reports")
+    conn.execute("DELETE FROM core_organizations")
+
+
+def _insert_core_orgs_and_links(
+    conn: sqlite3.Connection,
+    org_map: Dict[str, Tuple[Any, ...]],
+    pol_link_rows: Dict[Tuple[Any, ...], Tuple[Any, ...]],
+    party_link_rows: Dict[Tuple[Any, ...], Tuple[Any, ...]],
+    stats: Dict[str, Any],
+) -> None:
+    """Bulk-insert organizations and politician/party links into core_* tables."""
+    org_rows_list = list(org_map.values())
+    conn.executemany(
+        """
+        INSERT INTO core_organizations(
+            entity_id, org_name, org_category, law_clause,
+            is_fund_management_org, is_diet_member_related_org,
+            representative_name, treasurer_name, pref_code, source_pdf_name, org_source_pdf_name
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        org_rows_list,
+    )
+    stats["organizations"] = len(org_rows_list)
+
+    if pol_link_rows:
+        conn.executemany(
+            """
+            INSERT INTO core_org_politician_links(
+                org_entity_id, politician_entity_id, fiscal_year, is_primary,
+                match_status, ocr_verified, source_candidate_name, source_pdf_name, org_source_pdf_name
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            list(pol_link_rows.values()),
+        )
+        stats["politician_links"] = len(pol_link_rows)
+
+    if party_link_rows:
+        conn.executemany(
+            """
+            INSERT INTO core_org_party_links(
+                org_entity_id, party_entity_id, is_headquarters, link_source, confidence, matched_rule, is_verified
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            list(party_link_rows.values()),
+        )
+        stats["party_links"] = len(party_link_rows)
+
+
+def _finalize_core_postprocess_and_indexes(
+    conn: sqlite3.Connection,
+    org_map: Dict[str, Tuple[Any, ...]],
+    pending_org_merges: List[Tuple[str, str]],
+    party_eid_by_name: Dict[str, str],
+    norm_fys: Sequence[str],
+    pre_entity_count: int,
+    stats: Dict[str, Any],
+) -> None:
+    """Clean entity canonical names, sync clusters, run reconciliations, and rebuild secondary indexes."""
+    now_ent_ts = _utc_now()
+    ent_canon_now = {
+        str(r[0]): str(r[1] or "")
+        for r in conn.execute("SELECT entity_id, canonical_name FROM entities WHERE entity_type = 'political_org'").fetchall()
+    }
+    org_name_updates = [
+        (tup[1], normalize_compact_text(tup[1]), now_ent_ts, eid)
+        for eid, tup in org_map.items()
+        if eid in ent_canon_now and ent_canon_now.get(eid) != tup[1]
+    ]
+    if org_name_updates:
+        conn.executemany(
+            "UPDATE entities SET canonical_name = ?, entity_key = ?, updated_at = ? WHERE entity_id = ?",
+            org_name_updates,
+        )
+
+    sync_clusters_from_entities(conn)
+    stats["political_org_reconcile"] = reconcile_political_org_clusters(
+        conn,
+        org_map=org_map,
+        pending_org_merges=pending_org_merges,
+    )
+    stats["individual_politician_reconcile"] = reconcile_individual_politician_clusters(conn)
+    stats["counterparty_party_links_added"] = add_counterparty_party_links(conn, party_eid_by_name)
+    stats["inter_org_reconciliation"] = build_inter_org_reconciliation(
+        conn,
+        fiscal_year=norm_fys[0] if len(norm_fys) == 1 else "R7",
+    )
+    for idx_sql in CORE_INDEX_STATEMENTS:
+        conn.execute(idx_sql)
+    post_entity_count = int(conn.execute("SELECT COUNT(*) FROM entities").fetchone()[0])
+    stats["pre_entity_count"] = pre_entity_count
+    stats["post_entity_count"] = post_entity_count
 
 
 def build_core(
@@ -1318,7 +1421,7 @@ def build_core(
         from .mic_registry import load_mic_registry
 
         mic_registry = load_mic_registry()
-        seijishikin_overrides_map = _load_seijishikin_overrides_map(overrides_dir)
+        seijishikin_overrides_map = load_seijishikin_overrides_map(overrides_dir)
         donor_override_resolver = dnn.DonorDictionaryResolver(
             org_dict={},
             alias_dict=dnn.load_donor_aliases(),
@@ -1342,16 +1445,8 @@ def build_core(
 
             # Purge core_* rows for non-target fiscal years (drops R6 cleanly) & target years before rebuild
             # Drop secondary indexes inside the transaction (using execute, never executescript) for bulk rebuild speed
-            for idx_name in CORE_INDEX_NAMES:
-                conn.execute(f"DROP INDEX IF EXISTS {idx_name}")
+            _reset_and_drop_core_indexes(conn)
             ph_fy = ",".join("?" for _ in norm_fys)
-            conn.execute("DELETE FROM core_inter_org_reconciliation")
-            conn.execute("DELETE FROM core_income_lines")
-            conn.execute("DELETE FROM core_expense_lines")
-            conn.execute("DELETE FROM core_org_politician_links")
-            conn.execute("DELETE FROM core_org_party_links")
-            conn.execute("DELETE FROM core_reports")
-            conn.execute("DELETE FROM core_organizations")
 
             member_db, by_dmid, by_compact_name, kanji_keys, pol_meta, pid_to_eid = _build_core_politician_lookup(
                 conn, member_db_path=member_db_path
@@ -1361,16 +1456,16 @@ def build_core(
                 for nk in pinfo.get("aliases_norm") or ():
                     if nk and nk not in norm_to_pid:
                         norm_to_pid[nk] = pid_k
-            kanji_keys_norm = [(_norm_person_key(kn), kp, kh) for kn, kp, kh in kanji_keys]
+            kanji_keys_norm = [(norm_person_key(kn), kp, kh) for kn, kp, kh in kanji_keys]
             exact_norm_names = set(norm_to_pid.keys())
             if len(pol_meta) >= 50:
-                index_meta_by_pdf, non_incumbent_names = _load_soumu_index_meta_lookup(
+                index_meta_by_pdf, non_incumbent_names = load_soumu_index_meta_lookup(
                     member_db, by_dmid, exact_norm_names
                 )
             else:
                 index_meta_by_pdf, non_incumbent_names = {}, set()
 
-            alias_cache = _load_entity_alias_cache(conn)
+            alias_cache = load_entity_alias_cache(conn)
             entity_idx = _EntityIndex(conn)
 
             # Bulk-load L0/L1 tables into memory dicts keyed by report_uid
@@ -1443,7 +1538,7 @@ def build_core(
                 try:
                     norm_fy = keys.fiscal_year_code(raw_fy)
                 except ValueError:
-                    norm_fy = pfdb._normalize_fiscal_year(raw_fy, default="R7")
+                    norm_fy = pfdb.normalize_fiscal_year(raw_fy, default="R7")
                 if norm_fy not in norm_fys:
                     continue
                 if int(sr.get("is_active") or 0) != 1:
@@ -1464,7 +1559,7 @@ def build_core(
                     or (cov.get("org_name_raw") if cov else None)
                     or ""
                 )
-                org_name = _clean_listed_org_name(raw_org_cand)
+                org_name = clean_listed_org_name(raw_org_cand)
                 if not org_name:
                     continue
                 pref_code = str(sr.get("pref_code") or "00").zfill(2)
@@ -1499,7 +1594,7 @@ def build_core(
                     if op:
                         cand_pdf_names.append(op)
 
-                pol_matches = _match_member_candidates_from_cover(
+                pol_matches = match_member_candidates_from_cover(
                     cov,
                     org_name,
                     member_db,
@@ -1528,7 +1623,7 @@ def build_core(
                 trs_name = str(sr.get("treasurer_name_raw") or (cov.get("treasurer_name_raw") if cov else "") or "").strip()
 
                 raw_org_eid = str(sr.get("org_entity_id") or "").strip()
-                org_eid = _resolve_entity_id_cached(raw_org_eid, alias_cache) if raw_org_eid else ""
+                org_eid = resolve_entity_id_cached(raw_org_eid, alias_cache) if raw_org_eid else ""
                 if not org_eid or not is_valid_entity_id(org_eid):
                     org_eid = entity_idx.ensure_counterparty(
                         raw_eid="",
@@ -1590,12 +1685,12 @@ def build_core(
                         org_src_pdf,
                     )
                     org_eids_active.add(org_eid)
-                org_eid_by_name_key.setdefault(pfdb._norm_org_lookup_key(org_name), org_eid)
-                norm_onm = pfdb._norm_org_lookup_key(dnn.normalize_org_or_corp_name(org_name, "政治団体"))
+                org_eid_by_name_key.setdefault(pfdb.norm_org_lookup_key(org_name), org_eid)
+                norm_onm = pfdb.norm_org_lookup_key(dnn.normalize_org_or_corp_name(org_name, "政治団体"))
                 if norm_onm:
                     org_eid_by_name_key.setdefault(norm_onm, org_eid)
 
-                verified_status = _compute_report_verified_status(sr)
+                verified_status = compute_report_verified_status(sr)
                 for idx_m, (pid_m, mstatus, cand_nm) in enumerate(pol_matches):
                     pol_eid = pid_to_eid[pid_m]
                     lk = (org_eid, pol_eid, norm_fy)
@@ -1623,18 +1718,18 @@ def build_core(
                         party_link_rows[(org_eid, party_eid)] = (org_eid, party_eid, 1, "headquarters_exact", 1.0, f"hq:{org_name}", 1)
                     stats["hq_links"] += 1
                 else:
-                    p_cat, kw_cat = pfdb._infer_party_from_text(org_cat)
+                    p_cat, kw_cat = pfdb.infer_party_from_text(org_cat)
                     if p_cat and p_cat in party_eid_by_name:
                         party_eid = party_eid_by_name[p_cat]
                         party_link_rows.setdefault((org_eid, party_eid), (org_eid, party_eid, 0, "org_category", 0.90, f"org_category:{kw_cat}", 0))
                     else:
-                        p_nm, kw_nm = pfdb._infer_party_from_text(org_name)
+                        p_nm, kw_nm = pfdb.infer_party_from_text(org_name)
                         if p_nm and p_nm in party_eid_by_name:
                             party_eid = party_eid_by_name[p_nm]
                             party_link_rows.setdefault((org_eid, party_eid), (org_eid, party_eid, 0, "org_name_match", 0.85, f"org_name:{kw_nm}", 0))
 
-                fn_a = _strip_benchmark_suffix_filename(src_pdf)
-                fn_b = _strip_benchmark_suffix_filename(org_src_pdf)
+                fn_a = strip_benchmark_suffix_filename(src_pdf)
+                fn_b = strip_benchmark_suffix_filename(org_src_pdf)
                 ov_match = (
                     seijishikin_overrides_map.get((norm_fy, f"uid:{uid}"))
                     or seijishikin_overrides_map.get((norm_fy, fn_a))
@@ -1659,41 +1754,7 @@ def build_core(
                 eligible_items.append((uid, sr, org_eid, org_name, pref_code, norm_fy, pdf_url, local_pdf, src_pdf))
 
             # Insert organizations & links
-            org_rows_list = list(org_map.values())
-            conn.executemany(
-                """
-                INSERT INTO core_organizations(
-                    entity_id, org_name, org_category, law_clause,
-                    is_fund_management_org, is_diet_member_related_org,
-                    representative_name, treasurer_name, pref_code, source_pdf_name, org_source_pdf_name
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                org_rows_list,
-            )
-            stats["organizations"] = len(org_rows_list)
-
-            if pol_link_rows:
-                conn.executemany(
-                    """
-                    INSERT INTO core_org_politician_links(
-                        org_entity_id, politician_entity_id, fiscal_year, is_primary,
-                        match_status, ocr_verified, source_candidate_name, source_pdf_name, org_source_pdf_name
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    list(pol_link_rows.values()),
-                )
-                stats["politician_links"] = len(pol_link_rows)
-
-            if party_link_rows:
-                conn.executemany(
-                    """
-                    INSERT INTO core_org_party_links(
-                        org_entity_id, party_entity_id, is_headquarters, link_source, confidence, matched_rule, is_verified
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    list(party_link_rows.values()),
-                )
-                stats["party_links"] = len(party_link_rows)
+            _insert_core_orgs_and_links(conn, org_map, pol_link_rows, party_link_rows, stats)
 
             # Build reports & income/expense detail rows in batched chunks
             report_rows_batch: List[Tuple[Any, ...]] = []
@@ -1730,7 +1791,7 @@ def build_core(
                 org_src_pdf = pfdb.extract_org_pdf_filename(pdf_url, local_pdf) or src_pdf
                 fy_label = keys.fiscal_year_label(norm_fy)
                 report_pref_name = pref_name_by_code.get(pref_code, "")
-                verified_status = _compute_report_verified_status(sr)
+                verified_status = compute_report_verified_status(sr)
                 if str(sr.get("verified_status") or "") == "manual_verified":
                     verified_status = "manual_verified"
 
@@ -1740,8 +1801,8 @@ def build_core(
                     raw_nm = str(r7.get("donor_name_raw") or "").strip()
                     cl_nm = str(r7.get("cleaned_name") or raw_nm).strip()
                     raw_eid = str(r7.get("entity_id") or "").strip()
-                    res_eid = _resolve_entity_id_cached(raw_eid, alias_cache) if raw_eid else ""
-                    dtype = _infer_donor_type(r7.get("donor_category"), res_eid, cl_nm or raw_nm)
+                    res_eid = resolve_entity_id_cached(raw_eid, alias_cache) if raw_eid else ""
+                    dtype = infer_donor_type(r7.get("donor_category"), res_eid, cl_nm or raw_nm)
                     income_candidates.append(
                         (
                             7, r7, dtype, dtype, raw_nm, cl_nm,
@@ -1756,7 +1817,7 @@ def build_core(
                     raw_nm = str(r5.get("grantor_name_raw") or "").strip()
                     cl_nm = str(r5.get("cleaned_name") or raw_nm).strip()
                     raw_eid = str(r5.get("entity_id") or "").strip()
-                    res_eid = _resolve_entity_id_cached(raw_eid, alias_cache) if raw_eid else ""
+                    res_eid = resolve_entity_id_cached(raw_eid, alias_cache) if raw_eid else ""
                     income_candidates.append(
                         (
                             5, r5, "政治団体", "交付金", raw_nm, cl_nm,
@@ -1778,8 +1839,8 @@ def build_core(
                         raw_nm = str(pr.get(name_col) or "").strip()
                         cl_nm = str(pr.get("cleaned_name") or raw_nm).strip()
                         raw_eid = str(pr.get("entity_id") or "").strip()
-                        res_eid = _resolve_entity_id_cached(raw_eid, alias_cache) if raw_eid else ""
-                        dtype = _infer_donor_type(stat_cat, res_eid, cl_nm or raw_nm)
+                        res_eid = resolve_entity_id_cached(raw_eid, alias_cache) if raw_eid else ""
+                        dtype = infer_donor_type(stat_cat, res_eid, cl_nm or raw_nm)
                         income_candidates.append(
                             (
                                 p_form_no, pr, dtype, p_cat_label, raw_nm, cl_nm,
@@ -1853,7 +1914,7 @@ def build_core(
                         donor_type=dtype_eff,
                         recipient_org_name=org_name,
                         recipient_pref_code=pref_code,
-                        source_pdf_name=_strip_benchmark_suffix_filename(src_pdf) or src_pdf,
+                        source_pdf_name=strip_benchmark_suffix_filename(src_pdf) or src_pdf,
                     )
                     if ov_donor.get("resolution_method") == "override" and ov_donor.get("donor_name"):
                         donor_name = str(ov_donor["donor_name"]).strip()
@@ -1872,7 +1933,7 @@ def build_core(
                         stats["synthetic_unknown_aggregates"] += 1
                     else:
                         is_other = 0
-                        dtype = _infer_donor_type(dtype_eff, eff_raw_eid, donor_name)
+                        dtype = infer_donor_type(dtype_eff, eff_raw_eid, donor_name)
                         occ_raw_clean = occ_in if dtype == "個人" else ""
                         occ_cat = pfdb.normalize_occupation(occ_raw_clean, dtype)
                         had_valid = bool(eff_raw_eid and is_valid_entity_id(eff_raw_eid) and eff_raw_eid in entity_idx.known_eids)
@@ -1939,7 +2000,7 @@ def build_core(
                         ak_e = _norm_ditto_addr_key(ra_e)
                         bn_e = _strip_attached_ditto_noise(str(er.get("cleaned_name") or er.get(e_ncol) or ""))
                         if p_no_e >= 0 and len(ak_e) >= 5 and bn_e and not _is_ditto_token(bn_e) and not _is_subtotal_leak_name(bn_e) and not _is_generic_unknown_name(bn_e):
-                            re_e = _resolve_entity_id_cached(str(er.get("entity_id") or "").strip(), alias_cache) if er.get("entity_id") else ""
+                            re_e = resolve_entity_id_cached(str(er.get("entity_id") or "").strip(), alias_cache) if er.get("entity_id") else ""
                             b_map = _exp_addr_buckets.setdefault((e_fno, p_no_e, ak_e), {})
                             b_map.setdefault(bn_e, (bn_e, ra_e, str(er.get("prefecture") or "").strip(), re_e))
                 exp_same_page_unique_addr: Dict[Tuple[int, int, str], Tuple[str, str, str, str]] = {
@@ -2003,9 +2064,9 @@ def build_core(
                             rec_org_eid = eff_raw_eid
                         else:
                             rec_org_eid = (
-                                org_eid_by_name_key.get(pfdb._norm_org_lookup_key(b_payee))
+                                org_eid_by_name_key.get(pfdb.norm_org_lookup_key(b_payee))
                                 or org_eid_by_name_key.get(
-                                    pfdb._norm_org_lookup_key(dnn.normalize_org_or_corp_name(b_payee, "政治団体"))
+                                    pfdb.norm_org_lookup_key(dnn.normalize_org_or_corp_name(b_payee, "政治団体"))
                                 )
                                 or ""
                             )
@@ -2090,10 +2151,10 @@ def build_core(
                         stats["expense_other_aggregates"] += 1
 
                 for r14 in f14_by_uid.get(uid, ()):
-                    cat14 = _normalize_expense_category("経常経費", r14.get("item_category"))
+                    cat14 = normalize_expense_category("経常経費", r14.get("item_category"))
                     is_oth = r14.get("row_kind") == "other_aggregate"
                     raw_eid = str(r14.get("entity_id") or "").strip()
-                    res_eid = _resolve_entity_id_cached(raw_eid, alias_cache) if (raw_eid and not is_oth) else ""
+                    res_eid = resolve_entity_id_cached(raw_eid, alias_cache) if (raw_eid and not is_oth) else ""
                     _append_expense(
                         line_uid=keys.make_line_uid(uid, 14, int(r14["id"])),
                         file_id=int(r14["file_id"]) if r14.get("file_id") is not None else None,
@@ -2113,11 +2174,11 @@ def build_core(
                     )
 
                 for r15 in f15_by_uid.get(uid, ()):
-                    cat15 = _normalize_expense_category("政治活動費", r15.get("item_category"))
+                    cat15 = normalize_expense_category("政治活動費", r15.get("item_category"))
                     sub15 = str(r15.get("sub_category") or cat15)
                     is_oth = r15.get("row_kind") == "other_aggregate"
                     raw_eid = str(r15.get("entity_id") or "").strip()
-                    res_eid = _resolve_entity_id_cached(raw_eid, alias_cache) if (raw_eid and not is_oth) else ""
+                    res_eid = resolve_entity_id_cached(raw_eid, alias_cache) if (raw_eid and not is_oth) else ""
                     _append_expense(
                         line_uid=keys.make_line_uid(uid, 15, int(r15["id"])),
                         file_id=int(r15["file_id"]) if r15.get("file_id") is not None else None,
@@ -2138,7 +2199,7 @@ def build_core(
 
                 for r16 in f16_by_uid.get(uid, ()):
                     raw_eid = str(r16.get("entity_id") or "").strip()
-                    res_eid = _resolve_entity_id_cached(raw_eid, alias_cache) if raw_eid else ""
+                    res_eid = resolve_entity_id_cached(raw_eid, alias_cache) if raw_eid else ""
                     _append_expense(
                         line_uid=keys.make_line_uid(uid, 16, int(r16["id"])),
                         file_id=int(r16["file_id"]) if r16.get("file_id") is not None else None,
@@ -2411,40 +2472,16 @@ def build_core(
                     expense_rows_batch,
                 )
 
-            # Update dirty canonical_name / entity_key on filing org entities (e.g. '1014_...', '_11teiki07_1')
-            now_ent_ts = _utc_now()
-            ent_canon_now = {
-                str(r[0]): str(r[1] or "")
-                for r in conn.execute("SELECT entity_id, canonical_name FROM entities WHERE entity_type = 'political_org'").fetchall()
-            }
-            org_name_updates = [
-                (tup[1], normalize_compact_text(tup[1]), now_ent_ts, eid)
-                for eid, tup in org_map.items()
-                if eid in ent_canon_now and ent_canon_now.get(eid) != tup[1]
-            ]
-            if org_name_updates:
-                conn.executemany(
-                    "UPDATE entities SET canonical_name = ?, entity_key = ?, updated_at = ? WHERE entity_id = ?",
-                    org_name_updates,
-                )
-
-            sync_clusters_from_entities(conn)
-            stats["political_org_reconcile"] = reconcile_political_org_clusters(
+            # Post-process canonical names, cluster reconciliations, and rebuild secondary indexes
+            _finalize_core_postprocess_and_indexes(
                 conn,
                 org_map=org_map,
                 pending_org_merges=pending_org_merges,
+                party_eid_by_name=party_eid_by_name,
+                norm_fys=norm_fys,
+                pre_entity_count=pre_entity_count,
+                stats=stats,
             )
-            stats["individual_politician_reconcile"] = reconcile_individual_politician_clusters(conn)
-            stats["counterparty_party_links_added"] = add_counterparty_party_links(conn, party_eid_by_name)
-            stats["inter_org_reconciliation"] = build_inter_org_reconciliation(
-                conn,
-                fiscal_year=norm_fys[0] if len(norm_fys) == 1 else "R7",
-            )
-            for idx_sql in CORE_INDEX_STATEMENTS:
-                conn.execute(idx_sql)
-            post_entity_count = int(conn.execute("SELECT COUNT(*) FROM entities").fetchone()[0])
-            stats["pre_entity_count"] = pre_entity_count
-            stats["post_entity_count"] = post_entity_count
 
         if conn.in_transaction:
             _run_in_tx()

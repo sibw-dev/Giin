@@ -204,10 +204,14 @@ UI の視認性・レイアウト整合・探索性を段階的に改善する�
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 95）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 99）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 99** | 2026-12-20 | **`[DP]` 巨大モジュール分割（`pipeline/forms/` 7サブモジュール・`pipeline/base_db/` 8サブモジュール・`core_etl.build_core()` フェーズ抽出）(`CR-RF-04` / Track 完了)** |
+| **Drop 98** | 2026-12-20 | **`[GI]` 非表示タブ `donor-lookup`・`donor-detail-modal` の HTML/CSS/JS/テスト完全撤去と `app.js` 整理 (`-431`行) (`CR-RF-03`)** |
+| **Drop 97** | 2026-12-20 | **`[DP]`/`[GI]` 共通基盤統一（収支内訳SQL・47都道府県定数・`paths.py`/`io_utils.py`・全SQLite `timeout=30.0`・UTF-8 stdio・`load_party_colors_js` 改名）(`CR-RF-02`)** |
+| **Drop 96** | 2026-12-20 | **`[DP]` デッドコード2件削除・旧互換エイリアス16件撤去・重複OCRグリッドヘルパー共通化・単発修復スクリプト7件の `scripts/oneoff/` 隔離 (`CR-RF-01`)** |
 | **Drop 95** | 2026-12-19 | **`[DP]`/`[FM]` 3種別（`政党`・`政治資金団体`・`第18条の2第1項`）の「データ調整中」完全ゼロ化（汎用 L2 Pattern J/K 修復＋27件原本PDF目視確定・ローカル反映）** |
 | **Drop 94** | 2026-12-19 | **`[DP]`/`[FM]` 目視レビュー（83件）横断品質改善 Wave 1〜3 完了（和文空白除去・ノイズ遮断・政党リンク・議員統合・重度誤読8件統合・確定値反映・FundMesh ローカル再同期）** |
 | **Drop 93** | 2026-12-19 | **`[DP]` Stage 4 再構築高速化（副次インデックス後構築・正規化キャッシュ・6種並列エクスポート・`DISTINCT`監査）& `repair_split_address_occupation` `--stage4-only` 既定スキップ化 (`perf/stage4-rebuild-optimization`)** |
@@ -306,6 +310,38 @@ UI の視認性・レイアウト整合・探索性を段階的に改善する�
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 99】`[DP]` 巨大モジュール分割（`pipeline/forms/`, `pipeline/base_db/`, `core_etl.build_core()`）(`CR-RF-04`・Track完了)（2026-12-20）
+- **主な変更対象**: `pipeline/forms/`（7サブモジュール＋`__init__.py`、`pipeline/forms.py` 廃止）, `pipeline/base_db/`（8サブモジュール＋`__init__.py`、`pipeline/base_db.py` 廃止）, `pipeline/core_etl.py`, `Drops.md`
+- **到達成果・定量数値**:
+  1. `pipeline/forms.py`（4,827L）を非循環 DAG 7 サブモジュール（`classifier`, `amount_cells`, `legacy`, `details`, `cover`, `summary`, `assets`）へ分割し、`__init__.py` にて全 76 定義シンボルを再エクスポート（`classifier.py` の `form_specs.json` パス深度補正済み）。
+  2. `pipeline/base_db.py`（6,774L）を非循環 DAG 8 サブモジュール（`schema`, `metadata`, `reconcile_donations`, `inserters`, `reconcile_summary`, `reconcile_cross_form`, `sync`, `exports`）へ分割し、`__init__.py` にて全 80 定義シンボルを再エクスポート（`metadata.py` の `parents[2]` 補正済み、`sync.py` は `pipeline.base_db._reconcile_report_cross_forms` 経由でモック互換維持）。
+  3. `pipeline/core_etl.py:build_core()` の前処理（インデックス削除＋テーブル初期化）・組織/リンク投入・後処理（名称更新・名寄せ・突合・インデックス再構築）を 3 つのプライベートヘルパー関数へ抽出。
+  4. 本 Drop をもって `Track [Codebase-Refactoring-And-Modularization]`（`CR-RF-01`〜`04` → Drop 96〜99）を完了・アーカイブ化。
+
+### 【Drop 98】`[GI]` 非表示タブ `donor-lookup`・`donor-detail-modal` 撤去と `app.js` 整理 (`CR-RF-03`)（2026-12-20）
+- **主な変更対象**: `index.html`, `style.css`, `app.js`, `testing/giin/test_render_runtime.js`, `testing/run_test_suite.py`, `Drops.md`
+- **到達成果・定量数値**:
+  1. `index.html` から非表示の `#tab-btn-donor-lookup`・`#donor-lookup-section`・`#donor-detail-modal`（計 `-72` 行）を撤去。
+  2. `app.js` から `filterDonorLookup`・`getDonorTypeBadgeClass`・`renderDonorLookup`・`openDonorModal`・`closeDonorModal`・イベントハンドラ・URL同期分岐を撤去（`2,975 → 2,544` 行、`-431` 行、残存参照 `0` 件）。`member-detail-modal` と `政治資金 寄附者分析` タブは完全維持。
+  3. `style.css` から孤立ルール `#donor-lookup-table*` / `.donor-load-more-*`（`-35` 行）を撤去（`member-detail-modal` 共用の `.modal-donor-kpi-*` / `.modal-donor-ratios*` は維持）。
+  4. `testing/run_test_suite.py`（Gate 1）を撤去確認アサーションへ更新し、`testing/giin/test_render_runtime.js` を 3 タブ構成＋寄附者分析検証へ整理。
+
+### 【Drop 97】`[DP]`/`[GI]` 共通基盤統一（SQL・都道府県・`paths`/`io_utils`・SQLite timeout・UTF-8 stdio・`load_party_colors_js`）(`CR-RF-02`)（2026-12-20）
+- **主な変更対象**: `pipeline/core_schema.py`, `pipeline/paths.py`, `pipeline/domain.py`, `pipeline/io_utils.py`, `pipeline/db.py`, `pipeline/mic_registry.py`, `pipeline/org_matching.py`, `pipeline/exporters.py`, `pipeline/cleansing/address.py`, `pipeline/cleansing/abr_geocoder.py`, `pipeline/cleansing/runner.py`, `pipeline/entity_id/nta_web_api.py`, `pipeline/entity_id/nta_index.py`, `pipeline/entity_id/resolver.py`, `pipeline/entity_resolution/guards.py`, `pipeline/entity_resolution/candidate_finder.py`, `giin/storage.py`, `giin/member_name_db.py`, `giin/wiki_client.py`, `scraper.py`, `run_batch.py`, `scripts/*`, `testing/dp/test_shared_helpers.py` (新規), `Drops.md`
+- **到達成果・定量数値**:
+  1. `pipeline/core_schema.py` に `INCOME_BREAKDOWN_COLS` / `EXPENSE_BREAKDOWN_COLS` / `income_breakdown_sum_sql()` / `expense_breakdown_sum_sql()` を定義し、`ci_muse_sync.py` / `reocr_100m_targets.py` の重複 SQL を統一。
+  2. `pipeline/domain.py` に `PREFECTURE_NAMES` / `PREFECTURE_NAMES_BY_LEN` / `PREF_CODE_TO_NAME` / `PREF_NAME_TO_JIS_CODE` を追加し、`[DP]` 側 5 ファイルの 47 都道府県重複ハードコードを一本化（`giin/parsers.py` は独立境界維持）。
+  3. `pipeline/paths.py` に `get_default_public_db()`、`pipeline/io_utils.py` に `configure_utf8_stdio()` / `open_sqlite()` / `sha256_file()` / `table_exists()` を集約し、全 `sqlite3.connect` の `timeout=30.0` 漏れを **0 件** 化（AST 検査済み）。
+  4. `giin/storage.py` に `[GI]` 独立の `configure_utf8_stdio()` を追加し、`load_party_colors` を `load_party_colors_js` へ改名して `[DP]` 側 `load_party_colors` との同名衝突を解消。
+
+### 【Drop 96】`[DP]` デッドコード削除・旧互換エイリアス撤去・重複OCRヘルパー共通化・単発スクリプト隔離 (`CR-RF-01`)（2026-12-20）
+- **主な変更対象**: `pipeline/column_constraints.py`, `pipeline/build_form_specs.py`, `pipeline/domain.py`, `pipeline/org_matching.py`, `pipeline/core_etl.py`, `pipeline/extractor.py`, `scripts/recover_missing_form13.py`, `scripts/reocr_100m_targets.py`, `scripts/oneoff/*`, `testing/dp/test_inter_org_and_roundtrip_fixes.py`, `testing/dp/test_wave1_name_cleanup.py`, `Drops.md`
+- **到達成果・定量数値**:
+  1. 参照ゼロ関数 2 件（`decode_parseq_with_profile` + 未使用 `import time`, `_norm_clean`）を削除。
+  2. 旧互換エイリアス 16 件（`domain.py` 5 件・`org_matching.py` 11 件）を撤去し、`core_etl.py` / `reparse_summary_from_raw.py` の参照を正規名へ統一。
+  3. 完全一致重複だった `render_page_bgr` / `build_deim_row_grid` を `pipeline/extractor.py` へ集約し、`recover_missing_form13.py`・`reocr_100m_targets.py` から import（既存テスト互換維持）。
+  4. 完了済みの単発修復スクリプト 7 件を `scripts/oneoff/` へ `git mv` 隔離し、リポジトリルート算出階層および関連テスト import を更新。
 
 ### 【Drop 95】`[DP]`/`[FM]` 3種別（`政党`・`政治資金団体`・`第18条の2第1項`）の「データ調整中」完全ゼロ化（2026-12-19）
 - **主な変更対象**: [`pipeline/base_db.py`](file:///d:/dev/Giin/pipeline/base_db.py), [`seijishikin_overrides/R7_verified.json`](file:///d:/dev/Giin/seijishikin_overrides/R7_verified.json), [`testing/dp/test_summary_top10_fixes.py`](file:///d:/dev/Giin/testing/dp/test_summary_top10_fixes.py), `Drops.md`

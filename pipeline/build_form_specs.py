@@ -13,12 +13,8 @@ import unicodedata
 
 import openpyxl
 
-if sys.platform == "win32":
-    try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-    except Exception:
-        pass
+from pipeline.io_utils import configure_utf8_stdio
+configure_utf8_stdio()
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_SOUMU_XLSX = ROOT_DIR / "Template" / "総務省.xlsx"
@@ -75,12 +71,6 @@ def _norm_compact(text: Any) -> str:
     if text is None:
         return ""
     return re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(text)))
-
-
-def _norm_clean(text: Any) -> str:
-    if text is None:
-        return ""
-    return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", str(text))).strip()
 
 
 def sheet_name_to_form_no(sheet_name: str) -> Optional[int]:

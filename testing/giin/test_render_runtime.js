@@ -79,7 +79,6 @@ const domContentLoadedCallbacks = [];
 const docElement = new ElementMock('html', 'html');
 const tbody = new ElementMock('tbody', 'members-tbody');
 const partyTbody = new ElementMock('tbody', 'party-tbody');
-const donorLookupTbodyMock = new ElementMock('tbody', 'donor-lookup-tbody');
 
 let copiedClipboardText = '';
 let lastReplacedUrl = '';
@@ -96,7 +95,6 @@ const globalMock = {
         querySelector: (sel) => {
             if (sel === '#members-table tbody') return tbody;
             if (sel === '#party-table tbody') return partyTbody;
-            if (sel === '#donor-lookup-table tbody') return donorLookupTbodyMock;
             return new ElementMock();
         },
         querySelectorAll: (sel) => [],
@@ -455,34 +453,6 @@ if (partyDonorStats.uniqueCount !== 1 || partyDonorStats.totalAmount !== 100000 
     throw new Error('Party+individual donor analytics calculation mismatch');
 }
 
-const lookupFiltered = vm.runInContext("filterDonorLookup(seijishikinDonors, '支援花子', 'all', 'total_desc')", context);
-if (lookupFiltered.length !== 1 || lookupFiltered[0].partyTotals.length !== 2 || lookupFiltered[0].memberTotals.length !== 2) {
-    throw new Error('Donor reverse lookup filtering/aggregation failed');
-}
-
-// Check single-line #donor-lookup-table rows & Donor Detail Modal
-const donorLookupTbody = vm.runInContext("document.querySelector('#donor-lookup-table tbody')", context);
-const donorAllRowsHtml = (donorLookupTbody && donorLookupTbody.children)
-    ? donorLookupTbody.children.map(r => r.innerHTML).join('\n')
-    : '';
-if (!donorAllRowsHtml.includes('donor-name-btn') || !donorAllRowsHtml.includes('2党') || !donorAllRowsHtml.includes('2名') || donorAllRowsHtml.includes('donor-chip-list')) {
-    throw new Error('Donor lookup table must render 1-row summary with clickable donor-name-btn and party/member counts');
-}
-
-vm.runInContext("openDonorModal('d_test_1', '令和6年')", context);
-const donorModalEl = getElement('donor-detail-modal');
-if (donorModalEl.hidden !== false || donorModalEl.getAttribute('hidden') !== null) {
-    throw new Error('openDonorModal should open #donor-detail-modal');
-}
-const donorModalBody = getElement('modal-donor-body').innerHTML;
-if (!donorModalBody.includes('政党別寄附額') || !donorModalBody.includes('政治家別寄附先一覧') || !donorModalBody.includes('自民') || !donorModalBody.includes('立憲') || !donorModalBody.includes('詳細住所非表示')) {
-    throw new Error('Donor detail modal must render party breakdown, politician recipient list, and privacy note');
-}
-vm.runInContext('closeDonorModal()', context);
-if (donorModalEl.hidden !== true || donorModalEl.getAttribute('hidden') === null) {
-    throw new Error('closeDonorModal should hide #donor-detail-modal');
-}
-
 vm.runInContext("openMemberModal('001', '令和6年')", context);
 const modalDonorHtml = getElement('modal-member-body').innerHTML;
 if (!modalDonorHtml.includes('寄附者内訳') || !modalDonorHtml.includes('支援花子') || !modalDonorHtml.includes('詳細住所非表示')) {
@@ -497,15 +467,13 @@ vm.runInContext("openMemberModal('001', '令和7年')", context);
 if (!getElement('modal-member-body').innerHTML.includes('令和七太郎')) {
     throw new Error('Modal donor breakdown must display 令和7年 donors for 令和7年 tab');
 }
-console.log('9. Donor analytics, reverse lookup & modal multi-year donor checks passed!');
+console.log('9. Donor analytics & modal multi-year donor checks passed!');
 
-// 10. 3-Tab Switching (Summary / Members / Donor Analytics; Donor Lookup remains hidden)
+// 10. 3-Tab Switching (Summary / Members / Donor Analytics)
 const summaryPanel = getElement('summary-tab-panel');
 const membersSec = getElement('members-section');
 const analyticsSec = getElement('donor-analytics-section');
-const lookupSec = getElement('donor-lookup-section');
-const lookupBtn = getElement('tab-btn-donor-lookup');
-if (summaryPanel.hidden !== false || membersSec.hidden !== true || analyticsSec.hidden !== true || lookupSec.hidden !== true) {
+if (summaryPanel.hidden !== false || membersSec.hidden !== true || analyticsSec.hidden !== true) {
     throw new Error('Default active tab must be summary-tab-panel with other panels hidden');
 }
 vm.runInContext("switchDataTab('members-section')", context);
@@ -513,18 +481,14 @@ if (summaryPanel.hidden !== true || membersSec.hidden !== false || getElement('t
     throw new Error('switchDataTab(members-section) failed to activate members tab');
 }
 vm.runInContext("switchDataTab('donor-analytics-section')", context);
-if (membersSec.hidden !== true || analyticsSec.hidden !== false || lookupSec.hidden !== true || getElement('tab-btn-donor-analytics').getAttribute('aria-selected') !== 'true') {
+if (membersSec.hidden !== true || analyticsSec.hidden !== false || getElement('tab-btn-donor-analytics').getAttribute('aria-selected') !== 'true') {
     throw new Error('switchDataTab(donor-analytics-section) failed to activate analytics tab');
-}
-vm.runInContext("switchDataTab('donor-lookup-section')", context);
-if (summaryPanel.hidden !== false || lookupSec.hidden !== true || lookupBtn.hidden !== true) {
-    throw new Error('donor-lookup-section must fall back to summary-tab-panel and remain hidden');
 }
 vm.runInContext("switchDataTab('summary-tab-panel')", context);
 if (summaryPanel.hidden !== false || getElement('tab-btn-summary').getAttribute('aria-selected') !== 'true') {
     throw new Error('switchDataTab(summary-tab-panel) failed to restore summary tab');
 }
-console.log('10. 3-tab switching & hidden donor-lookup checks passed!');
+console.log('10. 3-tab switching checks passed!');
 
 // 11. Donor Party Side-by-Side Comparison
 vm.runInContext("handleFiscalYearChange('令和6年')", context);

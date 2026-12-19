@@ -7,10 +7,13 @@ from __future__ import annotations
 
 import csv
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
+import sqlite3
 import stat
+import sys
 import time
 from typing import Any, Iterable, Mapping, Sequence, Tuple, Union
 
@@ -20,6 +23,59 @@ PathLike = Union[str, os.PathLike]
 def utc_now_iso() -> str:
     """UTC 現在時刻を ISO-8601 ('YYYY-MM-DDTHH:MM:SSZ') で返す。"""
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def configure_utf8_stdio() -> None:
+    """Windows 環境で stdout/stderr を UTF-8 (errors='replace') へ再設定する。"""
+    if sys.platform != "win32":
+        return
+    for stream in (sys.stdout, sys.stderr):
+        if stream and hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
+def open_sqlite(
+    path: PathLike,
+    *,
+    timeout: float = 30.0,
+    readonly: bool = False,
+    wal: bool = False,
+) -> sqlite3.Connection:
+    """Open SQLite connection with mandatory timeout and optional read-only / WAL modes."""
+    target = str(Path(path).resolve()) if readonly else str(path)
+    if readonly:
+        conn = sqlite3.connect(f"file:{target}?mode=ro", uri=True, timeout=timeout)
+    else:
+        conn = sqlite3.connect(target, timeout=timeout)
+        if wal:
+            conn.execute("PRAGMA journal_mode = WAL")
+    return conn
+
+
+def sha256_file(path: PathLike, chunk_size: int = 1024 * 1024) -> str:
+    """Compute SHA-256 hex digest of a file using buffered reads."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            chunk = f.read(chunk_size)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def table_exists(conn: sqlite3.Connection, table_name: str) -> bool:
+    """Return True if the specified SQLite table exists."""
+    return (
+        conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?",
+            (table_name,),
+        ).fetchone()
+        is not None
+    )
 
 
 def safe_replace(tmp_path: PathLike, dst_path: PathLike, retries: int = 5) -> None:

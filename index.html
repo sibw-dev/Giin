@@ -41,7 +41,6 @@
                 <button type="button" id="tab-btn-summary" class="data-tab-btn is-active" role="tab" aria-selected="true" aria-controls="summary-tab-panel" data-tab-target="summary-tab-panel">サマリー・統計</button>
                 <button type="button" id="tab-btn-members" class="data-tab-btn" role="tab" aria-selected="false" aria-controls="members-section" data-tab-target="members-section">議員 個別リスト</button>
                 <button type="button" id="tab-btn-donor-analytics" class="data-tab-btn" role="tab" aria-selected="false" aria-controls="donor-analytics-section" data-tab-target="donor-analytics-section">政治資金 寄附者分析</button>
-                <button type="button" id="tab-btn-donor-lookup" class="data-tab-btn" role="tab" aria-selected="false" aria-controls="donor-lookup-section" data-tab-target="donor-lookup-section" hidden>寄附者（個人・団体）別 寄附先参照</button>
             </div>
 
             <div id="summary-tab-panel" class="data-tab-panel" role="tabpanel" aria-labelledby="tab-btn-summary">
@@ -436,62 +435,6 @@
                 <div id="donor-party-compare-grid" class="donor-party-compare-grid"></div>
             </div>
         </section>
-
-        <!-- 寄附者別（個人・団体）寄附先逆引きセクション -->
-        <section id="donor-lookup-section" class="section data-tab-panel" role="tabpanel" aria-labelledby="tab-btn-donor-lookup" hidden>
-            <h2>寄附者（個人・団体）別 寄附先参照</h2>
-            <div class="controls">
-                <div class="filter-group donor-search-group">
-                    <label for="donor-search-input">検索:</label>
-                    <input type="text" id="donor-search-input" placeholder="寄附者名・都道府県・職業・政党・議員名で検索">
-                </div>
-
-                <div class="filter-group">
-                    <label for="donor-lookup-type">区分:</label>
-                    <select id="donor-lookup-type">
-                        <option value="all" selected>すべて</option>
-                        <option value="個人">個人</option>
-                        <option value="法人その他の団体">法人その他の団体</option>
-                        <option value="政治団体">政治団体</option>
-                    </select>
-                </div>
-
-                <div class="filter-group">
-                    <label for="donor-lookup-sort">並び順:</label>
-                    <select id="donor-lookup-sort">
-                        <option value="total_desc" selected>寄附総額が高い順</option>
-                        <option value="members_desc">寄附先議員数が多い順</option>
-                        <option value="name_asc">氏名・名称順</option>
-                    </select>
-                </div>
-            </div>
-
-            <div id="donor-lookup-status-bar" class="status-bar">
-                <span id="donor-lookup-info" class="pagination-info">表示: - 件 / 全 - 件</span>
-            </div>
-
-            <div class="table-container">
-                <table id="donor-lookup-table">
-                    <thead>
-                        <tr>
-                            <th>寄附者名（個人・団体）</th>
-                            <th>区分</th>
-                            <th>都道府県</th>
-                            <th>職業・種別</th>
-                            <th>寄附総額</th>
-                            <th>寄附先政党数</th>
-                            <th>寄附先議員数</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <!-- JavaScriptで挿入 -->
-                    </tbody>
-                </table>
-            </div>
-            <div class="donor-load-more-wrap">
-                <button type="button" id="donor-load-more-btn" class="donor-load-more-btn" hidden>さらに100件表示</button>
-            </div>
-        </section>
         </div>
     </main>
 
@@ -532,21 +475,6 @@
             </div>
             <div id="modal-member-body" class="modal-body"></div>
             <div id="modal-member-footer" class="modal-footer"></div>
-        </div>
-    </div>
-
-    <!-- 寄附者詳細（寄附先一覧）ポップアップモーダル -->
-    <div id="donor-detail-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-donor-name" hidden>
-        <div class="modal-dialog">
-            <div class="modal-header">
-                <div class="modal-title-group">
-                    <h3 id="modal-donor-name"></h3>
-                    <span id="modal-donor-meta" class="modal-furigana"></span>
-                </div>
-                <button type="button" id="donor-modal-close-btn" class="modal-close-btn" aria-label="閉じる" title="閉じる">×</button>
-            </div>
-            <div id="modal-donor-body" class="modal-body"></div>
-            <div id="modal-donor-footer" class="modal-footer"></div>
         </div>
     </div>
 

@@ -72,6 +72,12 @@ def get_phase1_refresh_dir() -> Path:
     return get_private_data_dir() / "phase1_r7_refresh"
 
 
+def get_default_public_db(repo_root: Optional[Path] = None) -> Path:
+    """Return the default path for the anonymized public SQLite DB."""
+    root = (repo_root or REPO_ROOT).resolve()
+    return root / "data" / "political_funds_public.db"
+
+
 def get_default_base_db() -> Path:
     return get_phase1_refresh_dir() / "base.db"
 

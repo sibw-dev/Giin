@@ -29,11 +29,11 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from pipeline.paths import get_default_base_db, get_private_data_dir
+from pipeline.paths import get_default_base_db, get_default_public_db, get_private_data_dir
 
 DEFAULT_SPREADSHEET_ID = "1R9zWtXzp66wwDCYxXR7-n921fQLiX7VE1tCqASqMe-I"
 DEFAULT_SHEET_NAME = "Muse"
-DEFAULT_PUBLIC_DB = str(_REPO_ROOT / "data" / "political_funds_public.db")
+DEFAULT_PUBLIC_DB = str(get_default_public_db())
 DEFAULT_BASE_DB = str(get_default_base_db())
 DEFAULT_VERIFIED_JSON = str(_REPO_ROOT / "seijishikin_overrides" / "R7_verified.json")
 

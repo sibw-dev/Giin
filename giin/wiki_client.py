@@ -14,18 +14,9 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
-# Windows環境における文字コード対策
-if sys.platform == 'win32':
-    if sys.stdout and hasattr(sys.stdout, 'reconfigure'):
-        try:
-            sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-        except Exception:
-            pass
-    if sys.stderr and hasattr(sys.stderr, 'reconfigure'):
-        try:
-            sys.stderr.reconfigure(encoding='utf-8', errors='replace')
-        except Exception:
-            pass
+from .storage import configure_utf8_stdio
+
+configure_utf8_stdio()
 
 # Wikimedia API利用規約に準拠したUser-Agent (連絡先URLを含む)
 WIKI_HEADERS = {

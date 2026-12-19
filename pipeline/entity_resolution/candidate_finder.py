@@ -26,12 +26,7 @@ _TYPE_KEEP_PRIORITY: Dict[str, int] = {
 }
 
 
-def _table_exists(conn: sqlite3.Connection, table_name: str) -> bool:
-    row = conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?",
-        (table_name,),
-    ).fetchone()
-    return row is not None
+from pipeline.io_utils import table_exists as _table_exists
 
 
 def _has_column(conn: sqlite3.Connection, table_name: str, col_name: str) -> bool:

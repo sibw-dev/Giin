@@ -21,22 +21,13 @@ import sys
 import time
 from typing import Any, Optional
 
-# Windows環境におけるコンソール文字化け（CP932 / UTF-8）対策
-if sys.platform == "win32":
-    if sys.stdout and hasattr(sys.stdout, "reconfigure"):
-        try:
-            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-        except Exception:
-            pass
-    if sys.stderr and hasattr(sys.stderr, "reconfigure"):
-        try:
-            sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-        except Exception:
-            pass
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
+
+from pipeline.io_utils import configure_utf8_stdio  # noqa: E402
+configure_utf8_stdio()
 
 from pipeline.entity_id.nta_index import DEFAULT_NTA_INDEX_DB_PATH
 from pipeline.entity_id.resolver import LocalNtaCorporateResolver
