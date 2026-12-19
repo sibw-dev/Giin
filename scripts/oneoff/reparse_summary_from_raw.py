@@ -12,7 +12,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
@@ -26,8 +26,8 @@ from pipeline.base_db import (
     validate_form13_consistency,
 )
 from pipeline.org_matching import (
-    _load_seijishikin_overrides_map,
-    _strip_benchmark_suffix_filename,
+    load_seijishikin_overrides_map,
+    strip_benchmark_suffix_filename,
 )
 from pipeline.forms import (
     parse_son13_expense_summary_structured,
@@ -260,7 +260,7 @@ def _resolve_override_for_report(
         for raw_p in (pf["file_path"], pf["source_pdf_url"]):
             if not raw_p:
                 continue
-            bn = _strip_benchmark_suffix_filename(os.path.basename(str(raw_p)))
+            bn = strip_benchmark_suffix_filename(os.path.basename(str(raw_p)))
             cand = overrides_map.get((norm_fy, bn)) or overrides_map.get(("", bn))
             if cand is not None:
                 return cand
@@ -442,7 +442,7 @@ def main() -> None:
          ORDER BY r.report_uid
     """
     rows = conn.execute(base_query).fetchall()
-    overrides_map = _load_seijishikin_overrides_map()
+    overrides_map = load_seijishikin_overrides_map()
 
     detail_outlier_uids: set[int] = set()
     for tbl_d in (

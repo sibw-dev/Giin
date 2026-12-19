@@ -292,14 +292,8 @@ def has_column(conn: sqlite3.Connection, table: str, column: str) -> bool:
     return column in cols
 
 
-_has_column = has_column
-
-
 def norm_org_lookup_key(name: str) -> str:
     return re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", name or "")).strip()
-
-
-_norm_org_lookup_key = norm_org_lookup_key
 
 
 def infer_party_from_text(text: str) -> Tuple[Optional[str], str]:
@@ -311,9 +305,6 @@ def infer_party_from_text(text: str) -> Tuple[Optional[str], str]:
             if kw in s:
                 return party_name, kw
     return None, ""
-
-
-_infer_party_from_text = infer_party_from_text
 
 
 def normalize_fiscal_year(label: Optional[str], default: str = "R7") -> str:
@@ -335,9 +326,6 @@ def normalize_fiscal_year(label: Optional[str], default: str = "R7") -> str:
     return text
 
 
-_normalize_fiscal_year = normalize_fiscal_year
-
-
 def resolve_pref_code(name: Optional[str], default: Optional[str] = None) -> Optional[str]:
     """都道府県名または '総務省'/'全国' を pref_code ('00'..'47') へ変換する。"""
     s = (name or "").strip()
@@ -348,9 +336,6 @@ def resolve_pref_code(name: Optional[str], default: Optional[str] = None) -> Opt
     if s in PREF_NAME_TO_CODE:
         return PREF_NAME_TO_CODE[s]
     return default
-
-
-_resolve_pref_code = resolve_pref_code
 
 
 def extract_pdf_filename(local_pdf_path: Optional[str], pdf_url: Optional[str] = None) -> str:

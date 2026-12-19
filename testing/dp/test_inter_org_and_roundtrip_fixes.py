@@ -27,7 +27,7 @@ from pipeline.entity_id.registry import init_entity_schema, register_or_get_enti
 from pipeline.entity_resolution.review_workflow import REVIEW_CSV_COLUMNS, apply_approved_merges
 from pipeline.forms import _is_standalone_ditto, _same_entity_hint, parse_form_detail_grid
 from pipeline.org_matching import build_political_org_reconcile_key, normalize_political_org_ocr_name
-from scripts.repair_inter_org_and_roundtrip_l2 import _fix_phase_e_ditto_inherit, export_roundtrip_audit_csv
+from scripts.oneoff.repair_inter_org_and_roundtrip_l2 import _fix_phase_e_ditto_inherit, export_roundtrip_audit_csv
 
 
 class _StubAddrResolver:

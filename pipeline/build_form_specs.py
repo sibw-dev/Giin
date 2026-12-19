@@ -77,12 +77,6 @@ def _norm_compact(text: Any) -> str:
     return re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(text)))
 
 
-def _norm_clean(text: Any) -> str:
-    if text is None:
-        return ""
-    return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", str(text))).strip()
-
-
 def sheet_name_to_form_no(sheet_name: str) -> Optional[int]:
     """Map an Excel sheet name in Template/*.xlsx to its canonical numeric form_no."""
     compact = _norm_compact(sheet_name)

@@ -24,7 +24,7 @@ from pipeline.core_etl import (
     _is_subtotal_leak_name,
 )
 from pipeline.entity_id.registry import init_cluster_schema, init_entity_schema
-from scripts.clean_entities_wave1_l2 import run_wave1_cleanup
+from scripts.oneoff.clean_entities_wave1_l2 import run_wave1_cleanup
 
 
 class TestWave1NameRules(unittest.TestCase):

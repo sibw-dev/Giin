@@ -3,7 +3,6 @@
 
 import json
 from pathlib import Path
-import time
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 _OCCUPATIONS_JSON = (
@@ -86,26 +85,3 @@ def apply_logit_mask_and_decode(
     else:
         conf = 1.0
     return text.strip(), round(conf, 4)
-
-
-def decode_parseq_with_profile(
-    parseq_model: Any,
-    img_bgr: Any,
-    profile: str = "free",
-) -> Tuple[str, float, float]:
-    """Run PARSEQ ONNX inference on BGR crop and decode under profile constraint.
-
-    Returns (decoded_text, mean_prob, elapsed_ms).
-    """
-    t0 = time.perf_counter()
-    if img_bgr is None or getattr(img_bgr, "size", 0) == 0:
-        return "", 1.0, 0.0
-    img_rgb = img_bgr[:, :, ::-1]
-    input_tensor = parseq_model.preprocess(img_rgb)
-    outputs = parseq_model.session.run(
-        parseq_model.output_names,
-        {parseq_model.input_names[0]: input_tensor},
-    )[0]
-    text, conf = apply_logit_mask_and_decode(outputs[0], parseq_model.charlist, profile)
-    elapsed_ms = (time.perf_counter() - t0) * 1000.0
-    return text, conf, round(elapsed_ms, 2)

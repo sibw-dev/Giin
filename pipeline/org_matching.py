@@ -183,18 +183,12 @@ def load_seijishikin_overrides_map(overrides_dir: Optional[str] = None) -> Dict[
     return out
 
 
-_load_seijishikin_overrides_map = load_seijishikin_overrides_map
-
-
 def strip_benchmark_suffix_filename(pdf_name: Optional[str]) -> str:
     s = Path(str(pdf_name or "")).name
     if not s:
         return ""
     stem = re.sub(r"__\d+$", "", Path(s).stem)
     return f"{stem}{Path(s).suffix}"
-
-
-_strip_benchmark_suffix_filename = strip_benchmark_suffix_filename
 
 
 def clean_listed_org_name(raw_name: Optional[str]) -> str:
@@ -222,9 +216,6 @@ def clean_listed_org_name(raw_name: Optional[str]) -> str:
         if s == prev:
             break
     return re.sub(r"\s+", " ", s).strip()
-
-
-_clean_listed_org_name = clean_listed_org_name
 
 
 def strip_japanese_ocr_spaces(text: Optional[str]) -> str:
@@ -407,9 +398,6 @@ def compute_report_verified_status(summary_row: Dict[str, Any]) -> str:
     return "unverified"
 
 
-_compute_report_verified_status = compute_report_verified_status
-
-
 def _is_edit_dist_one(a: str, b: str) -> bool:
     """編集距離が厳密に 1 かどうかを配列確保なしで高速判定する。"""
     la, lb = len(a), len(b)
@@ -471,9 +459,6 @@ _DIET_OFFICE_RE = re.compile(
 def norm_person_key(s: Optional[str]) -> str:
     t = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", str(s or "")))
     return t.translate(_VARIANT_CHAR_TABLE)
-
-
-_norm_person_key = norm_person_key
 
 
 def _clean_candidate_ocr_noise(cand: Optional[str]) -> List[str]:
@@ -594,9 +579,6 @@ def load_soumu_index_meta_lookup(
                         by_pdf.setdefault(url_fn, val)
 
     return by_pdf, non_incumbent
-
-
-_load_soumu_index_meta_lookup = load_soumu_index_meta_lookup
 
 
 def _synthesize_politician_meta_fallback(
@@ -998,9 +980,6 @@ def match_member_candidates_from_cover(
     return matches
 
 
-_match_member_candidates_from_cover = match_member_candidates_from_cover
-
-
 def infer_donor_type(raw_cat: Optional[str], entity_id: str, name: str) -> str:
     s = unicodedata.normalize("NFKC", str(raw_cat or "")).strip()
     if "政治団体" in s or "政党" in s:
@@ -1037,9 +1016,6 @@ def infer_donor_type(raw_cat: Optional[str], entity_id: str, name: str) -> str:
     return base_t
 
 
-_infer_donor_type = infer_donor_type
-
-
 def normalize_expense_category(exp_group: str, raw_cat: Optional[str]) -> str:
     s = re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(raw_cat or "")))
     if exp_group == "経常経費":
@@ -1065,9 +1041,6 @@ def normalize_expense_category(exp_group: str, raw_cat: Optional[str]) -> str:
     return "その他の経費" if not s else "組織活動費"
 
 
-_normalize_expense_category = normalize_expense_category
-
-
 def load_entity_alias_cache(conn: sqlite3.Connection) -> Dict[str, str]:
     alias_map: Dict[str, str] = {}
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
@@ -1086,9 +1059,6 @@ def load_entity_alias_cache(conn: sqlite3.Connection) -> Dict[str, str]:
     return alias_map
 
 
-_load_entity_alias_cache = load_entity_alias_cache
-
-
 def resolve_entity_id_cached(raw_eid: str, alias_map: Dict[str, str]) -> str:
     cur = str(raw_eid or "").strip()
     if not cur:
@@ -1103,4 +1073,3 @@ def resolve_entity_id_cached(raw_eid: str, alias_map: Dict[str, str]) -> str:
     return cur
 
 
-_resolve_entity_id_cached = resolve_entity_id_cached

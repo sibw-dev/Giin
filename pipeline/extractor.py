@@ -2214,3 +2214,66 @@ def extract_structured_form_page(
         rows20, _ = parse_son20_oath(recognized_grid, fallback_text=page_text)
         return {"form_no": 20, "data": rows20[0].get("_structured_son20", {}) if rows20 else {}}
     return {"form_no": form_no, "data": None}
+
+
+def render_page_bgr(file_path: str, page_no: int, dpi: int = 300) -> Optional[np.ndarray]:
+    """Render a 1-indexed PDF page to BGR ndarray at the requested DPI."""
+    doc = pdfium.PdfDocument(file_path)
+    try:
+        if page_no < 1 or page_no > len(doc):
+            return None
+        bmp = doc[page_no - 1].render(scale=dpi / 72.0)
+        pil_img = bmp.to_pil().convert("RGB")
+        return np.ascontiguousarray(np.array(pil_img)[:, :, ::-1])
+    finally:
+        try:
+            doc.close()
+        except Exception:
+            pass
+
+
+def build_deim_row_grid(
+    img_bgr: np.ndarray,
+    ocr_engine: Any,
+    y_tol: int = 18,
+) -> Tuple[List[List[Tuple[str, float]]], str]:
+    """Pass B: Run DEIM page line detection and cluster crops into horizontal row cells."""
+    dets = ocr_engine.detect_page_lines(img_bgr)
+    if not dets:
+        return [], ""
+
+    enriched: List[Tuple[float, int, int, int, int, float, float]] = []
+    for d in dets:
+        x1, y1, x2, y2 = [int(v) for v in d["box"]]
+        cy = (y1 + y2) / 2.0
+        enriched.append((cy, x1, y1, x2, y2, float(d.get("pred_char_count", 30.0)), float(d.get("confidence", 0.9))))
+    enriched.sort(key=lambda item: (item[0], item[1]))
+
+    rows_clusters: List[List[Tuple[float, int, int, int, int, float, float]]] = []
+    row_cys: List[float] = []
+    for item in enriched:
+        cy = item[0]
+        if rows_clusters and abs(cy - row_cys[-1]) <= y_tol:
+            cl = rows_clusters[-1]
+            cl.append(item)
+            row_cys[-1] = sum(x[0] for x in cl) / len(cl)
+        else:
+            rows_clusters.append([item])
+            row_cys.append(cy)
+
+    grid: List[List[Tuple[str, float]]] = []
+    lines: List[str] = []
+    for cl in rows_clusters:
+        cl_sorted = sorted(cl, key=lambda x: x[1])
+        row_cells: List[Tuple[str, float]] = []
+        row_txts: List[str] = []
+        for _cy, x1, y1, x2, y2, pcc, dconf in cl_sorted:
+            crop = img_bgr[y1:y2, x1:x2]
+            txt, conf = ocr_engine.recognize_crop(crop, pred_char_cnt=pcc, det_conf=dconf)
+            if txt and txt.strip():
+                row_cells.append((txt.strip(), float(conf)))
+                row_txts.append(txt.strip())
+        if row_cells:
+            grid.append(row_cells)
+            lines.append(" | ".join(row_txts))
+    return grid, "\n".join(lines)
