@@ -79,6 +79,8 @@ def extract_amount_candidates(
                 continue
             # Remove spaces around commas (e.g. "123 , 450") without merging distinct space-separated numbers
             line_compact = re.sub(r"(?<=\d)\s+(?=,)|(?<=,)\s+(?=\d)", "", line_clean)
+            line_compact = re.sub(r"(\d{1,3},)0{4,5}(?=,\d{3})", r"\g<1>000", line_compact)
+            line_compact = re.sub(r"((?:\d{1,3},)+)0{4,5}(?!\d)", r"\g<1>000", line_compact)
             for m in _AMOUNT_TOKEN_RE.finditer(line_compact):
                 token = m.group(0)
                 digits = re.sub(r"[^\d]", "", token)

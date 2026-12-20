@@ -200,7 +200,7 @@ def _detect_pref_code_layout(recognized_grid: List[List[Tuple[str, float]]]) -> 
                 and c2 == "0"
                 and len(c3) == 1 and c3.isdigit()
                 and 1 <= int(c0 + c1) <= 25
-            ) or (c0 in ("8", "9") and c1 == "0" and c2 in ("0", "1") and c3 == "0"):
+            ) or (c0 in ("8", "9") and c1 in ("0", "1", "2") and c2 in ("0", "1") and c3 == "0"):
                 osaka_codes.add((c0, c1, c2, c3))
                 break
         for idx in range(len(comps) - 2):
@@ -235,7 +235,7 @@ def _strip_pref_code_from_row(
                 and c2 == "0"
                 and len(c3) == 1 and c3.isdigit()
                 and 1 <= int(c0 + c1) <= 25
-            ) or (c0 in ("8", "9") and c1 == "0" and c2 in ("0", "1") and c3 == "0"):
+            ) or (c0 in ("8", "9") and c1 in ("0", "1", "2") and c2 in ("0", "1") and c3 == "0"):
                 kept = [c for c in cells[:idx] if re.search(r"[\u3040-\u9fff]", unicodedata.normalize("NFKC", c[0] or ""))]
                 return kept + list(cells[idx + 4 :])
     if pref_layout.get("chiba"):

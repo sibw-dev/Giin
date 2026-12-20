@@ -13,7 +13,11 @@ import numpy as np
 from ..validator import extract_amount_candidates, normalize_text, split_unstruck_and_struck, strip_strikethrough_tags
 
 _EMPTY_MILLION_HDR_RE = re.compile(
-    r"^(?:百万|万百|百百|日力|日\)|自力|白力|白カ|白人|白!|白石|西天|日方|日乃|自分|日本|西|百)$"
+    r"^(?:百万|万百|百百|白万|億十億|日力|日\)|自力|白力|白カ|白人|白!|白石|西天|日方|日乃|自分|日本|西|百|Bor)$"
+)
+
+_UNIT_HDR_STRIP_RE = re.compile(
+    r"(?:千億|十億|十例|億十億|百万|万百|百百|白万|日力|日\)|自力|白力|白カ|白人|白!|白石|西天|日方|日乃|自分|日本|Bor|[百千万干チ円])"
 )
 
 
@@ -87,7 +91,7 @@ def _split_multi_number_cell_candidates(raw: str) -> List[int]:
         norm = re.sub(r"(\d{1,3},\s*)0{4}(?!\d)", r"\g<1>000", norm)
         norm = re.sub(r"(\d{1,3}(?:,\s*\d{3})+)\.00(?!\d)", r"\1", norm)
         norm = re.sub(r"(\d{1,3}(?:,\s*\d{3}){2,}),\s*00(?!\d)", r"\1", norm)
-        norm_no_unit = re.sub(r"(?:千億|十億|十例|百万|万百|日力|日\)|[百千万干チ円])", " ", norm)
+        norm_no_unit = _UNIT_HDR_STRIP_RE.sub(" ", norm)
         for jv in _split_jammed_or_noisy_two_numbers(norm_no_unit):
             if jv not in out:
                 out.append(jv)
@@ -153,7 +157,7 @@ def _extract_digits_from_cell(raw: str, strip_units: bool = True) -> Optional[st
         norm = re.sub(r"(\d{1,3}(?:,\s*\d{3}){2,}),\s*00(?!\d)", r"\1", norm)
         norm = re.sub(r"^\s*(?:\$?[01][,\.]00|\d{1,3},\s*00)\s+(?=\d{1,3}[,\.]\d{3}|\d{4,})", "", norm)
         norm_clean = _CELL_HEADER_NOISE_RE.sub(" ", norm) if strip_units else norm
-        norm_clean = re.sub(r"(?:千億|十億|十例|百万|万百|日力|日\)|[百千万干チ円])", " ", norm_clean) if strip_units else norm_clean
+        norm_clean = _UNIT_HDR_STRIP_RE.sub(" ", norm_clean) if strip_units else norm_clean
         # Never concatenate multiple comma/dot/dash-grouped or multi-digit numbers on the same line
         jam_vals = _split_jammed_or_noisy_two_numbers(norm_clean)
         if jam_vals:
@@ -181,7 +185,7 @@ def _extract_digits_from_cell(raw: str, strip_units: bool = True) -> Optional[st
             continue
         if strip_units:
             norm = _CELL_HEADER_NOISE_RE.sub(" ", norm)
-            norm = re.sub(r"(?:千億|十億|十例|百万|万百|日力|日\)|[百千万干チ円])", "", norm)
+            norm = _UNIT_HDR_STRIP_RE.sub("", norm)
             norm = re.sub(r"^(?:[HTf日白])\s+(?=\d)", "", norm.strip())
         # Only map box-line OCR I/l -> 1 when real digits exist on the same line
         cleaned = norm.replace("I", "1").replace("l", "1") if re.search(r"\d", norm) else norm
@@ -217,11 +221,20 @@ def join_split_amount_cells(cells: List[str], allow_zero: bool = False) -> Optio
             continue
         if joined_digits and _is_trailing_remark_or_label_cell(raw_str):
             break
-        # Stop before right-margin remark amounts like '600,000円' / '4.261,000円' or OCR box-corner '1,00'/'0,00'/'10,00' noise
+        # Stop before right-margin remark amounts like '600,000円' / '4.261,000円', bare trailing comma-grouped
+        # remark amounts after 4+ split digit boxes (e.g. その13 '4|5|9|7|7|6|2|9|33,189,504'), or box-corner noise
         if (
-            (len(joined_digits) >= 2 or (len(joined_digits) == 1 and len(joined_digits[0]) >= 4 and "円" not in raw_cells_kept[0]))
-            and not any("," in rc for rc in raw_cells_kept)
-            and re.fullmatch(r"[¥￥\s]*\d{1,3}(?:[,\.]\s*\d{3})+\s*円\s*", raw_str)
+            not any("," in rc for rc in raw_cells_kept)
+            and (
+                (
+                    (len(joined_digits) >= 2 or (len(joined_digits) == 1 and len(joined_digits[0]) >= 4 and "円" not in raw_cells_kept[0]))
+                    and re.fullmatch(r"[¥￥\s]*\d{1,3}(?:[,\.]\s*\d{3})+\s*円\s*", raw_str)
+                )
+                or (
+                    (len(joined_digits) >= 4 or (len(joined_digits) >= 2 and sum(len(x) for x in joined_digits) >= 4))
+                    and re.fullmatch(r"[¥￥\s]*\d{1,3}(?:,\s*\d{3})+\s*円?\s*", raw_str)
+                )
+            )
         ):
             break
         if not joined_digits and re.fullmatch(r"(?:0|1|10),\s*00|10\.00", raw_str):
@@ -318,6 +331,9 @@ def join_split_amount_cells(cells: List[str], allow_zero: bool = False) -> Optio
             continue
         raw_c_clean = re.sub(r"^([^\n]*?\d[\d,\.\s]*\s*円)\s+\d[\d,\.\s]*\s*人.*$", r"\1", raw_c_clean)
         raw_c_clean = re.sub(r"^\s*(\d{1,3},\s*(?:0{4}|\d0{3}))\s+\d{1,4}\s*$", r"\1", raw_c_clean)
+        raw_c_clean = re.sub(r"(?<=\d)\s*,\s*(?=\d)", ",", raw_c_clean)
+        raw_c_clean = re.sub(r"(\d{1,3},)0{4,5}(?=,\d{3})", r"\g<1>000", raw_c_clean)
+        raw_c_clean = re.sub(r"((?:\d{1,3},)+)0{4,5}(?!\d)", r"\g<1>000", raw_c_clean)
         raw_c_clean = re.sub(r"(\d{1,3}(?:,\s*\d{3})+)\.00(?!\d)", r"\1", raw_c_clean)
         raw_c_clean = re.sub(r"(\d{1,3}(?:,\s*\d{3}){2,}),\s*00(?!\d)", r"\1", raw_c_clean)
         m_rep3_2 = re.fullmatch(r"[¥￥□\s]*(\d{3}),\s*(\d{3}),\s*(\d{2})[)\]\s円]*", raw_c_clean)
@@ -538,6 +554,15 @@ def join_split_amount_cells(cells: List[str], allow_zero: bool = False) -> Optio
         ):
             cleaned_boxes.pop()
             cleaned_raw_kept.pop()
+        # Pad 3-digit low box missing one zero when preceded by a 3-digit middle box (e.g. '20 | 000 | 0 0' -> '20000000')
+        if (
+            len(cleaned_boxes) >= 3
+            and len(cleaned_boxes[-2]) == 3
+            and cleaned_boxes[-1] == "00"
+            and all(len(x) <= 3 for x in cleaned_boxes[1:-1])
+            and re.fullmatch(r"[\s\|]*0\s+0[\s\|円]*", unicodedata.normalize("NFKC", cleaned_raw_kept[-1]).strip())
+        ):
+            cleaned_boxes[-1] = "000"
         joined_digits = cleaned_boxes
     if not joined_digits:
         return None

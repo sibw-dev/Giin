@@ -99,6 +99,7 @@ from .inserters import (
 from .reconcile_summary import (
     repair_form02_summary_identities,
     _compute_income_form_total,
+    rescue_misrouted_form13_from_income_tables,
     repair_income_detail_forms_from_raw,
     validate_income_breakdown_consistency,
     _DETAIL_DATE_STOP_RE,

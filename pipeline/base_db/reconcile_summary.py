@@ -658,6 +658,112 @@ def repair_form02_summary_identities(
                 "reason": "donation_individual_x1000_matches_total_and_income",
             })
 
+    # Pattern L1 (Phase A / CR-BA-04): income_current_year repaired from verified total_income - carry_over_prev == inc_bd (Bucket A5)
+    tot_inc_l = _clean_val(f2.get("total_income"))
+    cur_inc_l = _clean_val(f2.get("income_current_year"))
+    tot_exp_l = _clean_val(f2.get("total_expense"))
+    next_co_l = _clean_val(f2.get("carry_over_next"))
+    if tot_inc_l is not None and int(tot_inc_l) > 0 and prev_co is not None and int(prev_co) >= 0:
+        expected_inc_l = int(tot_inc_l) - int(prev_co)
+        don_l = _clean_val(f2.get("donation_total"))
+        if don_l is None:
+            don_l = _clean_val(f2.get("donation_subtotal"))
+        if don_l is None:
+            don_l = (
+                int(_clean_val(f2.get("donation_individual")) or 0)
+                + int(_clean_val(f2.get("donation_corp")) or 0)
+                + int(_clean_val(f2.get("donation_political_org")) or 0)
+                + int(_clean_val(f2.get("donation_anonymous")) or 0)
+            )
+        inc_bd_l = int(don_l or 0) + sum(
+            int(_clean_val(f2.get(c)) or 0)
+            for c in ("dues_amount", "business_income_total", "loan_income_total", "grant_income_total", "other_income_total")
+        )
+        if (
+            expected_inc_l > 0
+            and inc_bd_l == expected_inc_l
+            and (cur_inc_l is None or int(cur_inc_l) != expected_inc_l)
+        ):
+            carry_exp_ok_l = (
+                tot_exp_l is not None
+                and next_co_l is not None
+                and int(tot_inc_l) - int(tot_exp_l) == int(next_co_l)
+            )
+            cur_s_l = str(int(cur_inc_l)) if cur_inc_l is not None else ""
+            exp_s_l = str(expected_inc_l)
+            digit_corrob_l = bool(
+                cur_inc_l is not None
+                and min(len(cur_s_l), len(exp_s_l)) >= 3
+                and (
+                    exp_s_l.endswith(cur_s_l)
+                    or cur_s_l.endswith(exp_s_l)
+                    or exp_s_l.startswith(cur_s_l)
+                    or cur_s_l.startswith(exp_s_l)
+                )
+            )
+            if carry_exp_ok_l or digit_corrob_l:
+                old_ic_l = cur_inc_l
+                f2["income_current_year"] = expected_inc_l
+                added_flags.append(f"AUTO_REPAIRED_INCOME_FROM_CARRYOVER_AND_BREAKDOWN:{old_ic_l}->{expected_inc_l}")
+                actions.append({
+                    "report_uid": report_uid,
+                    "table_name": "form_02_summary",
+                    "column_name": "income_current_year",
+                    "old_value": old_ic_l,
+                    "new_value": expected_inc_l,
+                    "reason": "phase_a_carryover_minus_prev_equals_breakdown_exact",
+                })
+
+    # Pattern L2 (Phase A / CR-BA-04): form_13 10-subitem exact sum matching total_expense (Buckets B2/B3/B5)
+    tot_exp_l2 = _clean_val(f2.get("total_expense"))
+    if tot_exp_l2 is not None and int(tot_exp_l2) > 0:
+        f13_l2 = t_conn.execute(
+            """
+            SELECT ordinary_expense_total, political_expense_total, expense_grand_total,
+                   exp_personnel, exp_utility, exp_supplies, exp_office,
+                   exp_org_activity, exp_election, exp_business_total, exp_research, exp_grants, exp_other
+              FROM form_13_expense_summary
+             WHERE report_uid = ?
+            """,
+            (report_uid,),
+        ).fetchone()
+        if f13_l2 is not None:
+            ord_sub_cols_l2 = ("exp_personnel", "exp_utility", "exp_supplies", "exp_office")
+            pol_sub_cols_l2 = ("exp_org_activity", "exp_election", "exp_business_total", "exp_research", "exp_grants", "exp_other")
+            any_sub_l2 = any(_clean_val(f13_l2[c]) is not None for c in ord_sub_cols_l2 + pol_sub_cols_l2)
+            sub_ord_l2 = sum(int(_clean_val(f13_l2[c]) or 0) for c in ord_sub_cols_l2)
+            sub_pol_l2 = sum(int(_clean_val(f13_l2[c]) or 0) for c in pol_sub_cols_l2)
+            cur_o13_l2 = int(_clean_val(f13_l2["ordinary_expense_total"]) or 0)
+            cur_p13_l2 = int(_clean_val(f13_l2["political_expense_total"]) or 0)
+            if (
+                any_sub_l2
+                and (sub_ord_l2 + sub_pol_l2) == int(tot_exp_l2)
+                and (cur_o13_l2 + cur_p13_l2) != int(tot_exp_l2)
+            ):
+                t_conn.execute(
+                    """
+                    UPDATE form_13_expense_summary
+                       SET ordinary_expense_total = ?,
+                           political_expense_total = ?,
+                           expense_grand_total = ?
+                     WHERE report_uid = ?
+                    """,
+                    (sub_ord_l2, sub_pol_l2, int(tot_exp_l2), report_uid),
+                )
+                f2["ordinary_expense_total"] = sub_ord_l2
+                f2["political_expense_total"] = sub_pol_l2
+                added_flags.append(
+                    f"AUTO_REPAIRED_F13_FROM_10_SUBITEMS:{cur_o13_l2}+{cur_p13_l2}->{sub_ord_l2}+{sub_pol_l2}"
+                )
+                actions.append({
+                    "report_uid": report_uid,
+                    "table_name": "form_13_expense_summary",
+                    "column_name": "ordinary_expense_total/political_expense_total",
+                    "old_value": cur_o13_l2 + cur_p13_l2,
+                    "new_value": int(tot_exp_l2),
+                    "reason": "phase_a_f13_10_subitems_exact_sum",
+                })
+
     if actions:
         identity_prefixes = (
             "SUMMARY_INCOME_MISMATCH",
@@ -692,6 +798,8 @@ def repair_form02_summary_identities(
                    loan_income_total = ?,
                    grant_income_total = ?,
                    other_income_total = ?,
+                   ordinary_expense_total = ?,
+                   political_expense_total = ?,
                    confidence_flags = ?
              WHERE report_uid = ?
             """,
@@ -711,6 +819,8 @@ def repair_form02_summary_identities(
                 f2.get("loan_income_total"),
                 f2.get("grant_income_total"),
                 f2.get("other_income_total"),
+                f2.get("ordinary_expense_total"),
+                f2.get("political_expense_total"),
                 cur_flags_json,
                 report_uid,
             ),
@@ -748,18 +858,183 @@ def _compute_income_form_total(t_conn: sqlite3.Connection, table_name: str, repo
     return 0, True
 
 
+_EXP13_ONLY_KWS: Tuple[str, ...] = (
+    "経常経費",
+    "人件費",
+    "光熱水費",
+    "備品",
+    "消耗品費",
+    "事務所費",
+    "政治活動費",
+    "組織活動費",
+    "選挙関係費",
+    "その他の事業費",
+    "機関紙誌の発行事業費",
+    "宣伝事業費",
+    "パーティー開催事業費",
+    "調査研究費",
+    "寄附・交付金",
+    "寄附交付金",
+    "その他の経費",
+)
+
+
+def rescue_misrouted_form13_from_income_tables(
+    t_conn: sqlite3.Connection,
+    report_uid: int,
+) -> int:
+    """Rescue misclassified その13 expense-summary pages dumped into form_03..07 (Phase A / CR-BA-04)."""
+    from ..forms import (
+        parse_son13_expense_summary_structured,
+        reconcile_son13_with_summary2,
+    )
+    from .inserters import validate_form13_consistency
+
+    rescued = 0
+    f2_row = t_conn.execute(
+        "SELECT total_expense, business_income_total, loan_income_total, grant_income_total, other_income_total FROM form_02_summary WHERE report_uid = ?",
+        (report_uid,),
+    ).fetchone()
+    f2_tot_exp = _clean_val(f2_row["total_expense"]) if f2_row is not None else None
+
+    specs: Tuple[Tuple[str, Optional[str], Optional[str]], ...] = (
+        ("form_03_business_income", "business_income_total", None),
+        ("form_04_loans", "loan_income_total", None),
+        ("form_05_grant_income", "grant_income_total", "date_iso"),
+        ("form_06_other_income", "other_income_total", None),
+        ("form_07_donations", None, "date_iso"),
+    )
+    f13_cols = (
+        "ordinary_expense_total", "exp_personnel", "exp_utility", "exp_supplies", "exp_office",
+        "political_expense_total", "exp_org_activity", "exp_election",
+        "exp_business_total", "exp_business_media", "exp_business_pr", "exp_business_party", "exp_business_other",
+        "exp_research", "exp_grants", "exp_other", "expense_grand_total",
+    )
+
+    for tbl_name, f2_col, date_col_name in specs:
+        date_expr = f"{date_col_name}" if date_col_name else "NULL AS date_iso"
+        all_rows = t_conn.execute(
+            f"SELECT id, file_id, job_id, page_no, row_index, confidence, raw_text, {date_expr} FROM {tbl_name} WHERE report_uid = ? ORDER BY page_no, row_index, id",
+            (report_uid,),
+        ).fetchall()
+        if not all_rows:
+            continue
+        by_page: Dict[Any, List[sqlite3.Row]] = {}
+        for r in all_rows:
+            by_page.setdefault(r["page_no"], []).append(r)
+
+        old_tbl_sum, _ = _compute_income_form_total(t_conn, tbl_name, report_uid)
+        deleted_any_on_tbl = False
+
+        for page_no, page_rows in by_page.items():
+            raw_joined = "\n".join(str(r["raw_text"] or "") for r in page_rows if r["raw_text"])
+            if not raw_joined.strip():
+                continue
+            comp_page = re.sub(r"[\s\|｜・･（）()]+", "", unicodedata.normalize("NFKC", raw_joined))
+            if any(bad in comp_page for bad in ("収入総額", "前年からの繰越額", "党費又は会費")):
+                continue
+            exp_hits = sum(1 for kw in _EXP13_ONLY_KWS if kw in comp_page)
+            # Also catch minor OCR garbling like '(2)選挙関係費' -> '謎挙関係費', '(5)寄附交付金' -> '寄附交付金'
+            if "挙関係費" in comp_page and "選挙関係費" not in comp_page:
+                exp_hits += 1
+            if exp_hits < 3:
+                continue
+            dated_rows = sum(
+                1
+                for r in page_rows
+                if r["date_iso"] or (r["raw_text"] and _DATE_CELL_RE.search(str(r["raw_text"])))
+            )
+            if dated_rows >= 2:
+                continue
+
+            # Reconstruct grid and parse as その13
+            grid13: List[List[Tuple[str, float]]] = []
+            for r in page_rows:
+                rt = str(r["raw_text"] or "").strip()
+                if not rt:
+                    continue
+                conf_r = float(r["confidence"]) if r["confidence"] is not None else 0.9
+                cells = [(p.strip(), conf_r) for p in rt.split(" | ") if p.strip()]
+                if cells:
+                    grid13.append(cells)
+
+            if grid13:
+                f13_cur = t_conn.execute(
+                    "SELECT ordinary_expense_total, political_expense_total FROM form_13_expense_summary WHERE report_uid = ?",
+                    (report_uid,),
+                ).fetchone()
+                f13_empty = (
+                    f13_cur is None
+                    or (int(_clean_val(f13_cur["ordinary_expense_total"]) or 0) + int(_clean_val(f13_cur["political_expense_total"]) or 0) == 0)
+                )
+                if f13_empty:
+                    s13 = parse_son13_expense_summary_structured(grid13, fallback_text=raw_joined)
+                    reconcile_son13_with_summary2(s13, f2_tot_exp, s13.get("_cands"))
+                    has_s13_val = any(
+                        s13.get(k) is not None
+                        for k in ("ordinary_expense_total", "political_expense_total", "expense_grand_total")
+                    )
+                    if has_s13_val:
+                        flags13 = validate_form13_consistency(s13)
+                        flags13.append(f"AUTO_RESCUED_FROM_{tbl_name}_P{page_no}")
+                        flags13_json = json.dumps(flags13, ensure_ascii=False)
+                        if f13_cur is None:
+                            first_r = page_rows[0]
+                            col_list = ["report_uid", "file_id", "job_id", "page_no", "row_index", "confidence", "confidence_flags", "raw_text", "extracted_at"] + list(f13_cols)
+                            placeholders = ", ".join("?" for _ in col_list)
+                            vals13 = [
+                                report_uid,
+                                first_r["file_id"],
+                                first_r["job_id"],
+                                page_no,
+                                0,
+                                s13.get("confidence"),
+                                flags13_json,
+                                raw_joined,
+                                _utc_now(),
+                            ] + [s13.get(c) for c in f13_cols]
+                            t_conn.execute(
+                                f"INSERT INTO form_13_expense_summary ({', '.join(col_list)}) VALUES ({placeholders})",
+                                vals13,
+                            )
+                        else:
+                            set_sql13 = ", ".join(f"{c} = ?" for c in f13_cols) + ", confidence_flags = ?, raw_text = ?"
+                            vals13_u = [s13.get(c) for c in f13_cols] + [flags13_json, raw_joined, report_uid]
+                            t_conn.execute(
+                                f"UPDATE form_13_expense_summary SET {set_sql13} WHERE report_uid = ?",
+                                vals13_u,
+                            )
+
+            t_conn.execute(
+                f"DELETE FROM {tbl_name} WHERE report_uid = ? AND page_no = ?",
+                (report_uid, page_no),
+            )
+            deleted_any_on_tbl = True
+            rescued += 1
+
+        if deleted_any_on_tbl and f2_col is not None and f2_row is not None:
+            cur_f2_val = _clean_val(f2_row[f2_col])
+            new_tbl_sum, new_has = _compute_income_form_total(t_conn, tbl_name, report_uid)
+            if cur_f2_val is not None and old_tbl_sum > 0 and int(cur_f2_val) == int(old_tbl_sum):
+                t_conn.execute(
+                    f"UPDATE form_02_summary SET {f2_col} = ? WHERE report_uid = ?",
+                    (new_tbl_sum if new_has else 0, report_uid),
+                )
+    return rescued
+
+
 def repair_income_detail_forms_from_raw(
     t_conn: sqlite3.Connection,
     report_uid: int,
 ) -> int:
-    """Recover misclassified total rows and NULL-amount detail rows in form_03..06 from stored raw_text."""
+    """Recover misclassified total rows, misrouted その13 pages, and under/over-extracted detail rows from raw_text."""
     from ..forms import (
         extract_row_amount_candidates,
         join_split_amount_cells,
         parse_form_detail_grid,
     )
 
-    repaired = 0
+    repaired = rescue_misrouted_form13_from_income_tables(t_conn, report_uid)
     f2_inc_row = t_conn.execute(
         "SELECT income_current_year FROM form_02_summary WHERE report_uid = ?",
         (report_uid,),
@@ -881,9 +1156,22 @@ def repair_income_detail_forms_from_raw(
                     repaired += 1
                     continue
 
-            # 3) Recover NULL-amount or ratio-inflated/noisy detail rows via deterministic parser
+            # 3) Recover NULL-amount, under-extracted (Phase A signatures), or ratio-inflated/noisy detail rows via deterministic parser
             norm_rt_row = unicodedata.normalize("NFKC", raw_t)
             cur_r_amt = _clean_val(r["amount"])
+            is_underextracted_nonnull = (
+                rk in ("detail", "other_aggregate", "total")
+                and cur_r_amt is not None
+                and (
+                    bool(re.search(r"\d{1,3}\s*,\s*(?:\d{3}\s*,\s*)*0{4,5}(?!\d)", norm_rt_row))
+                    or bool(re.search(r"\|\s*\d{3}\s*\|\s*0\s+0(?:\s*\||$)", norm_rt_row))
+                    or (
+                        cur_r_amt == 0
+                        and bool(re.match(r"^[01289]\s*\|\s*\d\s*\|\s*[01]\s*\|\s*0\s*\|", norm_rt_row))
+                    )
+                    or bool(re.search(r"(?:自力|白力|白カ|白万|百百|Bor)\s*\d", norm_rt_row))
+                )
+            )
             is_corrupted_nonnull = (
                 rk in ("detail", "other_aggregate", "total")
                 and cur_r_amt is not None
@@ -911,6 +1199,28 @@ def repair_income_detail_forms_from_raw(
                         cand_val = int(c_row[0])
                 if cand_val is not None and 0 < cand_val < 10_000_000_000:
                     t_conn.execute(f"UPDATE {tbl_name} SET amount = ? WHERE id = ?", (cand_val, rid))
+                    repaired += 1
+            elif is_underextracted_nonnull and cur_r_amt is not None and not is_corrupted_nonnull:
+                grid_u = [[(p.strip(), 0.9) for p in raw_t.split(" | ") if p.strip()]]
+                parsed_u, _ = parse_form_detail_grid(form_no, grid_u)
+                cand_u: Optional[int] = None
+                if parsed_u and parsed_u[0].get("amount_candidates"):
+                    cand_u = int(parsed_u[0]["amount_candidates"][0])
+                elif len(grid_u[0]) >= 2:
+                    c_row_u = extract_row_amount_candidates(
+                        [c[0] for c in grid_u[0][1:]],
+                        allow_zero=(rk == "other_aggregate"),
+                        include_summary_trims=False,
+                    )
+                    if c_row_u:
+                        cand_u = int(c_row_u[0])
+                if (
+                    cand_u is not None
+                    and cand_u > cur_r_amt
+                    and cand_u < 10_000_000_000
+                    and (cur_inc_val is None or cur_inc_val <= 0 or cand_u <= cur_inc_val)
+                ):
+                    t_conn.execute(f"UPDATE {tbl_name} SET amount = ? WHERE id = ?", (cand_u, rid))
                     repaired += 1
             elif is_corrupted_nonnull and cur_r_amt is not None:
                 cells_raw = [p.strip() for p in norm_rt_row.split(" | ") if p.strip()]

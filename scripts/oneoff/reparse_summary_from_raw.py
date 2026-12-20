@@ -312,6 +312,8 @@ def reparse_report_summary(
     overrides_map: Optional[Dict[Tuple[str, str], Dict[str, Optional[int]]]] = None,
 ) -> bool:
     """Re-parse form_02_summary and form_13_expense_summary from stored raw_text inside SAVEPOINT."""
+    ov = _resolve_override_for_report(conn, report_uid, overrides_map)
+    ov_pre_synced = _apply_override_to_base_tables(conn, report_uid, ov) if ov is not None else False
     old_score, _old_i, _old_e, old_out = _compute_report_score(conn, report_uid)
     old_f2_row = conn.execute("SELECT * FROM form_02_summary WHERE report_uid = ?", (report_uid,)).fetchone()
     old_f13_row = conn.execute("SELECT * FROM form_13_expense_summary WHERE report_uid = ?", (report_uid,)).fetchone()
@@ -323,10 +325,9 @@ def reparse_report_summary(
             return True
         conn.execute("ROLLBACK TO SAVEPOINT sp_det_only")
         conn.execute("RELEASE SAVEPOINT sp_det_only")
-        return False
+        return bool(ov_pre_synced)
     old_f2 = dict(old_f2_row) if old_f2_row is not None else {}
     old_f13 = dict(old_f13_row) if old_f13_row is not None else None
-    ov = _resolve_override_for_report(conn, report_uid, overrides_map)
 
     conn.execute("SAVEPOINT sp_reparse")
     try:
@@ -336,6 +337,10 @@ def reparse_report_summary(
         if old_f2_row is not None and raw2.strip():
             grid2 = _raw_text_to_grid(raw2)
             s2_new = parse_son2_summary_structured(grid2, fallback_text=raw2)
+            if ov is not None:
+                for k_ov, v_ov in ov.items():
+                    if k_ov in F2_PARSE_COLS:
+                        s2_new[k_ov] = v_ov
             # Only preserve old detail-backed fields if repaired detail table has no positive sum/total
             cur_inc_new = s2_new.get("income_current_year") if s2_new.get("income_current_year") is not None else old_f2.get("income_current_year")
             for k_pres, tbl_pres in (
@@ -360,7 +365,11 @@ def reparse_report_summary(
             raw13 = str(old_f13["raw_text"])
             grid13 = _raw_text_to_grid(raw13)
             s13_new = parse_son13_expense_summary_structured(grid13, fallback_text=raw13)
-            s2_tot_exp = s2_new.get("total_expense") if s2_new is not None else old_f2.get("total_expense")
+            ov_tot_exp = ov.get("total_expense") if (ov is not None and "total_expense" in ov) else None
+            if ov_tot_exp is not None:
+                s2_tot_exp = ov_tot_exp
+            else:
+                s2_tot_exp = s2_new.get("total_expense") if s2_new is not None else old_f2.get("total_expense")
             reconcile_son13_with_summary2(s13_new, s2_tot_exp, s13_new.get("_cands"))
             flags13 = validate_form13_consistency(s13_new)
             set_sql13 = ", ".join(f"{c} = ?" for c in F13_PARSE_COLS) + ", confidence_flags = ?"
@@ -374,12 +383,11 @@ def reparse_report_summary(
         _reconcile_report_cross_forms(conn, report_uid)
         sanitize_form02_impossible_amounts(conn, report_uid)
 
-        ov_applied = False
         if ov is not None:
-            ov_applied = _apply_override_to_base_tables(conn, report_uid, ov)
+            _apply_override_to_base_tables(conn, report_uid, ov)
 
         new_score, _new_i, _new_e, new_out = _compute_report_score(conn, report_uid)
-        improved = (new_out < old_out) or (new_out == old_out and new_score < old_score) or ov_applied
+        improved = (new_out < old_out) or (new_out == old_out and new_score < old_score)
         if improved:
             conn.execute("RELEASE SAVEPOINT sp_reparse")
             return True
@@ -388,7 +396,7 @@ def reparse_report_summary(
         acts_s = sanitize_form02_impossible_amounts(conn, report_uid)
         acts_d = repair_and_sanitize_detail_outliers(conn, report_uid)
         acts_o = _apply_override_to_base_tables(conn, report_uid, ov) if ov is not None else False
-        return bool(acts_s or acts_d or acts_o)
+        return bool(ov_pre_synced or acts_s or acts_d or acts_o)
     except sqlite3.OperationalError:
         conn.execute("ROLLBACK TO SAVEPOINT sp_reparse")
         conn.execute("RELEASE SAVEPOINT sp_reparse")
@@ -399,7 +407,7 @@ def reparse_report_summary(
         acts_s = sanitize_form02_impossible_amounts(conn, report_uid)
         acts_d = repair_and_sanitize_detail_outliers(conn, report_uid)
         acts_o = _apply_override_to_base_tables(conn, report_uid, ov) if ov is not None else False
-        return bool(acts_s or acts_d or acts_o)
+        return bool(ov_pre_synced or acts_s or acts_d or acts_o)
 
 
 def main() -> None:

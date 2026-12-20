@@ -682,9 +682,19 @@ def parse_form_detail_grid(
                 last_group_boundary = len(raw_rows)
             continue
 
-        # Identify left label (skipping optional leading row number cell and numeric noise)
+        # Identify left label (skipping optional leading Osaka 4-box row code or row number cell)
         start_c = 0
-        if _is_row_index_token(texts[0]) and len(texts) > 1:
+        if len(texts) >= 6:
+            c4 = [re.sub(r"\s+", "", unicodedata.normalize("NFKC", x or "")) for x in texts[:4]]
+            if (
+                c4[0] in ("0", "1", "2", "8", "9")
+                and len(c4[1]) == 1 and c4[1].isdigit()
+                and c4[2] in ("0", "1")
+                and c4[3] == "0"
+                and re.search(r"[\u3040-\u9fff]", texts[4] or "")
+            ):
+                start_c = 4
+        if start_c == 0 and _is_row_index_token(texts[0]) and len(texts) > 1:
             start_c = 1
         left_val = None
         left_col = start_c
@@ -695,8 +705,9 @@ def parse_form_detail_grid(
                 if form_no in (7, 8)
                 else ("その他の収入" if form_no in (3, 4, 5, 6, 10, 11, 12) else "その他の支出")
             )
-            # Advance left_col past label fragments ONLY before amounts or '(注...' notes
-            for idx, ct in enumerate(texts):
+            # Advance left_col past label fragments (starting after any Osaka 4-box code) ONLY before amounts or '(注...' notes
+            for idx in range(start_c, len(texts)):
+                ct = texts[idx]
                 ct_c = re.sub(r"\s+", "", unicodedata.normalize("NFKC", ct))
                 if not ct_c:
                     continue

@@ -104,9 +104,15 @@ def parse_son2_summary_structured(
         ("政治団体からの寄附", "donation_political_org"),
         ("政治団体からの寄付", "donation_political_org"),
         ("政治寸体からの寄附", "donation_political_org"),
+        ("政治団仁からの寄附", "donation_political_org"),
+        ("政治団仁からの", "donation_political_org"),
+        ("(ウ)政治", "donation_political_org"),
         ("法人その他の団体からの寄附", "donation_corp"),
         ("法人その他の団体からの寄付", "donation_corp"),
         ("法人その他の寸体からの寄付", "donation_corp"),
+        ("法人その他の主体からの寄附", "donation_corp"),
+        ("法人その他の主体からの", "donation_corp"),
+        ("(イ)法人", "donation_corp"),
         ("個人からの寄附", "donation_individual"),
         ("個人が寄附", "donation_individual"),
         ("個人か寄附", "donation_individual"),
@@ -182,6 +188,7 @@ def parse_son2_summary_structured(
                 bucket.append(int(v))
 
     prev_carry_idx: Optional[int] = None
+    dues_from_explicit_kingaku = False
     for idx_r, rec in enumerate(rows):
         if rec.get("confidence") is not None:
             confs.append(float(rec["confidence"]))
@@ -201,12 +208,21 @@ def parse_son2_summary_structured(
             cands.insert(0, 0)
         for kw, col in label_to_col:
             if kw in lbl:
-                if col == "dues_amount" and ("員数" in lbl or "納入した人の" in lbl) and "金額" not in lbl:
+                if col == "dues_amount" and (
+                    ("員数" in lbl or "納入した人の" in lbl or "人数" in lbl or "三数" in lbl)
+                    and "金額" not in lbl
+                ):
+                    continue
+                if col == "dues_amount" and "金額" not in lbl and amt is not None and 0 < amt <= 10:
                     continue
                 if col == "carry_over_prev":
                     prev_carry_idx = idx_r
                 _add_col_cands(col, cands)
-                if out[col] is None and amt is not None:
+                if col == "dues_amount" and "金額" in lbl and amt is not None:
+                    if out[col] is None or not dues_from_explicit_kingaku:
+                        out[col] = amt
+                        dues_from_explicit_kingaku = True
+                elif out[col] is None and amt is not None:
                     out[col] = amt
                 break
         if ("党費" in lbl or "会費" in lbl) and "金額" in lbl and "員数" in lbl and len(cands) >= 2:
@@ -303,9 +319,10 @@ def parse_son2_summary_structured(
                 if (
                     re.match(r"^(?:金[額類頼領頭顔]|[・\.]*金額|[類頼領頭]・)", row_comp)
                     or (row_comp.startswith("金") and "・" in row_comp)
-                ) and out["dues_amount"] is None:
+                ) and (out["dues_amount"] is None or not dues_from_explicit_kingaku):
                     if _row_zero_marker(grid_row):
                         out["dues_amount"] = 0
+                        dues_from_explicit_kingaku = True
                     elif is_suspicious_multi_zero_cells(row_texts[1:]):
                         multi_zero_flags.append("SUSPICIOUS_MULTI_ZERO_AMOUNT:dues_amount")
                     else:
@@ -317,8 +334,10 @@ def parse_son2_summary_structured(
                             _add_col_cands("dues_amount", dues_rc)
                         if amt_d is not None:
                             out["dues_amount"] = amt_d
+                            dues_from_explicit_kingaku = True
                         elif dues_rc:
                             out["dues_amount"] = dues_rc[0]
+                            dues_from_explicit_kingaku = True
                         if "員数" in row_comp and out["dues_member_count"] is None and len(dues_rc) >= 2:
                             out["dues_member_count"] = dues_rc[1]
                 elif ("員数" in row_comp or re.match(r"^[員長貝三]数", row_comp)) and out["dues_member_count"] is None:
@@ -338,10 +357,18 @@ def parse_son2_summary_structured(
                 ):
                     lookahead_txt = "".join(
                         re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(c[0] or "")))
-                        for lr in (recognized_grid or [])[r_idx + 1 : min(len(recognized_grid or []), r_idx + 3)]
+                        for lr in (recognized_grid or [])[r_idx + 1 : min(len(recognized_grid or []), r_idx + 5)]
                         for c in lr
                     )
-                    if "特定寄附" in lookahead_txt or "特定寄付" in lookahead_txt:
+                    is_a_prefix = bool(re.match(r"^(?:[\(（]?ア[\)）]|ア)", re.sub(r"\s+", "", unicodedata.normalize("NFKC", row_texts[0] if row_texts else ""))))
+                    is_ind_by_lookahead = (
+                        ("特定寄附" in lookahead_txt or "特定寄付" in lookahead_txt)
+                        or (
+                            any(k in lookahead_txt for k in ("(イ)", "法人その他の", "政治団体", "小計"))
+                            and (is_a_prefix or any(ch in first_c_comp for ch in ("人", "寄", "附")))
+                        )
+                    )
+                    if is_a_prefix or is_ind_by_lookahead:
                         if _row_zero_marker(grid_row):
                             _add_col_cands("donation_individual", [0])
                             out["donation_individual"] = 0
@@ -376,8 +403,15 @@ def parse_son2_summary_structured(
             for kw, col in label_to_col:
                 if kw not in row_comp:
                     continue
-                if col == "dues_amount" and ("員数" in row_comp or "納入した人の" in row_comp) and "金額" not in row_comp:
+                if col == "dues_amount" and (
+                    ("員数" in row_comp or "納入した人の" in row_comp or "人数" in row_comp or "三数" in row_comp)
+                    and "金額" not in row_comp
+                ):
                     continue
+                if col == "dues_amount" and "金額" not in row_comp and not _row_zero_marker(grid_row):
+                    rc_chk_d = extract_row_amount_candidates([str(c[0] or "") for c in grid_row[1:]], allow_zero=True)
+                    if rc_chk_d and 0 < rc_chk_d[0] <= 10:
+                        continue
                 if col in matched_cols_in_row:
                     continue
                 if _row_zero_marker(grid_row):
@@ -415,12 +449,13 @@ def parse_son2_summary_structured(
             in_donation_fb = True
         if ("党費又は会費" in comp or "個人の負担する党費" in comp) and "員数" not in comp:
             in_dues_fb = True
-        elif (in_dues_fb or (not in_donation_fb and seen_core5_end_fb)) and re.match(r"^(?:金[|｜\s・\.]*[額類頼領頭顔]|金額)", comp) and "区分" not in comp and "備考" not in comp and out["dues_amount"] is None:
+        elif (in_dues_fb or (not in_donation_fb and seen_core5_end_fb)) and re.match(r"^(?:金[|｜\s・\.]*[額類頼領頭顔]|金額)", comp) and "区分" not in comp and "備考" not in comp and (out["dues_amount"] is None or not dues_from_explicit_kingaku):
             in_dues_fb = True
             tail_d = re.sub(r"^金[|｜\s・\.]*[額類頼領頭顔]?", "", comp)
             if re.match(r"^(?:[・\.\|｜:：]*0(?:[円|｜]|$)(?!0)|[・\.\|｜:：]*[〇○゜\u309a°])", tail_d):
                 _add_col_cands("dues_amount", [0])
                 out["dues_amount"] = 0
+                dues_from_explicit_kingaku = True
             else:
                 cells_d = [c.strip() for c in ln_norm.split("|") if c.strip()]
                 amt_dj = join_split_amount_cells(cells_d[1:], allow_zero=True) if len(cells_d) > 1 else None
@@ -431,6 +466,7 @@ def parse_son2_summary_structured(
                 if dues_c:
                     _add_col_cands("dues_amount", [int(dues_c[-1])])
                     out["dues_amount"] = int(dues_c[-1])
+                    dues_from_explicit_kingaku = True
         if in_donation_fb and out["donation_individual"] is None:
             cells_fb = [c.strip() for c in ln_norm.split("|") if c.strip()]
             first_fb_comp = re.sub(r"[\s\.・:：()（）]+", "", cells_fb[0]) if cells_fb else ""
@@ -441,8 +477,12 @@ def parse_son2_summary_structured(
                     bad in first_fb_comp for bad in ("寄附の区分", "除く", "特定", "法人", "政治団体", "小計", "あっせん", "匿名", "合計", "区分")
                 )
             ):
-                la_fb = "".join(re.sub(r"\s+", "", x) for x in fb_lines[fb_idx + 1 : min(len(fb_lines), fb_idx + 3)])
-                if "特定寄附" in la_fb or "特定寄付" in la_fb:
+                la_fb = "".join(re.sub(r"\s+", "", x) for x in fb_lines[fb_idx + 1 : min(len(fb_lines), fb_idx + 5)])
+                is_a_fb = bool(re.match(r"^(?:[\(（]?ア[\)）]|ア)", re.sub(r"\s+", "", cells_fb[0])))
+                if is_a_fb or "特定寄附" in la_fb or "特定寄付" in la_fb or (
+                    any(k in la_fb for k in ("(イ)", "法人その他の", "政治団体", "小計"))
+                    and any(ch in first_fb_comp for ch in ("人", "寄", "附"))
+                ):
                     rc_fb_ind = [
                         int(v)
                         for v in extract_row_amount_candidates(cells_fb[1:], allow_zero=True)
@@ -656,6 +696,28 @@ def parse_son2_summary_structured(
                         rep_cands.append((k, rem))
             if len(rep_cands) == 1:
                 out[rep_cands[0][0]] = rep_cands[0][1]
+
+    # Deterministic 2-of-3 donation category solver when donation_subtotal (or donation_total w/o anonymous) is positive
+    sub_solve = out.get("donation_subtotal")
+    if sub_solve is None and out.get("donation_total") is not None and out.get("donation_anonymous") in (None, 0):
+        sub_solve = out.get("donation_total")
+    if (
+        sub_solve is not None
+        and int(sub_solve) > 0
+        and out.get("donation_anonymous") in (None, 0)
+        and (out.get("income_current_year") is None or int(sub_solve) <= int(out["income_current_year"]))
+    ):
+        don_cat_cols = ("donation_individual", "donation_corp", "donation_political_org")
+        missing_don_cols = [k for k in don_cat_cols if out.get(k) is None]
+        if len(missing_don_cols) == 1:
+            known_sum = sum(int(out[k]) for k in don_cat_cols if out.get(k) is not None)
+            rem_don = int(sub_solve) - known_sum
+            if rem_don >= 0:
+                out[missing_don_cols[0]] = rem_don
+                if out.get("donation_subtotal") is None:
+                    out["donation_subtotal"] = int(sub_solve)
+                if out.get("donation_total") is None:
+                    out["donation_total"] = int(sub_solve)
 
     # If その2都 already confirmed total_expense and ordinary_expense_total, infer political_expense_total when unambiguous
     if out.get("total_expense") is not None:
@@ -914,6 +976,7 @@ _SON13_KEY_MAP: Tuple[Tuple[str, str], ...] = (
     ("事務所費", "exp_office"),
     ("組織活動費", "exp_org_activity"),
     ("選挙関係費", "exp_election"),
+    ("挙関係費", "exp_election"),
     ("機関紙誌の発行その他の事業費", "exp_business_total"),
     ("機関紙誌の発行事業費", "exp_business_media"),
     ("宣伝事業費", "exp_business_pr"),
@@ -921,6 +984,7 @@ _SON13_KEY_MAP: Tuple[Tuple[str, str], ...] = (
     ("その他の事業費", "exp_business_other"),
     ("調査研究費", "exp_research"),
     ("寄附・交付金", "exp_grants"),
+    ("寄附交付金", "exp_grants"),
     ("(5)金", "exp_grants"),
     ("その他の経費", "exp_other"),
     ("合計", "expense_grand_total"),
@@ -1000,12 +1064,12 @@ def parse_son13_expense_summary_structured(
     pol_start_idx: Optional[int] = None
     for idx_r, rec in enumerate(rows):
         lbl_r = re.sub(r"\s+", "", unicodedata.normalize("NFKC", rec.get("item_name") or ""))
-        if any(k in lbl_r for k in ("政治活動費", "組織活動費", "選挙関係費", "調査研究費", "その他の経費")):
+        if any(k in lbl_r for k in ("政治活動費", "組織活動費", "選挙関係費", "挙関係費", "その他の事業費", "機関紙誌の発行", "調査研究費", "寄附・交付金", "寄附交付金", "その他の経費")):
             pol_start_idx = idx_r
             break
 
     ord_start = util_idx + 1 if util_idx is not None else 0
-    ord_end = pol_start_idx if pol_start_idx is not None and pol_start_idx > ord_start else len(rows)
+    ord_end = pol_start_idx if pol_start_idx is not None and pol_start_idx >= ord_start else len(rows)
 
     def _is_son13_subtotal_row(lbl_comp: str, raw_line: str = "") -> bool:
         if any(k in lbl_comp for k in ("この頁", "頁の小", "その他の支出")):
@@ -1016,11 +1080,12 @@ def parse_son13_expense_summary_structured(
             or "ノ計" in lbl_comp
             or "ノ言" in lbl_comp
             or "ノ」、計" in lbl_comp
+            or "ノJヽ計" in lbl_comp
             or lbl_comp == "小"
-            or bool(re.match(r"^(?:小|ノ)[、」,\.\s・]*(?:[|｜])?(?:計|言|1|\(1\)|[（(]1[)）])", lbl_comp))
+            or bool(re.match(r"^(?:小|ノ)[、」Jヽ,\.\s・]*(?:[|｜])?(?:計|言|1|\(1\)|[（(]1[)）])", lbl_comp))
         ):
             return True
-        if raw_line and re.match(r"^(?:ノ|小)[、」,\.\s・]*(?:[|｜]\s*)?(?:計|言|1)\b", unicodedata.normalize("NFKC", raw_line.strip())):
+        if raw_line and re.match(r"^(?:ノ|小)[、」Jヽ,\.\s・]*(?:[|｜]\s*)?(?:計|言|1)\b", unicodedata.normalize("NFKC", raw_line.strip())):
             return True
         return False
 
@@ -1435,6 +1500,21 @@ def reconcile_son13_with_summary2(
             out["political_expense_total"] = int(g_cur) - int(o_cur)
         elif p_cur is not None and o_cur is None and 0 <= int(p_cur) <= int(g_cur):
             out["ordinary_expense_total"] = int(g_cur) - int(p_cur)
+
+    # 10-subitem exact-sum reconciliation when known sub-items sum 1-yen-exact to target total_expense
+    exp_exact_target = int(s2_total_expense) if (s2_total_expense is not None and int(s2_total_expense) > 0) else (
+        int(g_cur) if (g_cur is not None and int(g_cur) > 0) else None
+    )
+    if (
+        exp_exact_target is not None
+        and (calc_ord is not None or calc_pol is not None)
+        and (int(calc_ord or 0) + int(calc_pol or 0) == exp_exact_target)
+        and (int(out.get("ordinary_expense_total") or 0) + int(out.get("political_expense_total") or 0) != exp_exact_target)
+    ):
+        out["ordinary_expense_total"] = int(calc_ord or 0)
+        out["political_expense_total"] = int(calc_pol or 0)
+        out["expense_grand_total"] = exp_exact_target
+        return
 
     # Fix clipped/single-char OCR drop on expense_grand_total when ord + pol differs by edit distance <= 1 (e.g. 144721023 vs 14472023)
     if (
