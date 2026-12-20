@@ -25,7 +25,7 @@
 | **Track [DP-FM-Party-Consolidated-Finance]** | **`[DP]`/`[FM]` 政党本部・支部間 内部資金移動の相殺（連結収支化）& 政党全体収支可視化** | **本部↔支部・支部↔支部間の内部取引相殺と政党単位の純額収支可視化**<br>- 同一政党内の本部↔支部間・支部↔支部間の交付金・寄附（内部資金移動）を特定・相殺消去し、二重計上を排除した連結収支（グロス／内部相殺額／ネット純額）を算出<br>- 政党全体としての外部収入源・外部支出構成および内部フロー展開/相殺切替を可視化 | 政党内部の資金循環による二重計上を排除し、各政党の実際の資金調達規模・外部支出構造を客観的に把握可能にする | **構想（未着手）** |
 | **Track [Compliance-OSS-And-Privacy]** | **`[GI]`/`[DP]` コンプライアンス・OSSライセンス・プライバシー保護是正** | **2026-12-19 監査検出課題（高3件・中5件・低3件＋一次情報確認8項目）の是正**<br>- **高優先**: `seijishikin_donors.js` 個人寄附者 `31,389` 名の実名除去、ルート `LICENSE`・`README.md` ライセンス整備、`requirements.txt` 依存追記＆`THIRD_PARTY_LICENSES.md`/`NOTICE`（`ndlocr-lite` CC BY 4.0 等）作成<br>- **中・低優先**: Wikipedia CC BY-SA 4.0・公共データ利用規約第1.0版の UI 表記、`wiki_client.py` `User-Agent` 修正、プライバシーポリシー整備、`.gitignore` 強化、ID/絶対パス外出し、OFL フォントでの `ogp.png` 再生成 | 公開Webアプリおよび公開リポジトリとしての法令・プライバシー保護・OSSライセンス・外部データ規約の完全遵守 | **未着手（高優先3件あり）** |
 | **Track [DP-FM-MECE-Org-Category]** | **`[DP]`/`[FM]` 政治団体区分の MECE 4区分化 & 直交2属性フラグ管理** | **現行 `org_category`（7区分・非MECE）の再設計と総務省公式名簿突合**<br>- `CR-OC-01/02`（ローカル完了）: 総務省 `2025/12/31` 公式名簿 8 PDF 突合＋MECE 4区分・直交2属性フラグ・号数判定・FundMesh `DetailPopup` バッジ実装<br>- `CR-OC-03`（残）: FundMesh/Giin 検索・フィルタ UI（4区分＋2属性トグル）・本番反映 | 重複・排他漏れのない統計集計、誤分類の解消、資金管理団体・国会議員関係政治団体の横断フィルタ分析の実現 | **進行中（ローカル完了・フィルタUI/本番残）** |
-| **Track [DP-FM-Node-Category-Attribute]** | **`[DP]`/`[FM]` ノード種別・団体区分・直交属性の 3軸統一管理 & 公職者ノード拡張** | **`(node_type, org_category, attribute)` 3軸整理とポップアップ4択バッジ統一**<br>- `CR-NCA-01`（Phase A・ローカル検証完了 / マージ待ち）: `party`（政党＋政党の支部）/`organization`（政治資金団体＋その他の政治団体＋未提出政治団体）/`corp`（法人その他の団体）再編、`has_report`/`is_party_hq` 属性導入、4択ピルバッジUI<br>- `CR-NCA-02`（Phase B・未着手）: `politician` の非現職候補者・地方議員・首長拡張（`incumbency_status` 3値、公的根拠限定） | `('corp','政治団体')` 特例の解消、未提出団体の空総括表防止、公職者単位の資金網可視化と公開匿名化境界の維持 | **進行中（Phase A マージ待ち）** |
+| **Track [DP-FM-Node-Category-Attribute]** | **`[DP]`/`[FM]` ノード種別・団体区分・直交属性の 3軸統一管理 & 公職者ノード拡張** | **`politician` ノードの非現職候補者・地方議会議員・首長拡張**<br>- `CR-NCA-02`（Phase B・計画中）: `core_politicians` 部分ユニーク索引化、`org_category`（`国会議員` / `地方議会議員` / `首長` / `公職（種別未記載）`）＋`incumbency_status`（3値）導入、公的根拠限定抽出 | 公職者単位の資金網可視化、表紙OCR誤読の抑制、公開匿名化境界の維持 | **進行中（Phase A 完了・Phase B 計画中）** |
 | **Track [DP-Balance-Adjustment-Elimination]** | **`[DP]`/`[FM]` 「データ調整中」段階的解消（属性優先順）** | **本年収支 ≠ カテゴリ内訳計の解消を重要度順に推進**<br>- Priority 1: `資金管理=1 ／ 国会議員関係=1`（初期 `293/921` → **`0/921 (0.0%)` 完了**）<br>- Priority 2: 残りの `国会議員関係=1`（`791/1,994`）・`資金管理=1`（`699/1,526`）<br>- Priority 3: `資金管理=0 ／ 国会議員関係=0`（`4,284/8,992`）<br>- 報告形式は 4 表（MECE 4区分・属性フラグ・クロス・号数別）を標準化 | 政治資金透明化の中核となる国会議員・資金管理団体のデータ信頼度 100% 化、全体の調整中率低減 | **進行中（Priority 1 完了・Priority 2 次着手）** |
 | **Track [FM-UI-UX]** | **`[FM]` 政治資金フロー可視化ツール UI/UX 改善** | **視認性・探索性・モバイル対応の段階的改善（`CR-FMUX-01`〜`11`）**<br>- 全 11 項目完了: ヘッダー/ポップアップ/ズーム/凡例/クイックジャンプ非重なり・タイトル整理（`政治資金フロー可視化ツール`）・「データ調整中」重複整理（ワーニングバナーのみ維持）・25件打ち切り解消＋インライン絞り込み・戻る/進む履歴＆URL同期・政党クイックジャンプ・リストホバー連動強調・キーボードショートカット＆フィルタリセット・選択時ラベル抑制・コンパクト億円表記＆構成比バー＆0円折りたたみ・凡例網羅化・モバイルボトムシート対応 | グラフ描画領域と操作性の向上、全件閲覧・共有・探索体験の改善 | **完了（CR-FMUX-01〜11 全完了）** |
 | **Track [Support-Funding-Links]** | **`[GI]`/`[FM]` プロジェクト支援リンク追加（GitHub Sponsors / Buy Me a Coffee）** | **継続開発・運用費支援のための外部スポンサーリンク整備**<br>- GitHub Sponsors: `https://github.com/sponsors/m03k0103`<br>- Buy Me a Coffee: `https://buymeacoffee.com/<BMC_USERNAME>` | 継続的なデータ収集・インフラ運用・機能改善の支援導線確保 | **未着手** |
@@ -137,8 +137,7 @@
 
 | CR ID | 分類 | 内容 | 対象ファイル | 状態 |
 |:---:|:---:|:---|:---|:---:|
-| **CR-NCA-01** | Phase A（団体・政党・法人3軸化＋4択UI） | **政党・政治団体・法人・個人の 3軸再編と 4択ピルバッジ統一**<br>- `party`: `政党`（`is_party_hq=1` `12`件・`0` `1`件）＋`政党の支部`（`has_report=1, is_party_hq=0`: `7,639`件）<br>- `organization`: `政治資金団体`（`3`件）・`その他の政治団体`（`4,613`件）＋未提出相手先 `政治団体`（`has_report=0`: `9,548`件、旧 `('corp','政治団体')` `9,548 → 0`件）<br>- `corp`: `法人その他の団体`（`46,548`件）<br>- `politician`: Phase A は現職国会議員（`org_category='国会議員'`: `603`件）<br>- ポップアップ 1行目ピルを `個人 / 法人・団体 / 政治団体 / 公職者（候補者）` の4択へ統一し、3行目に具体区分・状態・都道府県を表示<br>- ローカル検証済: Python `43/43`, Vitest `31/31`, `verify_public_assets.py` (`117,613`件匿名化), `ocr_feedback` `34`件維持, Port `8012` 実機確認（コンソール/HTTPエラー `0`件） | `FundMesh/migrations/0001_init.sql`<br>`FundMesh/scripts/export_from_giin.py`<br>`FundMesh/scripts/d1_ledger.py`<br>`FundMesh/worker/index.ts`<br>`FundMesh/src/` | **ローカル検証完了（マージ待ち）** |
-| **CR-NCA-02** | Phase B（公職者ノード拡張） | **`core_politicians` 部分ユニーク索引化 & 非現職候補者・地方議員・首長拡張**<br>- `org_category`: `国会議員` / `地方議会議員` / `首長` / `公職（種別未記載）`<br>- `incumbency_status`: `incumbent` / `candidate` / `unknown`（推測禁止3値）<br>- 生成源は衆参公式DB＋総務省/選管公式名簿＋報告書表紙 `その1` 公職の候補者・資金管理団体届出者欄のみに厳格限定し、`[GI]` 非混入と公開匿名化ガードを検証 | `pipeline/core_schema.py`<br>`pipeline/core_etl.py`<br>`FundMesh/scripts/export_from_giin.py`<br>`FundMesh/scripts/verify_public_assets.py` | 未着手（Phase A 完了後） |
+| **CR-NCA-02** | Phase B（公職者ノード拡張） | **`core_politicians` 部分ユニーク索引化 & 非現職候補者・地方議員・首長拡張**<br>- `org_category`: `国会議員` / `地方議会議員` / `首長` / `公職（種別未記載）`<br>- `incumbency_status`: `incumbent` / `candidate` / `unknown`（推測禁止3値）<br>- 生成源は衆参公式DB＋総務省/選管公式名簿＋報告書表紙 `その1` 公職の候補者・資金管理団体届出者欄のみに厳格限定し、`[GI]` 非混入と公開匿名化ガードを検証 | `pipeline/core_schema.py`<br>`pipeline/core_etl.py`<br>`FundMesh/scripts/export_from_giin.py`<br>`FundMesh/scripts/verify_public_assets.py` | 計画中（Phase A 完了） |
 
 ---
 
@@ -252,10 +251,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 100）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 101）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 101** | 2026-12-20 | **`[FM]` `node_type` / `org_category` / `attribute` 3軸再編 & ポップアップ4択UIバッジ統一 (`CR-NCA-01` / Phase A)** |
 | **Drop 100** | 2026-12-20 | **`[DP]`/`[FM]` 政治団体／法人・団体ノード分裂の横断統合（`498+98`件）& `(令和X年X月X日訂正)` サフィックス除去（`20`件）** |
 | **Drop 99** | 2026-12-20 | **`[DP]` 巨大モジュール分割（`pipeline/forms/` 7サブモジュール・`pipeline/base_db/` 8サブモジュール・`core_etl.build_core()` フェーズ抽出）(`CR-RF-04` / Track 完了)** |
 | **Drop 98** | 2026-12-20 | **`[GI]` 非表示タブ `donor-lookup`・`donor-detail-modal` の HTML/CSS/JS/テスト完全撤去と `app.js` 整理 (`-431`行) (`CR-RF-03`)** |
@@ -359,6 +359,15 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 101】`[FM]` `node_type` / `org_category` / `attribute` 3軸再編 & ポップアップ4択UIバッジ統一 (`CR-NCA-01` / Phase A)（2026-12-20）
+- **主な変更対象**: `FundMesh/migrations/0001_init.sql`, `FundMesh/scripts/d1_ledger.py`, `FundMesh/scripts/export_from_giin.py`, `FundMesh/scripts/test_export_from_giin.py`, `FundMesh/worker/index.ts`, `FundMesh/src/types/graph.ts`, `FundMesh/src/lib/format.ts`, `FundMesh/src/lib/api.ts`, `FundMesh/src/App.tsx`, `FundMesh/src/components/GraphStage.tsx`, `FundMesh/src/components/DetailPopup.tsx`, `FundMesh/src/components/HeaderBar.tsx`, `FundMesh/src/lib/__tests__/*`, `Drops.md`
+- **到達成果・定量数値**:
+  1. `entity_search` / `STATIC_NODE_COLS`（24列 → **26列**）へ `has_report`, `is_party_hq` 属性を追加し、`worker/index.ts` で 26 / 24 / 22 / 21 列の後方互換（旧 `('corp','政治団体')` の `('organization','政治団体',has_report=0)` 正規化含む）および `/api/meta`・`/api/search` レガシーフォールバックを実装。
+  2. ローカル D1 `entity_search` 再シード結果: `('individual','個人',0,0)=115,363`, `('corp','法人その他の団体',0,0)=46,548`（旧 `('corp','政治団体')`: **`9,548 → 0` 件**）, `('organization','政治団体',0,0)=9,548`, `('party','政党の支部',1,0)=7,639`, `('organization','その他の政治団体',1,0)=4,613`, `('politician','国会議員',0,0)=603`, `('party','政党',1,1)=11`, `('party','政党',0,1)=1`（`中道改革連合`）, `('party','政党',1,0)=1`（`みんなでつくる党`）, `('organization','政治資金団体',1,0)=3`。
+  3. レイアウト（`apply_radial_layout`）・`#party-jump-rail`（12政党本部のみ）・`minAmount` 免除・政党代表色優先・`DetailPopup` 収支内訳/データ調整中判定を `isPartyHqNode()` / `hasSubmittedReport()` へ分離。
+  4. ポップアップ 1行目ピルを `個人 / 法人・団体 / 政治団体 / 公職者（候補者）` の 4択へ統一し、3行目を `formatNodeSubline()` へ集約（未提出政治団体は `報告書未提出 / <都道府県>`、`政党` 未提出ハブは `政党 / 報告書未提出`）。
+  5. 検証結果: `scripts/test_export_from_giin.py` **`43/43` OK**、Vitest **`31/31` OK**、`npm run build` Exit `0`、`verify_public_assets.py` PASS（`files=164`, `individuals_verified=117,613`）、ローカル D1 `ocr_feedback` `34`件（`min_id=88..max_id=122`）維持、Port `8012` 実機検証（コンソール/HTTPエラー `0`件）。
 
 ### 【Drop 100】`[DP]`/`[FM]` 政治団体／法人・団体ノード分裂の横断統合 & 訂正日サフィックス除去（2026-12-20）
 - **主な変更対象**: [`pipeline/core_etl.py`](file:///d:/dev/Giin/pipeline/core_etl.py), [`pipeline/org_matching.py`](file:///d:/dev/Giin/pipeline/org_matching.py), [`testing/dp/test_core_ssot.py`](file:///d:/dev/Giin/testing/dp/test_core_ssot.py), [`testing/dp/test_org_matching.py`](file:///d:/dev/Giin/testing/dp/test_org_matching.py), `data/giin/member_name_db.json`, `seijishikin_donors.js`, `seijishikin_summary.js`, `Drops.md`
