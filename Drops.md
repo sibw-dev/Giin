@@ -240,10 +240,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 99）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 100）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 100** | 2026-12-20 | **`[DP]`/`[FM]` 政治団体／法人・団体ノード分裂の横断統合（`498+98`件）& `(令和X年X月X日訂正)` サフィックス除去（`20`件）** |
 | **Drop 99** | 2026-12-20 | **`[DP]` 巨大モジュール分割（`pipeline/forms/` 7サブモジュール・`pipeline/base_db/` 8サブモジュール・`core_etl.build_core()` フェーズ抽出）(`CR-RF-04` / Track 完了)** |
 | **Drop 98** | 2026-12-20 | **`[GI]` 非表示タブ `donor-lookup`・`donor-detail-modal` の HTML/CSS/JS/テスト完全撤去と `app.js` 整理 (`-431`行) (`CR-RF-03`)** |
 | **Drop 97** | 2026-12-20 | **`[DP]`/`[GI]` 共通基盤統一（収支内訳SQL・47都道府県定数・`paths.py`/`io_utils.py`・全SQLite `timeout=30.0`・UTF-8 stdio・`load_party_colors_js` 改名）(`CR-RF-02`)** |
@@ -346,6 +347,13 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 100】`[DP]`/`[FM]` 政治団体／法人・団体ノード分裂の横断統合 & 訂正日サフィックス除去（2026-12-20）
+- **主な変更対象**: [`pipeline/core_etl.py`](file:///d:/dev/Giin/pipeline/core_etl.py), [`pipeline/org_matching.py`](file:///d:/dev/Giin/pipeline/org_matching.py), [`testing/dp/test_core_ssot.py`](file:///d:/dev/Giin/testing/dp/test_core_ssot.py), [`testing/dp/test_org_matching.py`](file:///d:/dev/Giin/testing/dp/test_org_matching.py), `data/giin/member_name_db.json`, `seijishikin_donors.js`, `seijishikin_summary.js`, `Drops.md`
+- **到達成果・定量数値**:
+  1. `reconcile_political_org_clusters()` に Step `(f)`（`corp_to_core_pol_org_reconcile`、`498`件統合）および Step `(g)`（`_is_clear_political_org_name` ガード付き `corp_to_counterparty_pol_org_reconcile`、`98`件統合）を追加。
+  2. `clean_listed_org_name()` および `build_political_org_reconcile_key()` に `_CORRECTION_SUFFIX_RE`（`(令和X年X月X日訂正)` 等）を追加し、訂正日サフィックス付き団体名 `20`件を除去・重複相手先 `19`組を統合。
+  3. `total_merged`: `5,422 → 6,051`、`inter_org_reconciliation matched`: `2,179 → 2,243`。FundMesh ローカルノード数: `204,546 → 204,369 (-177)`、`公明党熊本県本部`（`D000000029559`）・`公明党東京都本部`（`D000000022071`）の単一ノード化を確認。
 
 ### 【Drop 99】`[DP]` 巨大モジュール分割（`pipeline/forms/`, `pipeline/base_db/`, `core_etl.build_core()`）(`CR-RF-04`・Track完了)（2026-12-20）
 - **主な変更対象**: `pipeline/forms/`（7サブモジュール＋`__init__.py`、`pipeline/forms.py` 廃止）, `pipeline/base_db/`（8サブモジュール＋`__init__.py`、`pipeline/base_db.py` 廃止）, `pipeline/core_etl.py`, `Drops.md`
