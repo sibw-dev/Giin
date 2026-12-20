@@ -1679,6 +1679,31 @@ select:focus {
     display: none !important;
 }
 
+.data-tab-external-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+}
+
+.modal-donor-link-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-secondary);
+}
+
+.modal-donor-link-desc {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}
+
 @media (max-width: 960px) {
     .donor-kpi-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));

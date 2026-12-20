@@ -3,7 +3,7 @@
 """
 scripts/build_pages_dist.py - Cloudflare Pages 公開用 dist/ ディレクトリ生成スクリプト
 
-Web 公開に必要なフロントエンド資産（9ファイル）のみを dist/ へコピーし、
+Web 公開に必要なフロントエンド資産（8ファイル）のみを dist/ へコピーし、
 Cloudflare Pages の 1 ファイル上限（25 MiB）を超過するファイル（SQLite DB 等）が
 混入していないことを検証する。
 """
@@ -27,7 +27,6 @@ PUBLIC_ASSETS: List[str] = [
     'data.js',
     'party_colors.js',
     'seijishikin_summary.js',
-    'seijishikin_donors.js',
     'ogp.png',
     '_headers',
 ]

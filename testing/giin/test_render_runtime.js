@@ -383,168 +383,38 @@ if (!getElement('sort-income').textContent.includes('R6収入額') || !tbody.chi
 }
 console.log('8. Multi-year selector, dynamic headers & modal year tab checks passed!');
 
-// 9. Donor Analytics, Reverse Lookup & Modal Donor Breakdown (Drop 30 & R7 Multi-Year)
-vm.runInContext(`
-    window.SEIJISHIKIN_DONORS = {
-        default_year: '令和7年',
-        available_years: ['令和7年', '令和6年'],
-        years: {
-            '令和7年': {
-                fiscal_year: '令和7年',
-                donors: [
-                    {
-                        k: 'd_r7_1',
-                        t: '個人',
-                        n: '令和七太郎',
-                        p: '神奈川県',
-                        o: '会社員',
-                        total: 700000,
-                        gifts: [{ mid: '001', party: '自民', org: 'テスト令和7政治団体', amt: 700000, cnt: 1 }]
-                    }
-                ]
-            },
-            '令和6年': {
-                fiscal_year: '令和6年',
-                donors: [
-                    {
-                        k: 'd_test_1',
-                        t: '個人',
-                        n: '支援花子',
-                        p: '東京都',
-                        o: '医師・医療',
-                        total: 300000,
-                        gifts: [
-                            { mid: '001', party: '自民', org: '自由主義研究会', amt: 100000, cnt: 1 },
-                            { mid: '002', party: '立憲', org: '立憲テスト会', amt: 200000, cnt: 1 }
-                        ]
-                    },
-                    {
-                        k: 'd_test_2',
-                        t: '法人その他の団体',
-                        n: '株式会社テスト',
-                        p: '大阪府',
-                        o: '法人・団体',
-                        total: 500000,
-                        gifts: [
-                            { mid: '001', party: '自民', org: '自由主義研究会', amt: 500000, cnt: 1 }
-                        ]
-                    }
-                ]
-            }
-        }
-    };
-    handleFiscalYearChange('令和6年');
-`, context);
-
-if (getElement('donor-kpi-unique').textContent !== '2者') {
-    throw new Error(`Expected donor-kpi-unique '2者', got '${getElement('donor-kpi-unique').textContent}'`);
-}
-if (getElement('donor-kpi-avg').textContent !== '400,000円') {
-    throw new Error(`Expected donor-kpi-avg '400,000円', got '${getElement('donor-kpi-avg').textContent}'`);
-}
-const occChartHtml = getElement('donor-occupation-chart').children.map(c => c.innerHTML).join('');
-const prefChartHtml = getElement('donor-prefecture-chart').children.map(c => c.innerHTML).join('');
-if (!occChartHtml.includes('医師・医療') || !prefChartHtml.includes('東京都')) {
-    throw new Error('Donor occupation/prefecture charts must render ratios');
-}
-
-const partyDonorStats = vm.runInContext("computeDonorAnalytics(seijishikinDonors, 'party', '自民', '個人')", context);
-if (partyDonorStats.uniqueCount !== 1 || partyDonorStats.totalAmount !== 100000 || partyDonorStats.avgAmount !== 100000) {
-    throw new Error('Party+individual donor analytics calculation mismatch');
-}
-
+// 9. Modal Donor Link to FundMesh (/donors?member=...) (migrated from inline tab)
 vm.runInContext("openMemberModal('001', '令和6年')", context);
 const modalDonorHtml = getElement('modal-member-body').innerHTML;
-if (!modalDonorHtml.includes('寄附者内訳') || !modalDonorHtml.includes('支援花子') || !modalDonorHtml.includes('詳細住所非表示')) {
-    throw new Error('Modal must render donor breakdown without detailed addresses');
+if (!modalDonorHtml.includes('寄附者内訳') || !modalDonorHtml.includes('https://fundmesh.sibw.dev/donors?member=001') || !modalDonorHtml.includes('FundMesh')) {
+    throw new Error('Modal must render FundMesh donor analytics link for member 001');
 }
+console.log('9. Modal FundMesh donor analytics link checks passed!');
 
-vm.runInContext("handleFiscalYearChange('令和7年')", context);
-if (getElement('donor-kpi-unique').textContent !== '1者' || getElement('donor-kpi-avg').textContent !== '700,000円') {
-    throw new Error('Switching fiscal year to 令和7年 must switch Donor KPIs to 令和7年 data');
-}
-vm.runInContext("openMemberModal('001', '令和7年')", context);
-if (!getElement('modal-member-body').innerHTML.includes('令和七太郎')) {
-    throw new Error('Modal donor breakdown must display 令和7年 donors for 令和7年 tab');
-}
-console.log('9. Donor analytics & modal multi-year donor checks passed!');
-
-// 10. 3-Tab Switching (Summary / Members / Donor Analytics)
+// 10. 2-Tab Switching (Summary / Members) + External Donor Analytics Link
 const summaryPanel = getElement('summary-tab-panel');
 const membersSec = getElement('members-section');
-const analyticsSec = getElement('donor-analytics-section');
-if (summaryPanel.hidden !== false || membersSec.hidden !== true || analyticsSec.hidden !== true) {
-    throw new Error('Default active tab must be summary-tab-panel with other panels hidden');
+if (summaryPanel.hidden !== false || membersSec.hidden !== true) {
+    throw new Error('Default active tab must be summary-tab-panel with members hidden');
+}
+const indexHtmlContent = fs.readFileSync('index.html', 'utf8');
+if (!indexHtmlContent.includes('id="tab-link-donor-analytics"') || !indexHtmlContent.includes('https://fundmesh.sibw.dev/donors')) {
+    throw new Error('Tab bar must link to FundMesh /donors');
+}
+if (indexHtmlContent.includes('id="tab-btn-donor-analytics"') || indexHtmlContent.includes('id="donor-analytics-section"') || indexHtmlContent.includes('seijishikin_donors.js')) {
+    throw new Error('Retired donor-analytics tab and seijishikin_donors.js script must be removed from index.html');
 }
 vm.runInContext("switchDataTab('members-section')", context);
 if (summaryPanel.hidden !== true || membersSec.hidden !== false || getElement('tab-btn-members').getAttribute('aria-selected') !== 'true') {
     throw new Error('switchDataTab(members-section) failed to activate members tab');
 }
-vm.runInContext("switchDataTab('donor-analytics-section')", context);
-if (membersSec.hidden !== true || analyticsSec.hidden !== false || getElement('tab-btn-donor-analytics').getAttribute('aria-selected') !== 'true') {
-    throw new Error('switchDataTab(donor-analytics-section) failed to activate analytics tab');
-}
 vm.runInContext("switchDataTab('summary-tab-panel')", context);
 if (summaryPanel.hidden !== false || getElement('tab-btn-summary').getAttribute('aria-selected') !== 'true') {
     throw new Error('switchDataTab(summary-tab-panel) failed to restore summary tab');
 }
-console.log('10. 3-tab switching checks passed!');
+console.log('10. 2-tab switching & external donor analytics link checks passed!');
 
-// 11. Donor Party Side-by-Side Comparison
-vm.runInContext("handleFiscalYearChange('令和6年')", context);
-const partyComp = vm.runInContext("computeDonorPartyComparison(seijishikinDonors, 'all', 'total_desc')", context);
-if (!Array.isArray(partyComp) || partyComp.length !== 2) {
-    throw new Error(`Expected 2 parties in comparison, got ${partyComp && partyComp.length}`);
-}
-if (partyComp[0].party !== '自民' || partyComp[0].totalAmount !== 600000 || partyComp[0].uniqueCount !== 2) {
-    throw new Error(`Unexpected top party comparison row: ${JSON.stringify(partyComp[0])}`);
-}
-if (partyComp[0].typeRatios['個人'] !== 50 || partyComp[0].typeRatios['法人その他の団体'] !== 50) {
-    throw new Error(`Unexpected party donor type ratios: ${JSON.stringify(partyComp[0].typeRatios)}`);
-}
-const partyCompByRatio = vm.runInContext("computeDonorPartyComparison(seijishikinDonors, 'all', 'indiv_ratio_desc')", context);
-if (partyCompByRatio[0].indivRatio !== 100 || partyCompByRatio[1].party !== '自民' || partyCompByRatio[1].indivRatio !== 50) {
-    throw new Error(`Expected 100%-individual party first then 自民(50%), got ${JSON.stringify(partyCompByRatio)}`);
-}
-const partyGrid = getElement('donor-party-compare-grid');
-const partyGridHtml = partyGrid.children.map(c => c.innerHTML).join('\n');
-if (!partyGridHtml.includes('自民') || !partyGridHtml.includes(partyComp[1].party) || !partyGridHtml.includes('donor-type-stack-track') || !partyGridHtml.includes('医師・医療')) {
-    throw new Error('renderDonorPartyComparison must render party cards with type stacks and top occupations');
-}
-
-const statsWithParty = vm.runInContext("computeDonorAnalytics(seijishikinDonors, 'all', 'all', 'all')", context);
-if (!Array.isArray(statsWithParty.partyOrder) || statsWithParty.partyOrder.length === 0 || !statsWithParty.occupations[0].byParty || !statsWithParty.occupations[0].amountByParty) {
-    throw new Error('computeDonorAnalytics must return partyOrder, byParty, and amountByParty breakdown');
-}
-// Default is party color mode ('color') even without explicit select change
-const occDefaultHtml = getElement('donor-occupation-chart').children.map(c => c.innerHTML).join('\n');
-const legendElMock = getElement('donor-party-color-legend');
-if (!occDefaultHtml.includes('party-seg') || legendElMock.hidden !== false || !legendElMock.innerHTML.includes('donor-party-legend-dot')) {
-    throw new Error('Default donor analytics mode must render stacked party-seg bars and visible party legend');
-}
-const coloredCardClasses = getElement('donor-party-compare-grid').children.map(c => c.className).join(' ');
-if (!coloredCardClasses.includes('is-party-colored')) {
-    throw new Error('Default donor analytics mode must add is-party-colored class to party comparison cards');
-}
-
-// Switch metric mode to amount ('金額ベース')
-vm.runInContext("document.getElementById('donor-metric-mode').value = 'amount'; renderDonorAnalytics();", context);
-const occAmountHtml = getElement('donor-occupation-chart').children.map(c => c.innerHTML).join('\n');
-if (!occAmountHtml.includes('500,000円') || !getElement('donor-occupation-title').textContent.includes('金額ベース')) {
-    throw new Error('Amount metric mode must render yen values and update occupation title to 金額ベース');
-}
-const partyCompAmt = vm.runInContext("computeDonorPartyComparison(seijishikinDonors, 'all', 'total_desc', null, 'amount')", context);
-if (partyCompAmt[0].typeRatios['法人その他の団体'] !== 83.3 || partyCompAmt[0].typeRatios['個人'] !== 16.7) {
-    throw new Error(`Expected 自民 amount ratios 法人=83.3% / 個人=16.7%, got ${JSON.stringify(partyCompAmt[0].typeRatios)}`);
-}
-
-// Switch color mode to 'mono'
-vm.runInContext("document.getElementById('donor-party-color-mode').value = 'mono'; renderDonorAnalytics();", context);
-const occMonoHtml = getElement('donor-occupation-chart').children.map(c => c.innerHTML).join('\n');
-if (occMonoHtml.includes('party-seg') || legendElMock.hidden !== true) {
-    throw new Error('Mono mode must hide legend and render single-color bars');
-}
-vm.runInContext("document.getElementById('donor-party-color-mode').value = 'color'; document.getElementById('donor-metric-mode').value = 'count'; renderDonorAnalytics();", context);
+// 11. Party color palette checks (SSoT party_colors.js)
 const colorChecks = [
     ['自民', '#D32F2F'], ['維新', '#6FBA2C'], ['国民', '#FBC02D'],
     ['公明', '#F48FB1'], ['立憲', '#1565C0'], ['参政', '#EF6C00'],
@@ -558,7 +428,7 @@ colorChecks.forEach(([p, hex]) => {
         throw new Error(`Expected getPartyColor('${p}') === '${hex}', got '${got}'`);
     }
 });
-console.log('11. Donor party side-by-side comparison, metric mode & party color mode checks passed!');
+console.log('11. Party color palette checks passed!');
 
 // 12. URL parameter restore, real-time URL sync, share copy & toast checks (Drop 52)
 vm.runInContext("restoreStateFromUrl('?member=001');", context);
@@ -593,21 +463,19 @@ if (sortAfterRestore.field !== 'age' || sortAfterRestore.direction !== -1) {
     throw new Error(`Expected sort age desc (-1), got ${JSON.stringify(sortAfterRestore)}`);
 }
 
-vm.runInContext("restoreStateFromUrl('?tab=donor-analytics&d_scope=party&d_val=自民&d_metric=amount');", context);
-if (getElement('donor-analytics-section').hidden !== false) {
-    throw new Error('Expected donor-analytics tab to be active after restore');
-}
-if (getElement('donor-scope-type').value !== 'party' || getElement('donor-scope-value').value !== '自民' || getElement('donor-metric-mode').value !== 'amount') {
-    throw new Error('Expected donor-analytics scope/val/metric parameters to be restored');
-}
-
 vm.runInContext("copyShareUrl();", context);
-if (!copiedClipboardText.includes('tab=donor-analytics') || !copiedClipboardText.includes('d_scope=party') || !copiedClipboardText.includes('d_metric=amount')) {
+if (!copiedClipboardText.includes('tab=members') || !copiedClipboardText.includes('house=') || !copiedClipboardText.includes('sort=age')) {
     throw new Error(`Expected clipboard URL to preserve state params, got '${copiedClipboardText}'`);
 }
 const toastEl = getElement('share-toast');
 if (toastEl.hidden !== false || !toastEl.textContent.includes('コピー')) {
     throw new Error('Expected share-toast to become visible with copy confirmation text');
+}
+
+// Legacy ?tab=donor-analytics bookmark falls back cleanly to summary tab
+vm.runInContext("restoreStateFromUrl('?tab=donor-analytics');", context);
+if (getElement('summary-tab-panel').hidden !== false || getElement('members-section').hidden !== true) {
+    throw new Error('Expected legacy ?tab=donor-analytics to fall back to summary-tab-panel');
 }
 
 // Initial boot guard check: location.search must not be stripped by setupDataTabs() before fetchData() restores it
