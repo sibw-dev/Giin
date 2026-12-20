@@ -31,6 +31,7 @@ if sys.platform == "win32":
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STAGE_DIR_NAME = ".tmp_public_data_stage"
+LOCAL_DIST_BAK_NAME = ".tmp_dist_data_local_bak"
 
 
 def _resolve_cmd(name: str) -> str:
@@ -130,6 +131,9 @@ def build_deploy_plan(
 
 def run_deploy(args: argparse.Namespace) -> int:
     stage_dir = os.path.join(BASE_DIR, STAGE_DIR_NAME)
+    dist_data_bak = os.path.join(BASE_DIR, LOCAL_DIST_BAK_NAME)
+    dist_data_dir = os.path.join(BASE_DIR, "dist", "data")
+    backed_up_local_dist = False
     plan = build_deploy_plan(
         no_db=args.no_db,
         full_db=args.full_db,
@@ -149,6 +153,7 @@ def run_deploy(args: argparse.Namespace) -> int:
     try:
         if not args.skip_static_export:
             _safe_rmtree(stage_dir)
+            _safe_rmtree(dist_data_bak)
             os.makedirs(stage_dir, exist_ok=True)
 
         for idx, step in enumerate(plan, 1):
@@ -159,7 +164,10 @@ def run_deploy(args: argparse.Namespace) -> int:
                 print(f"[{idx}/{len(plan)}] swap_dist_data: {src} -> {dst}", flush=True)
                 if not os.path.isdir(src):
                     raise FileNotFoundError(f"Staging directory missing: {src}")
-                _safe_rmtree(dst)
+                if os.path.isdir(dst):
+                    _safe_rmtree(dist_data_bak)
+                    shutil.move(dst, dist_data_bak)
+                    backed_up_local_dist = True
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 shutil.move(src, dst)
                 continue
@@ -174,6 +182,13 @@ def run_deploy(args: argparse.Namespace) -> int:
         print("[DEPLOY][OK] Completed all planned steps.", flush=True)
         return 0
     finally:
+        if backed_up_local_dist and os.path.isdir(dist_data_bak):
+            _safe_rmtree(dist_data_dir)
+            os.makedirs(os.path.dirname(dist_data_dir), exist_ok=True)
+            shutil.move(dist_data_bak, dist_data_dir)
+            print(f"[DEPLOY] Restored local dist/data from {dist_data_bak}", flush=True)
+        else:
+            _safe_rmtree(dist_data_bak)
         _safe_rmtree(stage_dir)
 
 
