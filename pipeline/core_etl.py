@@ -49,6 +49,7 @@ from .entity_id.validator import is_valid_entity_id
 from .io_utils import utc_now_iso as _utc_now
 from .org_matching import (
     clean_listed_org_name,
+    classify_public_office,
     compute_report_verified_status,
     infer_donor_type,
     load_entity_alias_cache,
@@ -64,6 +65,7 @@ from .org_matching import (
     infer_org_classification,
     normalize_compact_text,
     strip_japanese_ocr_spaces,
+    validate_cover_non_incumbent_person,
 )
 
 # Official national headquarters org names (pref_code='00') per party short name
@@ -1202,9 +1204,10 @@ def _sync_core_politicians(conn: sqlite3.Connection, data_js_path: Optional[str]
     if data_js_path is None and not members:
         raise RuntimeError("[FAIL-FAST] base_diet_members is empty in base.db; run scraper.py or import first.")
 
+    conn.execute("DELETE FROM core_politicians WHERE COALESCE(diet_member_id, '') = ''")
     existing_by_dmid = {
         str(r[0]): str(r[1])
-        for r in conn.execute("SELECT diet_member_id, entity_id FROM core_politicians").fetchall()
+        for r in conn.execute("SELECT diet_member_id, entity_id FROM core_politicians WHERE COALESCE(diet_member_id, '') != ''").fetchall()
     }
     rows_to_upsert = []
     for mem in members:
@@ -1234,6 +1237,8 @@ def _sync_core_politicians(conn: sqlite3.Connection, data_js_path: Optional[str]
                 name,
                 (mem.get("furigana") or "").strip(),
                 office_type,
+                "国会議員",
+                "incumbent",
                 house,
                 "",
                 (mem.get("party") or "").strip(),
@@ -1247,13 +1252,17 @@ def _sync_core_politicians(conn: sqlite3.Connection, data_js_path: Optional[str]
         conn.executemany(
             """
             INSERT INTO core_politicians(
-                entity_id, diet_member_id, name, furigana, office_type, house,
+                entity_id, diet_member_id, name, furigana, office_type,
+                politician_category, incumbency_status, house,
                 constituency, party, pref_code, elections, gender, profile_url
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(diet_member_id) DO UPDATE SET
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(entity_id) DO UPDATE SET
+                diet_member_id = excluded.diet_member_id,
                 name = excluded.name,
                 furigana = excluded.furigana,
                 office_type = excluded.office_type,
+                politician_category = excluded.politician_category,
+                incumbency_status = excluded.incumbency_status,
                 house = excluded.house,
                 party = excluded.party,
                 pref_code = excluded.pref_code,
@@ -1319,7 +1328,8 @@ def _build_core_politician_lookup(
 
     for idx, r in enumerate(
         conn.execute(
-            "SELECT entity_id, diet_member_id, name, furigana, house, party, pref_code FROM core_politicians ORDER BY diet_member_id"
+            "SELECT entity_id, diet_member_id, name, furigana, house, party, pref_code "
+            "FROM core_politicians WHERE COALESCE(diet_member_id, '') != '' ORDER BY diet_member_id"
         ).fetchall(),
         start=1,
     ):
@@ -1547,9 +1557,11 @@ def build_core(
 
     try:
         from .base_db import lookup_download_list_url
-        from .mic_registry import load_mic_registry
+        from .mic_registry import load_mic_registry, normalize_registry_name
 
         mic_registry = load_mic_registry()
+        mic_person_map = mic_registry.get("org_person_map") or {}
+        party_name_by_eid_init: Dict[str, str] = {}
         seijishikin_overrides_map = load_seijishikin_overrides_map(overrides_dir)
         donor_override_resolver = dnn.DonorDictionaryResolver(
             org_dict={},
@@ -1567,7 +1579,10 @@ def build_core(
             _sync_core_source_urls(conn, pages_csv_path)
             stats["politicians"] = _sync_core_politicians(conn, data_js_path)
             party_eid_by_name = _sync_core_parties(conn)
+            party_name_by_eid_init = {v: k for k, v in party_eid_by_name.items()}
             stats["parties"] = len(party_eid_by_name)
+            stats["politicians_non_incumbent"] = 0
+            stats["self_politician_lines_linked"] = 0
 
             # Ensure clusters exist for newly added politicians / parties
             sync_clusters_from_entities(conn)
@@ -1660,6 +1675,127 @@ def build_core(
             pol_link_rows: Dict[Tuple[str, str, str], Tuple[Any, ...]] = {}
             party_link_rows: Dict[Tuple[str, str], Tuple[Any, ...]] = {}
             eligible_items: List[Tuple[int, Dict[str, Any], str, str, str, str, str, str, str]] = []
+            non_incumbent_pols: Dict[Tuple[Any, ...], Dict[str, Any]] = {}
+            non_incumbent_pending_links: List[Tuple[Tuple[Any, ...], str, str, str, str, str, str, str]] = []
+            # Preload existing non-incumbent politician entity IDs for idempotent re-runs
+            existing_non_inc_eid: Dict[Tuple[str, str], str] = {}
+            for e_id_r, e_key_r, e_pc_r in conn.execute(
+                "SELECT entity_id, entity_key, pref_code FROM entities "
+                "WHERE status='active' AND entity_type='politician' AND COALESCE(diet_member_id, '') = ''"
+            ).fetchall():
+                ek_norm = norm_person_key(str(e_key_r or ""))
+                if ek_norm:
+                    existing_non_inc_eid.setdefault((ek_norm, str(e_pc_r or "00").zfill(2)), str(e_id_r))
+                    existing_non_inc_eid.setdefault((ek_norm, ""), str(e_id_r))
+
+            def _match_incumbent_strict(cand_name: str, office_hint: str) -> Optional[int]:
+                c_raw = unicodedata.normalize("NFKC", cand_name or "").strip()
+                if not c_raw:
+                    return None
+                h_hint = "衆議院" if "衆" in (office_hint or "") else ("参議院" if "参" in (office_hint or "") else None)
+                variants: List[str] = []
+                # Prefer alias outside parentheses, legal name inside parentheses, then raw string
+                outer = re.sub(r"[（(][^）)]*[）)]", " ", c_raw)
+                outer = re.sub(r"[\s\u3000]+", " ", outer).strip()
+                if outer:
+                    variants.append(outer)
+                for m_p in re.finditer(r"[（(]([^）)]+)[）)]", c_raw):
+                    inner = re.sub(r"[\s\u3000]+", " ", m_p.group(1) or "").strip()
+                    if inner and inner not in variants:
+                        variants.append(inner)
+                if c_raw not in variants:
+                    variants.append(c_raw)
+                for v in variants:
+                    if member_db is not None:
+                        hit = mndb.lookup_member(v, house=h_hint, db=member_db, allow_furigana=False)
+                        if hit and str(hit.get("id") or "") in by_dmid:
+                            return by_dmid[str(hit["id"])]
+                    comp = re.sub(r"[\s\u3000]+", "", v)
+                    if comp in by_compact_name:
+                        return by_compact_name[comp][0]
+                    nk = norm_person_key(comp)
+                    if nk in norm_to_pid:
+                        return norm_to_pid[nk]
+                return None
+
+            def _extract_office_pref_code(office_str: str, fallback_pref: str) -> str:
+                s_off = unicodedata.normalize("NFKC", office_str or "")
+                for p_nm in pfdb.PREFECTURE_NAMES_BY_LEN:
+                    if p_nm in s_off:
+                        return _DOMAIN_PREF_NAME_TO_CODE.get(p_nm, fallback_pref or "00")
+                return fallback_pref or "00"
+
+            def _register_non_incumbent(
+                person_name: str,
+                raw_office: str,
+                match_status: str,
+                *,
+                org_eid_in: str,
+                norm_fy_in: str,
+                verified_status_in: str,
+                is_diet_org_in: bool,
+                org_pref_code_in: str,
+                src_pdf_in: str,
+                org_src_pdf_in: str,
+            ) -> None:
+                p_cat, inc_stat, p_house, clean_off = classify_public_office(
+                    raw_office,
+                    is_diet_incumbent=False,
+                    is_diet_related_org=is_diet_org_in,
+                )
+                pol_pc = _extract_office_pref_code(raw_office, org_pref_code_in)
+                nk = norm_person_key(person_name)
+                if not nk or len(nk) < 2:
+                    return
+                dedup_key: Tuple[Any, ...] = (nk, "国会議員") if p_cat == "国会議員" else (nk, p_cat, pol_pc)
+                rec = non_incumbent_pols.get(dedup_key)
+                if rec is None:
+                    ent_key = f"{nk}::{p_cat}" if p_cat == "国会議員" else f"{nk}::{p_cat}::{pol_pc}"
+                    eid_found = (
+                        existing_non_inc_eid.get((norm_person_key(ent_key), ""))
+                        or existing_non_inc_eid.get((nk, pol_pc))
+                        or (existing_non_inc_eid.get((nk, "")) if p_cat == "国会議員" else None)
+                    )
+                    if eid_found:
+                        p_eid = eid_found
+                    else:
+                        p_eid = register_or_get_entity(
+                            conn,
+                            entity_type="politician",
+                            canonical_name=person_name,
+                            entity_key=ent_key,
+                            prefecture=pref_name_by_code.get(pol_pc, ""),
+                            occupation=clean_off,
+                            diet_member_id="",
+                            pref_code=pol_pc,
+                            is_private=True,
+                        )
+                        existing_non_inc_eid[(norm_person_key(ent_key), "")] = p_eid
+                    non_incumbent_pols[dedup_key] = {
+                        "entity_id": p_eid,
+                        "name": person_name,
+                        "office_type": clean_off,
+                        "politician_category": p_cat,
+                        "incumbency_status": inc_stat,
+                        "house": p_house,
+                        "pref_code": pol_pc,
+                        "org_eids": {org_eid_in},
+                    }
+                else:
+                    rec["org_eids"].add(org_eid_in)
+                    if rec["pref_code"] == "00" and pol_pc != "00":
+                        rec["pref_code"] = pol_pc
+                    if not rec["house"] and p_house:
+                        rec["house"] = p_house
+                    if not rec["office_type"] and clean_off:
+                        rec["office_type"] = clean_off
+                    if rec["politician_category"] == "公職（種別未記載）" and p_cat != "公職（種別未記載）":
+                        rec["politician_category"] = p_cat
+                    if rec["incumbency_status"] in ("", "unknown") and inc_stat in ("incumbent", "candidate"):
+                        rec["incumbency_status"] = inc_stat
+                non_incumbent_pending_links.append(
+                    (dedup_key, org_eid_in, norm_fy_in, match_status, verified_status_in, person_name, src_pdf_in, org_src_pdf_in)
+                )
 
             for sr in base_summaries:
                 uid = int(sr["report_uid"])
@@ -1723,22 +1859,33 @@ def build_core(
                     if op:
                         cand_pdf_names.append(op)
 
-                pol_matches = match_member_candidates_from_cover(
-                    cov,
-                    org_name,
-                    member_db,
-                    by_dmid,
-                    by_compact_name,
-                    kanji_keys=kanji_keys,
-                    politician_meta=pol_meta,
-                    non_incumbent_names=non_incumbent_names,
-                    index_meta_by_pdf=index_meta_by_pdf,
-                    source_pdf_names=cand_pdf_names,
-                    report_pref_code=pref_code,
-                    norm_to_pid=norm_to_pid,
-                    kanji_keys_norm=kanji_keys_norm,
-                )
                 hq_party = _HQ_ORG_TO_PARTY.get(org_name) if pref_code == "00" else None
+                tier1_non_inc: Optional[Tuple[str, str, str]] = None
+                pol_matches: List[Tuple[int, str, str]] = []
+                if not hq_party:
+                    reg_p = mic_person_map.get(normalize_registry_name(org_name))
+                    if reg_p and reg_p.get("name"):
+                        inc_pid = _match_incumbent_strict(str(reg_p["name"]), str(reg_p.get("office") or ""))
+                        if inc_pid is not None:
+                            pol_matches = [(inc_pid, "mic_registry_incumbent", str(reg_p["name"]))]
+                        else:
+                            tier1_non_inc = (str(reg_p["name"]).strip(), str(reg_p.get("office") or "").strip(), "mic_registry_official")
+                if not pol_matches:
+                    pol_matches = match_member_candidates_from_cover(
+                        cov,
+                        org_name,
+                        member_db,
+                        by_dmid,
+                        by_compact_name,
+                        kanji_keys=kanji_keys,
+                        politician_meta=pol_meta,
+                        non_incumbent_names=non_incumbent_names,
+                        index_meta_by_pdf=index_meta_by_pdf,
+                        source_pdf_names=cand_pdf_names,
+                        report_pref_code=pref_code,
+                        norm_to_pid=norm_to_pid,
+                        kanji_keys_norm=kanji_keys_norm,
+                    )
                 org_cat, is_fm_org, is_diet_org, law_clause = infer_org_classification(
                     cov,
                     org_name=org_name,
@@ -1839,6 +1986,48 @@ def build_core(
                             prev[7] or src_pdf,
                             prev[8] or org_src_pdf,
                         )
+                if not hq_party and not pol_matches:
+                    if tier1_non_inc is not None:
+                        _register_non_incumbent(
+                            tier1_non_inc[0],
+                            tier1_non_inc[1],
+                            tier1_non_inc[2],
+                            org_eid_in=org_eid,
+                            norm_fy_in=norm_fy,
+                            verified_status_in=verified_status,
+                            is_diet_org_in=bool(is_diet_org),
+                            org_pref_code_in=pref_code,
+                            src_pdf_in=src_pdf,
+                            org_src_pdf_in=org_src_pdf,
+                        )
+                    elif (is_diet_org or is_fm_org) and cov:
+                        if is_diet_org and str(cov.get("diet_candidate_name") or "").strip():
+                            cand_nm_t2 = str(cov.get("diet_candidate_name") or "")
+                            cand_off_t2 = str(cov.get("diet_public_office") or "")
+                        else:
+                            cand_nm_t2 = str(cov.get("fund_mgmt_notifier_name") or "")
+                            cand_off_t2 = str(cov.get("fund_mgmt_public_office") or "")
+                        valid_t2 = validate_cover_non_incumbent_person(
+                            cand_nm_t2,
+                            cand_off_t2,
+                            org_name=org_name,
+                            rep_name=rep_name,
+                            is_diet_org=bool(is_diet_org),
+                            is_fund_mgmt_org=bool(is_fm_org),
+                        )
+                        if valid_t2:
+                            _register_non_incumbent(
+                                valid_t2,
+                                cand_off_t2,
+                                "cover_non_incumbent_verified",
+                                org_eid_in=org_eid,
+                                norm_fy_in=norm_fy,
+                                verified_status_in=verified_status,
+                                is_diet_org_in=bool(is_diet_org),
+                                org_pref_code_in=pref_code,
+                                src_pdf_in=src_pdf,
+                                org_src_pdf_in=org_src_pdf,
+                            )
 
                 # Party link + HQ flag
                 if hq_party and hq_party in party_eid_by_name:
@@ -1881,6 +2070,75 @@ def build_core(
                     stats["overrides_applied"] += 1
 
                 eligible_items.append((uid, sr, org_eid, org_name, pref_code, norm_fy, pdf_url, local_pdf, src_pdf))
+
+            # Finalize & insert non-incumbent politicians (single-party inheritance only)
+            if non_incumbent_pols:
+                parties_by_org: Dict[str, Set[str]] = defaultdict(set)
+                for (o_eid_p, p_eid_p) in party_link_rows:
+                    p_nm_p = party_name_by_eid_init.get(p_eid_p, "")
+                    if p_nm_p and p_nm_p not in ("無所属", "その他"):
+                        parties_by_org[o_eid_p].add(p_nm_p)
+                ni_upsert_rows: List[Tuple[Any, ...]] = []
+                for rec in non_incumbent_pols.values():
+                    pol_parties: Set[str] = set()
+                    for oe in rec["org_eids"]:
+                        pol_parties.update(parties_by_org.get(oe, ()))
+                    single_party = next(iter(pol_parties)) if len(pol_parties) == 1 else ""
+                    ni_upsert_rows.append(
+                        (
+                            rec["entity_id"],
+                            "",
+                            rec["name"],
+                            "",
+                            rec["office_type"],
+                            rec["politician_category"],
+                            rec["incumbency_status"],
+                            rec["house"],
+                            "",
+                            single_party,
+                            rec["pref_code"],
+                            None,
+                            "",
+                            "",
+                        )
+                    )
+                conn.executemany(
+                    """
+                    INSERT INTO core_politicians(
+                        entity_id, diet_member_id, name, furigana, office_type,
+                        politician_category, incumbency_status, house,
+                        constituency, party, pref_code, elections, gender, profile_url
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(entity_id) DO UPDATE SET
+                        name = excluded.name,
+                        office_type = excluded.office_type,
+                        politician_category = excluded.politician_category,
+                        incumbency_status = excluded.incumbency_status,
+                        house = excluded.house,
+                        party = excluded.party,
+                        pref_code = excluded.pref_code
+                    """,
+                    ni_upsert_rows,
+                )
+                stats["politicians_non_incumbent"] = len(ni_upsert_rows)
+                stats["politicians"] += len(ni_upsert_rows)
+                for dkey, o_eid_l, nfy_l, mst_l, vst_l, cnm_l, spdf_l, ospdf_l in non_incumbent_pending_links:
+                    p_eid_l = non_incumbent_pols[dkey]["entity_id"]
+                    lk = (o_eid_l, p_eid_l, nfy_l)
+                    if lk not in pol_link_rows:
+                        pol_link_rows[lk] = (o_eid_l, p_eid_l, nfy_l, 1, mst_l, vst_l, cnm_l, spdf_l, ospdf_l)
+                sync_clusters_from_entities(conn)
+
+            # Build per-org self-politician map for strict same-report personal donation/expense linking
+            pol_name_by_eid: Dict[str, str] = {
+                str(r[0]): norm_person_key(str(r[1] or ""))
+                for r in conn.execute("SELECT entity_id, name FROM core_politicians").fetchall()
+            }
+            org_self_pol_map: Dict[Tuple[str, str], str] = {}
+            for (o_eid_s, p_eid_s, _nfy_s) in pol_link_rows:
+                pn_norm = pol_name_by_eid.get(p_eid_s, "")
+                if len(pn_norm) >= 3:
+                    org_self_pol_map.setdefault((o_eid_s, pn_norm), p_eid_s)
 
             # Insert organizations & links
             _insert_core_orgs_and_links(conn, org_map, pol_link_rows, party_link_rows, stats)
@@ -2076,20 +2334,25 @@ def build_core(
                         dtype = infer_donor_type(dtype_eff, eff_raw_eid, donor_name)
                         occ_raw_clean = occ_eff if dtype == "個人" else ""
                         occ_cat = pfdb.normalize_occupation(occ_raw_clean, dtype)
-                        had_valid = bool(eff_raw_eid and is_valid_entity_id(eff_raw_eid) and eff_raw_eid in entity_idx.known_eids)
-                        eclass = _infer_counterparty_entity_class(dtype, donor_name)
-                        donor_eid = entity_idx.ensure_counterparty(
-                            raw_eid=eff_raw_eid,
-                            alias_map=alias_cache,
-                            entity_type_hint=eclass,
-                            name=donor_name,
-                            prefecture=pref,
-                            address=eff_raw_addr,
-                            occupation=occ_raw_clean,
-                            pref_code="00",
-                        )
-                        if not had_valid:
-                            stats["counterparty_entities_allocated"] += 1
+                        self_pol_eid = org_self_pol_map.get((org_eid, norm_person_key(donor_name))) if dtype == "個人" else None
+                        if self_pol_eid:
+                            donor_eid = self_pol_eid
+                            stats["self_politician_lines_linked"] += 1
+                        else:
+                            had_valid = bool(eff_raw_eid and is_valid_entity_id(eff_raw_eid) and eff_raw_eid in entity_idx.known_eids)
+                            eclass = _infer_counterparty_entity_class(dtype, donor_name)
+                            donor_eid = entity_idx.ensure_counterparty(
+                                raw_eid=eff_raw_eid,
+                                alias_map=alias_cache,
+                                entity_type_hint=eclass,
+                                name=donor_name,
+                                prefecture=pref,
+                                address=eff_raw_addr,
+                                occupation=occ_raw_clean,
+                                pref_code="00",
+                            )
+                            if not had_valid:
+                                stats["counterparty_entities_allocated"] += 1
                         prev_inc_by_form[inc_prev_key] = (donor_name, eff_raw_addr, pref, donor_eid, dtype, occ_raw_clean)
                         if dtype == "個人" and occ_raw_clean and not _is_ditto_token(occ_raw_clean) and p_no_cur >= 0:
                             prev_occ_by_form_page[(form_no, dtype_in if form_no == 7 else "", p_no_cur)] = occ_raw_clean
@@ -2244,20 +2507,25 @@ def build_core(
                         if rec_org_eid:
                             payee_eid = rec_org_eid
                         else:
-                            had_valid = bool(eff_raw_eid and is_valid_entity_id(eff_raw_eid) and eff_raw_eid in entity_idx.known_eids)
-                            eclass = _infer_counterparty_entity_class(rec_type, payee_name)
-                            payee_eid = entity_idx.ensure_counterparty(
-                                raw_eid=eff_raw_eid,
-                                alias_map=alias_cache,
-                                entity_type_hint=eclass,
-                                name=payee_name,
-                                prefecture=pref_val,
-                                address=eff_addr,
-                                occupation="",
-                                pref_code="00",
-                            )
-                            if not had_valid:
-                                stats["counterparty_entities_allocated"] += 1
+                            self_pol_exp = org_self_pol_map.get((org_eid, norm_person_key(payee_name))) if rec_type == "個人" else None
+                            if self_pol_exp:
+                                payee_eid = self_pol_exp
+                                stats["self_politician_lines_linked"] += 1
+                            else:
+                                had_valid = bool(eff_raw_eid and is_valid_entity_id(eff_raw_eid) and eff_raw_eid in entity_idx.known_eids)
+                                eclass = _infer_counterparty_entity_class(rec_type, payee_name)
+                                payee_eid = entity_idx.ensure_counterparty(
+                                    raw_eid=eff_raw_eid,
+                                    alias_map=alias_cache,
+                                    entity_type_hint=eclass,
+                                    name=payee_name,
+                                    prefecture=pref_val,
+                                    address=eff_addr,
+                                    occupation="",
+                                    pref_code="00",
+                                )
+                                if not had_valid:
+                                    stats["counterparty_entities_allocated"] += 1
                         prev_exp_by_form[form_no] = (payee_name, eff_addr, pref_val, payee_eid)
 
                     expense_rows_batch.append(

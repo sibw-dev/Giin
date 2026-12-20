@@ -13,10 +13,13 @@ from pipeline.mic_registry import (
     normalize_registry_name,
 )
 from pipeline.org_matching import (
+    POLITICIAN_4_CATEGORIES,
+    classify_public_office,
     infer_org_category_and_clause,
     infer_org_classification,
     is_noise_diet_candidate_name,
     is_noise_fund_mgmt_notifier_name,
+    validate_cover_non_incumbent_person,
 )
 
 
@@ -219,6 +222,92 @@ class TestMeceOrgCategory(unittest.TestCase):
             mic_registry=reg,
         )
         self.assertEqual(fm_real, 1)
+
+    def test_org_person_map_and_public_office_classification(self) -> None:
+        reg = load_mic_registry()
+        pmap = reg["org_person_map"]
+        self.assertGreaterEqual(len(pmap), 2000)
+        self.assertEqual(pmap[normalize_registry_name("ネオ幕府アキノリ党")]["name"], "相川 絹二郎")
+        self.assertEqual(pmap[normalize_registry_name("ネオ幕府アキノリ党")]["office"], "東京都知事")
+        self.assertEqual(pmap[normalize_registry_name("女性が笑顔になる会")]["name"], "赤座 孝明")
+        self.assertEqual(pmap[normalize_registry_name("女性が笑顔になる会")]["office"], "調布市議会議員")
+        # Adobe-Japan1 CID tokens must be mapped to real kanji
+        self.assertFalse(any("(cid:" in v.get("name", "") for v in pmap.values()))
+        self.assertIn("逢沢", pmap[normalize_registry_name("東京逢友会")]["name"])
+        self.assertEqual(pmap[normalize_registry_name("清人後援会")]["name"], "辻 清人")
+        self.assertEqual(
+            classify_public_office("公職の 類 東近江市議会議員", is_diet_incumbent=False),
+            ("地方議会議員", "unknown", "", "東近江市議会議員"),
+        )
+
+        self.assertEqual(
+            classify_public_office("衆議院議員", is_diet_incumbent=True, house_hint="衆議院"),
+            ("国会議員", "incumbent", "衆議院", "衆議院議員"),
+        )
+        self.assertEqual(
+            classify_public_office("衆議院議員(現・候)", is_diet_incumbent=False),
+            ("国会議員", "candidate", "衆議院", "衆議院議員"),
+        )
+        self.assertEqual(
+            classify_public_office("東京都知事", is_diet_incumbent=False),
+            ("首長", "unknown", "", "東京都知事"),
+        )
+        self.assertEqual(
+            classify_public_office("調布市議会議員(現職)", is_diet_incumbent=False),
+            ("地方議会議員", "incumbent", "", "調布市議会議員"),
+        )
+        self.assertEqual(
+            classify_public_office("松江市議会議員(候補者)", is_diet_incumbent=False),
+            ("地方議会議員", "candidate", "", "松江市議会議員"),
+        )
+        # 市議会議長 is a 地方議会議員 (NOT a 首長)
+        self.assertEqual(
+            classify_public_office("市議会議長", is_diet_incumbent=False)[0],
+            "地方議会議員",
+        )
+        # 副議長 / 自治会長 without 議員 keyword -> 公職（種別未記載）
+        self.assertEqual(
+            classify_public_office("議長", is_diet_incumbent=False)[0],
+            "公職（種別未記載）",
+        )
+        self.assertEqual(
+            classify_public_office("", is_diet_incumbent=False, is_diet_related_org=True),
+            ("国会議員", "candidate", "", "国会議員"),
+        )
+        self.assertEqual(
+            classify_public_office("", is_diet_incumbent=False, is_diet_related_org=False),
+            ("公職（種別未記載）", "unknown", "", ""),
+        )
+        for cat in ("国会議員", "地方議会議員", "首長", "公職（種別未記載）"):
+            self.assertIn(cat, POLITICIAN_4_CATEGORIES)
+
+    def test_validate_cover_non_incumbent_person_guards(self) -> None:
+        # Short surname only -> rejected
+        self.assertIsNone(
+            validate_cover_non_incumbent_person("小川", "", org_name="小川きみあきを励ます会", rep_name="小川公明", is_fund_mgmt_org=True)
+        )
+        # Symbol noise -> rejected
+        self.assertIsNone(
+            validate_cover_non_incumbent_person("村:英樹ヘノ", "衆議院議員", org_name="英友会", rep_name="村井英樹", is_diet_org=True)
+        )
+        # Mid-kanji katakana OCR error -> rejected
+        self.assertIsNone(
+            validate_cover_non_incumbent_person("堀コ慎也", "津市議会議員", org_name="堀口じゅんやを励ます会", rep_name="", is_fund_mgmt_org=True)
+        )
+        # Statutory guard: 資金管理団体 where notifier != representative (edit dist > 1) -> rejected
+        self.assertIsNone(
+            validate_cover_non_incumbent_person("首手町 心井", "京都府議会議員", org_name="田中しほ後援会", rep_name="田中志保", is_fund_mgmt_org=True)
+        )
+        # Exact org_name + representative match -> accepted
+        self.assertEqual(
+            validate_cover_non_incumbent_person("谷田川元", "衆議院議員", org_name="谷田川元後援会", rep_name="谷田川元", is_diet_org=True),
+            "谷田川元",
+        )
+        # Spaced name + concrete office + matching representative -> accepted
+        self.assertEqual(
+            validate_cover_non_incumbent_person("伊藤 三保", "いなべ市議会議員", org_name="いとうみほを励ます会", rep_name="伊藤三保", is_fund_mgmt_org=True),
+            "伊藤 三保",
+        )
 
 
 if __name__ == "__main__":

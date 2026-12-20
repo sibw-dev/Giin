@@ -901,6 +901,106 @@ class TestCoreSsot(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_core_politicians_partial_unique_migration_and_giin_isolation(self) -> None:
+        from pipeline.core_schema import ensure_core_politicians_schema, init_core_schema
+        from pipeline.exporters import export_donors_js, export_summary_js
+
+        with tempfile.TemporaryDirectory() as tmpd:
+            db_path = str(Path(tmpd) / "legacy.db")
+            conn = sqlite3.connect(db_path)
+            try:
+                conn.execute(
+                    """
+                    CREATE TABLE core_politicians (
+                        entity_id TEXT PRIMARY KEY,
+                        diet_member_id TEXT UNIQUE NOT NULL,
+                        name TEXT NOT NULL,
+                        furigana TEXT NOT NULL DEFAULT '',
+                        office_type TEXT NOT NULL DEFAULT '',
+                        house TEXT NOT NULL DEFAULT '',
+                        constituency TEXT NOT NULL DEFAULT '',
+                        party TEXT NOT NULL DEFAULT '',
+                        pref_code TEXT NOT NULL DEFAULT '00',
+                        elections INTEGER,
+                        gender TEXT NOT NULL DEFAULT '',
+                        profile_url TEXT NOT NULL DEFAULT ''
+                    )
+                    """
+                )
+                conn.execute(
+                    "INSERT INTO core_politicians VALUES ('M000000000001', '001', '現職 太郎', '', '衆議院議員', '衆議院', '', '自民', '13', 1, '', '')"
+                )
+                # Simulate existing v_public_politicians view referencing core_politicians
+                conn.execute(
+                    "CREATE VIEW v_public_politicians AS SELECT entity_id, diet_member_id, name FROM core_politicians"
+                )
+                migrated = ensure_core_politicians_schema(conn)
+                self.assertTrue(migrated)
+                # Second call is idempotent no-op
+                self.assertFalse(ensure_core_politicians_schema(conn))
+
+                init_core_schema(conn)
+                now = "2026-12-20T00:00:00Z"
+                conn.executemany(
+                    "INSERT INTO entities(entity_id, entity_type, canonical_name, entity_key, prefecture, pref_code, diet_member_id, status, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
+                    [
+                        ("M000000000001", "politician", "現職 太郎", "現職太郎", "東京都", "13", "001", now, now),
+                        ("M000000000002", "politician", "相川 絹二郎", "相川絹二郎", "東京都", "13", "", now, now),
+                        ("M000000000003", "politician", "赤座 孝明", "赤座孝明", "東京都", "13", "", now, now),
+                        ("D000000000001", "political_org", "現職後援会", "現職後援会", "東京都", "13", "", now, now),
+                        ("D000000000002", "political_org", "ネオ幕府アキノリ党", "ネオ幕府アキノリ党", "東京都", "13", "", now, now),
+                    ],
+                )
+                conn.executemany(
+                    "INSERT INTO entity_clusters(entity_id, unique_entity_id, reason, updated_at) VALUES (?, ?, 'initial', ?)",
+                    [(eid, eid, now) for eid in ("M000000000001", "M000000000002", "M000000000003", "D000000000001", "D000000000002")],
+                )
+                # Multiple diet_member_id='' rows must succeed
+                conn.executemany(
+                    "INSERT INTO core_politicians(entity_id, diet_member_id, name, office_type, politician_category, incumbency_status, pref_code) "
+                    "VALUES (?, '', ?, ?, ?, ?, '13')",
+                    [
+                        ("M000000000002", "相川 絹二郎", "東京都知事", "首長", "unknown"),
+                        ("M000000000003", "赤座 孝明", "調布市議会議員", "地方議会議員", "unknown"),
+                    ],
+                )
+                # Duplicate non-empty diet_member_id must fail
+                with self.assertRaises(sqlite3.IntegrityError):
+                    conn.execute(
+                        "INSERT INTO core_politicians(entity_id, diet_member_id, name, pref_code) VALUES ('M000000000099', '001', '重複 議員', '13')"
+                    )
+                conn.executemany(
+                    "INSERT INTO core_organizations(entity_id, org_name, org_category, pref_code) VALUES (?, ?, 'その他の政治団体', '13')",
+                    [("D000000000001", "現職後援会"), ("D000000000002", "ネオ幕府アキノリ党")],
+                )
+                conn.executemany(
+                    "INSERT INTO core_org_politician_links(org_entity_id, politician_entity_id, fiscal_year, is_primary) VALUES (?, ?, 'R7', 1)",
+                    [("D000000000001", "M000000000001"), ("D000000000002", "M000000000002")],
+                )
+                conn.executemany(
+                    "INSERT INTO core_reports(report_uid, org_entity_id, fiscal_year, fiscal_year_label, income_current_year, total_expense) VALUES (?, ?, 'R7', '令和7年', 100000, 50000)",
+                    [(1, "D000000000001"), (2, "D000000000002")],
+                )
+                conn.execute(
+                    "INSERT INTO core_income_lines(line_uid, report_uid, form_no, donor_entity_id, donor_type, category, payer_name, amount, is_other_aggregate) "
+                    "VALUES ('2-7-1', 2, 7, 'M000000000002', '個人', '寄附', '相川 絹二郎', 100000, 0)"
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+            sum_js = str(Path(tmpd) / "summary.js")
+            don_js = str(Path(tmpd) / "donors.js")
+            export_summary_js(db_path, sum_js)
+            export_donors_js(db_path, don_js, fiscal_year="R7")
+            sum_txt = open(sum_js, encoding="utf-8").read()
+            don_txt = open(don_js, encoding="utf-8").read()
+            # Giin JS exports include ONLY diet_member_id != ''
+            self.assertIn("現職後援会", sum_txt)
+            self.assertNotIn("ネオ幕府アキノリ党", sum_txt)
+            self.assertNotIn("相川 絹二郎", don_txt)
+
     def test_occupation_16_categories_and_same_page_ditto_inheritance(self) -> None:
         from pipeline.domain import OCCUPATION_CATEGORIES, normalize_occupation
 

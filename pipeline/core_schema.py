@@ -74,10 +74,12 @@ CREATE TABLE IF NOT EXISTS core_parties (
 
 CREATE TABLE IF NOT EXISTS core_politicians (
     entity_id TEXT PRIMARY KEY,
-    diet_member_id TEXT UNIQUE NOT NULL,
+    diet_member_id TEXT NOT NULL DEFAULT '',
     name TEXT NOT NULL,
     furigana TEXT NOT NULL DEFAULT '',
     office_type TEXT NOT NULL DEFAULT '',
+    politician_category TEXT NOT NULL DEFAULT '国会議員',
+    incumbency_status TEXT NOT NULL DEFAULT '',
     house TEXT NOT NULL DEFAULT '',
     constituency TEXT NOT NULL DEFAULT '',
     party TEXT NOT NULL DEFAULT '',
@@ -86,6 +88,9 @@ CREATE TABLE IF NOT EXISTS core_politicians (
     gender TEXT NOT NULL DEFAULT '',
     profile_url TEXT NOT NULL DEFAULT ''
 );
+CREATE UNIQUE INDEX IF NOT EXISTS ux_core_politicians_diet_member_id
+    ON core_politicians(diet_member_id)
+    WHERE diet_member_id != '';
 
 CREATE TABLE IF NOT EXISTS core_organizations (
     entity_id TEXT PRIMARY KEY,
@@ -370,6 +375,8 @@ SELECT
     p.name,
     p.furigana,
     p.office_type,
+    p.politician_category,
+    p.incumbency_status,
     p.house,
     p.constituency,
     p.party,
@@ -583,10 +590,12 @@ CREATE TABLE parties (
 
 CREATE TABLE politicians (
     unique_entity_id TEXT PRIMARY KEY,
-    diet_member_id TEXT UNIQUE NOT NULL,
+    diet_member_id TEXT NOT NULL DEFAULT '',
     name TEXT NOT NULL,
     furigana TEXT NOT NULL DEFAULT '',
     office_type TEXT NOT NULL DEFAULT '',
+    politician_category TEXT NOT NULL DEFAULT '国会議員',
+    incumbency_status TEXT NOT NULL DEFAULT '',
     house TEXT NOT NULL DEFAULT '',
     constituency TEXT NOT NULL DEFAULT '',
     party TEXT NOT NULL DEFAULT '',
@@ -713,6 +722,7 @@ CREATE TABLE expense_lines (
 """
 
 PUBLIC_DB_INDEXES_DDL = """
+CREATE UNIQUE INDEX idx_pub_pol_dmid ON politicians(diet_member_id) WHERE diet_member_id != '';
 CREATE INDEX idx_pub_reports_fy ON reports(fiscal_year, org_unique_entity_id);
 CREATE INDEX idx_pub_income_report ON income_lines(report_uid);
 CREATE INDEX idx_pub_income_donor ON income_lines(donor_unique_entity_id);
@@ -722,6 +732,84 @@ CREATE INDEX idx_pub_expense_recorg ON expense_lines(recipient_org_unique_entity
 """
 
 PUBLIC_DB_DDL = PUBLIC_DB_TABLES_DDL + PUBLIC_DB_INDEXES_DDL
+
+
+def ensure_core_politicians_schema(conn: sqlite3.Connection) -> bool:
+    """Non-destructively migrate core_politicians to partial unique diet_member_id and add category/incumbency cols."""
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='core_politicians'"
+    ).fetchone()
+    if row is None:
+        return False
+    ddl = str(row[0] or "")
+    existing = {str(r[1]) for r in conn.execute("PRAGMA table_info(core_politicians)").fetchall()}
+    needs_rebuild = (
+        "UNIQUE" in ddl.upper()
+        or "politician_category" not in existing
+        or "incumbency_status" not in existing
+    )
+    if not needs_rebuild:
+        conn.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS ux_core_politicians_diet_member_id
+                ON core_politicians(diet_member_id)
+                WHERE diet_member_id != ''
+            """
+        )
+        return False
+
+    cat_expr = "COALESCE(NULLIF(politician_category, ''), '国会議員')" if "politician_category" in existing else "'国会議員'"
+    inc_expr = (
+        "COALESCE(NULLIF(incumbency_status, ''), CASE WHEN COALESCE(diet_member_id, '') != '' THEN 'incumbent' ELSE '' END)"
+        if "incumbency_status" in existing
+        else "CASE WHEN COALESCE(diet_member_id, '') != '' THEN 'incumbent' ELSE '' END"
+    )
+    conn.execute("DROP TABLE IF EXISTS core_politicians__new")
+    conn.execute(
+        """
+        CREATE TABLE core_politicians__new (
+            entity_id TEXT PRIMARY KEY,
+            diet_member_id TEXT NOT NULL DEFAULT '',
+            name TEXT NOT NULL,
+            furigana TEXT NOT NULL DEFAULT '',
+            office_type TEXT NOT NULL DEFAULT '',
+            politician_category TEXT NOT NULL DEFAULT '国会議員',
+            incumbency_status TEXT NOT NULL DEFAULT '',
+            house TEXT NOT NULL DEFAULT '',
+            constituency TEXT NOT NULL DEFAULT '',
+            party TEXT NOT NULL DEFAULT '',
+            pref_code TEXT NOT NULL DEFAULT '00',
+            elections INTEGER,
+            gender TEXT NOT NULL DEFAULT '',
+            profile_url TEXT NOT NULL DEFAULT ''
+        )
+        """
+    )
+    conn.execute(
+        f"""
+        INSERT INTO core_politicians__new (
+            entity_id, diet_member_id, name, furigana, office_type,
+            politician_category, incumbency_status, house, constituency,
+            party, pref_code, elections, gender, profile_url
+        )
+        SELECT
+            entity_id, COALESCE(diet_member_id, ''), name, furigana, office_type,
+            {cat_expr}, {inc_expr}, house, constituency,
+            party, pref_code, elections, gender, profile_url
+        FROM core_politicians
+        """
+    )
+    conn.execute("DROP VIEW IF EXISTS v_public_politicians")
+    conn.execute("DROP TABLE core_politicians")
+    conn.execute("ALTER TABLE core_politicians__new RENAME TO core_politicians")
+    conn.execute(
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_core_politicians_diet_member_id
+            ON core_politicians(diet_member_id)
+            WHERE diet_member_id != ''
+        """
+    )
+    return True
 
 
 def ensure_core_organizations_columns(conn: sqlite3.Connection) -> int:
@@ -753,9 +841,10 @@ def init_core_schema(conn: sqlite3.Connection) -> Dict[str, int]:
     init_cluster_schema(conn)
     init_diet_members_schema(conn)
     conn.executescript(CORE_DDL)
-    ensure_core_organizations_columns(conn)
-    ensure_core_reports_columns(conn)
     for vname in PUBLIC_VIEW_NAMES:
         conn.execute(f"DROP VIEW IF EXISTS {vname}")
+    ensure_core_politicians_schema(conn)
+    ensure_core_organizations_columns(conn)
+    ensure_core_reports_columns(conn)
     conn.executescript(PUBLIC_VIEWS_DDL)
     return {"views_created": len(PUBLIC_VIEW_NAMES)}
