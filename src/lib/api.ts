@@ -97,7 +97,7 @@ export async function fetchDonorAnalytics(
 
   const url = `/data/donor_analytics_${encodeURIComponent(fiscalYear)}.json`;
   const payload = await fetchStaticJson<DonorAnalyticsPayload>(url, signal);
-  if (!payload || !Array.isArray(payload.donors)) {
+  if (!payload || (!payload.overall && !Array.isArray(payload.donors))) {
     throw new Error(`寄附者分析データ (${url}) の取得に失敗しました`);
   }
   donorAnalyticsCache.set(fiscalYear, payload);

@@ -88,6 +88,9 @@ def verify_public_assets_dir(data_dir: str) -> Dict[str, Any]:
 
             base_name = os.path.basename(rel_name)
             if base_name.startswith('donor_analytics_') and isinstance(payload, dict):
+                if payload.get('schema_version') == 'preagg-v1' and 'donors' in payload:
+                    non_anonymized.append(f'{rel_name}: preagg-v1 payload must not embed raw donors array')
+                    break
                 donors = payload.get('donors')
                 if isinstance(donors, list):
                     forbidden_keys = ('n', 'payer_name', 'full_address')

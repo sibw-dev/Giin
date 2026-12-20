@@ -1909,12 +1909,22 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
         finally:
             conn.close()
 
+        self.assertEqual(payload['schema_version'], 'preagg-v1')
+        self.assertNotIn('donors', payload)
         self.assertEqual(payload['donor_count'], 2)
         self.assertEqual(payload['gift_row_count'], 2)
-        for d in payload['donors']:
-            self.assertNotIn('n', d)
-            self.assertNotIn('payer_name', d)
-            self.assertNotIn('full_address', d)
+        serialized = json.dumps(payload, ensure_ascii=False)
+        self.assertNotIn('秘密 氏名', serialized)
+        self.assertNotIn('payer_name', serialized)
+        self.assertNotIn('full_address', serialized)
+
+        self.assertEqual(payload['overall']['all']['uniqueCount'], 2)
+        self.assertEqual(payload['overall']['all']['totalAmount'], 2_000_000)
+        self.assertEqual(payload['overall']['個人']['uniqueCount'], 1)
+        self.assertEqual(payload['by_party']['自民']['all']['uniqueCount'], 2)
+        self.assertEqual(payload['by_member']['001']['個人']['totalAmount'], 1_500_000)
+        self.assertEqual(len(payload['party_comparison']['all']), 1)
+        self.assertEqual(payload['party_comparison']['all'][0]['party'], '自民')
 
         party_map = {p['name']: p for p in payload['parties']}
         self.assertEqual(party_map['自民']['node_id'], UID_PARTY_JIMIN)

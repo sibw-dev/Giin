@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { DonorMemberMeta, DonorRecord } from '../../types/graph';
-import { computeDonorAnalytics, computeDonorPartyComparison } from '../donorAnalytics';
+import type { DonorAnalyticsPayload, DonorMemberMeta, DonorRecord } from '../../types/graph';
+import {
+  computeDonorAnalytics,
+  computeDonorPartyComparison,
+  selectPreaggDonorAnalytics,
+  selectPreaggPartyComparison,
+} from '../donorAnalytics';
 
 const MEMBERS: DonorMemberMeta[] = [
   { id: '001', node_id: 'M1', name: '議員A', party: '自民', house: '衆議院' },
@@ -72,5 +77,84 @@ describe('donorAnalytics', () => {
     const byAvg = computeDonorPartyComparison(DONORS, 'all', 'avg_desc', MEMBERS, 'count');
     expect(byAvg[0].party).toBe('自民');
     expect(byAvg[0].avgAmount).toBe(600_000);
+  });
+
+  it('selects pre-aggregated donor analytics and hydrates single-party breakdown', () => {
+    const payload: DonorAnalyticsPayload = {
+      schema_version: 'preagg-v1',
+      fiscal_year: 'R7',
+      fiscal_year_label: '令和7年',
+      anonymize_individuals: true,
+      donor_count: 1,
+      gift_row_count: 1,
+      privacy_note: 'test',
+      parties: [{ name: '自民', official_name: '自由民主党', node_id: 'D1', color: '#D32F2F' }],
+      members: MEMBERS,
+      overall: {
+        all: {
+          uniqueCount: 1,
+          totalAmount: 200_000,
+          avgAmount: 200_000,
+          memberCount: 1,
+          partyOrder: ['自民'],
+          partyOrderByAmount: ['自民'],
+          occupations: [{ name: '会社役員', count: 1, amount: 200_000, ratio: 100, amountRatio: 100, byParty: { 自民: 1 }, amountByParty: { 自民: 200_000 } }],
+          prefectures: [{ name: '東京都', count: 1, amount: 200_000, ratio: 100, amountRatio: 100, byParty: { 自民: 1 }, amountByParty: { 自民: 200_000 } }],
+        },
+      },
+      by_party: {
+        自民: {
+          all: {
+            uniqueCount: 1,
+            totalAmount: 200_000,
+            avgAmount: 200_000,
+            memberCount: 1,
+            occupations: [{ name: '会社役員', count: 1, amount: 200_000, ratio: 100, amountRatio: 100 }],
+            prefectures: [{ name: '東京都', count: 1, amount: 200_000, ratio: 100, amountRatio: 100 }],
+          },
+        },
+      },
+      by_member: {
+        '001': {
+          all: {
+            uniqueCount: 1,
+            totalAmount: 200_000,
+            avgAmount: 200_000,
+            memberCount: 1,
+            occupations: [{ name: '会社役員', count: 1, amount: 200_000, ratio: 100, amountRatio: 100 }],
+            prefectures: [{ name: '東京都', count: 1, amount: 200_000, ratio: 100, amountRatio: 100 }],
+          },
+        },
+      },
+      party_comparison: {
+        all: [
+          {
+            party: '自民',
+            uniqueCount: 1,
+            totalAmount: 200_000,
+            avgAmount: 200_000,
+            memberCount: 1,
+            typeCounts: { 個人: 1, 法人その他の団体: 0, 政治団体: 0 },
+            typeAmounts: { 個人: 200_000, 法人その他の団体: 0, 政治団体: 0 },
+            topOccupationsByCount: [{ name: '会社役員', count: 1, amount: 200_000, value: 1, ratio: 100 }],
+            topOccupationsByAmount: [{ name: '会社役員', count: 1, amount: 200_000, value: 200_000, ratio: 100 }],
+            topPrefecturesByCount: [{ name: '東京都', count: 1, amount: 200_000, value: 1, ratio: 100 }],
+            topPrefecturesByAmount: [{ name: '東京都', count: 1, amount: 200_000, value: 200_000, ratio: 100 }],
+          },
+        ],
+      },
+    };
+
+    const memRes = selectPreaggDonorAnalytics(payload, 'member', '001', 'all');
+    expect(memRes.uniqueCount).toBe(1);
+    expect(memRes.occupations[0].byParty).toEqual({ 自民: 1 });
+    expect(memRes.partyOrder).toEqual(['自民']);
+
+    const emptyRes = selectPreaggDonorAnalytics(payload, 'member', '999', 'all');
+    expect(emptyRes.uniqueCount).toBe(0);
+
+    const pc = selectPreaggPartyComparison(payload, 'all', 'indiv_ratio_desc', 'amount');
+    expect(pc).toHaveLength(1);
+    expect(pc[0].indivRatio).toBe(100);
   });
 });

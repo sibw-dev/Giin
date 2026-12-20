@@ -1,4 +1,9 @@
-import type { DonorMemberMeta, DonorRecord } from '../types/graph';
+import type {
+  DonorAnalyticsPayload,
+  DonorMemberMeta,
+  DonorRecord,
+  PreaggDonorScopeBucket,
+} from '../types/graph';
 
 export type DonorScopeType = 'all' | 'party' | 'member';
 export type DonorTypeFilter = 'all' | '個人' | '法人その他の団体' | '政治団体';
@@ -313,6 +318,117 @@ export function computeDonorPartyComparison(
         topPrefectures: toTop3(b.prefMap),
       };
     });
+
+  rows.sort((a, b) => {
+    if (sortBy === 'unique_desc') {
+      return (b.uniqueCount - a.uniqueCount) || (b.totalAmount - a.totalAmount);
+    }
+    if (sortBy === 'avg_desc') {
+      return (b.avgAmount - a.avgAmount) || (b.totalAmount - a.totalAmount);
+    }
+    if (sortBy === 'indiv_ratio_desc') {
+      return (b.indivRatio - a.indivRatio) || (b.totalAmount - a.totalAmount);
+    }
+    return (b.totalAmount - a.totalAmount) || (b.uniqueCount - a.uniqueCount) || a.party.localeCompare(b.party, 'ja');
+  });
+
+  return rows;
+}
+
+const EMPTY_DONOR_RESULT: DonorAnalyticsResult = {
+  uniqueCount: 0,
+  totalAmount: 0,
+  avgAmount: null,
+  memberCount: 0,
+  partyOrder: [],
+  partyOrderByAmount: [],
+  occupations: [],
+  prefectures: [],
+};
+
+function hydratePreaggBucket(
+  bucket: PreaggDonorScopeBucket | undefined,
+  singleParty?: string
+): DonorAnalyticsResult {
+  if (!bucket || bucket.uniqueCount <= 0) {
+    return EMPTY_DONOR_RESULT;
+  }
+  const mapList = (items: PreaggDonorScopeBucket['occupations']): DonorRatioItem[] =>
+    items.map((it) => ({
+      name: it.name,
+      count: it.count,
+      amount: it.amount,
+      ratio: it.ratio,
+      amountRatio: it.amountRatio,
+      byParty: it.byParty ?? (singleParty ? { [singleParty]: it.count } : {}),
+      amountByParty: it.amountByParty ?? (singleParty ? { [singleParty]: it.amount } : {}),
+    }));
+
+  const partyList = singleParty ? [singleParty] : [];
+  return {
+    uniqueCount: bucket.uniqueCount,
+    totalAmount: bucket.totalAmount,
+    avgAmount: bucket.avgAmount,
+    memberCount: bucket.memberCount,
+    partyOrder: bucket.partyOrder ?? partyList,
+    partyOrderByAmount: bucket.partyOrderByAmount ?? partyList,
+    occupations: mapList(bucket.occupations),
+    prefectures: mapList(bucket.prefectures),
+  };
+}
+
+export function selectPreaggDonorAnalytics(
+  payload: DonorAnalyticsPayload,
+  scopeType: DonorScopeType,
+  scopeValue: string,
+  donorType: DonorTypeFilter
+): DonorAnalyticsResult {
+  if (!payload.overall) {
+    return computeDonorAnalytics(payload.donors || [], scopeType, scopeValue, donorType, payload.members);
+  }
+  if (scopeType === 'all') {
+    return hydratePreaggBucket(payload.overall[donorType]);
+  }
+  if (scopeType === 'party') {
+    return hydratePreaggBucket(payload.by_party?.[scopeValue]?.[donorType], scopeValue || '不明');
+  }
+  const memParty = payload.members.find((m) => String(m.id) === String(scopeValue))?.party || '不明';
+  return hydratePreaggBucket(payload.by_member?.[scopeValue]?.[donorType], memParty);
+}
+
+export function selectPreaggPartyComparison(
+  payload: DonorAnalyticsPayload,
+  donorType: DonorTypeFilter,
+  sortBy: DonorPartyCompareSort,
+  metricMode: DonorMetricMode
+): DonorPartyComparisonItem[] {
+  if (!payload.party_comparison) {
+    return computeDonorPartyComparison(payload.donors || [], donorType, sortBy, payload.members, metricMode);
+  }
+  const rawRows = payload.party_comparison[donorType] || [];
+  const isAmount = metricMode === 'amount';
+  const rows: DonorPartyComparisonItem[] = rawRows.map((b) => {
+    const denom = isAmount ? b.totalAmount : b.uniqueCount;
+    const pct = (val: number) => (denom > 0 ? Math.round((val / denom) * 1000) / 10 : 0);
+    const metricSrc = isAmount ? b.typeAmounts : b.typeCounts;
+    return {
+      party: b.party,
+      uniqueCount: b.uniqueCount,
+      totalAmount: b.totalAmount,
+      avgAmount: b.avgAmount,
+      memberCount: b.memberCount,
+      typeCounts: b.typeCounts,
+      typeAmounts: b.typeAmounts,
+      typeRatios: {
+        個人: pct(metricSrc['個人']),
+        法人その他の団体: pct(metricSrc['法人その他の団体']),
+        政治団体: pct(metricSrc['政治団体']),
+      },
+      indivRatio: pct(metricSrc['個人']),
+      topOccupations: isAmount ? b.topOccupationsByAmount : b.topOccupationsByCount,
+      topPrefectures: isAmount ? b.topPrefecturesByAmount : b.topPrefecturesByCount,
+    };
+  });
 
   rows.sort((a, b) => {
     if (sortBy === 'unique_desc') {

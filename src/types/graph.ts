@@ -194,7 +194,51 @@ export interface DonorPartyMeta {
   color: string;
 }
 
+export interface PreaggDonorRatioItem {
+  name: string;
+  count: number;
+  amount: number;
+  ratio: number;
+  amountRatio: number;
+  byParty?: Record<string, number>;
+  amountByParty?: Record<string, number>;
+}
+
+export interface PreaggDonorScopeBucket {
+  uniqueCount: number;
+  totalAmount: number;
+  avgAmount: number | null;
+  memberCount: number;
+  partyOrder?: string[];
+  partyOrderByAmount?: string[];
+  occupations: PreaggDonorRatioItem[];
+  prefectures: PreaggDonorRatioItem[];
+}
+
+export interface PreaggPartyTopItem {
+  name: string;
+  count: number;
+  amount: number;
+  value: number;
+  ratio: number;
+}
+
+export interface PreaggPartyComparisonRow {
+  party: string;
+  uniqueCount: number;
+  totalAmount: number;
+  avgAmount: number;
+  memberCount: number;
+  typeCounts: Record<'個人' | '法人その他の団体' | '政治団体', number>;
+  typeAmounts: Record<'個人' | '法人その他の団体' | '政治団体', number>;
+  topOccupationsByCount: PreaggPartyTopItem[];
+  topOccupationsByAmount: PreaggPartyTopItem[];
+  topPrefecturesByCount: PreaggPartyTopItem[];
+  topPrefecturesByAmount: PreaggPartyTopItem[];
+}
+
 export interface DonorAnalyticsPayload {
+  schema_version?: string;
   fiscal_year: string;
   fiscal_year_label: string;
   anonymize_individuals: boolean;
@@ -203,7 +247,13 @@ export interface DonorAnalyticsPayload {
   privacy_note: string;
   parties: DonorPartyMeta[];
   members: DonorMemberMeta[];
-  donors: DonorRecord[];
+  party_counts?: Record<string, number>;
+  member_ids_with_donors?: string[];
+  overall?: Record<string, PreaggDonorScopeBucket>;
+  by_party?: Record<string, Record<string, PreaggDonorScopeBucket>>;
+  by_member?: Record<string, Record<string, PreaggDonorScopeBucket>>;
+  party_comparison?: Record<string, PreaggPartyComparisonRow[]>;
+  donors?: DonorRecord[];
 }
 
 export interface QualityBreakdownRow {

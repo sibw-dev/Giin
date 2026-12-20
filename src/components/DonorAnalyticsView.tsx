@@ -16,8 +16,8 @@ import type {
 } from '../types/graph';
 import { fetchDonorAnalytics } from '../lib/api';
 import {
-  computeDonorAnalytics,
-  computeDonorPartyComparison,
+  selectPreaggDonorAnalytics,
+  selectPreaggPartyComparison,
   type DonorMetricMode,
   type DonorPartyCompareSort,
   type DonorScopeType,
@@ -165,6 +165,9 @@ export const DonorAnalyticsView: React.FC<DonorAnalyticsViewProps> = ({
   }, [data]);
 
   const memberDonorSet = useMemo(() => {
+    if (data?.member_ids_with_donors) {
+      return new Set(data.member_ids_with_donors.map(String));
+    }
     const s = new Set<string>();
     for (const d of data?.donors || []) {
       for (const g of d.gifts || []) {
@@ -175,6 +178,7 @@ export const DonorAnalyticsView: React.FC<DonorAnalyticsViewProps> = ({
   }, [data]);
 
   const partyCounts = useMemo(() => {
+    if (data?.party_counts) return data.party_counts;
     const map: Record<string, number> = {};
     for (const d of data?.donors || []) {
       for (const g of d.gifts || []) {
@@ -219,12 +223,12 @@ export const DonorAnalyticsView: React.FC<DonorAnalyticsViewProps> = ({
 
   const stats = useMemo(() => {
     if (!data) return null;
-    return computeDonorAnalytics(data.donors, scopeType, scopeValue, donorType, data.members);
+    return selectPreaggDonorAnalytics(data, scopeType, scopeValue, donorType);
   }, [data, scopeType, scopeValue, donorType]);
 
   const partyComparison = useMemo(() => {
     if (!data) return [];
-    return computeDonorPartyComparison(data.donors, donorType, sortBy, data.members, metricMode);
+    return selectPreaggPartyComparison(data, donorType, sortBy, metricMode);
   }, [data, donorType, sortBy, metricMode]);
 
   const selectedFlowNodeId = useMemo(() => {

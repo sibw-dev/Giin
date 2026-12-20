@@ -2279,7 +2279,281 @@ def build_donor_analytics_for_year(
         })
 
     donors_list = sorted(by_donor.values(), key=lambda x: (-x['total'], x['k']))
+
+    # Pre-aggregate all scopes x donor types so /donors loads in ~tens of ms with zero client row scans.
+    DONOR_TYPES = ('all', '個人', '法人その他の団体', '政治団体')
+    PREFECTURE_ORDER = (
+        '北海道', '青森県', '岩手県', '宮城県', '秋田県', '山形県', '福島県',
+        '茨城県', '栃木県', '群馬県', '埼玉県', '千葉県', '東京都', '神奈川県',
+        '新潟県', '富山県', '石川県', '福井県', '山梨県', '長野県', '岐阜県',
+        '静岡県', '愛知県', '三重県', '滋賀県', '京都府', '大阪府', '兵庫県',
+        '奈良県', '和歌山県', '鳥取県', '島根県', '岡山県', '広島県', '山口県',
+        '徳島県', '香川県', '愛媛県', '高知県', '福岡県', '佐賀県', '長崎県',
+        '熊本県', '大分県', '宮崎県', '鹿児島県', '沖縄県', '全国', '総務省', '海外', '日本国外', '不明',
+    )
+    pref_rank = {name: idx for idx, name in enumerate(PREFECTURE_ORDER)}
+    member_party_map = {m['id']: m['party'] for m in members_meta if m.get('id')}
+
+    def _norm_pref(raw_pref: str) -> str:
+        t = (raw_pref or '').strip()
+        if not t:
+            return '不明'
+        if t == '総務省':
+            return '全国'
+        return t
+
+    def _norm_occ(raw_occ: str, dtype: str) -> str:
+        t = (raw_occ or '').strip()
+        return t if t else ('その他・不明' if dtype == '個人' else dtype)
+
+    def _new_bucket() -> Dict[str, Any]:
+        return {
+            'uniqueCount': 0,
+            'totalAmount': 0,
+            'memberIds': set(),
+            'overallPartyCounts': defaultdict(int),
+            'overallPartyAmounts': defaultdict(int),
+            'occMap': {},
+            'prefMap': {},
+        }
+
+    def _add_to_bucket(
+        b: Dict[str, Any],
+        matched_amt: int,
+        mids: set,
+        donor_party_amt: Dict[str, int],
+        occ_key: str,
+        pref_key: str,
+        include_party_breakdown: bool,
+    ) -> None:
+        b['uniqueCount'] += 1
+        b['totalAmount'] += matched_amt
+        b['memberIds'].update(mids)
+        if include_party_breakdown:
+            primary_party = sorted(donor_party_amt.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+            b['overallPartyCounts'][primary_party] += 1
+            for pk, pa in donor_party_amt.items():
+                b['overallPartyAmounts'][pk] += pa
+        else:
+            primary_party = ''
+
+        o_entry = b['occMap'].get(occ_key)
+        if o_entry is None:
+            o_entry = {'name': occ_key, 'count': 0, 'amount': 0}
+            if include_party_breakdown:
+                o_entry['byParty'] = defaultdict(int)
+                o_entry['amountByParty'] = defaultdict(int)
+            b['occMap'][occ_key] = o_entry
+        o_entry['count'] += 1
+        o_entry['amount'] += matched_amt
+        if include_party_breakdown:
+            o_entry['byParty'][primary_party] += 1
+            for pk, pa in donor_party_amt.items():
+                o_entry['amountByParty'][pk] += pa
+
+        p_entry = b['prefMap'].get(pref_key)
+        if p_entry is None:
+            p_entry = {'name': pref_key, 'count': 0, 'amount': 0}
+            if include_party_breakdown:
+                p_entry['byParty'] = defaultdict(int)
+                p_entry['amountByParty'] = defaultdict(int)
+            b['prefMap'][pref_key] = p_entry
+        p_entry['count'] += 1
+        p_entry['amount'] += matched_amt
+        if include_party_breakdown:
+            p_entry['byParty'][primary_party] += 1
+            for pk, pa in donor_party_amt.items():
+                p_entry['amountByParty'][pk] += pa
+
+    def _finalize_bucket(b: Dict[str, Any], include_party_breakdown: bool) -> Dict[str, Any]:
+        u = b['uniqueCount']
+        tot = b['totalAmount']
+        avg = round(tot / u) if u > 0 else None
+
+        def _fmt_list(raw_map: Dict[str, Any], use_pref_order: bool) -> List[Dict[str, Any]]:
+            items = list(raw_map.values())
+            if use_pref_order:
+                items.sort(key=lambda x: (-x['count'], -x['amount'], pref_rank.get(x['name'], 999)))
+            else:
+                items.sort(key=lambda x: (-x['count'], -x['amount'], x['name']))
+            out: List[Dict[str, Any]] = []
+            for it in items:
+                row: Dict[str, Any] = {
+                    'name': it['name'],
+                    'count': it['count'],
+                    'amount': it['amount'],
+                    'ratio': _round_pct(it['count'], u),
+                    'amountRatio': _round_pct(it['amount'], tot),
+                }
+                if include_party_breakdown:
+                    row['byParty'] = dict(it['byParty'])
+                    row['amountByParty'] = dict(it['amountByParty'])
+                out.append(row)
+            return out
+
+        result: Dict[str, Any] = {
+            'uniqueCount': u,
+            'totalAmount': tot,
+            'avgAmount': avg,
+            'memberCount': len(b['memberIds']),
+            'occupations': _fmt_list(b['occMap'], False),
+            'prefectures': _fmt_list(b['prefMap'], True),
+        }
+        if include_party_breakdown:
+            result['partyOrder'] = [
+                p for p, _ in sorted(b['overallPartyCounts'].items(), key=lambda kv: (-kv[1], kv[0]))
+            ]
+            result['partyOrderByAmount'] = [
+                p for p, _ in sorted(b['overallPartyAmounts'].items(), key=lambda kv: (-kv[1], kv[0]))
+            ]
+        return result
+
+    party_counts: Dict[str, int] = defaultdict(int)
+    member_ids_with_donors_set: set = set()
+    overall_buckets: Dict[str, Dict[str, Any]] = {dt: _new_bucket() for dt in DONOR_TYPES}
+    party_buckets: Dict[str, Dict[str, Dict[str, Any]]] = defaultdict(lambda: {dt: _new_bucket() for dt in DONOR_TYPES})
+    member_buckets: Dict[str, Dict[str, Dict[str, Any]]] = defaultdict(lambda: {dt: _new_bucket() for dt in DONOR_TYPES})
+
+    # Party comparison buckets per donorType
+    pc_buckets: Dict[str, Dict[str, Dict[str, Any]]] = {dt: {} for dt in DONOR_TYPES}
+
+    for d in donors_list:
+        dtype = d['t'] or '個人'
+        occ_key = _norm_occ(d['o'], dtype)
+        pref_key = _norm_pref(d['p'])
+        gifts = d['gifts']
+
+        donor_total = 0
+        donor_mids: set = set()
+        per_party_amt: Dict[str, int] = defaultdict(int)
+        per_party_mids: Dict[str, set] = defaultdict(set)
+        per_member_amt: Dict[str, int] = defaultdict(int)
+        per_member_party: Dict[str, str] = {}
+
+        for g in gifts:
+            mid = str(g['mid'] or '')
+            amt = int(g['amt'] or 0)
+            if amt <= 0:
+                continue
+            pname = member_party_map.get(mid) or g['party'] or ''
+            if pname:
+                party_counts[pname] += 1
+            if mid:
+                member_ids_with_donors_set.add(mid)
+                donor_mids.add(mid)
+                per_member_amt[mid] += amt
+                per_member_party[mid] = pname or '不明'
+            pkey = pname or '不明'
+            donor_total += amt
+            per_party_amt[pkey] += amt
+            if mid:
+                per_party_mids[pkey].add(mid)
+
+        if donor_total <= 0:
+            continue
+
+        applicable_types = ('all', dtype) if dtype in ('個人', '法人その他の団体', '政治団体') else ('all',)
+
+        for dt in applicable_types:
+            _add_to_bucket(overall_buckets[dt], donor_total, donor_mids, per_party_amt, occ_key, pref_key, True)
+            for pkey, pamt in per_party_amt.items():
+                _add_to_bucket(
+                    party_buckets[pkey][dt], pamt, per_party_mids[pkey], {pkey: pamt}, occ_key, pref_key, False
+                )
+                pcb_map = pc_buckets[dt]
+                pcb = pcb_map.get(pkey)
+                if pcb is None:
+                    pcb = {
+                        'party': pkey,
+                        'uniqueCount': 0,
+                        'totalAmount': 0,
+                        'memberIds': set(),
+                        'typeCounts': {'個人': 0, '法人その他の団体': 0, '政治団体': 0},
+                        'typeAmounts': {'個人': 0, '法人その他の団体': 0, '政治団体': 0},
+                        'occMap': {},
+                        'prefMap': {},
+                    }
+                    pcb_map[pkey] = pcb
+                pcb['uniqueCount'] += 1
+                pcb['totalAmount'] += pamt
+                pcb['memberIds'].update(per_party_mids[pkey])
+                tk = dtype if dtype in ('個人', '法人その他の団体', '政治団体') else '法人その他の団体'
+                pcb['typeCounts'][tk] += 1
+                pcb['typeAmounts'][tk] += pamt
+                oc = pcb['occMap'].get(occ_key)
+                if oc is None:
+                    oc = {'count': 0, 'amount': 0}
+                    pcb['occMap'][occ_key] = oc
+                oc['count'] += 1
+                oc['amount'] += pamt
+                pf = pcb['prefMap'].get(pref_key)
+                if pf is None:
+                    pf = {'count': 0, 'amount': 0}
+                    pcb['prefMap'][pref_key] = pf
+                pf['count'] += 1
+                pf['amount'] += pamt
+
+            for mid, mamt in per_member_amt.items():
+                mp = per_member_party[mid]
+                _add_to_bucket(
+                    member_buckets[mid][dt], mamt, {mid}, {mp: mamt}, occ_key, pref_key, False
+                )
+
+    def _top3_list(raw_map: Dict[str, Dict[str, int]], denom: int, by_amount: bool) -> List[Dict[str, Any]]:
+        key_fn = (lambda kv: (-kv[1]['amount'], -kv[1]['count'], kv[0])) if by_amount else (
+            lambda kv: (-kv[1]['count'], -kv[1]['amount'], kv[0])
+        )
+        out: List[Dict[str, Any]] = []
+        for name, obj in sorted(raw_map.items(), key=key_fn)[:3]:
+            val = obj['amount'] if by_amount else obj['count']
+            out.append({
+                'name': name,
+                'count': obj['count'],
+                'amount': obj['amount'],
+                'value': val,
+                'ratio': _round_pct(val, denom),
+            })
+        return out
+
+    overall_out = {dt: _finalize_bucket(overall_buckets[dt], True) for dt in DONOR_TYPES}
+    by_party_out: Dict[str, Dict[str, Any]] = {}
+    for pname, dt_map in party_buckets.items():
+        entry = {dt: _finalize_bucket(dt_map[dt], False) for dt in DONOR_TYPES if dt_map[dt]['uniqueCount'] > 0}
+        if entry:
+            by_party_out[pname] = entry
+
+    by_member_out: Dict[str, Dict[str, Any]] = {}
+    for mid, dt_map in member_buckets.items():
+        entry = {dt: _finalize_bucket(dt_map[dt], False) for dt in DONOR_TYPES if dt_map[dt]['uniqueCount'] > 0}
+        if entry:
+            by_member_out[mid] = entry
+
+    party_comparison_out: Dict[str, List[Dict[str, Any]]] = {}
+    for dt in DONOR_TYPES:
+        rows_pc: List[Dict[str, Any]] = []
+        for pcb in pc_buckets[dt].values():
+            u = pcb['uniqueCount']
+            if u <= 0:
+                continue
+            tot = pcb['totalAmount']
+            rows_pc.append({
+                'party': pcb['party'],
+                'uniqueCount': u,
+                'totalAmount': tot,
+                'avgAmount': round(tot / u),
+                'memberCount': len(pcb['memberIds']),
+                'typeCounts': pcb['typeCounts'],
+                'typeAmounts': pcb['typeAmounts'],
+                'topOccupationsByCount': _top3_list(pcb['occMap'], u, False),
+                'topOccupationsByAmount': _top3_list(pcb['occMap'], tot, True),
+                'topPrefecturesByCount': _top3_list(pcb['prefMap'], u, False),
+                'topPrefecturesByAmount': _top3_list(pcb['prefMap'], tot, True),
+            })
+        rows_pc.sort(key=lambda r: (-r['totalAmount'], -r['uniqueCount'], r['party']))
+        party_comparison_out[dt] = rows_pc
+
     return {
+        'schema_version': 'preagg-v1',
         'fiscal_year': fy,
         'fiscal_year_label': fy_label,
         'anonymize_individuals': bool(anonymize_individuals),
@@ -2288,7 +2562,12 @@ def build_donor_analytics_for_year(
         'privacy_note': '個人情報保護のため、詳細住所・寄附者氏名は公開データに含めず、都道府県と職業区分のみで集計しています。',
         'parties': parties_meta,
         'members': members_meta,
-        'donors': donors_list,
+        'party_counts': dict(party_counts),
+        'member_ids_with_donors': sorted(member_ids_with_donors_set, key=lambda x: (int(x) if x.isdigit() else 999999, x)),
+        'overall': overall_out,
+        'by_party': by_party_out,
+        'by_member': by_member_out,
+        'party_comparison': party_comparison_out,
     }
 
 
