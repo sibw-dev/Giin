@@ -13,6 +13,8 @@
     "prepreview": "python scripts/ensure_abr_server.py",
     "preview": "wrangler dev --local",
     "deploy": "npm run build && npm run verify:public && wrangler deploy",
+    "deploy:no-db": "python -u scripts/deploy_prod.py --no-db",
+    "deploy:prod": "python -u scripts/deploy_prod.py",
     "verify:public": "python -u scripts/verify_public_assets.py dist/data",
     "test": "vitest run",
     "db:migrate:local": "wrangler d1 execute fundmesh-db --local --file=./migrations/0001_init.sql && wrangler d1 execute fundmesh-db --local --file=./migrations/0002_local_feedback.sql",
