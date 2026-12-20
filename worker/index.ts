@@ -32,6 +32,55 @@ const STATIC_NODE_COLS = [
   'report_uid',
 ] as const;
 
+const LEGACY_STATIC_NODE_COLS_22 = [
+  'fiscal_year',
+  'node_id',
+  'node_type',
+  'label',
+  'party_name',
+  'color',
+  'x',
+  'y',
+  'size',
+  'total_in',
+  'total_out',
+  'total_volume',
+  'lod_tier',
+  'org_category',
+  'law_clause',
+  'prefecture',
+  'occupation',
+  'diet_member_id',
+  'house',
+  'source_pdf_name',
+  'source_pdf_url',
+  'report_uid',
+] as const;
+
+const LEGACY_STATIC_NODE_COLS_21 = [
+  'fiscal_year',
+  'node_id',
+  'node_type',
+  'label',
+  'party_name',
+  'color',
+  'x',
+  'y',
+  'size',
+  'total_in',
+  'total_out',
+  'total_volume',
+  'lod_tier',
+  'org_category',
+  'prefecture',
+  'occupation',
+  'diet_member_id',
+  'house',
+  'source_pdf_name',
+  'source_pdf_url',
+  'report_uid',
+] as const;
+
 const STATIC_EDGE_COLS = [
   'fiscal_year',
   'edge_id',
@@ -123,7 +172,29 @@ function mapTuple(cols: readonly string[], tuple: unknown[]): Record<string, unk
   return obj;
 }
 
-function unpackBundleJson(rawJson: string) {
+function mapNodeTuple(tuple: unknown[]): Record<string, unknown> {
+  if (tuple.length === STATIC_NODE_COLS.length) {
+    return mapTuple(STATIC_NODE_COLS, tuple);
+  }
+  if (tuple.length === LEGACY_STATIC_NODE_COLS_22.length) {
+    return {
+      ...mapTuple(LEGACY_STATIC_NODE_COLS_22, tuple),
+      is_fund_management_org: 0,
+      is_diet_member_related_org: 0,
+    };
+  }
+  if (tuple.length === LEGACY_STATIC_NODE_COLS_21.length) {
+    return {
+      ...mapTuple(LEGACY_STATIC_NODE_COLS_21, tuple),
+      is_fund_management_org: 0,
+      is_diet_member_related_org: 0,
+      law_clause: '',
+    };
+  }
+  return mapTuple(STATIC_NODE_COLS, tuple);
+}
+
+export function unpackBundleJson(rawJson: string) {
   const parsed = JSON.parse(rawJson) as [
     unknown[],
     unknown[][],
@@ -132,8 +203,8 @@ function unpackBundleJson(rawJson: string) {
     number,
     unknown[]?,
   ];
-  const node = Array.isArray(parsed[0]) ? mapTuple(STATIC_NODE_COLS, parsed[0]) : null;
-  const neighbors = Array.isArray(parsed[1]) ? parsed[1].map((r) => mapTuple(STATIC_NODE_COLS, r)) : [];
+  const node = Array.isArray(parsed[0]) ? mapNodeTuple(parsed[0]) : null;
+  const neighbors = Array.isArray(parsed[1]) ? parsed[1].map((r) => mapNodeTuple(r)) : [];
   const edges = Array.isArray(parsed[2]) ? parsed[2].map((r) => mapTuple(STATIC_EDGE_COLS, r)) : [];
   const other_income_amount = Number(parsed[3]) || 0;
   const other_expense_amount = Number(parsed[4]) || 0;
@@ -237,7 +308,24 @@ export default {
           `FROM entity_search WHERE ${clauses.join(' AND ')} ` +
           'ORDER BY neg_volume ASC, node_id ASC LIMIT ?';
 
-        const res = await env.DB.prepare(sql).bind(...args).all();
+        let res;
+        try {
+          res = await env.DB.prepare(sql).bind(...args).all();
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          if (!msg.toLowerCase().includes('no such column')) {
+            throw err;
+          }
+          const legacySql =
+            'SELECT fiscal_year, node_id, node_type, label, party_name, color, x, y, size, ' +
+            'total_in, total_out, total_volume, lod_tier, org_category, ' +
+            '0 AS is_fund_management_org, 0 AS is_diet_member_related_org, \'\' AS law_clause, ' +
+            'prefecture, occupation, ' +
+            'diet_member_id, house, source_pdf_name, source_pdf_url, report_uid ' +
+            `FROM entity_search WHERE ${clauses.join(' AND ')} ` +
+            'ORDER BY neg_volume ASC, node_id ASC LIMIT ?';
+          res = await env.DB.prepare(legacySql).bind(...args).all();
+        }
         return jsonResponse({ results: res.results || [] });
       }
 
