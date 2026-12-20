@@ -156,7 +156,39 @@ header {
 .header-right {
     display: flex;
     align-items: center;
-    gap: 16px;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.header-ext-links {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.header-ext-link {
+    display: inline-flex;
+    align-items: center;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    font-size: 0.82rem;
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+    box-shadow: var(--shadow-sm);
+    transition: all var(--transition-fast);
+}
+
+.header-ext-link:hover {
+    color: var(--text-primary);
+    background: var(--bg-card-hover);
+    border-color: var(--accent-primary);
+    transform: translateY(-1px);
 }
 
 h1 {
@@ -166,7 +198,9 @@ h1 {
     letter-spacing: -0.01em;
 }
 
-#last-updated-text {
+#last-updated-text,
+.summary-updated-note {
+    margin: -10px 0 16px;
     font-size: 0.85rem;
     color: var(--text-secondary);
 }
@@ -1629,7 +1663,7 @@ select:focus {
     line-height: 1.5;
 }
 
-/* メイン下部 3タブ切替パネル */
+/* メイン 2タブ切替パネル */
 .data-tabs-container {
     margin-bottom: 24px;
 }
@@ -1677,13 +1711,6 @@ select:focus {
 .data-tab-btn[hidden],
 .data-tab-panel[hidden] {
     display: none !important;
-}
-
-.data-tab-external-link {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    text-decoration: none;
 }
 
 .modal-donor-link-card {

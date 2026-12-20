@@ -255,10 +255,17 @@ if (!modalBody.includes('関係政治団体') || !modalBody.includes('合計 (5�
 if (!modalFooter.includes('001.html') || !modalFooter.includes('🔗')) {
     throw new Error('Modal footer must include external profile link');
 }
-vm.runInContext("openMemberModal('007')", context);
+const noOrgMember = vm.runInContext(
+    "window.DIET_DATA.members.find(m => !(window.SEIJISHIKIN_DATA && window.SEIJISHIKIN_DATA.by_member_id && window.SEIJISHIKIN_DATA.by_member_id[m.id] && window.SEIJISHIKIN_DATA.by_member_id[m.id].org_count > 0))",
+    context
+);
+if (!noOrgMember || !noOrgMember.id) {
+    throw new Error('Expected at least one member without registered political orgs for modal-finance-empty check');
+}
+vm.runInContext(`openMemberModal('${noOrgMember.id}')`, context);
 const modalBodyNoOrg = getElement('modal-member-body').innerHTML;
 if (!modalBodyNoOrg.includes('modal-finance-empty')) {
-    throw new Error('Member without registered political orgs (007) should display modal-finance-empty notice');
+    throw new Error(`Member without registered political orgs (${noOrgMember.id}) should display modal-finance-empty notice`);
 }
 vm.runInContext('closeMemberModal()', context);
 if (modalEl.hidden !== true || modalEl.getAttribute('hidden') === null) {
@@ -398,8 +405,26 @@ if (summaryPanel.hidden !== false || membersSec.hidden !== true) {
     throw new Error('Default active tab must be summary-tab-panel with members hidden');
 }
 const indexHtmlContent = fs.readFileSync('index.html', 'utf8');
-if (!indexHtmlContent.includes('id="tab-link-donor-analytics"') || !indexHtmlContent.includes('https://fundmesh.sibw.dev/donors')) {
-    throw new Error('Tab bar must link to FundMesh /donors');
+if (indexHtmlContent.includes('id="tab-link-donor-analytics"') || indexHtmlContent.includes('data-tab-external-link')) {
+    throw new Error('External donor analytics link must not be rendered as a tab in #data-tabs-bar');
+}
+const headerMatch = indexHtmlContent.match(/<header>[\s\S]*?<\/header>/);
+if (!headerMatch) {
+    throw new Error('index.html must contain <header> block');
+}
+const headerHtml = headerMatch[0];
+if (!headerHtml.includes('id="header-link-fundmesh"') || !headerHtml.includes('https://fundmesh.sibw.dev/')) {
+    throw new Error('Header must include link to FundMesh (https://fundmesh.sibw.dev/)');
+}
+if (!headerHtml.includes('id="header-link-donor-analytics"') || !headerHtml.includes('https://fundmesh.sibw.dev/donors')) {
+    throw new Error('Header must include link to FundMesh /donors');
+}
+if (headerHtml.includes('id="last-updated-text"')) {
+    throw new Error('last-updated-text must be moved out of <header>');
+}
+const summarySectionMatch = indexHtmlContent.match(/<section id="summary-section"[\s\S]*?<\/section>/);
+if (!summarySectionMatch || !summarySectionMatch[0].includes('id="last-updated-text"')) {
+    throw new Error('last-updated-text must be placed inside #summary-section');
 }
 if (indexHtmlContent.includes('id="tab-btn-donor-analytics"') || indexHtmlContent.includes('id="donor-analytics-section"') || indexHtmlContent.includes('seijishikin_donors.js')) {
     throw new Error('Retired donor-analytics tab and seijishikin_donors.js script must be removed from index.html');

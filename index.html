@@ -20,14 +20,17 @@
     <meta name="twitter:title" content="国会議員 属性データ可視化ダッシュボード | Giin">
     <meta name="twitter:description" content="衆参全議員の年齢・会派・性別・出身地・出身校・政治資金収支報告書データを集約・可視化するダッシュボード。">
     <meta name="twitter:image" content="https://giin.sibw.dev/ogp.png">
-    <link rel="stylesheet" href="style.css?v=20261210-1">
+    <link rel="stylesheet" href="style.css?v=20261220-1">
 </head>
 <body>
     <header>
         <div class="header-container">
             <h1>国会議員 属性データ可視化ダッシュボード</h1>
             <div class="header-right">
-                <p id="last-updated-text">データ更新日: 取得中...</p>
+                <nav class="header-ext-links" aria-label="政治資金関連ツール">
+                    <a href="https://fundmesh.sibw.dev/" target="_blank" rel="noopener noreferrer" id="header-link-fundmesh" class="header-ext-link">政治資金フロー可視化ツール ↗</a>
+                    <a href="https://fundmesh.sibw.dev/donors" target="_blank" rel="noopener noreferrer" id="header-link-donor-analytics" class="header-ext-link">政治資金 寄附者分析 ↗</a>
+                </nav>
                 <button type="button" id="share-url-btn" class="share-url-btn" aria-label="この表示状態のURLをコピー" title="この表示状態のURLをコピー">🔗 URLをコピー</button>
                 <button id="theme-toggle" class="theme-toggle-btn" aria-label="テーマ切替" title="テーマ切替">🌙</button>
             </div>
@@ -35,18 +38,18 @@
     </header>
 
     <main class="container">
-        <!-- メイン2タブ切替（サマリー・統計 / 個別リスト）＋ FundMesh 寄附者分析リンク -->
+        <!-- メイン2タブ切替（サマリー・統計 / 個別リスト） -->
         <div id="data-tabs-container" class="data-tabs-container">
             <div id="data-tabs-bar" class="data-tabs-bar" role="tablist" aria-label="データ表示切替">
                 <button type="button" id="tab-btn-summary" class="data-tab-btn is-active" role="tab" aria-selected="true" aria-controls="summary-tab-panel" data-tab-target="summary-tab-panel">サマリー・統計</button>
                 <button type="button" id="tab-btn-members" class="data-tab-btn" role="tab" aria-selected="false" aria-controls="members-section" data-tab-target="members-section">議員 個別リスト</button>
-                <a href="https://fundmesh.sibw.dev/donors" target="_blank" rel="noopener noreferrer" id="tab-link-donor-analytics" class="data-tab-btn data-tab-external-link">政治資金 寄附者分析 ↗</a>
             </div>
 
             <div id="summary-tab-panel" class="data-tab-panel" role="tabpanel" aria-labelledby="tab-btn-summary">
         <!-- サマリーセクション -->
         <section id="summary-section" class="section">
             <h2>年齢サマリー</h2>
+            <p id="last-updated-text" class="summary-updated-note">データ更新日: 取得中...</p>
             <div class="summary-cards">
                 <!-- 衆議院 -->
                 <div class="card">
