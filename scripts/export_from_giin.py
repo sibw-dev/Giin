@@ -355,7 +355,19 @@ def apply_radial_layout(
     """各政党（本部）ノードを中心に放射状・ボイドレスに配置し、法人・個人は収支大小で左右へ配置する。"""
     PARTY_LANE_ORDER = ['自民', '維新', '国民', '立憲', '公明', '参政', '共産', 'いのち', '保守', '社民', 'みらい']
     golden = 2.399963229728653
-    party_nodes = [n for n in nodes.values() if n['node_type'] == 'party']
+    def _is_hq(n: Dict[str, Any]) -> bool:
+        return int(n.get('is_party_hq') or 0) == 1
+
+    def _is_submitted_org(n: Dict[str, Any]) -> bool:
+        return n['node_type'] in ('party', 'organization') and not _is_hq(n) and int(n.get('has_report') or 0) == 1
+
+    def _is_unsubmitted_polorg(n: Dict[str, Any]) -> bool:
+        return n['node_type'] == 'organization' and not _is_hq(n) and int(n.get('has_report') or 0) == 0
+
+    def _is_center_core(n: Dict[str, Any]) -> bool:
+        return _is_hq(n) or n['node_type'] == 'politician' or _is_submitted_org(n)
+
+    party_nodes = [n for n in nodes.values() if _is_hq(n)]
 
     def _party_sort_key(n: Dict[str, Any]) -> Tuple[int, int, int]:
         pname = n['party_name'] or ''
@@ -373,7 +385,7 @@ def apply_radial_layout(
             pkey = n['party_name'] if _is_real_party(n.get('party_name')) else ''
             pols_by_party[pkey].append(n)
 
-    org_nodes = [n for n in nodes.values() if n['node_type'] == 'organization']
+    org_nodes = [n for n in nodes.values() if _is_submitted_org(n)]
     # Unaffiliated orgs donating to a party or party branch anchor near their top-donated party hub
     # (without altering their neutral party_name='' or color='#64748B').
     donated_party_amt: Dict[str, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
@@ -387,7 +399,7 @@ def apply_radial_layout(
         tgt = nodes.get(e['target_id'])
         if src is None or tgt is None or src is tgt:
             continue
-        if src['node_type'] == 'organization' and not _is_real_party(src.get('party_name')):
+        if _is_submitted_org(src) and not _is_real_party(src.get('party_name')):
             if (
                 tgt['node_type'] == 'party'
                 or tgt.get('org_category') in ('政党', '政党の支部')
@@ -406,8 +418,7 @@ def apply_radial_layout(
 
     ext_party_polorgs = [
         n for n in nodes.values()
-        if n['node_type'] not in ('party', 'politician', 'organization')
-        and (n.get('org_category') or '') == '政治団体'
+        if _is_unsubmitted_polorg(n)
         and _is_real_party(n.get('party_name'))
     ]
     orgs_by_party_count: Dict[str, int] = defaultdict(int)
@@ -549,7 +560,7 @@ def apply_radial_layout(
 
     # 4. Partition nodes strictly into Center (political parties/politicians/orgs), Left, and Right
     center_nodes: List[Dict[str, Any]] = [
-        n for n in nodes.values() if n['node_type'] in ('party', 'politician', 'organization')
+        n for n in nodes.values() if _is_center_core(n)
     ]
     left_nodes: List[Dict[str, Any]] = []
     right_nodes: List[Dict[str, Any]] = []
@@ -558,7 +569,7 @@ def apply_radial_layout(
     fallback_center_y = party_hubs.get('', (0.0, 160.0))[0]
     ext_party_polorgs_by_party: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     for nid, n in nodes.items():
-        if n['node_type'] in ('party', 'politician', 'organization'):
+        if _is_center_core(n):
             continue
         anchors = neighbor_orgs.get(nid, [])
         if anchors:
@@ -570,7 +581,7 @@ def apply_radial_layout(
             cy_a = fallback_center_y
 
         ang = _stable_angle(nid)
-        is_political_org = (n.get('org_category') or '') == '政治団体'
+        is_political_org = _is_unsubmitted_polorg(n)
 
         if n['node_type'] == 'other_income':
             n['size'] = _log_size(n['total_volume'], 6.2, 15.4, 3e8)
@@ -635,7 +646,7 @@ def apply_radial_layout(
         t3_nodes = [nd for nd in col_nodes if int(nd.get('lod_tier') or 3) not in (1, 2)]
         t12_nodes.sort(
             key=lambda nd: (
-                0 if nd.get('node_type') == 'party' else 1,
+                0 if _is_hq(nd) else 1,
                 -int(nd.get('total_volume') or 0),
                 -(income_edge_count.get(nd['node_id'], 0) + expense_edge_count.get(nd['node_id'], 0)),
                 str(nd['node_id']),
@@ -651,7 +662,7 @@ def apply_radial_layout(
 
         for nd in t12_nodes:
             r = max(2.0, float(nd['size']))
-            if nd['node_type'] == 'party':
+            if _is_hq(nd):
                 cx = float(nd['x'])
                 cy = float(nd['y'])
                 large_nodes.append((cx, cy, r))
@@ -1216,12 +1227,18 @@ def build_graph_for_year(
                 'source_pdf_name': kwargs.get('source_pdf_name', ''),
                 'source_pdf_url': _safe_http_url(kwargs.get('source_pdf_url', '')),
                 'report_uid': int(kwargs.get('report_uid', 0) or 0),
+                'has_report': int(kwargs.get('has_report', 0) or 0),
+                'is_party_hq': int(kwargs.get('is_party_hq', 0) or 0),
             }
         else:
             n = nodes[nid]
             n['lod_tier'] = min(n['lod_tier'], kwargs.get('lod_tier', 3))
             if not n['report_uid'] and kwargs.get('report_uid'):
                 n['report_uid'] = int(kwargs['report_uid'])
+            if int(kwargs.get('has_report', 0) or 0) == 1:
+                n['has_report'] = 1
+            if int(kwargs.get('is_party_hq', 0) or 0) == 1:
+                n['is_party_hq'] = 1
             if not n['source_pdf_name'] and kwargs.get('source_pdf_name'):
                 n['source_pdf_name'] = kwargs['source_pdf_name']
             if not n['org_category'] and kwargs.get('org_category'):
@@ -1320,6 +1337,8 @@ def build_graph_for_year(
                 source_pdf_name=om['src_pdf'],
                 source_pdf_url=om['src_pdf_url'],
                 report_uid=om['report_uid'],
+                has_report=1,
+                is_party_hq=1,
             )
             nodes[p_nid]['total_in'] = om['inc_curr']
             nodes[p_nid]['total_out'] = om['exp_tot']
@@ -1336,9 +1355,10 @@ def build_graph_for_year(
         pols = org_pol_map.get(org_uid, [])
         pol_names = list(dict.fromkeys(str(p.get('name') or '').strip() for p in pols if str(p.get('name') or '').strip()))
         org_label = f"{om['org_name']}（{'・'.join(pol_names)}）" if (pol_names and om['org_category'] != '政党') else om['org_name']
+        org_node_type = 'party' if om['org_category'] in ('政党', '政党の支部') else 'organization'
         ensure_node(
             org_nid,
-            node_type='organization',
+            node_type=org_node_type,
             label=org_label,
             party_name=primary_party,
             color=get_party_color(primary_party or '無所属'),
@@ -1351,6 +1371,8 @@ def build_graph_for_year(
             source_pdf_name=om['src_pdf'],
             source_pdf_url=om['src_pdf_url'],
             report_uid=om['report_uid'],
+            has_report=1,
+            is_party_hq=0,
         )
         nodes[org_nid]['total_in'] = om['inc_curr']
         nodes[org_nid]['total_out'] = om['exp_tot']
@@ -1368,6 +1390,9 @@ def build_graph_for_year(
                 party_name=primary_party,
                 color=get_party_color(primary_party),
                 lod_tier=1,
+                org_category='政党',
+                has_report=0,
+                is_party_hq=1,
             )
 
         if pols:
@@ -1383,9 +1408,12 @@ def build_graph_for_year(
                     party_name=pol_party,
                     color=get_party_color(pol_party or '無所属'),
                     lod_tier=1 if org_lod == 1 else 2,
+                    org_category='国会議員',
                     prefecture=pol['pref_name'],
                     diet_member_id=pol['diet_member_id'],
                     house=pol['house'],
+                    has_report=0,
+                    is_party_hq=0,
                 )
                 prev_in, prev_out = pol_vol[pol_uid]
                 pol_vol[pol_uid] = (prev_in + om['eff_inc'], prev_out + om['eff_exp'])
@@ -1399,6 +1427,9 @@ def build_graph_for_year(
                         party_name=pol_party,
                         color=get_party_color(pol_party),
                         lod_tier=1,
+                        org_category='政党',
+                        has_report=0,
+                        is_party_hq=1,
                     )
                     add_edge(pol_p_nid, pol_nid, 'affiliation', 0, 1, 1 if org_lod == 1 else 2, '所属政党')
                 add_edge(pol_nid, org_nid, 'affiliation', om['volume'], 1, org_lod, '関係政治団体', om['src_pdf'], '', om['report_uid'])
@@ -1451,7 +1482,7 @@ def build_graph_for_year(
                 node_cat = '個人'
                 node_occ = eff_occ
             elif bucket == 'political_org':
-                ntype = 'corp'
+                ntype = 'organization'
                 elod = 1 if amt >= 1_000_000 else (2 if amt >= 100_000 else 3)
                 display_label = emeta.get('canonical_name') or dname
                 inferred_party = counterparty_party_map.get(donor_uid) or infer_party_from_org_label(display_label)
@@ -1464,7 +1495,7 @@ def build_graph_for_year(
                 display_label = emeta.get('canonical_name') or dname
                 inferred_party = counterparty_party_map.get(donor_uid) or ''
                 dcolor = party_color_map.get(inferred_party, '#F59E0B') if inferred_party else '#F59E0B'
-                node_cat = dtype
+                node_cat = '法人その他の団体'
                 node_occ = ir['occ']
 
             ensure_node(
@@ -1549,7 +1580,7 @@ def build_graph_for_year(
                     node_cat = '個人'
                     node_occ = ent_occ
                 elif bucket == 'political_org':
-                    ntype = 'corp'
+                    ntype = 'organization'
                     elod = 1 if amt >= 1_000_000 else (2 if amt >= 100_000 else 3)
                     exp_label = emeta.get('canonical_name') or rname
                     exp_party = counterparty_party_map.get(target_uid) or infer_party_from_org_label(exp_label)
@@ -1562,7 +1593,7 @@ def build_graph_for_year(
                     exp_label = emeta.get('canonical_name') or rname
                     exp_party = counterparty_party_map.get(target_uid) or ''
                     rcolor = party_color_map.get(exp_party, '#F59E0B') if exp_party else '#F59E0B'
-                    node_cat = rtype
+                    node_cat = '法人その他の団体'
                     node_occ = ''
                 ensure_node(
                     rnid,
@@ -1750,7 +1781,7 @@ def build_compact_d1_records(
                         peer_ids.append(peer_id)
             peer_tuples = [[vis_node_map[(fy, pid)][c] for c in STATIC_NODE_COLS] for pid in peer_ids]
             payload: List[Any] = [node_tuple, peer_tuples, edge_tuples, o_in, o_out]
-            if n.get('node_type') in ('organization', 'party') and n.get('_breakdown') is not None:
+            if int(n.get('has_report') or 0) == 1 and n.get('_breakdown') is not None:
                 payload.append(n['_breakdown'])
             return json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
 
@@ -1825,6 +1856,8 @@ def build_compact_d1_records(
             'source_pdf_name': str(n.get('source_pdf_name') or ''),
             'source_pdf_url': str(n.get('source_pdf_url') or ''),
             'report_uid': int(n.get('report_uid') or 0),
+            'has_report': int(n.get('has_report') or 0),
+            'is_party_hq': int(n.get('is_party_hq') or 0),
             'leaf_bundle_json': leaf_json,
         })
 
@@ -1848,14 +1881,14 @@ def _bundle_upsert_sql(b: Dict[str, Any]) -> str:
 def _search_upsert_sql(r: Dict[str, Any]) -> str:
     return (
         "INSERT OR REPLACE INTO entity_search (fiscal_year, neg_volume, node_id, node_type, label, party_name, color, x, y, size, "
-        "total_in, total_out, total_volume, lod_tier, org_category, is_fund_management_org, is_diet_member_related_org, law_clause, prefecture, occupation, diet_member_id, house, source_pdf_name, source_pdf_url, report_uid, leaf_bundle_json) VALUES ("
+        "total_in, total_out, total_volume, lod_tier, org_category, is_fund_management_org, is_diet_member_related_org, law_clause, prefecture, occupation, diet_member_id, house, source_pdf_name, source_pdf_url, report_uid, has_report, is_party_hq, leaf_bundle_json) VALUES ("
         f"{_sql_str(r['fiscal_year'])}, {int(r['neg_volume'])}, {_sql_str(r['node_id'])}, {_sql_str(r['node_type'])}, {_sql_str(r['label'])}, "
         f"{_sql_str(r['party_name'])}, {_sql_str(r['color'])}, {r['x']}, {r['y']}, {r['size']}, "
         f"{int(r['total_in'])}, {int(r['total_out'])}, {int(r['total_volume'])}, {int(r['lod_tier'])}, "
         f"{_sql_str(r['org_category'])}, {int(r.get('is_fund_management_org') or 0)}, {int(r.get('is_diet_member_related_org') or 0)}, {_sql_str(r.get('law_clause') or '')}, "
         f"{_sql_str(r['prefecture'])}, {_sql_str(r['occupation'])}, "
         f"{_sql_str(r['diet_member_id'])}, {_sql_str(r['house'])}, {_sql_str(r['source_pdf_name'])}, {_sql_str(r['source_pdf_url'])}, "
-        f"{int(r.get('report_uid') or 0)}, {_sql_str(r.get('leaf_bundle_json') or '')});"
+        f"{int(r.get('report_uid') or 0)}, {int(r.get('has_report') or 0)}, {int(r.get('is_party_hq') or 0)}, {_sql_str(r.get('leaf_bundle_json') or '')});"
     )
 
 
@@ -2043,6 +2076,8 @@ STATIC_NODE_COLS = [
     'source_pdf_name',
     'source_pdf_url',
     'report_uid',
+    'has_report',
+    'is_party_hq',
 ]
 
 STATIC_EDGE_COLS = [
@@ -2078,6 +2113,11 @@ STATIC_SEARCH_COLS = [
     'is_diet_member_related_org',
     'law_clause',
     'prefecture',
+    'occupation',
+    'diet_member_id',
+    'house',
+    'has_report',
+    'is_party_hq',
 ]
 
 DEFAULT_MAX_STATIC_CHUNK_BYTES = 20 * 1024 * 1024
@@ -2953,7 +2993,12 @@ def write_static_snapshots(
     years_sorted = sorted(metas, key=lambda m: str(m['fiscal_year']), reverse=True)
     party_agg: Dict[Tuple[str, str], List[int]] = {}
     for n in all_nodes:
-        if n.get('node_type') == 'organization' and _is_real_party(n.get('party_name')):
+        if (
+            n.get('node_type') in ('party', 'organization')
+            and int(n.get('is_party_hq') or 0) == 0
+            and int(n.get('has_report') or 0) == 1
+            and _is_real_party(n.get('party_name'))
+        ):
             key = (str(n['party_name']), str(n.get('color', '#64748B')))
             bucket = party_agg.get(key)
             vol = int(n.get('total_volume') or 0)

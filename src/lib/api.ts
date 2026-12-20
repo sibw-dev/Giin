@@ -12,7 +12,7 @@ import type {
   SpatialTileSpec,
   TileIndexManifest,
 } from '../types/graph';
-import { getPartyFormalName } from './format';
+import { getPartyFormalName, isPartyHqNode } from './format';
 
 export interface MetaResponse {
   years: MetaYear[];
@@ -257,6 +257,8 @@ const SEARCH_NODE_DEFAULTS: Partial<GraphNodeRow> = {
   source_pdf_name: '',
   source_pdf_url: '',
   report_uid: 0,
+  has_report: 0,
+  is_party_hq: 0,
 };
 
 function createAbortError(): Error {
@@ -830,14 +832,14 @@ export function aggregateFlowsByParty(
         partyKey,
         partyName: isUnaffiliated ? UNAFFILIATED_PARTY_LABEL : getPartyFormalName(rawParty),
         color: isUnaffiliated ? UNAFFILIATED_PARTY_COLOR : peer?.color || '#38bdf8',
-        hasPartyNodeColor: !isUnaffiliated && peer?.node_type === 'party' && Boolean(peer.color),
+        hasPartyNodeColor: !isUnaffiliated && isPartyHqNode(peer) && Boolean(peer?.color),
         amount: 0,
         edges: [],
         isUnaffiliated,
       };
       buckets.set(partyKey, bucket);
     } else if (!isUnaffiliated && !bucket.hasPartyNodeColor && peer?.color) {
-      if (peer.node_type === 'party') {
+      if (isPartyHqNode(peer)) {
         bucket.color = peer.color;
         bucket.hasPartyNodeColor = true;
       } else if (!bucket.color) {

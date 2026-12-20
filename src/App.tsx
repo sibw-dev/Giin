@@ -28,6 +28,7 @@ import { HeaderBar } from './components/HeaderBar';
 import { GraphStage } from './components/GraphStage';
 import { DetailPopup } from './components/DetailPopup';
 import { DonorAnalyticsView } from './components/DonorAnalyticsView';
+import { isPartyHqNode } from './lib/format';
 import { DataQualityView } from './components/DataQualityView';
 
 function parseAppRoute(pathname: string): AppRoute {
@@ -556,7 +557,7 @@ export const App: React.FC = () => {
     const g = graphRef.current;
     g.forEachNode((nid, attr) => {
       const raw = attr?.raw as GraphNodeRow | undefined;
-      if (raw && raw.node_type === 'party' && raw.party_name) {
+      if (raw && isPartyHqNode(raw) && raw.party_name) {
         hubs.push({
           nodeId: nid,
           partyName: raw.party_name,

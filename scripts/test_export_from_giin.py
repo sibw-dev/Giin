@@ -1035,6 +1035,8 @@ class EntityIdUnificationTest(unittest.TestCase):
         self.assertEqual(pnode['node_type'], 'party')
         self.assertEqual(pnode['label'], '自由民主党')
         self.assertEqual(pnode['org_category'], '政党')
+        self.assertEqual(pnode['has_report'], 1)
+        self.assertEqual(pnode['is_party_hq'], 1)
         self.assertEqual(pnode['source_pdf_name'], 'hq1.pdf')
         self.assertEqual(pnode['source_pdf_url'], 'https://example.com/hq1.pdf')
         # Aggregates both HQ reports (NOT subordinate branches UID_ORG_1 / UID_ORG_3)
@@ -1712,44 +1714,51 @@ class LocalFeedbackAndSafetyTest(unittest.TestCase):
                 'node_id': 'P_JIMIN', 'node_type': 'party', 'label': '自由民主党',
                 'party_name': '自民', 'color': '#D32F2F', 'total_in': 100, 'total_out': 100,
                 'total_volume': 200_000_000, 'lod_tier': 1, 'size': 40.0, 'x': 0.0, 'y': 0.0,
+                'org_category': '政党', 'has_report': 1, 'is_party_hq': 1,
             },
             'P_ISHIN': {
                 'node_id': 'P_ISHIN', 'node_type': 'party', 'label': '日本維新の会',
                 'party_name': '維新', 'color': '#6FBA2C', 'total_in': 100, 'total_out': 100,
                 'total_volume': 100_000_000, 'lod_tier': 1, 'size': 36.0, 'x': 0.0, 'y': 0.0,
+                'org_category': '政党', 'has_report': 1, 'is_party_hq': 1,
             },
             'P_CHUDO': {
                 'node_id': 'P_CHUDO', 'node_type': 'party', 'label': '中道改革連合',
                 'party_name': '中道', 'color': '#607D8B', 'total_in': 100, 'total_out': 100,
                 'total_volume': 50_000_000, 'lod_tier': 1, 'size': 32.0, 'x': 0.0, 'y': 0.0,
+                'org_category': '政党', 'has_report': 1, 'is_party_hq': 1,
             },
             'M_SHIGETOKU': {
                 'node_id': 'M_SHIGETOKU', 'node_type': 'politician', 'label': '重徳 和彦',
                 'party_name': '中道', 'color': '#607D8B', 'total_in': 1000, 'total_out': 1000,
                 'total_volume': 2_000_000, 'lod_tier': 1, 'size': 16.0, 'x': 0.0, 'y': 0.0,
+                'org_category': '国会議員', 'has_report': 0, 'is_party_hq': 0,
             },
         }
         # Add Tier 1-2 orgs for 自民 & 維新 & 中道, plus 120 Tier-3 unaffiliated orgs
         for i in range(15):
             oid = f'O_JIMIN_{i}'
             nodes[oid] = {
-                'node_id': oid, 'node_type': 'organization', 'label': oid,
+                'node_id': oid, 'node_type': 'party', 'label': oid,
                 'party_name': '自民', 'color': '#D32F2F', 'total_in': 500_000, 'total_out': 500_000,
                 'total_volume': 1_000_000, 'lod_tier': 2, 'size': 15.0, 'x': 0.0, 'y': 0.0,
+                'org_category': '政党の支部', 'has_report': 1, 'is_party_hq': 0,
             }
         for i in range(12):
             oid = f'O_ISHIN_{i}'
             nodes[oid] = {
-                'node_id': oid, 'node_type': 'organization', 'label': oid,
+                'node_id': oid, 'node_type': 'party', 'label': oid,
                 'party_name': '維新', 'color': '#6FBA2C', 'total_in': 500_000, 'total_out': 500_000,
                 'total_volume': 1_000_000, 'lod_tier': 2, 'size': 15.0, 'x': 0.0, 'y': 0.0,
+                'org_category': '政党の支部', 'has_report': 1, 'is_party_hq': 0,
             }
         for i in range(8):
             oid = f'O_CHUDO_{i}'
             nodes[oid] = {
-                'node_id': oid, 'node_type': 'organization', 'label': oid,
+                'node_id': oid, 'node_type': 'party', 'label': oid,
                 'party_name': '中道', 'color': '#607D8B', 'total_in': 500_000, 'total_out': 500_000,
                 'total_volume': 1_000_000, 'lod_tier': 2, 'size': 15.0, 'x': 0.0, 'y': 0.0,
+                'org_category': '政党の支部', 'has_report': 1, 'is_party_hq': 0,
             }
         for i in range(120):
             oid = f'O_UNAFF_{i}'
@@ -1757,10 +1766,24 @@ class LocalFeedbackAndSafetyTest(unittest.TestCase):
                 'node_id': oid, 'node_type': 'organization', 'label': oid,
                 'party_name': '', 'color': '#64748B', 'total_in': 100_000, 'total_out': 100_000,
                 'total_volume': 200_000, 'lod_tier': 3 if i >= 5 else 2, 'size': 12.0, 'x': 0.0, 'y': 0.0,
+                'org_category': 'その他の政治団体', 'has_report': 1, 'is_party_hq': 0,
             }
+        # Also verify unsubmitted counterparty political_org stays off X=0 hub axis
+        nodes['D_UNSUB'] = {
+            'node_id': 'D_UNSUB', 'node_type': 'organization', 'label': '公明党熊本県本部',
+            'party_name': '自民', 'color': '#D32F2F', 'total_in': 100_000, 'total_out': 0,
+            'total_volume': 100_000, 'lod_tier': 2, 'size': 10.0, 'x': 0.0, 'y': 0.0,
+            'org_category': '政治団体', 'has_report': 0, 'is_party_hq': 0,
+        }
         org_pol_map = {'O_CHUDO_0': [{'unique_entity_id': 'M_SHIGETOKU'}]}
         party_uid_by_name = {'自民': 'P_JIMIN', '維新': 'P_ISHIN', '中道': 'P_CHUDO'}
         export_from_giin.apply_radial_layout(nodes, {}, org_pol_map, party_uid_by_name)
+
+        # Only HQ hubs sit fixed at X = 0
+        self.assertEqual(nodes['P_JIMIN']['x'], 0.0)
+        self.assertEqual(nodes['P_ISHIN']['x'], 0.0)
+        self.assertEqual(nodes['P_CHUDO']['x'], 0.0)
+        self.assertTrue(any(nodes[f'O_JIMIN_{i}']['x'] != 0.0 for i in range(15)))
 
         jimin_ys = [n['y'] for n in nodes.values() if n['party_name'] == '自民']
         ishin_ys = [n['y'] for n in nodes.values() if n['party_name'] == '維新']

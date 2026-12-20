@@ -5,7 +5,7 @@ import type { Settings } from 'sigma/settings';
 import type { NodeDisplayData, PartialButFor } from 'sigma/types';
 import { ZoomIn, ZoomOut, Maximize2 } from 'lucide-react';
 import type { FilterState, GraphEdgeRow, GraphNodeRow, ThemeMode, ViewportState, WorldBounds } from '../types/graph';
-import { getEdgeColor } from '../lib/format';
+import { getEdgeColor, isPartyHqNode } from '../lib/format';
 
 interface GraphStageProps {
   graph: MultiDirectedGraph;
@@ -178,7 +178,7 @@ export const GraphStage: React.FC<GraphStageProps> = ({
             res.hidden = true;
             return res;
           }
-          if (f.minAmount > 0 && raw.node_type !== 'party' && raw.total_volume < f.minAmount) {
+          if (f.minAmount > 0 && !isPartyHqNode(raw) && raw.total_volume < f.minAmount) {
             res.hidden = true;
             return res;
           }

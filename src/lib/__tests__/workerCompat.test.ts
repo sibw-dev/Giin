@@ -78,5 +78,81 @@ describe('worker bundle backward compatibility', () => {
     expect(decoded.node?.source_pdf_name).toBe('3-175.pdf');
     expect(decoded.node?.source_pdf_url).toBe('https://www.pref.kagawa.lg.jp/documents/64832/3-175.pdf');
     expect(decoded.node?.report_uid).toBe(13818);
+    expect(decoded.node?.has_report).toBe(1);
+    expect(decoded.node?.is_party_hq).toBe(0);
+  });
+
+  it('normalizes legacy 24-column corp/political_org tuple to organization with has_report=0', () => {
+    const legacyPolCorp = [
+      'R7',
+      'D000000029559',
+      'corp',
+      '公明党熊本県本部',
+      '公明',
+      '#F59E0B',
+      100,
+      200,
+      12,
+      500000,
+      0,
+      500000,
+      2,
+      '政治団体',
+      0,
+      0,
+      '',
+      '熊本県',
+      '',
+      '',
+      '',
+      'src.pdf',
+      'https://example.com/src.pdf',
+      0,
+    ];
+    expect(legacyPolCorp).toHaveLength(24);
+    const decoded = unpackBundleJson(JSON.stringify([legacyPolCorp, [], [], 0, 0]));
+    expect(decoded.node?.node_type).toBe('organization');
+    expect(decoded.node?.org_category).toBe('政治団体');
+    expect(decoded.node?.has_report).toBe(0);
+    expect(decoded.node?.is_party_hq).toBe(0);
+  });
+
+  it('decodes current 26-column D1 node tuple accurately', () => {
+    const node26 = [
+      'R7',
+      'D000000001001',
+      'party',
+      '自由民主党東京都支部',
+      '自民',
+      '#E11D48',
+      120,
+      340,
+      18,
+      1000000,
+      900000,
+      1900000,
+      1,
+      '政党の支部',
+      0,
+      1,
+      '1号',
+      '東京都',
+      '',
+      '',
+      '',
+      'branch.pdf',
+      'https://example.com/branch.pdf',
+      1234,
+      1,
+      0,
+    ];
+    expect(node26).toHaveLength(26);
+    const decoded = unpackBundleJson(JSON.stringify([node26, [], [], 0, 0]));
+    expect(decoded.node?.node_type).toBe('party');
+    expect(decoded.node?.org_category).toBe('政党の支部');
+    expect(decoded.node?.has_report).toBe(1);
+    expect(decoded.node?.is_party_hq).toBe(0);
+    expect(decoded.node?.is_diet_member_related_org).toBe(1);
+    expect(decoded.node?.law_clause).toBe('1号');
   });
 });

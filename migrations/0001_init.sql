@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS entity_search (
     source_pdf_name TEXT NOT NULL DEFAULT '',
     source_pdf_url TEXT NOT NULL DEFAULT '',
     report_uid INTEGER NOT NULL DEFAULT 0,
+    has_report INTEGER NOT NULL DEFAULT 0,
+    is_party_hq INTEGER NOT NULL DEFAULT 0,
     leaf_bundle_json TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (fiscal_year, neg_volume, node_id)
 ) WITHOUT ROWID;

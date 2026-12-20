@@ -46,6 +46,9 @@ export interface GraphNodeRow {
   source_pdf_name: string;
   source_pdf_url: string;
   report_uid?: number;
+  has_report?: number;
+  is_party_hq?: number;
+  incumbency_status?: 'incumbent' | 'candidate' | 'unknown' | '';
 }
 
 export interface GraphEdgeRow {
