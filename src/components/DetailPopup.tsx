@@ -3,6 +3,7 @@ import { X, ArrowDownLeft, ArrowUpRight, ArrowLeft, ArrowRight, Crosshair, FileT
 import type { FeedbackIssueType, GraphEdgeRow, GraphNodeRow, OcrFeedbackItem, OrgCategoryBreakdown } from '../types/graph';
 import {
   aggregateCounterpartyFlows,
+  aggregateFlowsByParty,
   checkOrganizationBalance,
   createOcrFeedback,
   deleteOcrFeedback,
@@ -68,6 +69,10 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
   const [affiliationsFilter, setAffiliationsFilter] = useState('');
   const [showZeroIncomeRows, setShowZeroIncomeRows] = useState(false);
   const [showZeroExpenseRows, setShowZeroExpenseRows] = useState(false);
+  const [incomingViewMode, setIncomingViewMode] = useState<'party' | 'all'>('party');
+  const [outgoingViewMode, setOutgoingViewMode] = useState<'party' | 'all'>('party');
+  const [selectedIncomingPartyKey, setSelectedIncomingPartyKey] = useState<string | null>(null);
+  const [selectedOutgoingPartyKey, setSelectedOutgoingPartyKey] = useState<string | null>(null);
 
   useEffect(() => {
     setIncomingLimit(DEFAULT_LIST_LIMIT);
@@ -78,6 +83,10 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
     setAffiliationsFilter('');
     setShowZeroIncomeRows(false);
     setShowZeroExpenseRows(false);
+    setIncomingViewMode('party');
+    setOutgoingViewMode('party');
+    setSelectedIncomingPartyKey(null);
+    setSelectedOutgoingPartyKey(null);
     onHoverPeer?.(null);
   }, [selectedNode?.node_id, onHoverPeer]);
 
@@ -201,6 +210,25 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
   const incoming = aggregateCounterpartyFlows(rawIncoming, 'incoming');
   const outgoing = aggregateCounterpartyFlows(rawOutgoing, 'outgoing');
   const isOrgNode = selectedNode.node_type === 'organization' || selectedNode.node_type === 'party';
+  const isCorpNode = selectedNode.node_type === 'corp' && selectedNode.org_category !== '政治団体';
+  const incomingPartySummaries = isCorpNode
+    ? aggregateFlowsByParty(incoming, 'incoming', getNodeById)
+    : [];
+  const outgoingPartySummaries = isCorpNode
+    ? aggregateFlowsByParty(outgoing, 'outgoing', getNodeById)
+    : [];
+  const activeIncomingParty =
+    isCorpNode && incomingViewMode === 'party' && selectedIncomingPartyKey
+      ? incomingPartySummaries.find((p) => p.partyKey === selectedIncomingPartyKey) ?? null
+      : null;
+  const activeOutgoingParty =
+    isCorpNode && outgoingViewMode === 'party' && selectedOutgoingPartyKey
+      ? outgoingPartySummaries.find((p) => p.partyKey === selectedOutgoingPartyKey) ?? null
+      : null;
+  const isIncomingPartySummaryView =
+    isCorpNode && incomingViewMode === 'party' && activeIncomingParty === null && incoming.length > 0;
+  const isOutgoingPartySummaryView =
+    isCorpNode && outgoingViewMode === 'party' && activeOutgoingParty === null && outgoing.length > 0;
   const orgBalance =
     isOrgNode && !isLoadingNeighbors && breakdown
       ? checkOrganizationBalance(selectedNode, incoming, outgoing, 0, 0, breakdown)
@@ -228,27 +256,29 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
       ]
     : [];
 
+  const incomingBaseList = activeIncomingParty ? activeIncomingParty.edges : incoming;
   const incomeQuery = incomingFilter.trim().toLowerCase();
   const filteredIncoming = incomeQuery
-    ? incoming.filter((e) => {
+    ? incomingBaseList.filter((e) => {
         const peer = getNodeById(e.source_id);
         return (
           (peer?.label || e.source_id).toLowerCase().includes(incomeQuery) ||
           (e.category || '').toLowerCase().includes(incomeQuery)
         );
       })
-    : incoming;
+    : incomingBaseList;
 
+  const outgoingBaseList = activeOutgoingParty ? activeOutgoingParty.edges : outgoing;
   const outgoingQuery = outgoingFilter.trim().toLowerCase();
   const filteredOutgoing = outgoingQuery
-    ? outgoing.filter((e) => {
+    ? outgoingBaseList.filter((e) => {
         const peer = getNodeById(e.target_id);
         return (
           (peer?.label || e.target_id).toLowerCase().includes(outgoingQuery) ||
           (e.category || '').toLowerCase().includes(outgoingQuery)
         );
       })
-    : outgoing;
+    : outgoingBaseList;
 
   const affiliationsQuery = affiliationsFilter.trim().toLowerCase();
   const filteredAffiliations = affiliationsQuery
@@ -548,12 +578,66 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
 
           {/* Incoming list */}
           <div>
-            <div className="font-bold text-[11px] mb-1.5 flex items-center justify-between" style={{ color: 'var(--income-color)' }}>
+            <div className="font-bold text-[11px] mb-1.5 flex items-center justify-between gap-2" style={{ color: 'var(--income-color)' }}>
               <span>
-                主な収入元 ({incomeQuery ? `${filteredIncoming.length} / ${incoming.length}` : incoming.length}件)
+                {isIncomingPartySummaryView
+                  ? `主な収入元 (${incomingPartySummaries.length}区分 / ${incoming.length}件)`
+                  : `主な収入元 (${incomeQuery ? `${filteredIncoming.length} / ${incomingBaseList.length}` : incomingBaseList.length}件)`}
               </span>
+              {isCorpNode && incoming.length > 0 && (
+                <div className="inline-flex items-center rounded-md border overflow-hidden text-[10px] font-medium shrink-0" style={{ borderColor: 'var(--border-color)' }}>
+                  <button
+                    id="detail-incoming-mode-party"
+                    type="button"
+                    onClick={() => {
+                      setIncomingViewMode('party');
+                      setSelectedIncomingPartyKey(null);
+                      setIncomingFilter('');
+                      setIncomingLimit(DEFAULT_LIST_LIMIT);
+                    }}
+                    className={`px-2 py-0.5 cursor-pointer transition-colors ${incomingViewMode === 'party' ? 'bg-blue-500/20 text-sky-300 font-semibold' : 'opacity-70 hover:opacity-100'}`}
+                  >
+                    政党別
+                  </button>
+                  <button
+                    id="detail-incoming-mode-all"
+                    type="button"
+                    onClick={() => {
+                      setIncomingViewMode('all');
+                      setSelectedIncomingPartyKey(null);
+                      setIncomingLimit(DEFAULT_LIST_LIMIT);
+                    }}
+                    className={`px-2 py-0.5 border-l cursor-pointer transition-colors ${incomingViewMode === 'all' ? 'bg-blue-500/20 text-sky-300 font-semibold' : 'opacity-70 hover:opacity-100'}`}
+                    style={{ borderColor: 'var(--border-color)' }}
+                  >
+                    すべて
+                  </button>
+                </div>
+              )}
             </div>
-            {incoming.length > 10 && (
+            {!isIncomingPartySummaryView && activeIncomingParty && (
+              <div className="mb-1.5 px-2 py-1.5 rounded-lg flex items-center justify-between gap-2 text-[10px]" style={{ backgroundColor: 'var(--bg-subtle)' }}>
+                <button
+                  id="detail-incoming-back-party"
+                  type="button"
+                  onClick={() => {
+                    setSelectedIncomingPartyKey(null);
+                    setIncomingFilter('');
+                    setIncomingLimit(DEFAULT_LIST_LIMIT);
+                  }}
+                  className="inline-flex items-center gap-1 hover:underline opacity-85 hover:opacity-100 cursor-pointer shrink-0"
+                >
+                  <ArrowLeft className="w-3 h-3" />
+                  <span>政党別に戻る</span>
+                </button>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="inline-block w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: activeIncomingParty.color }} />
+                  <span className="font-semibold truncate">{activeIncomingParty.partyName}</span>
+                  <span className="font-mono opacity-75 shrink-0">({activeIncomingParty.orgCount}団体 / {formatYen(activeIncomingParty.amount)})</span>
+                </div>
+              </div>
+            )}
+            {!isIncomingPartySummaryView && incomingBaseList.length > 10 && (
               <div className="relative flex items-center mb-1.5">
                 <Search className="w-3 h-3 absolute left-2 opacity-60 pointer-events-none" />
                 <input
@@ -583,6 +667,40 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
             )}
             {incoming.length === 0 ? (
               <div className="text-[11px] opacity-60">収入エッジなし</div>
+            ) : isIncomingPartySummaryView ? (
+              <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
+                {incomingPartySummaries.map((item) => (
+                  <button
+                    key={item.partyKey}
+                    type="button"
+                    onClick={() => {
+                      setSelectedIncomingPartyKey(item.partyKey);
+                      setIncomingFilter('');
+                      setIncomingLimit(DEFAULT_LIST_LIMIT);
+                    }}
+                    className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-blue-500/10 space-y-1 cursor-pointer"
+                    style={{ backgroundColor: 'var(--bg-subtle)' }}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="inline-block w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                        <span className="font-medium truncate">{item.partyName}</span>
+                        <span className="text-[10px] opacity-65 shrink-0">({item.orgCount}団体)</span>
+                      </div>
+                      <span className="font-mono text-[11px] shrink-0">
+                        {formatYen(item.amount)}
+                        <span className="text-[10px] opacity-65 ml-1">({item.ratio.toFixed(1)}%)</span>
+                      </span>
+                    </div>
+                    <div className="h-[3px] w-full rounded-full bg-slate-500/15 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-[width] duration-300"
+                        style={{ width: `${Math.min(100, item.ratio)}%`, backgroundColor: item.color }}
+                      />
+                    </div>
+                  </button>
+                ))}
+              </div>
             ) : filteredIncoming.length === 0 ? (
               <div className="text-[11px] opacity-60">一致する収入元がありません</div>
             ) : (
@@ -682,12 +800,66 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
 
           {/* Outgoing list */}
           <div>
-            <div className="font-bold text-[11px] mb-1.5 flex items-center justify-between" style={{ color: 'var(--expense-color)' }}>
+            <div className="font-bold text-[11px] mb-1.5 flex items-center justify-between gap-2" style={{ color: 'var(--expense-color)' }}>
               <span>
-                主な支出先 ({outgoingQuery ? `${filteredOutgoing.length} / ${outgoing.length}` : outgoing.length}件)
+                {isOutgoingPartySummaryView
+                  ? `主な支出先 (${outgoingPartySummaries.length}区分 / ${outgoing.length}件)`
+                  : `主な支出先 (${outgoingQuery ? `${filteredOutgoing.length} / ${outgoingBaseList.length}` : outgoingBaseList.length}件)`}
               </span>
+              {isCorpNode && outgoing.length > 0 && (
+                <div className="inline-flex items-center rounded-md border overflow-hidden text-[10px] font-medium shrink-0" style={{ borderColor: 'var(--border-color)' }}>
+                  <button
+                    id="detail-outgoing-mode-party"
+                    type="button"
+                    onClick={() => {
+                      setOutgoingViewMode('party');
+                      setSelectedOutgoingPartyKey(null);
+                      setOutgoingFilter('');
+                      setOutgoingLimit(DEFAULT_LIST_LIMIT);
+                    }}
+                    className={`px-2 py-0.5 cursor-pointer transition-colors ${outgoingViewMode === 'party' ? 'bg-rose-500/20 text-rose-300 font-semibold' : 'opacity-70 hover:opacity-100'}`}
+                  >
+                    政党別
+                  </button>
+                  <button
+                    id="detail-outgoing-mode-all"
+                    type="button"
+                    onClick={() => {
+                      setOutgoingViewMode('all');
+                      setSelectedOutgoingPartyKey(null);
+                      setOutgoingLimit(DEFAULT_LIST_LIMIT);
+                    }}
+                    className={`px-2 py-0.5 border-l cursor-pointer transition-colors ${outgoingViewMode === 'all' ? 'bg-rose-500/20 text-rose-300 font-semibold' : 'opacity-70 hover:opacity-100'}`}
+                    style={{ borderColor: 'var(--border-color)' }}
+                  >
+                    すべて
+                  </button>
+                </div>
+              )}
             </div>
-            {outgoing.length > 10 && (
+            {!isOutgoingPartySummaryView && activeOutgoingParty && (
+              <div className="mb-1.5 px-2 py-1.5 rounded-lg flex items-center justify-between gap-2 text-[10px]" style={{ backgroundColor: 'var(--bg-subtle)' }}>
+                <button
+                  id="detail-outgoing-back-party"
+                  type="button"
+                  onClick={() => {
+                    setSelectedOutgoingPartyKey(null);
+                    setOutgoingFilter('');
+                    setOutgoingLimit(DEFAULT_LIST_LIMIT);
+                  }}
+                  className="inline-flex items-center gap-1 hover:underline opacity-85 hover:opacity-100 cursor-pointer shrink-0"
+                >
+                  <ArrowLeft className="w-3 h-3" />
+                  <span>政党別に戻る</span>
+                </button>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="inline-block w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: activeOutgoingParty.color }} />
+                  <span className="font-semibold truncate">{activeOutgoingParty.partyName}</span>
+                  <span className="font-mono opacity-75 shrink-0">({activeOutgoingParty.orgCount}団体 / {formatYen(activeOutgoingParty.amount)})</span>
+                </div>
+              </div>
+            )}
+            {!isOutgoingPartySummaryView && outgoingBaseList.length > 10 && (
               <div className="relative flex items-center mb-1.5">
                 <Search className="w-3 h-3 absolute left-2 opacity-60 pointer-events-none" />
                 <input
@@ -717,6 +889,40 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
             )}
             {outgoing.length === 0 ? (
               <div className="text-[11px] opacity-60">支出エッジなし</div>
+            ) : isOutgoingPartySummaryView ? (
+              <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
+                {outgoingPartySummaries.map((item) => (
+                  <button
+                    key={item.partyKey}
+                    type="button"
+                    onClick={() => {
+                      setSelectedOutgoingPartyKey(item.partyKey);
+                      setOutgoingFilter('');
+                      setOutgoingLimit(DEFAULT_LIST_LIMIT);
+                    }}
+                    className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-rose-500/10 space-y-1 cursor-pointer"
+                    style={{ backgroundColor: 'var(--bg-subtle)' }}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="inline-block w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                        <span className="font-medium truncate">{item.partyName}</span>
+                        <span className="text-[10px] opacity-65 shrink-0">({item.orgCount}団体)</span>
+                      </div>
+                      <span className="font-mono text-[11px] shrink-0">
+                        {formatYen(item.amount)}
+                        <span className="text-[10px] opacity-65 ml-1">({item.ratio.toFixed(1)}%)</span>
+                      </span>
+                    </div>
+                    <div className="h-[3px] w-full rounded-full bg-slate-500/15 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-[width] duration-300"
+                        style={{ width: `${Math.min(100, item.ratio)}%`, backgroundColor: item.color }}
+                      />
+                    </div>
+                  </button>
+                ))}
+              </div>
             ) : filteredOutgoing.length === 0 ? (
               <div className="text-[11px] opacity-60">一致する支出先がありません</div>
             ) : (

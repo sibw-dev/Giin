@@ -10,6 +10,7 @@ import type {
   SpatialTileSpec,
   TileIndexManifest,
 } from '../types/graph';
+import { getPartyFormalName } from './format';
 
 export interface MetaResponse {
   years: MetaYear[];
@@ -737,6 +738,102 @@ export function aggregateCounterpartyFlows(
     return ak.localeCompare(bk);
   });
   return merged;
+}
+
+export const UNAFFILIATED_PARTY_KEY = '__unaffiliated__';
+export const UNAFFILIATED_PARTY_LABEL = '無所属・その他の政治団体';
+export const UNAFFILIATED_PARTY_COLOR = '#64748B';
+
+export interface PartyFlowSummary {
+  partyKey: string;
+  partyName: string;
+  color: string;
+  amount: number;
+  ratio: number; // 0..100
+  orgCount: number;
+  edges: GraphEdgeRow[];
+  isUnaffiliated: boolean;
+}
+
+/** 集計済みエッジを相手ノードの政党別にまとめ、無所属・その他を常に末尾へ配置して返す。 */
+export function aggregateFlowsByParty(
+  edges: readonly GraphEdgeRow[],
+  direction: 'incoming' | 'outgoing',
+  getNodeById: (nodeId: string) => GraphNodeRow | undefined
+): PartyFlowSummary[] {
+  if (edges.length === 0) return [];
+
+  const buckets = new Map<
+    string,
+    {
+      partyKey: string;
+      partyName: string;
+      color: string;
+      hasPartyNodeColor: boolean;
+      amount: number;
+      edges: GraphEdgeRow[];
+      isUnaffiliated: boolean;
+    }
+  >();
+
+  let grandTotal = 0;
+  for (let i = 0; i < edges.length; i++) {
+    const e = edges[i];
+    const peerId = direction === 'incoming' ? e.source_id : e.target_id;
+    const peer = getNodeById(peerId);
+    const rawParty = (peer?.party_name || '').trim();
+    const isUnaffiliated = !rawParty || rawParty === '無所属';
+    const partyKey = isUnaffiliated ? UNAFFILIATED_PARTY_KEY : rawParty;
+    const amt = Math.max(0, Number(e.amount || 0));
+    grandTotal += amt;
+
+    let bucket = buckets.get(partyKey);
+    if (!bucket) {
+      bucket = {
+        partyKey,
+        partyName: isUnaffiliated ? UNAFFILIATED_PARTY_LABEL : getPartyFormalName(rawParty),
+        color: isUnaffiliated ? UNAFFILIATED_PARTY_COLOR : peer?.color || '#38bdf8',
+        hasPartyNodeColor: !isUnaffiliated && peer?.node_type === 'party' && Boolean(peer.color),
+        amount: 0,
+        edges: [],
+        isUnaffiliated,
+      };
+      buckets.set(partyKey, bucket);
+    } else if (!isUnaffiliated && !bucket.hasPartyNodeColor && peer?.color) {
+      if (peer.node_type === 'party') {
+        bucket.color = peer.color;
+        bucket.hasPartyNodeColor = true;
+      } else if (!bucket.color) {
+        bucket.color = peer.color;
+      }
+    }
+
+    bucket.amount += amt;
+    bucket.edges.push(e);
+  }
+
+  const summaries: PartyFlowSummary[] = [];
+  for (const b of buckets.values()) {
+    summaries.push({
+      partyKey: b.partyKey,
+      partyName: b.partyName,
+      color: b.color,
+      amount: b.amount,
+      ratio: grandTotal > 0 ? (b.amount / grandTotal) * 100 : 0,
+      orgCount: b.edges.length,
+      edges: b.edges,
+      isUnaffiliated: b.isUnaffiliated,
+    });
+  }
+
+  summaries.sort((a, b) => {
+    if (a.isUnaffiliated !== b.isUnaffiliated) return a.isUnaffiliated ? 1 : -1;
+    const diff = b.amount - a.amount;
+    if (diff !== 0) return diff;
+    return a.partyKey.localeCompare(b.partyKey, 'ja');
+  });
+
+  return summaries;
 }
 
 export interface OrgBalanceCheck {
