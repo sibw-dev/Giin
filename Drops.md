@@ -251,10 +251,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 101）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 103）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 103** | 2026-12-20 | **`[DP]`/`[FM]` 政治資金 寄附者分析 職業 16 区分再編（「その他」「不明」分割・500 名基準分離）・同一ページ職業同上継承・都道府県全件表示・バー枠幅統一** |
 | **Drop 101** | 2026-12-20 | **`[FM]` `node_type` / `org_category` / `attribute` 3軸再編 & ポップアップ4択UIバッジ統一 (`CR-NCA-01` / Phase A)** |
 | **Drop 100** | 2026-12-20 | **`[DP]`/`[FM]` 政治団体／法人・団体ノード分裂の横断統合（`498+98`件）& `(令和X年X月X日訂正)` サフィックス除去（`20`件）** |
 | **Drop 99** | 2026-12-20 | **`[DP]` 巨大モジュール分割（`pipeline/forms/` 7サブモジュール・`pipeline/base_db/` 8サブモジュール・`core_etl.build_core()` フェーズ抽出）(`CR-RF-04` / Track 完了)** |
@@ -359,6 +360,18 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 103】`[DP]`/`[FM]` 政治資金 寄附者分析 職業 16 区分再編・同一ページ職業同上継承・全件表示・バー枠幅統一（2026-12-20）
+- **主な変更対象**: [`pipeline/domain.py`](file:///d:/dev/Giin/pipeline/domain.py), [`pipeline/core_etl.py`](file:///d:/dev/Giin/pipeline/core_etl.py), [`testing/dp/test_core_ssot.py`](file:///d:/dev/Giin/testing/dp/test_core_ssot.py), [`FundMesh/scripts/export_from_giin.py`](file:///D:/dev/FundMesh/scripts/export_from_giin.py), [`FundMesh/src/lib/donorAnalytics.ts`](file:///D:/dev/FundMesh/src/lib/donorAnalytics.ts), [`FundMesh/src/components/DonorAnalyticsView.tsx`](file:///D:/dev/FundMesh/src/components/DonorAnalyticsView.tsx), [`FundMesh/src/lib/__tests__/donorAnalytics.test.ts`](file:///D:/dev/FundMesh/src/lib/__tests__/donorAnalytics.test.ts), `Drops.md`
+- **変更内容**:
+  - **職業 16 区分再編 (`pipeline/domain.py`)**: 旧「その他・不明」を「その他」（具体的記載あり・非該当）と「不明」（空欄・`-`・`不明`・継承不能な同上記号・1 文字ノイズ・相手先不明集約行）に分割し、500 名以上基準で「議員・首長」「パート・アルバイト」「政党役員・職員」「公務員・教員」を分離・新設。`政党役員` の会社役員混入、`医会議員` の医師混入、`業農`/`営者`/`自由業` 等の分類漏れを修正。
+  - **同一ページ職業同上継承 (`pipeline/core_etl.py`)**: 収入明細処理で `prev_occ_by_form_page` を導入し、氏名同上時および職業欄のみが `"` / `〃` / `!!` / `同上` 等の行について同一ページ直前行の有効な個人職業を継承（直前行なしは `"不明"`）。
+  - **FundMesh UI/集計更新**: `export_from_giin.py`・`donorAnalytics.ts` の空値フォールバックを `"不明"` に統一。`DonorAnalyticsView.tsx` の `renderRatioBars()` で職業（16 区分）・都道府県（49 区分）の上限を撤廃し、3 列共通グリッド＋`<React.Fragment>`＋数値右寄せで全行のバー背景枠幅を統一（セクションに `items-start` 付与）。
+- **定量結果・検証**:
+  - `data/political_funds_public.db`: 旧「その他・不明」**`0` 件**、残存同上記号（`"`, `〃`, `!!`, `同上`, `上同`）**`0` 件**。個人 14 区分件数（ユニーク寄附者数）: `不明` `33,737` / `無職` `28,021` / `会社員` `11,485` / `会社役員` `8,191` / `自営業・個人事業` `5,459` / `団体役員・職員` `4,449` / `議員・首長` `4,274` / `医師・医療` `2,601` / `その他` `2,591` / `パート・アルバイト` `2,010` / `政党役員・職員` `1,456` / `公務員・教員` `948` / `弁護士・士業` `911` / `農林水産業` `761`。
+  - 単体テスト・ビルド: Giin `test_core_ssot.py` + `test_cleansing.py` **`24 tests OK`**、FundMesh `test_export_from_giin.py` **`43 tests OK`**・Vitest **`33 passed`**・`npm run build` **OK**。
+  - ブラウザ実機確認（`http://127.0.0.1:5188/donors`, 1280×800）: 職業全 **`16`** 行・都道府県全 **`49`** 行表示、バー背景枠幅 **`min = max = 322.828125px`（差 `0px`）**、左カード上揃え（高さ `487.66px` vs 右 `1279.66px`）を確認。
+  - 注: 作業中ブランチ `feature/drop102-politician-expansion-phase-b` との番号衝突回避のため Drop 103 として記録。
 
 ### 【Drop 101】`[FM]` `node_type` / `org_category` / `attribute` 3軸再編 & ポップアップ4択UIバッジ統一 (`CR-NCA-01` / Phase A)（2026-12-20）
 - **主な変更対象**: `FundMesh/migrations/0001_init.sql`, `FundMesh/scripts/d1_ledger.py`, `FundMesh/scripts/export_from_giin.py`, `FundMesh/scripts/test_export_from_giin.py`, `FundMesh/worker/index.ts`, `FundMesh/src/types/graph.ts`, `FundMesh/src/lib/format.ts`, `FundMesh/src/lib/api.ts`, `FundMesh/src/App.tsx`, `FundMesh/src/components/GraphStage.tsx`, `FundMesh/src/components/DetailPopup.tsx`, `FundMesh/src/components/HeaderBar.tsx`, `FundMesh/src/lib/__tests__/*`, `Drops.md`
