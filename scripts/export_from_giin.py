@@ -2904,6 +2904,41 @@ def build_data_quality_for_year(
         for lbl, _ in DIFF_BUCKET_SPECS
     ]
 
+    pdf_coverage: Optional[Dict[str, Any]] = None
+    if _table_columns(conn, 'pdf_coverage') and _table_columns(conn, 'prefectures'):
+        cov_rows = conn.execute(
+            """
+            SELECT c.pref_code, p.pref_name, c.total_pdf_count, c.digitized_pdf_count
+            FROM pdf_coverage c
+            JOIN prefectures p ON p.pref_code = c.pref_code
+            WHERE c.fiscal_year = ?
+            ORDER BY c.pref_code
+            """,
+            (fy,),
+        ).fetchall()
+        if cov_rows:
+            total_pdfs = 0
+            digitized_pdfs = 0
+            by_pref: List[Dict[str, Any]] = []
+            for cr in cov_rows:
+                t_cnt = int(cr['total_pdf_count'] or 0)
+                d_cnt = int(cr['digitized_pdf_count'] or 0)
+                total_pdfs += t_cnt
+                digitized_pdfs += d_cnt
+                by_pref.append({
+                    'pref_code': str(cr['pref_code']),
+                    'pref_name': str(cr['pref_name']),
+                    'total_pdfs': t_cnt,
+                    'digitized_pdfs': d_cnt,
+                    'digitized_rate': _round_pct(d_cnt, t_cnt),
+                })
+            pdf_coverage = {
+                'total_pdfs': total_pdfs,
+                'digitized_pdfs': digitized_pdfs,
+                'digitized_rate': _round_pct(digitized_pdfs, total_pdfs),
+                'by_prefecture': by_pref,
+            }
+
     org_matched = org_total - org_adjusting
     return {
         'fiscal_year': fy,
@@ -2924,6 +2959,7 @@ def build_data_quality_for_year(
         'by_law_clause': by_law_clause,
         'by_mismatch_type': mismatch_type,
         'by_diff_bucket': by_diff_bucket,
+        'pdf_coverage': pdf_coverage,
     }
 
 

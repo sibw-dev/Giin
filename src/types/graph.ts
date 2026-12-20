@@ -276,6 +276,21 @@ export interface DataQualityDiffBucket {
   share_rate: number;
 }
 
+export interface PdfCoveragePrefRow {
+  pref_code: string;
+  pref_name: string;
+  total_pdfs: number;
+  digitized_pdfs: number;
+  digitized_rate: number;
+}
+
+export interface PdfCoverageSummary {
+  total_pdfs: number;
+  digitized_pdfs: number;
+  digitized_rate: number;
+  by_prefecture: PdfCoveragePrefRow[];
+}
+
 export interface DataQualityPayload {
   fiscal_year: string;
   fiscal_year_label: string;
@@ -304,4 +319,5 @@ export interface DataQualityPayload {
     both: number;
   };
   by_diff_bucket: DataQualityDiffBucket[];
+  pdf_coverage?: PdfCoverageSummary | null;
 }

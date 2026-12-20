@@ -1847,6 +1847,17 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
                 party_unique_entity_id TEXT NOT NULL,
                 is_headquarters INTEGER NOT NULL DEFAULT 0
             );
+            CREATE TABLE prefectures (
+                pref_code TEXT PRIMARY KEY,
+                pref_name TEXT NOT NULL
+            );
+            CREATE TABLE pdf_coverage (
+                fiscal_year TEXT NOT NULL,
+                pref_code TEXT NOT NULL,
+                total_pdf_count INTEGER NOT NULL DEFAULT 0,
+                digitized_pdf_count INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (fiscal_year, pref_code)
+            );
             CREATE TABLE reports (
                 report_uid INTEGER PRIMARY KEY,
                 org_unique_entity_id TEXT NOT NULL,
@@ -1910,6 +1921,20 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
             [
                 (UID_ORG_2, UID_PARTY_JIMIN, 1),
                 (UID_ORG_4, UID_PARTY_JIMIN, 0),
+            ],
+        )
+        conn.executemany(
+            'INSERT INTO prefectures VALUES (?, ?)',
+            [
+                ('00', '総務省'),
+                ('01', '北海道'),
+            ],
+        )
+        conn.executemany(
+            'INSERT INTO pdf_coverage VALUES (?, ?, ?, ?)',
+            [
+                ('R7', '00', 100, 40),
+                ('R7', '01', 200, 50),
             ],
         )
         conn.executemany(
@@ -2008,6 +2033,15 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
         self.assertEqual(buckets['10万円未満'], 1)
         self.assertEqual(buckets['10万〜100万円'], 1)
         self.assertEqual(buckets['1億円以上'], 1)
+
+        pc = dq['pdf_coverage']
+        self.assertIsNotNone(pc)
+        self.assertEqual(pc['total_pdfs'], 300)
+        self.assertEqual(pc['digitized_pdfs'], 90)
+        self.assertEqual(pc['digitized_rate'], 30.0)
+        self.assertEqual(len(pc['by_prefecture']), 2)
+        self.assertEqual(pc['by_prefecture'][0]['pref_name'], '総務省')
+        self.assertEqual(pc['by_prefecture'][0]['digitized_rate'], 40.0)
 
     def test_verify_public_assets_rejects_donor_name_leak(self):
         with tempfile.TemporaryDirectory() as tmp:
