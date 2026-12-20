@@ -117,42 +117,76 @@ describe('worker bundle backward compatibility', () => {
     expect(decoded.node?.is_party_hq).toBe(0);
   });
 
-  it('decodes current 26-column D1 node tuple accurately', () => {
+  it('decodes 26-column legacy tuple and infers incumbency_status for Diet members', () => {
     const node26 = [
       'R7',
-      'D000000001001',
-      'party',
-      '自由民主党東京都支部',
+      'M000000000001',
+      'politician',
+      '高市 早苗',
       '自民',
       '#E11D48',
-      120,
-      340,
-      18,
+      10,
+      20,
+      16,
       1000000,
-      900000,
-      1900000,
+      500000,
+      1500000,
       1,
-      '政党の支部',
+      '国会議員',
       0,
-      1,
-      '1号',
-      '東京都',
+      0,
+      '',
+      '奈良県',
+      '',
+      '001',
+      '衆議院',
       '',
       '',
-      '',
-      'branch.pdf',
-      'https://example.com/branch.pdf',
-      1234,
-      1,
+      0,
+      0,
       0,
     ];
     expect(node26).toHaveLength(26);
     const decoded = unpackBundleJson(JSON.stringify([node26, [], [], 0, 0]));
-    expect(decoded.node?.node_type).toBe('party');
-    expect(decoded.node?.org_category).toBe('政党の支部');
-    expect(decoded.node?.has_report).toBe(1);
-    expect(decoded.node?.is_party_hq).toBe(0);
-    expect(decoded.node?.is_diet_member_related_org).toBe(1);
-    expect(decoded.node?.law_clause).toBe('1号');
+    expect(decoded.node?.incumbency_status).toBe('incumbent');
+    expect(decoded.node?.org_category).toBe('国会議員');
+  });
+
+  it('decodes current 27-column D1 node tuple with incumbency_status accurately', () => {
+    const node27 = [
+      'R7',
+      'M000000000999',
+      'politician',
+      '相川 絹二郎',
+      '',
+      '#64748B',
+      120,
+      340,
+      14,
+      1000000,
+      0,
+      1000000,
+      2,
+      '首長',
+      0,
+      0,
+      '',
+      '東京都',
+      '東京都知事',
+      '',
+      '',
+      '',
+      '',
+      0,
+      0,
+      0,
+      'unknown',
+    ];
+    expect(node27).toHaveLength(27);
+    const decoded = unpackBundleJson(JSON.stringify([node27, [], [], 0, 0]));
+    expect(decoded.node?.node_type).toBe('politician');
+    expect(decoded.node?.org_category).toBe('首長');
+    expect(decoded.node?.occupation).toBe('東京都知事');
+    expect(decoded.node?.incumbency_status).toBe('unknown');
   });
 });

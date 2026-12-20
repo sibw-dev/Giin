@@ -92,6 +92,7 @@ def hash_search_row(row: Dict[str, Any]) -> str:
         int(row.get('report_uid') or 0),
         int(row.get('has_report') or 0),
         int(row.get('is_party_hq') or 0),
+        str(row.get('incumbency_status') or ''),
         str(row.get('leaf_bundle_json') or ''),
     ])
 
