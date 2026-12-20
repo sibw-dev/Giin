@@ -32,6 +32,36 @@ const STATIC_NODE_COLS = [
   'report_uid',
   'has_report',
   'is_party_hq',
+  'incumbency_status',
+] as const;
+
+const LEGACY_STATIC_NODE_COLS_26 = [
+  'fiscal_year',
+  'node_id',
+  'node_type',
+  'label',
+  'party_name',
+  'color',
+  'x',
+  'y',
+  'size',
+  'total_in',
+  'total_out',
+  'total_volume',
+  'lod_tier',
+  'org_category',
+  'is_fund_management_org',
+  'is_diet_member_related_org',
+  'law_clause',
+  'prefecture',
+  'occupation',
+  'diet_member_id',
+  'house',
+  'source_pdf_name',
+  'source_pdf_url',
+  'report_uid',
+  'has_report',
+  'is_party_hq',
 ] as const;
 
 const LEGACY_STATIC_NODE_COLS_24 = [
@@ -204,26 +234,40 @@ function mapTuple(cols: readonly string[], tuple: unknown[]): Record<string, unk
 function normalizeLegacyNodeFields(obj: Record<string, unknown>): Record<string, unknown> {
   const rawType = String(obj.node_type || '');
   const rawCat = String(obj.org_category || '');
+  const rawInc = String(obj.incumbency_status || '');
+  const fallbackInc =
+    rawInc || (rawType === 'politician' && String(obj.diet_member_id || '').trim() ? 'incumbent' : '');
   if (rawType === 'corp' && rawCat === '政治団体') {
     return {
       ...obj,
       node_type: 'organization',
       has_report: 0,
       is_party_hq: 0,
+      incumbency_status: '',
     };
   }
-  const hasReport = rawType === 'party' || rawType === 'organization' ? 1 : 0;
-  const isPartyHq = rawType === 'party' && (rawCat === '政党' || !rawCat) ? 1 : 0;
+  const hasReport =
+    obj.has_report !== undefined ? Number(obj.has_report) : rawType === 'party' || rawType === 'organization' ? 1 : 0;
+  const isPartyHq =
+    obj.is_party_hq !== undefined
+      ? Number(obj.is_party_hq)
+      : rawType === 'party' && (rawCat === '政党' || !rawCat)
+        ? 1
+        : 0;
   return {
     ...obj,
     has_report: hasReport,
     is_party_hq: isPartyHq,
+    incumbency_status: fallbackInc,
   };
 }
 
 function mapNodeTuple(tuple: unknown[]): Record<string, unknown> {
   if (tuple.length === STATIC_NODE_COLS.length) {
     return mapTuple(STATIC_NODE_COLS, tuple);
+  }
+  if (tuple.length === LEGACY_STATIC_NODE_COLS_26.length) {
+    return normalizeLegacyNodeFields(mapTuple(LEGACY_STATIC_NODE_COLS_26, tuple));
   }
   if (tuple.length === LEGACY_STATIC_NODE_COLS_24.length) {
     return normalizeLegacyNodeFields(mapTuple(LEGACY_STATIC_NODE_COLS_24, tuple));
@@ -372,7 +416,7 @@ export default {
         const sql =
           'SELECT fiscal_year, node_id, node_type, label, party_name, color, x, y, size, ' +
           'total_in, total_out, total_volume, lod_tier, org_category, is_fund_management_org, is_diet_member_related_org, law_clause, prefecture, occupation, ' +
-          'diet_member_id, house, source_pdf_name, source_pdf_url, report_uid, has_report, is_party_hq ' +
+          'diet_member_id, house, source_pdf_name, source_pdf_url, report_uid, has_report, is_party_hq, incumbency_status ' +
           `FROM entity_search WHERE ${clauses.join(' AND ')} ` +
           'ORDER BY neg_volume ASC, node_id ASC LIMIT ?';
 
@@ -385,35 +429,53 @@ export default {
             throw err;
           }
           try {
-            const legacy24Sql =
+            const legacy26Sql =
               'SELECT fiscal_year, node_id, node_type, label, party_name, color, x, y, size, ' +
               'total_in, total_out, total_volume, lod_tier, org_category, is_fund_management_org, is_diet_member_related_org, law_clause, prefecture, occupation, ' +
-              'diet_member_id, house, source_pdf_name, source_pdf_url, report_uid ' +
+              'diet_member_id, house, source_pdf_name, source_pdf_url, report_uid, has_report, is_party_hq ' +
               `FROM entity_search WHERE ${clauses.join(' AND ')} ` +
               'ORDER BY neg_volume ASC, node_id ASC LIMIT ?';
-            const r24 = await env.DB.prepare(legacy24Sql).bind(...args).all();
+            const r26 = await env.DB.prepare(legacy26Sql).bind(...args).all();
             res = {
-              ...r24,
-              results: (r24.results || []).map((row) => normalizeLegacyNodeFields(row as Record<string, unknown>)),
+              ...r26,
+              results: (r26.results || []).map((row) => normalizeLegacyNodeFields(row as Record<string, unknown>)),
             };
-          } catch (err2) {
-            const msg2 = err2 instanceof Error ? err2.message : String(err2);
-            if (!msg2.toLowerCase().includes('no such column')) {
-              throw err2;
+          } catch (err26) {
+            const msg26 = err26 instanceof Error ? err26.message : String(err26);
+            if (!msg26.toLowerCase().includes('no such column')) {
+              throw err26;
             }
-            const legacySql =
-              'SELECT fiscal_year, node_id, node_type, label, party_name, color, x, y, size, ' +
-              'total_in, total_out, total_volume, lod_tier, org_category, ' +
-              '0 AS is_fund_management_org, 0 AS is_diet_member_related_org, \'\' AS law_clause, ' +
-              'prefecture, occupation, ' +
-              'diet_member_id, house, source_pdf_name, source_pdf_url, report_uid ' +
-              `FROM entity_search WHERE ${clauses.join(' AND ')} ` +
-              'ORDER BY neg_volume ASC, node_id ASC LIMIT ?';
-            const r21 = await env.DB.prepare(legacySql).bind(...args).all();
-            res = {
-              ...r21,
-              results: (r21.results || []).map((row) => normalizeLegacyNodeFields(row as Record<string, unknown>)),
-            };
+            try {
+              const legacy24Sql =
+                'SELECT fiscal_year, node_id, node_type, label, party_name, color, x, y, size, ' +
+                'total_in, total_out, total_volume, lod_tier, org_category, is_fund_management_org, is_diet_member_related_org, law_clause, prefecture, occupation, ' +
+                'diet_member_id, house, source_pdf_name, source_pdf_url, report_uid ' +
+                `FROM entity_search WHERE ${clauses.join(' AND ')} ` +
+                'ORDER BY neg_volume ASC, node_id ASC LIMIT ?';
+              const r24 = await env.DB.prepare(legacy24Sql).bind(...args).all();
+              res = {
+                ...r24,
+                results: (r24.results || []).map((row) => normalizeLegacyNodeFields(row as Record<string, unknown>)),
+              };
+            } catch (err2) {
+              const msg2 = err2 instanceof Error ? err2.message : String(err2);
+              if (!msg2.toLowerCase().includes('no such column')) {
+                throw err2;
+              }
+              const legacySql =
+                'SELECT fiscal_year, node_id, node_type, label, party_name, color, x, y, size, ' +
+                'total_in, total_out, total_volume, lod_tier, org_category, ' +
+                '0 AS is_fund_management_org, 0 AS is_diet_member_related_org, \'\' AS law_clause, ' +
+                'prefecture, occupation, ' +
+                'diet_member_id, house, source_pdf_name, source_pdf_url, report_uid ' +
+                `FROM entity_search WHERE ${clauses.join(' AND ')} ` +
+                'ORDER BY neg_volume ASC, node_id ASC LIMIT ?';
+              const r21 = await env.DB.prepare(legacySql).bind(...args).all();
+              res = {
+                ...r21,
+                results: (r21.results || []).map((row) => normalizeLegacyNodeFields(row as Record<string, unknown>)),
+              };
+            }
           }
         }
         return jsonResponse({ results: res.results || [] });

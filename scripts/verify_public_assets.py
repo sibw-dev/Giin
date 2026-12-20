@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import sys
 from typing import Any, Dict, List
 
@@ -17,6 +18,8 @@ if sys.platform == 'win32':
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLOUDFLARE_MAX_ASSET_BYTES = 25 * 1024 * 1024
 CLOUDFLARE_MAX_FILES_SAFE = 19_000
+ALLOWED_POLITICIAN_CATEGORIES = frozenset({'国会議員', '地方議会議員', '首長', '公職（種別未記載）'})
+_POLITICIAN_NOISE_CHARS_RE = re.compile(r'[:{}[\]<>\"\\]|\(cid:\d+\)')
 
 
 def verify_public_assets_dir(data_dir: str) -> Dict[str, Any]:
@@ -51,7 +54,9 @@ def verify_public_assets_dir(data_dir: str) -> Dict[str, Any]:
 
     checked_files = 0
     checked_individuals = 0
+    checked_politicians = 0
     non_anonymized: List[str] = []
+    invalid_politicians: List[str] = []
 
     for entry in files_spec:
         rel_name = entry.get('name') if isinstance(entry, dict) else None
@@ -75,15 +80,27 @@ def verify_public_assets_dir(data_dir: str) -> Dict[str, Any]:
             if isinstance(cols, list) and isinstance(rows, list) and 'node_type' in cols and 'label' in cols:
                 idx_type = cols.index('node_type')
                 idx_label = cols.index('label')
+                idx_cat = cols.index('org_category') if 'org_category' in cols else -1
                 for r in rows:
-                    if len(r) > max(idx_type, idx_label) and r[idx_type] == 'individual':
+                    if len(r) <= max(idx_type, idx_label):
+                        continue
+                    ntype = r[idx_type]
+                    if ntype == 'individual':
                         checked_individuals += 1
                         lbl = str(r[idx_label] or '')
                         if not lbl.startswith('個人'):
                             non_anonymized.append(f'{rel_name}: {lbl}')
                             if len(non_anonymized) >= 10:
                                 break
-            if non_anonymized:
+                    elif ntype == 'politician':
+                        checked_politicians += 1
+                        lbl = str(r[idx_label] or '').strip()
+                        cat = str(r[idx_cat] or '').strip() if (idx_cat >= 0 and len(r) > idx_cat) else '国会議員'
+                        if not lbl or _POLITICIAN_NOISE_CHARS_RE.search(lbl) or (cat and cat not in ALLOWED_POLITICIAN_CATEGORIES):
+                            invalid_politicians.append(f'{rel_name}: label={lbl!r}, org_category={cat!r}')
+                            if len(invalid_politicians) >= 10:
+                                break
+            if non_anonymized or invalid_politicians:
                 break
 
             base_name = os.path.basename(rel_name)
@@ -108,6 +125,10 @@ def verify_public_assets_dir(data_dir: str) -> Dict[str, Any]:
         raise ValueError(
             f'Refusing public deploy: found non-anonymized individual labels: {non_anonymized}'
         )
+    if invalid_politicians:
+        raise ValueError(
+            f'Refusing public deploy: found invalid politician rows: {invalid_politicians}'
+        )
 
     return {
         'data_dir': abs_dir,
@@ -115,6 +136,7 @@ def verify_public_assets_dir(data_dir: str) -> Dict[str, Any]:
         'anonymize_individuals': anon,
         'checked_files': checked_files,
         'checked_individuals': checked_individuals,
+        'checked_politicians': checked_politicians,
     }
 
 

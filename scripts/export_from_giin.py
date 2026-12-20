@@ -1165,14 +1165,27 @@ def build_graph_for_year(
     org_pol_map: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     org_pol_seen: Dict[str, set[str]] = defaultdict(set)
     pol_info: Dict[str, Dict[str, Any]] = {}
+    pol_tbl_cols = _table_columns(conn, 'politicians')
+    pol_office_expr = "COALESCE(p.office_type, '') AS office_type" if 'office_type' in pol_tbl_cols else "'' AS office_type"
+    pol_cat_expr = (
+        "COALESCE(NULLIF(p.politician_category, ''), '国会議員') AS politician_category"
+        if 'politician_category' in pol_tbl_cols
+        else "'国会議員' AS politician_category"
+    )
+    pol_inc_expr = (
+        "COALESCE(p.incumbency_status, '') AS incumbency_status"
+        if 'incumbency_status' in pol_tbl_cols
+        else "CASE WHEN COALESCE(p.diet_member_id, '') != '' THEN 'incumbent' ELSE '' END AS incumbency_status"
+    )
     for r in conn.execute(
-        '''SELECT opol.org_unique_entity_id, p.unique_entity_id AS pol_uid, p.diet_member_id,
-                  p.name, p.house, p.party, COALESCE(pf.pref_name, '') AS pref_name
-           FROM org_politician_links opol
-           JOIN politicians p ON p.unique_entity_id = opol.politician_unique_entity_id
-           LEFT JOIN prefectures pf ON pf.pref_code = p.pref_code
-           WHERE opol.fiscal_year = ?
-           GROUP BY opol.org_unique_entity_id, p.unique_entity_id''',
+        f'''SELECT opol.org_unique_entity_id, p.unique_entity_id AS pol_uid, p.diet_member_id,
+                   p.name, p.house, p.party, {pol_office_expr}, {pol_cat_expr}, {pol_inc_expr},
+                   COALESCE(pf.pref_name, '') AS pref_name
+            FROM org_politician_links opol
+            JOIN politicians p ON p.unique_entity_id = opol.politician_unique_entity_id
+            LEFT JOIN prefectures pf ON pf.pref_code = p.pref_code
+            WHERE opol.fiscal_year = ?
+            GROUP BY opol.org_unique_entity_id, p.unique_entity_id''',
         (fy,),
     ).fetchall():
         org_uid = _resolve_eid(r['org_unique_entity_id'], redirect_map)
@@ -1190,6 +1203,9 @@ def build_graph_for_year(
             'name': r['name'],
             'house': r['house'] or '',
             'party': r['party'] or '無所属',
+            'office_type': r['office_type'] or '',
+            'politician_category': r['politician_category'] or '国会議員',
+            'incumbency_status': r['incumbency_status'] or '',
             'pref_name': r['pref_name'] or '',
         }
         pol_info[pol_uid] = p_obj
@@ -1229,6 +1245,7 @@ def build_graph_for_year(
                 'report_uid': int(kwargs.get('report_uid', 0) or 0),
                 'has_report': int(kwargs.get('has_report', 0) or 0),
                 'is_party_hq': int(kwargs.get('is_party_hq', 0) or 0),
+                'incumbency_status': str(kwargs.get('incumbency_status') or ''),
             }
         else:
             n = nodes[nid]
@@ -1239,6 +1256,8 @@ def build_graph_for_year(
                 n['has_report'] = 1
             if int(kwargs.get('is_party_hq', 0) or 0) == 1:
                 n['is_party_hq'] = 1
+            if not n.get('incumbency_status') and kwargs.get('incumbency_status'):
+                n['incumbency_status'] = str(kwargs['incumbency_status'])
             if not n['source_pdf_name'] and kwargs.get('source_pdf_name'):
                 n['source_pdf_name'] = kwargs['source_pdf_name']
             if not n['org_category'] and kwargs.get('org_category'):
@@ -1408,12 +1427,14 @@ def build_graph_for_year(
                     party_name=pol_party,
                     color=get_party_color(pol_party or '無所属'),
                     lod_tier=1 if org_lod == 1 else 2,
-                    org_category='国会議員',
-                    prefecture=pol['pref_name'],
+                    org_category=pol.get('politician_category') or '国会議員',
+                    prefecture=pol.get('pref_name') or om['pref_name'],
+                    occupation='' if pol.get('house') else str(pol.get('office_type') or ''),
                     diet_member_id=pol['diet_member_id'],
                     house=pol['house'],
                     has_report=0,
                     is_party_hq=0,
+                    incumbency_status=str(pol.get('incumbency_status') or ''),
                 )
                 prev_in, prev_out = pol_vol[pol_uid]
                 pol_vol[pol_uid] = (prev_in + om['eff_inc'], prev_out + om['eff_exp'])
@@ -1858,6 +1879,7 @@ def build_compact_d1_records(
             'report_uid': int(n.get('report_uid') or 0),
             'has_report': int(n.get('has_report') or 0),
             'is_party_hq': int(n.get('is_party_hq') or 0),
+            'incumbency_status': str(n.get('incumbency_status') or ''),
             'leaf_bundle_json': leaf_json,
         })
 
@@ -1881,14 +1903,14 @@ def _bundle_upsert_sql(b: Dict[str, Any]) -> str:
 def _search_upsert_sql(r: Dict[str, Any]) -> str:
     return (
         "INSERT OR REPLACE INTO entity_search (fiscal_year, neg_volume, node_id, node_type, label, party_name, color, x, y, size, "
-        "total_in, total_out, total_volume, lod_tier, org_category, is_fund_management_org, is_diet_member_related_org, law_clause, prefecture, occupation, diet_member_id, house, source_pdf_name, source_pdf_url, report_uid, has_report, is_party_hq, leaf_bundle_json) VALUES ("
+        "total_in, total_out, total_volume, lod_tier, org_category, is_fund_management_org, is_diet_member_related_org, law_clause, prefecture, occupation, diet_member_id, house, source_pdf_name, source_pdf_url, report_uid, has_report, is_party_hq, incumbency_status, leaf_bundle_json) VALUES ("
         f"{_sql_str(r['fiscal_year'])}, {int(r['neg_volume'])}, {_sql_str(r['node_id'])}, {_sql_str(r['node_type'])}, {_sql_str(r['label'])}, "
         f"{_sql_str(r['party_name'])}, {_sql_str(r['color'])}, {r['x']}, {r['y']}, {r['size']}, "
         f"{int(r['total_in'])}, {int(r['total_out'])}, {int(r['total_volume'])}, {int(r['lod_tier'])}, "
         f"{_sql_str(r['org_category'])}, {int(r.get('is_fund_management_org') or 0)}, {int(r.get('is_diet_member_related_org') or 0)}, {_sql_str(r.get('law_clause') or '')}, "
         f"{_sql_str(r['prefecture'])}, {_sql_str(r['occupation'])}, "
         f"{_sql_str(r['diet_member_id'])}, {_sql_str(r['house'])}, {_sql_str(r['source_pdf_name'])}, {_sql_str(r['source_pdf_url'])}, "
-        f"{int(r.get('report_uid') or 0)}, {int(r.get('has_report') or 0)}, {int(r.get('is_party_hq') or 0)}, {_sql_str(r.get('leaf_bundle_json') or '')});"
+        f"{int(r.get('report_uid') or 0)}, {int(r.get('has_report') or 0)}, {int(r.get('is_party_hq') or 0)}, {_sql_str(r.get('incumbency_status') or '')}, {_sql_str(r.get('leaf_bundle_json') or '')});"
     )
 
 
@@ -2078,6 +2100,7 @@ STATIC_NODE_COLS = [
     'report_uid',
     'has_report',
     'is_party_hq',
+    'incumbency_status',
 ]
 
 STATIC_EDGE_COLS = [
@@ -2118,6 +2141,7 @@ STATIC_SEARCH_COLS = [
     'house',
     'has_report',
     'is_party_hq',
+    'incumbency_status',
 ]
 
 DEFAULT_MAX_STATIC_CHUNK_BYTES = 20 * 1024 * 1024
