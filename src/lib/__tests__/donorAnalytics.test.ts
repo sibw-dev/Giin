@@ -157,4 +157,16 @@ describe('donorAnalytics', () => {
     expect(pc).toHaveLength(1);
     expect(pc[0].indivRatio).toBe(100);
   });
+
+  it('maps empty individual occupation to 不明 separately from その他', () => {
+    const sample: DonorRecord[] = [
+      { k: 'P_EMPTY', t: '個人', p: '東京都', o: '', total: 10_000, gifts: [{ mid: '001', party: '自民', amt: 10_000, cnt: 1 }] },
+      { k: 'P_OTHER', t: '個人', p: '東京都', o: 'その他', total: 20_000, gifts: [{ mid: '001', party: '自民', amt: 20_000, cnt: 1 }] },
+    ];
+    const res = computeDonorAnalytics(sample, 'all', 'all', '個人', MEMBERS);
+    expect(res.occupations.map((o) => [o.name, o.count, o.amount])).toEqual([
+      ['その他', 1, 20_000],
+      ['不明', 1, 10_000],
+    ]);
+  });
 });

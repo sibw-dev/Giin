@@ -136,7 +136,7 @@ export function computeDonorAnalytics(
       overallPartyAmounts[pKey] = (overallPartyAmounts[pKey] || 0) + pAmt;
     }
 
-    const occKey = d.o || (dType === '個人' ? 'その他・不明' : dType);
+    const occKey = d.o || (dType === '個人' ? '不明' : dType);
     if (!occMap[occKey]) occMap[occKey] = { name: occKey, count: 0, amount: 0, byParty: {}, amountByParty: {} };
     occMap[occKey].count += 1;
     occMap[occKey].amount += matchedAmt;
@@ -269,7 +269,7 @@ export function computeDonorPartyComparison(
         bucket.typeAmounts['法人その他の団体'] += amt;
       }
 
-      const occKey = d.o || (dType === '個人' ? 'その他・不明' : dType);
+      const occKey = d.o || (dType === '個人' ? '不明' : dType);
       if (!bucket.occMap[occKey]) bucket.occMap[occKey] = { count: 0, amount: 0 };
       bucket.occMap[occKey].count += 1;
       bucket.occMap[occKey].amount += amt;

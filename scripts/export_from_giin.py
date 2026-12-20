@@ -1001,7 +1001,7 @@ def build_graph_for_year(
                    {inc_cat_expr} AS inc_cat, i.payer_name,
                    i.is_other_aggregate,
                    COALESCE(NULLIF(i.payer_prefecture, ''), '不明') AS pref,
-                   COALESCE(NULLIF(i.occupation_category, ''), 'その他・不明') AS occ,
+                   COALESCE(NULLIF(i.occupation_category, ''), '不明') AS occ,
                    COALESCE(NULLIF(i.payer_occupation, ''), NULLIF(i.occupation_category, ''), '職業未記載') AS occ_raw,
                    COALESCE(NULLIF(i.org_source_pdf_name, ''), NULLIF(r.org_source_pdf_name, ''), i.source_pdf_name, r.source_pdf_name, '') AS src_pdf,
                    COALESCE(r.pdf_url, '') AS src_pdf_url,
@@ -1259,7 +1259,7 @@ def build_graph_for_year(
             if (not n['prefecture'] or n['prefecture'] == '不明') and in_pref and in_pref != '不明':
                 n['prefecture'] = in_pref
             in_occ = kwargs.get('occupation') or ''
-            if n['occupation'] in ('', 'その他・不明', '職業未記載') and in_occ not in ('', 'その他・不明', '職業未記載'):
+            if n['occupation'] in ('', 'その他・不明', '不明', '職業未記載') and in_occ not in ('', 'その他・不明', '不明', '職業未記載'):
                 n['occupation'] = in_occ
             in_label = kwargs.get('label') or ''
             if (
@@ -2388,7 +2388,7 @@ def build_donor_analytics_for_year(
 
     def _norm_occ(raw_occ: str, dtype: str) -> str:
         t = (raw_occ or '').strip()
-        return t if t else ('その他・不明' if dtype == '個人' else dtype)
+        return t if t else ('不明' if dtype == '個人' else dtype)
 
     def _new_bucket() -> Dict[str, Any]:
         return {
