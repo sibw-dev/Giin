@@ -99,7 +99,7 @@ describe('aggregateFlowsByParty', () => {
 
   it('groups outgoing edges by target party and treats missing peer nodes as unaffiliated', () => {
     const nodes = new Map<string, GraphNodeRow>([
-      ['party_ishin', makeNode({ node_id: 'party_ishin', node_type: 'party', party_name: '維新', color: '#10B981' })],
+      ['party_ishin', makeNode({ node_id: 'party_ishin', node_type: 'party', org_category: '政党', is_party_hq: 1, has_report: 1, party_name: '維新', color: '#10B981' })],
       ['org_ishin', makeNode({ node_id: 'org_ishin', party_name: '維新', color: '#14B8A6' })],
       ['org_komei', makeNode({ node_id: 'org_komei', party_name: '公明', color: '#F59E0B' })],
     ]);

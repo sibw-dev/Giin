@@ -80,6 +80,9 @@ def hash_search_row(row: Dict[str, Any]) -> str:
         int(row.get('total_volume') or 0),
         int(row.get('lod_tier') or 3),
         str(row.get('org_category') or ''),
+        int(row.get('is_fund_management_org') or 0),
+        int(row.get('is_diet_member_related_org') or 0),
+        str(row.get('law_clause') or ''),
         str(row.get('prefecture') or ''),
         str(row.get('occupation') or ''),
         str(row.get('diet_member_id') or ''),
@@ -87,6 +90,8 @@ def hash_search_row(row: Dict[str, Any]) -> str:
         str(row.get('source_pdf_name') or ''),
         str(row.get('source_pdf_url') or ''),
         int(row.get('report_uid') or 0),
+        int(row.get('has_report') or 0),
+        int(row.get('is_party_hq') or 0),
         str(row.get('leaf_bundle_json') or ''),
     ])
 

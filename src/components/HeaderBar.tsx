@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Search, Sun, Moon, Network, ExternalLink, X, AlertTriangle, Loader2, SlidersHorizontal, ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
 import type { AppRoute, FilterState, GraphNodeRow, MetaYear, ThemeMode } from '../types/graph';
 import { isSearchIndexReady, preloadSearchIndex, searchNodes } from '../lib/api';
-import { formatPrefectureDisplay, formatYenCompact, getNodeTypeLabel, getPartyFormalName } from '../lib/format';
+import { formatNodeSubline, formatYenCompact, getNodeTypeLabel, getPartyFormalName, isPartyHqNode } from '../lib/format';
 import { RouteNav } from './RouteNav';
 
 interface HeaderBarProps {
@@ -301,9 +301,13 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                     <span className="truncate">{node.label}</span>
                   </div>
                   <div className="text-[10px] opacity-70">
-                    {getNodeTypeLabel(node.node_type, node.org_category)}
-                    {node.party_name && node.node_type !== 'party' ? ` / ${getPartyFormalName(node.party_name)}` : ''}
-                    {node.prefecture ? ` / ${formatPrefectureDisplay(node.prefecture)}` : ''}
+                    {[
+                      getNodeTypeLabel(node.node_type, node.org_category),
+                      node.party_name && !isPartyHqNode(node) ? getPartyFormalName(node.party_name) : '',
+                      formatNodeSubline(node),
+                    ]
+                      .filter(Boolean)
+                      .join(' / ')}
                   </div>
                 </div>
                 <span className="text-[11px] font-mono shrink-0 opacity-80">

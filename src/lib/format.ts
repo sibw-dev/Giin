@@ -1,4 +1,4 @@
-import type { EdgeType, NodeType } from '../types/graph';
+import type { EdgeType, GraphNodeRow, NodeType } from '../types/graph';
 
 export function formatYen(amount: number | null | undefined): string {
   const n = Number(amount) || 0;
@@ -17,14 +17,33 @@ export function formatYenCompact(amount: number | null | undefined): string {
   return `${Math.round(n).toLocaleString('ja-JP')}円`;
 }
 
+export function isPartyHqNode(
+  node: (Pick<GraphNodeRow, 'node_type'> & Partial<Pick<GraphNodeRow, 'org_category' | 'is_party_hq'>>) | null | undefined
+): boolean {
+  if (!node) return false;
+  if (node.is_party_hq !== undefined) {
+    return Number(node.is_party_hq) === 1;
+  }
+  return node.node_type === 'party' && (node.org_category === '政党' || !node.org_category);
+}
+
+export function hasSubmittedReport(
+  node: (Pick<GraphNodeRow, 'node_type'> & Partial<Pick<GraphNodeRow, 'org_category' | 'has_report'>>) | null | undefined
+): boolean {
+  if (!node) return false;
+  if (node.has_report !== undefined) {
+    return Number(node.has_report) === 1;
+  }
+  return (node.node_type === 'party' || node.node_type === 'organization') && node.org_category !== '政治団体';
+}
+
 export function getNodeTypeLabel(type: NodeType, orgCategory?: string): string {
   switch (type) {
     case 'party':
-      return '政党';
-    case 'politician':
-      return '国会議員';
     case 'organization':
       return '政治団体';
+    case 'politician':
+      return '公職者（候補者）';
     case 'corp':
       return orgCategory === '政治団体' ? '政治団体' : '法人・団体';
     case 'individual':
@@ -36,6 +55,45 @@ export function getNodeTypeLabel(type: NodeType, orgCategory?: string): string {
     default:
       return type;
   }
+}
+
+export function formatNodeSubline(
+  node: Partial<GraphNodeRow> & Pick<GraphNodeRow, 'node_type'>
+): string {
+  const pref = formatPrefectureDisplay(node.prefecture);
+  if (
+    node.node_type === 'party' ||
+    node.node_type === 'organization' ||
+    (node.node_type === 'corp' && node.org_category === '政治団体')
+  ) {
+    if (hasSubmittedReport(node)) {
+      return [node.org_category, pref].filter(Boolean).join(' / ');
+    }
+    if (node.org_category && node.org_category !== '政治団体') {
+      return [node.org_category, '報告書未提出', pref].filter(Boolean).join(' / ');
+    }
+    return ['報告書未提出', pref].filter(Boolean).join(' / ');
+  }
+  if (node.node_type === 'politician') {
+    const baseCat = (node.org_category || '').trim() || '国会議員';
+    const inc = (node.incumbency_status || '').trim() || (node.diet_member_id ? 'incumbent' : '');
+    const catLabel =
+      inc === 'incumbent'
+        ? `${baseCat}（現職）`
+        : inc === 'candidate'
+          ? `${baseCat}（候補者）`
+          : baseCat;
+    const rawDetail = (node.house || node.occupation || '').trim();
+    const officeDetail = rawDetail === baseCat ? '' : rawDetail;
+    return [catLabel, officeDetail, pref].filter(Boolean).join(' / ');
+  }
+  if (node.node_type === 'corp') {
+    return [pref].filter(Boolean).join(' / ');
+  }
+  if (node.node_type === 'individual') {
+    return [pref, (node.occupation || '').trim()].filter(Boolean).join(' / ');
+  }
+  return [node.org_category, pref].filter(Boolean).join(' / ');
 }
 
 export function getEdgeTypeLabel(type: EdgeType): string {

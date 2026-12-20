@@ -46,6 +46,9 @@ export interface GraphNodeRow {
   source_pdf_name: string;
   source_pdf_url: string;
   report_uid?: number;
+  has_report?: number;
+  is_party_hq?: number;
+  incumbency_status?: 'incumbent' | 'candidate' | 'unknown' | '';
 }
 
 export interface GraphEdgeRow {
@@ -208,6 +211,7 @@ export interface PreaggDonorScopeBucket {
   uniqueCount: number;
   totalAmount: number;
   avgAmount: number | null;
+  orgCount?: number;
   memberCount: number;
   partyOrder?: string[];
   partyOrderByAmount?: string[];
@@ -228,6 +232,7 @@ export interface PreaggPartyComparisonRow {
   uniqueCount: number;
   totalAmount: number;
   avgAmount: number;
+  orgCount?: number;
   memberCount: number;
   typeCounts: Record<'個人' | '法人その他の団体' | '政治団体', number>;
   typeAmounts: Record<'個人' | '法人その他の団体' | '政治団体', number>;
@@ -243,6 +248,7 @@ export interface DonorAnalyticsPayload {
   fiscal_year_label: string;
   anonymize_individuals: boolean;
   donor_count: number;
+  org_count?: number;
   gift_row_count: number;
   privacy_note: string;
   parties: DonorPartyMeta[];

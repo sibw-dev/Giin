@@ -12,7 +12,7 @@ import {
   partitionDetailEdges,
   updateOcrFeedbackStatus,
 } from '../lib/api';
-import { formatPrefectureDisplay, formatYen, formatYenCompact, getEdgeTypeLabel, getNodeTypeLabel, getNtaCorporateUrl, getPartyFormalName } from '../lib/format';
+import { formatNodeSubline, formatYen, formatYenCompact, getEdgeTypeLabel, getNodeTypeLabel, getNtaCorporateUrl, getPartyFormalName, hasSubmittedReport, isPartyHqNode } from '../lib/format';
 
 function isSafeHttpUrl(url: string | undefined): url is string {
   return Boolean(url && /^https?:\/\//i.test(url));
@@ -209,7 +209,9 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
   const { incoming: rawIncoming, outgoing: rawOutgoing, affiliations } = partitionDetailEdges(selectedNode, neighborEdges);
   const incoming = aggregateCounterpartyFlows(rawIncoming, 'incoming');
   const outgoing = aggregateCounterpartyFlows(rawOutgoing, 'outgoing');
-  const isOrgNode = selectedNode.node_type === 'organization' || selectedNode.node_type === 'party';
+  const isOrgNode =
+    (selectedNode.node_type === 'organization' || selectedNode.node_type === 'party') &&
+    hasSubmittedReport(selectedNode);
   const isCorpNode = selectedNode.node_type === 'corp' && selectedNode.org_category !== '政治団体';
   const incomingPartySummaries = isCorpNode
     ? aggregateFlowsByParty(incoming, 'incoming', getNodeById)
@@ -327,20 +329,13 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
             <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-500/15">
               {getNodeTypeLabel(selectedNode.node_type, selectedNode.org_category)}
             </span>
-            {selectedNode.party_name && selectedNode.node_type !== 'party' && (
+            {selectedNode.party_name && !isPartyHqNode(selectedNode) && (
               <span className="text-[11px] font-semibold opacity-80">{getPartyFormalName(selectedNode.party_name)}</span>
             )}
           </div>
           <h2 className="text-base font-bold mt-1 leading-snug break-words">{selectedNode.label}</h2>
           <div className="text-[11px] opacity-70 mt-0.5">
-            {[
-              selectedNode.org_category,
-              selectedNode.house,
-              formatPrefectureDisplay(selectedNode.prefecture),
-              selectedNode.occupation,
-            ]
-              .filter(Boolean)
-              .join(' / ')}
+            {formatNodeSubline(selectedNode)}
           </div>
           {(selectedNode.is_fund_management_org === 1 || selectedNode.is_diet_member_related_org === 1) && (
             <div className="flex items-center gap-1.5 flex-wrap mt-1.5">

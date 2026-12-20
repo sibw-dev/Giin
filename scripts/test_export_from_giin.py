@@ -1035,6 +1035,8 @@ class EntityIdUnificationTest(unittest.TestCase):
         self.assertEqual(pnode['node_type'], 'party')
         self.assertEqual(pnode['label'], '自由民主党')
         self.assertEqual(pnode['org_category'], '政党')
+        self.assertEqual(pnode['has_report'], 1)
+        self.assertEqual(pnode['is_party_hq'], 1)
         self.assertEqual(pnode['source_pdf_name'], 'hq1.pdf')
         self.assertEqual(pnode['source_pdf_url'], 'https://example.com/hq1.pdf')
         # Aggregates both HQ reports (NOT subordinate branches UID_ORG_1 / UID_ORG_3)
@@ -1712,44 +1714,51 @@ class LocalFeedbackAndSafetyTest(unittest.TestCase):
                 'node_id': 'P_JIMIN', 'node_type': 'party', 'label': '自由民主党',
                 'party_name': '自民', 'color': '#D32F2F', 'total_in': 100, 'total_out': 100,
                 'total_volume': 200_000_000, 'lod_tier': 1, 'size': 40.0, 'x': 0.0, 'y': 0.0,
+                'org_category': '政党', 'has_report': 1, 'is_party_hq': 1,
             },
             'P_ISHIN': {
                 'node_id': 'P_ISHIN', 'node_type': 'party', 'label': '日本維新の会',
                 'party_name': '維新', 'color': '#6FBA2C', 'total_in': 100, 'total_out': 100,
                 'total_volume': 100_000_000, 'lod_tier': 1, 'size': 36.0, 'x': 0.0, 'y': 0.0,
+                'org_category': '政党', 'has_report': 1, 'is_party_hq': 1,
             },
             'P_CHUDO': {
                 'node_id': 'P_CHUDO', 'node_type': 'party', 'label': '中道改革連合',
                 'party_name': '中道', 'color': '#607D8B', 'total_in': 100, 'total_out': 100,
                 'total_volume': 50_000_000, 'lod_tier': 1, 'size': 32.0, 'x': 0.0, 'y': 0.0,
+                'org_category': '政党', 'has_report': 1, 'is_party_hq': 1,
             },
             'M_SHIGETOKU': {
                 'node_id': 'M_SHIGETOKU', 'node_type': 'politician', 'label': '重徳 和彦',
                 'party_name': '中道', 'color': '#607D8B', 'total_in': 1000, 'total_out': 1000,
                 'total_volume': 2_000_000, 'lod_tier': 1, 'size': 16.0, 'x': 0.0, 'y': 0.0,
+                'org_category': '国会議員', 'has_report': 0, 'is_party_hq': 0,
             },
         }
         # Add Tier 1-2 orgs for 自民 & 維新 & 中道, plus 120 Tier-3 unaffiliated orgs
         for i in range(15):
             oid = f'O_JIMIN_{i}'
             nodes[oid] = {
-                'node_id': oid, 'node_type': 'organization', 'label': oid,
+                'node_id': oid, 'node_type': 'party', 'label': oid,
                 'party_name': '自民', 'color': '#D32F2F', 'total_in': 500_000, 'total_out': 500_000,
                 'total_volume': 1_000_000, 'lod_tier': 2, 'size': 15.0, 'x': 0.0, 'y': 0.0,
+                'org_category': '政党の支部', 'has_report': 1, 'is_party_hq': 0,
             }
         for i in range(12):
             oid = f'O_ISHIN_{i}'
             nodes[oid] = {
-                'node_id': oid, 'node_type': 'organization', 'label': oid,
+                'node_id': oid, 'node_type': 'party', 'label': oid,
                 'party_name': '維新', 'color': '#6FBA2C', 'total_in': 500_000, 'total_out': 500_000,
                 'total_volume': 1_000_000, 'lod_tier': 2, 'size': 15.0, 'x': 0.0, 'y': 0.0,
+                'org_category': '政党の支部', 'has_report': 1, 'is_party_hq': 0,
             }
         for i in range(8):
             oid = f'O_CHUDO_{i}'
             nodes[oid] = {
-                'node_id': oid, 'node_type': 'organization', 'label': oid,
+                'node_id': oid, 'node_type': 'party', 'label': oid,
                 'party_name': '中道', 'color': '#607D8B', 'total_in': 500_000, 'total_out': 500_000,
                 'total_volume': 1_000_000, 'lod_tier': 2, 'size': 15.0, 'x': 0.0, 'y': 0.0,
+                'org_category': '政党の支部', 'has_report': 1, 'is_party_hq': 0,
             }
         for i in range(120):
             oid = f'O_UNAFF_{i}'
@@ -1757,10 +1766,24 @@ class LocalFeedbackAndSafetyTest(unittest.TestCase):
                 'node_id': oid, 'node_type': 'organization', 'label': oid,
                 'party_name': '', 'color': '#64748B', 'total_in': 100_000, 'total_out': 100_000,
                 'total_volume': 200_000, 'lod_tier': 3 if i >= 5 else 2, 'size': 12.0, 'x': 0.0, 'y': 0.0,
+                'org_category': 'その他の政治団体', 'has_report': 1, 'is_party_hq': 0,
             }
+        # Also verify unsubmitted counterparty political_org stays off X=0 hub axis
+        nodes['D_UNSUB'] = {
+            'node_id': 'D_UNSUB', 'node_type': 'organization', 'label': '公明党熊本県本部',
+            'party_name': '自民', 'color': '#D32F2F', 'total_in': 100_000, 'total_out': 0,
+            'total_volume': 100_000, 'lod_tier': 2, 'size': 10.0, 'x': 0.0, 'y': 0.0,
+            'org_category': '政治団体', 'has_report': 0, 'is_party_hq': 0,
+        }
         org_pol_map = {'O_CHUDO_0': [{'unique_entity_id': 'M_SHIGETOKU'}]}
         party_uid_by_name = {'自民': 'P_JIMIN', '維新': 'P_ISHIN', '中道': 'P_CHUDO'}
         export_from_giin.apply_radial_layout(nodes, {}, org_pol_map, party_uid_by_name)
+
+        # Only HQ hubs sit fixed at X = 0
+        self.assertEqual(nodes['P_JIMIN']['x'], 0.0)
+        self.assertEqual(nodes['P_ISHIN']['x'], 0.0)
+        self.assertEqual(nodes['P_CHUDO']['x'], 0.0)
+        self.assertTrue(any(nodes[f'O_JIMIN_{i}']['x'] != 0.0 for i in range(15)))
 
         jimin_ys = [n['y'] for n in nodes.values() if n['party_name'] == '自民']
         ishin_ys = [n['y'] for n in nodes.values() if n['party_name'] == '維新']
@@ -1818,6 +1841,11 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
                 org_unique_entity_id TEXT NOT NULL,
                 politician_unique_entity_id TEXT NOT NULL,
                 fiscal_year TEXT NOT NULL
+            );
+            CREATE TABLE org_party_links (
+                org_unique_entity_id TEXT NOT NULL,
+                party_unique_entity_id TEXT NOT NULL,
+                is_headquarters INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE reports (
                 report_uid INTEGER PRIMARY KEY,
@@ -1878,6 +1906,13 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
             (UID_ORG_1, UID_POL_10, 'R7'),
         )
         conn.executemany(
+            'INSERT INTO org_party_links VALUES (?, ?, ?)',
+            [
+                (UID_ORG_2, UID_PARTY_JIMIN, 1),
+                (UID_ORG_4, UID_PARTY_JIMIN, 0),
+            ],
+        )
+        conn.executemany(
             'INSERT INTO reports VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [
                 # Exact match (both 0 diff)
@@ -1893,9 +1928,16 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
         conn.executemany(
             'INSERT INTO income_lines VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [
+                # Branch org (linked to member 001 -> included in overall/party/member)
                 ('L1', 1, UID_INDIV_OVER1M, '個人', '秘密 氏名', '東京都', '会社役員', 1_500_000, 0),
                 ('L2', 1, UID_CORP_FUNDER, '法人その他の団体', '株式会社テスト', '大阪府', '法人', 500_000, 0),
                 ('L3', 1, 'P_OTHER', '個人', 'その他', '', '', 100_000, 1),
+                # Party HQ without org_politician_links -> included in overall/party, NOT in by_member
+                ('L4', 2, UID_CORP_FUNDER, '法人その他の団体', '株式会社テスト', '大阪府', '法人', 2_000_000, 0),
+                # Non-Diet-related その他の政治団体 -> MUST be excluded from all scopes
+                ('L5', 3, UID_INDIV_UNDER1M, '個人', '対象外 太郎', '東京都', '会社員', 999_999, 0),
+                # Political fund org (政治資金団体) -> included via org_party_links
+                ('L6', 4, UID_POLORG_FUNDER, '政治団体', 'テスト連盟', '東京都', '政治団体', 300_000, 0),
             ],
         )
         return conn
@@ -1911,20 +1953,28 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
 
         self.assertEqual(payload['schema_version'], 'preagg-v1')
         self.assertNotIn('donors', payload)
-        self.assertEqual(payload['donor_count'], 2)
-        self.assertEqual(payload['gift_row_count'], 2)
+        # 3 unique donors across org1 (branch), org2 (party HQ), org4 (political fund org); org3 excluded
+        self.assertEqual(payload['donor_count'], 3)
+        self.assertEqual(payload['org_count'], 3)
         serialized = json.dumps(payload, ensure_ascii=False)
         self.assertNotIn('秘密 氏名', serialized)
+        self.assertNotIn('対象外 太郎', serialized)
         self.assertNotIn('payer_name', serialized)
         self.assertNotIn('full_address', serialized)
 
-        self.assertEqual(payload['overall']['all']['uniqueCount'], 2)
-        self.assertEqual(payload['overall']['all']['totalAmount'], 2_000_000)
+        self.assertEqual(payload['overall']['all']['uniqueCount'], 3)
+        self.assertEqual(payload['overall']['all']['orgCount'], 3)
+        self.assertEqual(payload['overall']['all']['totalAmount'], 4_300_000)
         self.assertEqual(payload['overall']['個人']['uniqueCount'], 1)
-        self.assertEqual(payload['by_party']['自民']['all']['uniqueCount'], 2)
+        self.assertEqual(payload['by_party']['自民']['all']['uniqueCount'], 3)
+        self.assertEqual(payload['by_party']['自民']['all']['orgCount'], 3)
+        self.assertEqual(payload['by_party']['自民']['all']['totalAmount'], 4_300_000)
+        # Member 001 gets only branch org (L1 + L2 = 2,000,000), NOT party HQ (L4)
+        self.assertEqual(payload['by_member']['001']['all']['totalAmount'], 2_000_000)
         self.assertEqual(payload['by_member']['001']['個人']['totalAmount'], 1_500_000)
         self.assertEqual(len(payload['party_comparison']['all']), 1)
         self.assertEqual(payload['party_comparison']['all'][0]['party'], '自民')
+        self.assertEqual(payload['party_comparison']['all'][0]['orgCount'], 3)
 
         party_map = {p['name']: p for p in payload['parties']}
         self.assertEqual(party_map['自民']['node_id'], UID_PARTY_JIMIN)
