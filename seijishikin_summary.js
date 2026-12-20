@@ -9,7 +9,7 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-20T17:34:40+09:00",
+  "last_updated": "2026-12-20T19:16:50+09:00",
   "matched_member_count": 649,
   "matched_org_count": 1948,
   "by_member_id": {
@@ -21052,7 +21052,7 @@ window.SEIJISHIKIN_DATA = {
           "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/104080_0041.pdf"
         },
         {
-          "org_name": "祐志会 (略字にて表記しています)",
+          "org_name": "祐志会",
           "pref_code": "00",
           "org_category": "その他の政治団体",
           "income": 71623088,
@@ -24755,7 +24755,7 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-20T17:34:40+09:00",
+      "last_updated": "2026-12-20T19:16:50+09:00",
       "matched_member_count": 649,
       "matched_org_count": 1948,
       "by_member_id": {
@@ -45798,7 +45798,7 @@ window.SEIJISHIKIN_DATA = {
               "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/104080_0041.pdf"
             },
             {
-              "org_name": "祐志会 (略字にて表記しています)",
+              "org_name": "祐志会",
               "pref_code": "00",
               "org_category": "その他の政治団体",
               "income": 71623088,

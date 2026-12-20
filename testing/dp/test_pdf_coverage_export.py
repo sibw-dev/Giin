@@ -6,7 +6,11 @@ import sqlite3
 import tempfile
 import unittest
 
-from pipeline.exporters import compute_pdf_coverage_rows, populate_public_pdf_coverage
+from pipeline.exporters import (
+    compute_pdf_coverage_rows,
+    populate_public_pdf_coverage,
+    populate_public_quality_org_coverage,
+)
 
 
 class TestPdfCoverageExport(unittest.TestCase):
@@ -99,6 +103,95 @@ class TestPdfCoverageExport(unittest.TestCase):
                     ("R7", "13", 0, 0),
                 ],
             )
+
+    def test_populate_public_quality_org_coverage_dedups_canonical_org(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base_db = os.path.join(tmp, "base.db")
+            pub_db = os.path.join(tmp, "public.db")
+
+            bconn = sqlite3.connect(base_db)
+            bconn.executescript(
+                """
+                CREATE TABLE core_prefectures (pref_code TEXT PRIMARY KEY, pref_name TEXT NOT NULL);
+                CREATE TABLE r7_org_catalog (
+                    fiscal_year TEXT NOT NULL,
+                    org_key TEXT NOT NULL,
+                    pref_code TEXT NOT NULL,
+                    org_category TEXT NOT NULL,
+                    is_fund_management_org INTEGER NOT NULL DEFAULT 0,
+                    is_diet_member_related_org INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL,
+                    report_uid INTEGER
+                );
+                """
+            )
+            bconn.executemany(
+                "INSERT INTO core_prefectures VALUES (?, ?)",
+                [("00", "総務省"), ("13", "東京都")],
+            )
+            # Two catalog rows pointing to reports that map to the SAME canonical org_unique_entity_id
+            bconn.executemany(
+                "INSERT INTO r7_org_catalog VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    ("R7", "00:D:old1", "00", "政党", 0, 0, "digitized", 101),
+                    ("R7", "13:D:old2", "13", "政党の支部", 0, 1, "digitized", 102),
+                    ("R7", "13:U:zero1", "13", "その他の政治団体", 1, 0, "zero_excluded", None),
+                    ("R7", "13:U:undig1", "13", "その他の政治団体", 0, 0, "undigitized", None),
+                ],
+            )
+            bconn.commit()
+            bconn.close()
+
+            dst = sqlite3.connect(pub_db)
+            dst.executescript(
+                """
+                CREATE TABLE organizations (
+                    unique_entity_id TEXT PRIMARY KEY,
+                    pref_code TEXT,
+                    org_category TEXT,
+                    is_fund_management_org INTEGER,
+                    is_diet_member_related_org INTEGER
+                );
+                CREATE TABLE reports (
+                    report_uid INTEGER PRIMARY KEY,
+                    org_unique_entity_id TEXT,
+                    fiscal_year TEXT,
+                    income_current_year INTEGER,
+                    total_expense INTEGER,
+                    dues_amount INTEGER,
+                    donation_individual INTEGER,
+                    donation_corp INTEGER,
+                    donation_political_org INTEGER,
+                    donation_anonymous INTEGER,
+                    business_income_total INTEGER,
+                    loan_income_total INTEGER,
+                    grant_income_total INTEGER,
+                    other_income_total INTEGER,
+                    ordinary_expense_total INTEGER,
+                    political_expense_total INTEGER
+                );
+                INSERT INTO organizations VALUES ('D_CANON_1', '00', '政党', 0, 0);
+                INSERT INTO reports VALUES (101, 'D_CANON_1', 'R7', 100, 50, 100, 0, 0, 0, 0, 0, 0, 0, 0, 50, 0);
+                INSERT INTO reports VALUES (102, 'D_CANON_1', 'R7', 200, 50, 100, 0, 0, 0, 0, 0, 0, 0, 0, 50, 0);
+                """
+            )
+            try:
+                populate_public_quality_org_coverage(dst, base_db, fiscal_year="R7")
+                cat_rows = dst.execute(
+                    "SELECT dim_key, total_orgs, matched_orgs, adjusting_orgs, zero_excluded_orgs, undigitized_orgs "
+                    "FROM quality_org_coverage WHERE dimension='category' ORDER BY sort_order"
+                ).fetchall()
+                self.assertEqual(
+                    cat_rows,
+                    [
+                        ("政党", 1, 0, 1, 0, 0),
+                        ("政治資金団体", 0, 0, 0, 0, 0),
+                        ("政党の支部", 0, 0, 0, 0, 0),
+                        ("その他の政治団体", 2, 0, 0, 1, 1),
+                    ],
+                )
+            finally:
+                dst.close()
 
 
 if __name__ == "__main__":

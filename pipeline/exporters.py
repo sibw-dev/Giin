@@ -151,6 +151,170 @@ def populate_public_pdf_coverage(
     return len(rows)
 
 
+_QUALITY_ORG_COVERAGE_TABLE_DDL = """
+CREATE TABLE IF NOT EXISTS quality_org_coverage (
+    fiscal_year TEXT NOT NULL,
+    dimension TEXT NOT NULL,      -- 'category' | 'attribute' | 'prefecture'
+    dim_key TEXT NOT NULL,
+    dim_label TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    total_orgs INTEGER NOT NULL DEFAULT 0,
+    matched_orgs INTEGER NOT NULL DEFAULT 0,
+    adjusting_orgs INTEGER NOT NULL DEFAULT 0,
+    zero_excluded_orgs INTEGER NOT NULL DEFAULT 0,
+    undigitized_orgs INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (fiscal_year, dimension, dim_key)
+);
+"""
+
+
+def populate_public_quality_org_coverage(
+    dst_conn: sqlite3.Connection,
+    core_db_path: str,
+    fiscal_year: str = "R7",
+) -> int:
+    """Export org-level 3-state coverage + balance quality summary from base.db into public.db."""
+    fy = keys.fiscal_year_code(fiscal_year)
+    with dst_conn:
+        dst_conn.execute(_QUALITY_ORG_COVERAGE_TABLE_DDL)
+        dst_conn.execute("DELETE FROM quality_org_coverage WHERE fiscal_year = ?", (fy,))
+
+    src = sqlite3.connect(f"file:{os.path.abspath(core_db_path)}?mode=ro", uri=True, timeout=60.0)
+    src.row_factory = sqlite3.Row
+    try:
+        tables = {str(r[0]) for r in src.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if "r7_org_catalog" not in tables:
+            return 0
+
+        # Compute per-org adjusting status from dst_conn's reports (same rule as FundMesh DetailPopup)
+        org_adjusting: Dict[str, bool] = {}
+        report_to_org: Dict[int, str] = {}
+        dst_tables = {str(r[0]) for r in dst_conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if "reports" in dst_tables:
+            for r in dst_conn.execute(
+                """
+                SELECT report_uid, org_unique_entity_id,
+                       income_current_year, total_expense,
+                       dues_amount, donation_individual, donation_corp,
+                       donation_political_org, donation_anonymous,
+                       business_income_total, loan_income_total,
+                       grant_income_total, other_income_total,
+                       ordinary_expense_total, political_expense_total
+                FROM reports WHERE fiscal_year = ?
+                """,
+                (fy,),
+            ).fetchall():
+                uid = int(r[0])
+                oid = str(r[1])
+                report_to_org[uid] = oid
+                inc_sum = sum(int(r[i] or 0) for i in range(4, 13))
+                exp_sum = int(r[13] or 0) + int(r[14] or 0)
+                is_adj = abs(int(r[2] or 0) - inc_sum) > 0 or abs(int(r[3] or 0) - exp_sum) > 0
+                org_adjusting[oid] = org_adjusting.get(oid, False) or is_adj
+
+        org_meta: Dict[str, Tuple[str, str, bool, bool]] = {}
+        if "organizations" in dst_tables:
+            for r in dst_conn.execute(
+                """
+                SELECT unique_entity_id, pref_code, org_category,
+                       is_fund_management_org, is_diet_member_related_org
+                FROM organizations
+                """
+            ).fetchall():
+                org_meta[str(r[0])] = (
+                    str(r[1] or "00").zfill(2),
+                    str(r[2] or "未判定"),
+                    int(r[3] or 0) == 1,
+                    int(r[4] or 0) == 1,
+                )
+
+        pref_rows = src.execute("SELECT pref_code, pref_name FROM core_prefectures ORDER BY pref_code").fetchall()
+        pref_names = {str(r["pref_code"]): str(r["pref_name"]) for r in pref_rows}
+
+        cat_order = ("政党", "政治資金団体", "政党の支部", "その他の政治団体", "未判定")
+        attr_order = ("資金管理団体", "国会議員関係政治団体")
+
+        def _empty() -> List[int]:
+            # [total, matched, adjusting, zero_excluded, undigitized]
+            return [0, 0, 0, 0, 0]
+
+        cat_buckets: Dict[str, List[int]] = {k: _empty() for k in cat_order}
+        attr_buckets: Dict[str, List[int]] = {k: _empty() for k in attr_order}
+        pref_buckets: Dict[str, List[int]] = {str(r["pref_code"]): _empty() for r in pref_rows}
+        seen_digitized_oids: set[str] = set()
+
+        for r in src.execute(
+            """
+            SELECT pref_code, org_category, is_fund_management_org, is_diet_member_related_org, status, report_uid
+            FROM r7_org_catalog WHERE fiscal_year = ?
+            """,
+            (fy,),
+        ).fetchall():
+            pcode = str(r["pref_code"] or "00").zfill(2)
+            cat = str(r["org_category"] or "未判定")
+            is_fund = int(r["is_fund_management_org"] or 0) == 1
+            is_diet = int(r["is_diet_member_related_org"] or 0) == 1
+            st = str(r["status"] or "undigitized")
+            uid = int(r["report_uid"]) if r["report_uid"] is not None else None
+
+            if st == "digitized":
+                oid = report_to_org.get(uid, "") if uid is not None else ""
+                if oid:
+                    if oid in seen_digitized_oids:
+                        continue
+                    seen_digitized_oids.add(oid)
+                    if oid in org_meta:
+                        pcode, cat, is_fund, is_diet = org_meta[oid]
+                idx = 2 if org_adjusting.get(oid, False) else 1
+            elif st == "zero_excluded":
+                idx = 3
+            else:
+                idx = 4
+
+            if cat not in cat_buckets:
+                cat = "未判定"
+
+            cat_buckets[cat][0] += 1
+            cat_buckets[cat][idx] += 1
+            if pcode in pref_buckets:
+                pref_buckets[pcode][0] += 1
+                pref_buckets[pcode][idx] += 1
+            if is_fund:
+                attr_buckets["資金管理団体"][0] += 1
+                attr_buckets["資金管理団体"][idx] += 1
+            if is_diet:
+                attr_buckets["国会議員関係政治団体"][0] += 1
+                attr_buckets["国会議員関係政治団体"][idx] += 1
+
+        insert_rows: List[Tuple[Any, ...]] = []
+        for sidx, cat in enumerate(cat_order):
+            vals = cat_buckets[cat]
+            if cat == "未判定" and vals[0] == 0:
+                continue
+            insert_rows.append((fy, "category", cat, cat, sidx, *vals))
+        for sidx, ak in enumerate(attr_order):
+            vals = attr_buckets[ak]
+            insert_rows.append((fy, "attribute", ak, ak, sidx, *vals))
+        for sidx, pr in enumerate(pref_rows):
+            pc = str(pr["pref_code"])
+            vals = pref_buckets[pc]
+            insert_rows.append((fy, "prefecture", pc, pref_names[pc], sidx, *vals))
+
+        with dst_conn:
+            dst_conn.executemany(
+                """
+                INSERT OR REPLACE INTO quality_org_coverage (
+                    fiscal_year, dimension, dim_key, dim_label, sort_order,
+                    total_orgs, matched_orgs, adjusting_orgs, zero_excluded_orgs, undigitized_orgs
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                insert_rows,
+            )
+        return len(insert_rows)
+    finally:
+        src.close()
+
+
 def export_public_db(core_db_path: str, out_db_path: str) -> Dict[str, Any]:
     """Export anonymized v_public_* views from SSoT base.db into a standalone public SQLite DB atomically."""
     if not os.path.exists(core_db_path):
@@ -188,6 +352,7 @@ def export_public_db(core_db_path: str, out_db_path: str) -> Dict[str, Any]:
                 counts[table_name] = total
 
         counts["pdf_coverage"] = populate_public_pdf_coverage(dst, core_db_path)
+        counts["quality_org_coverage"] = populate_public_quality_org_coverage(dst, core_db_path)
         dst.executescript(PUBLIC_DB_INDEXES_DDL)
     finally:
         dst.close()

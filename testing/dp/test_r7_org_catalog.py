@@ -1,0 +1,165 @@
+# -*- coding: utf-8 -*-
+"""Unit tests for scripts/build_r7_org_catalog.py and clean org_name helpers."""
+
+from pathlib import Path
+import unittest
+
+from scripts.build_r7_org_catalog import (
+    classify_from_html_context,
+    clean_official_org_name,
+    normalize_org_key,
+    parse_akita_local_html,
+)
+
+
+class TestBuildR7OrgCatalog(unittest.TestCase):
+    def test_clean_official_org_name_strips_part_and_pdf_noise(self) -> None:
+        self.assertEqual(
+            clean_official_org_name("公明党（１／４）〔表紙、収支の総括表、収入〕（PDF：1,234KB）"),
+            "公明党",
+        )
+        self.assertEqual(
+            clean_official_org_name("自由民主党大阪府第二選挙区支部 (PDF 456KB)"),
+            "自由民主党大阪府第二選挙区支部",
+        )
+        self.assertEqual(clean_official_org_name("000010_029501"), "")
+        self.assertEqual(clean_official_org_name("PDF"), "")
+
+    def test_osaka_subpage_urls_override_mixed_source_category(self) -> None:
+        cat, fund, diet, _ = classify_from_html_context(
+            source_name="大阪府",
+            page_url="https://www.pref.osaka.lg.jp/o190010/senkan/syuushikouhyou/r7teiki/r7sonota.html",
+            page_title="その他の政治団体",
+            section_heading="あ行",
+            parent_text="その他の政治団体",
+            source_category="政党の支部入口（政党別9ページへ分岐）",
+            org_name="21世紀の中央区と大阪を考える会",
+        )
+        self.assertEqual((cat, fund, diet), ("その他の政治団体", 0, 0))
+
+        cat2, fund2, diet2, _ = classify_from_html_context(
+            source_name="大阪府",
+            page_url="https://www.pref.osaka.lg.jp/o190010/senkan/syuushikouhyou/r7teiki/r7shikin.html",
+            page_title="資金管理団体",
+            section_heading="",
+            parent_text="",
+            source_category="政党の支部入口（政党別9ページへ分岐）",
+            org_name="テスト後援会",
+        )
+        self.assertEqual((cat2, fund2, diet2), ("その他の政治団体", 1, 0))
+
+        cat3, fund3, diet3, _ = classify_from_html_context(
+            source_name="大阪府",
+            page_url="https://www.pref.osaka.lg.jp/o190010/senkan/syuushikouhyou/r7teiki/r7kokkai.html",
+            page_title="国会議員関係政治団体",
+            section_heading="",
+            parent_text="",
+            source_category="政党の支部入口（政党別9ページへ分岐）",
+            org_name="自由民主党大阪府第二選挙区支部",
+        )
+        self.assertEqual(diet3, 1)
+        self.assertEqual(cat3, "政党の支部")
+
+    def test_soumu_segments(self) -> None:
+        self.assertEqual(
+            classify_from_html_context("総務省", "https://www.soumu.go.jp/.../SS20261127/SF/sf.html", "", "", "", "政党", "自由民主党")[0],
+            "政党",
+        )
+        self.assertEqual(
+            classify_from_html_context("総務省", "https://www.soumu.go.jp/.../SS20261127/SS/ss.html", "", "", "", "政党・政治資金団体", "一般財団法人国民政治協会")[0],
+            "政治資金団体",
+        )
+
+    def test_normalize_org_key_groups_variants(self) -> None:
+        self.assertEqual(normalize_org_key("自由民主党 大阪府第一支部"), normalize_org_key("自由民主党大阪府第一支部"))
+
+    def test_nfkc_parens_shizuoka_and_kanagawa(self) -> None:
+        cat, fund, diet, _ = classify_from_html_context(
+            source_name="静岡県",
+            page_url="https://www.pref.shizuoka.jp/page.html",
+            page_title="その他の政治団体（国会議員関係政治団体を除く。）【し】",
+            section_heading="その他の政治団体（国会議員関係政治団体を除く。）【し】",
+            parent_text="",
+            source_category="政党・資金管理・その他入口",
+            org_name="テスト政治団体",
+        )
+        self.assertEqual((cat, fund, diet), ("その他の政治団体", 0, 0))
+
+        cat2, fund2, diet2, _ = classify_from_html_context(
+            source_name="静岡県",
+            page_url="https://www.pref.shizuoka.jp/page2.html",
+            page_title="国会議員関係政治団体（その他の政治団体）",
+            section_heading="",
+            parent_text="",
+            source_category="入口",
+            org_name="テスト後援会",
+        )
+        self.assertEqual((cat2, fund2, diet2), ("その他の政治団体", 0, 1))
+
+        cat3, fund3, diet3, _ = classify_from_html_context(
+            source_name="神奈川県",
+            page_url="https://www.pref.kanagawa.jp/index.html",
+            page_title="政治資金収支報告書",
+            section_heading="資金管理団体（国会議員関係政治団体を除く。） お",
+            parent_text="お",
+            source_category="入口",
+            org_name="テスト資金管理団体",
+        )
+        self.assertEqual((cat3, fund3, diet3), ("その他の政治団体", 1, 0))
+
+    def test_wakayama_non_fund_title(self) -> None:
+        cat, fund, diet, _ = classify_from_html_context(
+            source_name="和歌山県",
+            page_url="https://www.pref.wakayama.lg.jp/d00223316.html",
+            page_title="ワから始まる資金管理団体以外（令和7年分）政治団体の収支報告書の公表について | 和歌山県",
+            section_heading="政治団体の収支報告書の公表について 令和8年11月30日公表（定期公表）",
+            parent_text="ワから始まる団体",
+            source_category="入口",
+            org_name="わかくさ会",
+        )
+        self.assertEqual((cat, fund, diet), ("その他の政治団体", 0, 0))
+
+    def test_akita_diet_heading_fallback_and_local_html(self) -> None:
+        cat, fund, diet, _ = classify_from_html_context(
+            source_name="秋田県",
+            page_url="https://www.pref.akita.lg.jp/pages/archive/100192",
+            page_title="令和７年分政治資金収支報告書について（定期公表）",
+            section_heading="国会議員関係政治団体",
+            parent_text="",
+            source_category="国会議員関係政治団体",
+            org_name="秋田テスト後援会",
+        )
+        self.assertEqual((cat, fund, diet), ("その他の政治団体", 0, 1))
+
+        akita_html = Path(r"D:\dev\Giin\Reports\err\令和７年分政治資金収支報告書について（定期公表） _ 美の国あきたネット.html")
+        if akita_html.is_file():
+            entries = parse_akita_local_html(akita_html)
+            self.assertEqual(len(entries), 682)
+            self.assertTrue(all("/r7syusi/" not in e["pdf_url"].lower() for e in entries))
+
+    def test_diet_member_related_page_title_and_non_branch_heading(self) -> None:
+        cat_hk, fund_hk, diet_hk, _ = classify_from_html_context(
+            source_name="北海道",
+            page_url="https://www.oshima.pref.hokkaido.lg.jp/ts/tss/senkan/274035.html",
+            page_title="R8.11.27公表_政治資金収支報告書のインターネット公表（渡島支所_国会議員関係政治団体）",
+            section_heading="あ行",
+            parent_text="渡島支所 / 国会議員関係",
+            source_category="14支所入口（札幌市以外）",
+            org_name="おおさか誠二連合後援会",
+        )
+        self.assertEqual((cat_hk, fund_hk, diet_hk), ("その他の政治団体", 0, 1))
+
+        cat_kn, fund_kn, diet_kn, _ = classify_from_html_context(
+            source_name="神奈川県",
+            page_url="https://www.pref.kanagawa.jp/osirase/9400/r81126/0101ku.html",
+            page_title="政治資金収支報告書 令和8年11月26日公表（令和7年分 定期公表） : 神奈川県",
+            section_heading="国会議員関係政治団体（政党の支部を除く。） あ",
+            parent_text="あ",
+            source_category="入口",
+            org_name="あさお慶一郎君を応援する会",
+        )
+        self.assertEqual((cat_kn, fund_kn, diet_kn), ("その他の政治団体", 0, 1))
+
+
+if __name__ == "__main__":
+    unittest.main()

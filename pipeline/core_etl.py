@@ -1818,13 +1818,10 @@ def build_core(
                     continue
 
                 cov = cover_by_uid.get(uid)
-                raw_org_cand = (
-                    (cov.get("org_name_raw") if (cov and part_cnt <= 1 and exp_parts <= 1) else None)
-                    or sr.get("org_name_listed")
-                    or (cov.get("org_name_raw") if cov else None)
-                    or ""
-                )
-                org_name = clean_listed_org_name(raw_org_cand)
+                listed_cleaned = clean_listed_org_name(sr.get("org_name_listed") or "")
+                ocr_cleaned = clean_listed_org_name((cov.get("org_name_raw") if cov else "") or "")
+                # Prefer clean municipality HTML text (org_name_listed) over OCR cover name
+                org_name = listed_cleaned or ocr_cleaned
                 if not org_name:
                     continue
                 pref_code = str(sr.get("pref_code") or "00").zfill(2)
