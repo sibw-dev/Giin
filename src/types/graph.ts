@@ -291,6 +291,19 @@ export interface PdfCoverageSummary {
   by_prefecture: PdfCoveragePrefRow[];
 }
 
+export interface QualityOrgCoverageRow {
+  key: string;
+  label: string;
+  total_orgs: number;
+  digitized_orgs: number;
+  matched_orgs: number;
+  adjusting_orgs: number;
+  zero_excluded_orgs: number;
+  undigitized_orgs: number;
+  processed_orgs: number;
+  processed_rate: number;
+}
+
 export interface DataQualityPayload {
   fiscal_year: string;
   fiscal_year_label: string;
@@ -320,4 +333,8 @@ export interface DataQualityPayload {
   };
   by_diff_bucket: DataQualityDiffBucket[];
   pdf_coverage?: PdfCoverageSummary | null;
+  coverage_summary?: QualityOrgCoverageRow | null;
+  coverage_by_category?: QualityOrgCoverageRow[];
+  coverage_by_attribute?: QualityOrgCoverageRow[];
+  coverage_by_prefecture?: QualityOrgCoverageRow[];
 }

@@ -2008,6 +2008,29 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
 
     def test_data_quality_totals_and_buckets_are_consistent(self):
         conn = self._build_fixture_db()
+        conn.executescript(
+            '''
+            CREATE TABLE quality_org_coverage (
+                fiscal_year TEXT NOT NULL,
+                dimension TEXT NOT NULL,
+                dim_key TEXT NOT NULL,
+                dim_label TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                total_orgs INTEGER NOT NULL DEFAULT 0,
+                matched_orgs INTEGER NOT NULL DEFAULT 0,
+                adjusting_orgs INTEGER NOT NULL DEFAULT 0,
+                zero_excluded_orgs INTEGER NOT NULL DEFAULT 0,
+                undigitized_orgs INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (fiscal_year, dimension, dim_key)
+            );
+            INSERT INTO quality_org_coverage VALUES
+                ('R7', 'category', '政党', '政党', 1, 13, 13, 0, 0, 0),
+                ('R7', 'category', 'その他の政治団体', 'その他の政治団体', 4, 100, 15, 5, 10, 70),
+                ('R7', 'attribute', '資金管理団体', '資金管理団体', 1, 50, 8, 2, 5, 35),
+                ('R7', 'prefecture', '00', '総務省', 0, 13, 13, 0, 0, 0),
+                ('R7', 'prefecture', '13', '東京都', 13, 100, 15, 5, 10, 70);
+            '''
+        )
         try:
             dq = export_from_giin.build_data_quality_for_year(conn, 'R7')
         finally:
@@ -2024,6 +2047,20 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
         self.assertEqual(sum(r['total'] for r in dq['by_flag_cross']), s['org_total'])
         self.assertEqual(sum(dq['by_mismatch_type'].values()), s['org_adjusting'])
         self.assertEqual(sum(b['count'] for b in dq['by_diff_bucket']), s['org_adjusting'])
+
+        cs = dq['coverage_summary']
+        self.assertIsNotNone(cs)
+        self.assertEqual(cs['total_orgs'], 113)
+        self.assertEqual(cs['digitized_orgs'], 33)
+        self.assertEqual(cs['matched_orgs'], 28)
+        self.assertEqual(cs['adjusting_orgs'], 5)
+        self.assertEqual(cs['zero_excluded_orgs'], 10)
+        self.assertEqual(cs['undigitized_orgs'], 70)
+        self.assertAlmostEqual(cs['processed_rate'], round(43 / 113 * 100, 1))
+        self.assertEqual(len(dq['coverage_by_category']), 2)
+        self.assertEqual(len(dq['coverage_by_attribute']), 1)
+        self.assertEqual(len(dq['coverage_by_prefecture']), 2)
+        self.assertEqual(dq['coverage_by_prefecture'][0]['label'], '総務省')
 
         p1 = dq['by_flag_cross'][0]
         self.assertEqual(p1['total'], 1)

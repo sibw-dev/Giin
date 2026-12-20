@@ -11,7 +11,7 @@ import type {
   AppRoute,
   DataQualityPayload,
   MetaYear,
-  QualityBreakdownRow,
+  QualityOrgCoverageRow,
   ThemeMode,
 } from '../types/graph';
 import { fetchDataQuality } from '../lib/api';
@@ -26,7 +26,7 @@ interface DataQualityViewProps {
   onNavigate: (route: AppRoute, search?: string) => void;
 }
 
-type PdfSortMode = 'code_asc' | 'rate_desc' | 'rate_asc' | 'total_desc';
+type PrefSortMode = 'code_asc' | 'rate_desc' | 'rate_asc' | 'total_desc';
 
 function formatGeneratedAt(iso: string): string {
   if (!iso) return '-';
@@ -42,62 +42,88 @@ function formatGeneratedAt(iso: string): string {
   }) + ' JST';
 }
 
-const BreakdownTable: React.FC<{
-  title: string;
-  subtitle?: string;
-  rows: QualityBreakdownRow[];
-  totalRow?: QualityBreakdownRow;
-}> = ({ title, subtitle, rows, totalRow }) => {
-  const renderRow = (row: QualityBreakdownRow, isTotal = false) => {
-    const matchedRate = row.total > 0 ? ((row.matched / row.total) * 100).toFixed(1) : '0.0';
-    return (
-      <tr
-        key={row.label}
-        className={`border-t text-xs ${isTotal ? 'font-bold' : ''}`}
-        style={{ borderColor: 'var(--border-color)' }}
-      >
-        <td className="py-2.5 pr-3">
-          <span>{row.label}</span>
-        </td>
-        <td className="py-2.5 px-2 text-right font-mono tabular-nums">{row.total.toLocaleString('ja-JP')}</td>
-        <td className="py-2.5 px-2 text-right font-mono tabular-nums text-emerald-400">{row.matched.toLocaleString('ja-JP')}</td>
-        <td className="py-2.5 px-2 text-right font-mono tabular-nums text-amber-400">{row.adjusting.toLocaleString('ja-JP')}</td>
-        <td className="py-2.5 pl-3 w-44">
-          <div className="flex items-center gap-2">
-            <div className="flex-1 h-2 rounded-full overflow-hidden flex" style={{ backgroundColor: 'var(--bg-subtle)' }}>
-              <div className="bg-emerald-500/80" style={{ width: `${matchedRate}%` }} />
-              <div className="bg-amber-500/90" style={{ width: `${row.adjusting_rate.toFixed(1)}%` }} />
-            </div>
-            <span className="w-12 text-right font-mono text-[11px] tabular-nums">
-              {row.adjusting_rate.toFixed(1)}%
-            </span>
-          </div>
-        </td>
-      </tr>
-    );
-  };
+function pctOf(part: number, total: number): string {
+  return total > 0 ? ((part / total) * 100).toFixed(1) : '0.0';
+}
+
+const CoverageBar: React.FC<{ row: QualityOrgCoverageRow; heightClass?: string }> = ({
+  row,
+  heightClass = 'h-2.5',
+}) => {
+  const mPct = pctOf(row.matched_orgs, row.total_orgs);
+  const aPct = pctOf(row.adjusting_orgs, row.total_orgs);
+  const zPct = pctOf(row.zero_excluded_orgs, row.total_orgs);
+  const tip = `収支一致 ${row.matched_orgs.toLocaleString('ja-JP')} (${mPct}%) / データ調整中 ${row.adjusting_orgs.toLocaleString('ja-JP')} (${aPct}%) / 対象外(0円) ${row.zero_excluded_orgs.toLocaleString('ja-JP')} (${zPct}%) / 未データ化 ${row.undigitized_orgs.toLocaleString('ja-JP')} (${pctOf(row.undigitized_orgs, row.total_orgs)}%)`;
 
   return (
     <div
+      className={`flex-1 ${heightClass} rounded-full overflow-hidden flex`}
+      style={{ backgroundColor: 'var(--bg-subtle)' }}
+      title={tip}
+    >
+      <div className="bg-emerald-500/85" style={{ width: `${mPct}%` }} />
+      <div className="bg-amber-500/90" style={{ width: `${aPct}%` }} />
+      <div className="bg-slate-400/75" style={{ width: `${zPct}%` }} />
+    </div>
+  );
+};
+
+const CoverageTable: React.FC<{
+  title: string;
+  subtitle?: string;
+  rows: QualityOrgCoverageRow[];
+  totalRow?: QualityOrgCoverageRow;
+  headerRight?: React.ReactNode;
+}> = ({ title, subtitle, rows, totalRow, headerRight }) => {
+  const renderRow = (row: QualityOrgCoverageRow, isTotal = false) => (
+    <tr
+      key={row.key}
+      className={`border-t text-xs ${isTotal ? 'font-bold' : ''}`}
+      style={{ borderColor: 'var(--border-color)' }}
+    >
+      <td className="py-2.5 pr-3 whitespace-nowrap">{row.label}</td>
+      <td className="py-2.5 px-2 text-right font-mono tabular-nums">{row.total_orgs.toLocaleString('ja-JP')}</td>
+      <td className="py-2.5 px-2 text-right font-mono tabular-nums text-emerald-400">{row.matched_orgs.toLocaleString('ja-JP')}</td>
+      <td className="py-2.5 px-2 text-right font-mono tabular-nums text-amber-400">{row.adjusting_orgs.toLocaleString('ja-JP')}</td>
+      <td className="py-2.5 px-2 text-right font-mono tabular-nums text-slate-400">{row.zero_excluded_orgs.toLocaleString('ja-JP')}</td>
+      <td className="py-2.5 px-2 text-right font-mono tabular-nums opacity-70">{row.undigitized_orgs.toLocaleString('ja-JP')}</td>
+      <td className="py-2.5 pl-3 w-48">
+        <div className="flex items-center gap-2">
+          <CoverageBar row={row} heightClass="h-2" />
+          <span className="w-12 text-right font-mono text-[11px] tabular-nums">
+            {row.processed_rate.toFixed(1)}%
+          </span>
+        </div>
+      </td>
+    </tr>
+  );
+
+  return (
+    <section
       className="rounded-2xl border p-5 shadow-sm overflow-x-auto"
       style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
     >
-      <div className="mb-3">
-        <h2 className="text-sm font-bold">{title}</h2>
-        {subtitle && (
-          <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-            {subtitle}
-          </p>
-        )}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div>
+          <h2 className="text-sm font-bold">{title}</h2>
+          {subtitle && (
+            <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+              {subtitle}
+            </p>
+          )}
+        </div>
+        {headerRight}
       </div>
-      <table className="w-full min-w-[480px] border-collapse">
+      <table className="w-full min-w-[680px] border-collapse">
         <thead>
           <tr className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
             <th className="py-1.5 pr-3 text-left font-medium">区分</th>
             <th className="py-1.5 px-2 text-right font-medium">総団体数</th>
-            <th className="py-1.5 px-2 text-right font-medium">一致</th>
+            <th className="py-1.5 px-2 text-right font-medium">収支一致</th>
             <th className="py-1.5 px-2 text-right font-medium">データ調整中</th>
-            <th className="py-1.5 pl-3 text-right font-medium">調整中割合</th>
+            <th className="py-1.5 px-2 text-right font-medium">対象外(0円)</th>
+            <th className="py-1.5 px-2 text-right font-medium">未データ化</th>
+            <th className="py-1.5 pl-3 text-right font-medium">処理済率</th>
           </tr>
         </thead>
         <tbody>
@@ -105,7 +131,7 @@ const BreakdownTable: React.FC<{
           {totalRow && renderRow(totalRow, true)}
         </tbody>
       </table>
-    </div>
+    </section>
   );
 };
 
@@ -120,7 +146,7 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
   const [data, setData] = useState<DataQualityPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [pdfSort, setPdfSort] = useState<PdfSortMode>('code_asc');
+  const [prefSort, setPrefSort] = useState<PrefSortMode>('code_asc');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -140,36 +166,24 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
     return () => controller.abort();
   }, [fiscalYear]);
 
-  const totalRow: QualityBreakdownRow | undefined = data
-    ? {
-        label: '合計',
-        total: data.summary.org_total,
-        matched: data.summary.org_matched,
-        adjusting: data.summary.org_adjusting,
-        adjusting_rate: data.summary.org_adjusting_rate,
-      }
-    : undefined;
-
-  const matchedOrgRate = data && data.summary.org_total > 0
-    ? ((data.summary.org_matched / data.summary.org_total) * 100).toFixed(1)
-    : '0.0';
-
-  const sortedPdfRows = useMemo(() => {
-    const rows = data?.pdf_coverage?.by_prefecture ? [...data.pdf_coverage.by_prefecture] : [];
+  const sortedPrefRows = useMemo(() => {
+    const rows = data?.coverage_by_prefecture ? [...data.coverage_by_prefecture] : [];
     rows.sort((a, b) => {
-      if (pdfSort === 'rate_desc') {
-        return (b.digitized_rate - a.digitized_rate) || (b.digitized_pdfs - a.digitized_pdfs) || a.pref_code.localeCompare(b.pref_code);
+      if (prefSort === 'rate_desc') {
+        return (b.processed_rate - a.processed_rate) || (b.processed_orgs - a.processed_orgs) || a.key.localeCompare(b.key);
       }
-      if (pdfSort === 'rate_asc') {
-        return (a.digitized_rate - b.digitized_rate) || (b.total_pdfs - a.total_pdfs) || a.pref_code.localeCompare(b.pref_code);
+      if (prefSort === 'rate_asc') {
+        return (a.processed_rate - b.processed_rate) || (b.total_orgs - a.total_orgs) || a.key.localeCompare(b.key);
       }
-      if (pdfSort === 'total_desc') {
-        return (b.total_pdfs - a.total_pdfs) || (b.digitized_rate - a.digitized_rate) || a.pref_code.localeCompare(b.pref_code);
+      if (prefSort === 'total_desc') {
+        return (b.total_orgs - a.total_orgs) || (b.processed_rate - a.processed_rate) || a.key.localeCompare(b.key);
       }
-      return a.pref_code.localeCompare(b.pref_code);
+      return a.key.localeCompare(b.key);
     });
     return rows;
-  }, [data, pdfSort]);
+  }, [data, prefSort]);
+
+  const summary = data?.coverage_summary ?? null;
 
   return (
     <div className="w-screen h-screen overflow-y-auto" style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}>
@@ -197,7 +211,7 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
                   政治資金フロー可視化ツール
                 </div>
                 <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                  データ品質・収支整合状況
+                  データ品質・データ化状況
                 </div>
               </div>
             </a>
@@ -248,9 +262,9 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
       <main className="max-w-7xl mx-auto px-4 py-6 flex flex-col gap-6 pb-12">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-xl font-bold tracking-tight">データ品質・収支整合状況</h1>
+            <h1 className="text-xl font-bold tracking-tight">データ品質・データ化状況</h1>
             <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              {data?.fiscal_year_label ? `${data.fiscal_year_label}分` : fiscalYear} 政治資金収支報告書の「その2（収支の状況）」における本年収入額・支出総額と各カテゴリ別内訳合計の一致状況（政治団体単位）、および全PDFファイルのデータ化状況を集計しています。
+              {data?.fiscal_year_label ? `${data.fiscal_year_label}分` : fiscalYear} 政治資金収支報告書の全政治団体を対象に、データ化状態（データ化済［収支一致・データ調整中］／データ化対象外（収支ともに0円）／未データ化）を集計しています。処理済率 ＝（データ化済 ＋ 対象外0円）÷ 総団体数。
             </p>
           </div>
           {data?.generated_at && (
@@ -276,20 +290,35 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
           </div>
         )}
 
-        {!loading && !error && data && (
+        {!loading && !error && data && summary && (
           <>
-            {/* KPI Summary Cards (政治団体数ベース + PDFデータ化率) */}
-            <section className={`grid grid-cols-2 ${data.pdf_coverage ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-3`}>
+            {/* KPI 4 Cards (政治団体数ベース) */}
+            <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <div
                 className="rounded-2xl border p-4 shadow-sm"
                 style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
               >
                 <div className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  対象政治団体数
+                  総政治団体数
                 </div>
                 <div className="text-xl font-bold mt-1 tabular-nums">
-                  {data.summary.org_total.toLocaleString('ja-JP')}
+                  {summary.total_orgs.toLocaleString('ja-JP')}
                   <span className="text-xs font-normal opacity-70 ml-1">団体</span>
+                </div>
+              </div>
+
+              <div
+                className="rounded-2xl border p-4 shadow-sm"
+                style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
+              >
+                <div className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  処理済率（データ化済＋0円対象外）
+                </div>
+                <div className="text-xl font-bold mt-1 tabular-nums text-sky-400">
+                  {summary.processed_rate.toFixed(1)}%
+                  <span className="text-[11px] font-normal ml-1.5" style={{ color: 'var(--text-secondary)' }}>
+                    ({summary.processed_orgs.toLocaleString('ja-JP')}団体)
+                  </span>
                 </div>
               </div>
 
@@ -301,8 +330,10 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
                   収支一致
                 </div>
                 <div className="text-xl font-bold mt-1 tabular-nums text-emerald-400">
-                  {data.summary.org_matched.toLocaleString('ja-JP')}
-                  <span className="text-xs font-normal opacity-80 ml-1">({matchedOrgRate}%)</span>
+                  {summary.matched_orgs.toLocaleString('ja-JP')}
+                  <span className="text-xs font-normal opacity-80 ml-1">
+                    (データ化済の {pctOf(summary.matched_orgs, summary.digitized_orgs)}%)
+                  </span>
                 </div>
               </div>
 
@@ -314,235 +345,144 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
                   データ調整中（差異あり）
                 </div>
                 <div className="text-xl font-bold mt-1 tabular-nums text-amber-400">
-                  {data.summary.org_adjusting.toLocaleString('ja-JP')}
-                  <span className="text-xs font-normal opacity-80 ml-1">({data.summary.org_adjusting_rate.toFixed(1)}%)</span>
+                  {summary.adjusting_orgs.toLocaleString('ja-JP')}
+                  <span className="text-xs font-normal opacity-80 ml-1">
+                    (データ化済の {pctOf(summary.adjusting_orgs, summary.digitized_orgs)}%)
+                  </span>
                 </div>
               </div>
-
-              {data.pdf_coverage && (
-                <div
-                  className="rounded-2xl border p-4 shadow-sm"
-                  style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
-                >
-                  <div className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    PDFデータ化率（{data.fiscal_year_label}）
-                  </div>
-                  <div className="text-xl font-bold mt-1 tabular-nums text-sky-400">
-                    {data.pdf_coverage.digitized_rate.toFixed(1)}%
-                    <span className="text-[11px] font-normal opacity-75 ml-1.5" style={{ color: 'var(--text-secondary)' }}>
-                      {data.pdf_coverage.digitized_pdfs.toLocaleString('ja-JP')} / {data.pdf_coverage.total_pdfs.toLocaleString('ja-JP')}
-                    </span>
-                  </div>
-                </div>
-              )}
             </section>
 
-            {/* Overall Progress Bar */}
+            {/* Overall 4-Segment Progress Bar */}
             <section
               className="rounded-2xl border p-4 shadow-sm flex flex-col gap-2"
               style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
             >
               <div className="flex flex-wrap items-center justify-between text-xs gap-2">
-                <span className="font-semibold">全政治団体における収支整合率</span>
-                <div className="flex items-center gap-4 text-[11px] tabular-nums">
+                <span className="font-semibold">全政治団体のデータ化状況</span>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] tabular-nums">
                   <span className="inline-flex items-center gap-1.5 text-emerald-400">
-                    <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500/80 inline-block" />
-                    収支一致 {matchedOrgRate}%
+                    <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500/85 inline-block" />
+                    収支一致 {summary.matched_orgs.toLocaleString('ja-JP')} ({pctOf(summary.matched_orgs, summary.total_orgs)}%)
                   </span>
                   <span className="inline-flex items-center gap-1.5 text-amber-400">
                     <span className="w-2.5 h-2.5 rounded-sm bg-amber-500/90 inline-block" />
-                    データ調整中 {data.summary.org_adjusting_rate.toFixed(1)}%
+                    データ調整中 {summary.adjusting_orgs.toLocaleString('ja-JP')} ({pctOf(summary.adjusting_orgs, summary.total_orgs)}%)
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-slate-400">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-slate-400/75 inline-block" />
+                    対象外(0円) {summary.zero_excluded_orgs.toLocaleString('ja-JP')} ({pctOf(summary.zero_excluded_orgs, summary.total_orgs)}%)
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 opacity-75">
+                    <span className="w-2.5 h-2.5 rounded-sm inline-block border" style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)' }} />
+                    未データ化 {summary.undigitized_orgs.toLocaleString('ja-JP')} ({pctOf(summary.undigitized_orgs, summary.total_orgs)}%)
                   </span>
                 </div>
               </div>
-              <div className="h-4 rounded-full overflow-hidden flex" style={{ backgroundColor: 'var(--bg-subtle)' }}>
-                <div className="bg-emerald-500/80 transition-all" style={{ width: `${matchedOrgRate}%` }} />
-                <div className="bg-amber-500/90 transition-all" style={{ width: `${data.summary.org_adjusting_rate.toFixed(1)}%` }} />
-              </div>
+              <CoverageBar row={summary} heightClass="h-4" />
             </section>
 
-            {/* Breakdown Tables */}
+            {/* 1. 団体区分別 */}
+            <CoverageTable
+              title="団体区分別"
+              subtitle="自治体ページの掲載区分・公式名簿に基づき全政治団体を重複なく分類（複数分冊 PDF は 1 団体に名寄せ）"
+              rows={data.coverage_by_category || []}
+              totalRow={summary}
+            />
+
+            {/* 2. 属性別 */}
+            <CoverageTable
+              title="属性別"
+              subtitle="資金管理団体・国会議員関係政治団体それぞれの該当団体数（上記 4 区分と重複します）"
+              rows={data.coverage_by_attribute || []}
+            />
+
+            {/* Mismatch Type & Diff Magnitude */}
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-              <BreakdownTable
-                title="団体区分別"
-                subtitle="全政治団体を重複なく4区分に分類した整合状況"
-                rows={data.by_category}
-                totalRow={totalRow}
-              />
-
-              <BreakdownTable
-                title="資金管理団体 × 国会議員関係政治団体 クロス"
-                subtitle="最優先対象（資金管理団体かつ国会議員関係政治団体）から重点的に検算・補正を実施"
-                rows={data.by_flag_cross}
-                totalRow={totalRow}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-              <BreakdownTable
-                title="属性フラグ別"
-                subtitle="資金管理団体・国会議員関係政治団体それぞれの有無別内訳"
-                rows={[
-                  data.by_flags.fund_management_1,
-                  data.by_flags.fund_management_0,
-                  data.by_flags.diet_related_1,
-                  data.by_flags.diet_related_0,
-                ]}
-              />
-
               <div
-                className="rounded-2xl border p-5 shadow-sm flex flex-col gap-5"
+                className="rounded-2xl border p-5 shadow-sm"
                 style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
               >
-                <div>
-                  <h2 className="text-sm font-bold mb-1">収支別 不一致内訳</h2>
-                  <p className="text-[11px] mb-3" style={{ color: 'var(--text-secondary)' }}>
-                    データ調整中 {data.summary.org_adjusting.toLocaleString('ja-JP')} 団体における差異の発生箇所
-                  </p>
-                  <div className="flex flex-col gap-2.5">
-                    {[
-                      { label: '収入のみ不一致', count: data.by_mismatch_type.income_only, color: 'bg-sky-500' },
-                      { label: '支出のみ不一致', count: data.by_mismatch_type.expense_only, color: 'bg-rose-500' },
-                      { label: '収入・支出の両方不一致', count: data.by_mismatch_type.both, color: 'bg-amber-500' },
-                    ].map((item) => {
-                      const pct = data.summary.org_adjusting > 0
-                        ? ((item.count / data.summary.org_adjusting) * 100).toFixed(1)
-                        : '0.0';
-                      return (
-                        <div key={item.label} className="flex flex-col gap-1">
-                          <div className="flex justify-between text-xs">
-                            <span>{item.label}</span>
-                            <span className="font-mono tabular-nums">
-                              {item.count.toLocaleString('ja-JP')}団体 ({pct}%)
-                            </span>
-                          </div>
-                          <div className="h-2.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-subtle)' }}>
-                            <div className={`h-full ${item.color}`} style={{ width: `${pct}%` }} />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="border-t pt-4" style={{ borderColor: 'var(--border-color)' }}>
-                  <h2 className="text-sm font-bold mb-1">最大乖離額帯別</h2>
-                  <p className="text-[11px] mb-3" style={{ color: 'var(--text-secondary)' }}>
-                    データ調整中団体の収入・支出における最大差額（絶対値）の分布
-                  </p>
-                  <div className="flex flex-col gap-2.5">
-                    {data.by_diff_bucket.map((b) => (
-                      <div key={b.label} className="flex flex-col gap-1">
+                <h2 className="text-sm font-bold mb-1">収支別 不一致内訳</h2>
+                <p className="text-[11px] mb-4" style={{ color: 'var(--text-secondary)' }}>
+                  データ調整中 {data.summary.org_adjusting.toLocaleString('ja-JP')} 団体における差異の発生箇所
+                </p>
+                <div className="flex flex-col gap-3">
+                  {[
+                    { label: '収入のみ不一致', count: data.by_mismatch_type.income_only, color: 'bg-sky-500' },
+                    { label: '支出のみ不一致', count: data.by_mismatch_type.expense_only, color: 'bg-rose-500' },
+                    { label: '収入・支出の両方不一致', count: data.by_mismatch_type.both, color: 'bg-amber-500' },
+                  ].map((item) => {
+                    const pct = data.summary.org_adjusting > 0
+                      ? ((item.count / data.summary.org_adjusting) * 100).toFixed(1)
+                      : '0.0';
+                    return (
+                      <div key={item.label} className="flex flex-col gap-1">
                         <div className="flex justify-between text-xs">
-                          <span>{b.label}</span>
+                          <span>{item.label}</span>
                           <span className="font-mono tabular-nums">
-                            {b.count.toLocaleString('ja-JP')}団体 ({b.share_rate.toFixed(1)}%)
+                            {item.count.toLocaleString('ja-JP')}団体 ({pct}%)
                           </span>
                         </div>
                         <div className="h-2.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-subtle)' }}>
-                          <div className="h-full bg-amber-500/85" style={{ width: `${b.share_rate.toFixed(1)}%` }} />
+                          <div className={`h-full ${item.color}`} style={{ width: `${pct}%` }} />
                         </div>
                       </div>
-                    ))}
-                  </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div
+                className="rounded-2xl border p-5 shadow-sm"
+                style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
+              >
+                <h2 className="text-sm font-bold mb-1">最大乖離額帯別</h2>
+                <p className="text-[11px] mb-4" style={{ color: 'var(--text-secondary)' }}>
+                  データ調整中団体の収入・支出における最大差額（絶対値）の分布
+                </p>
+                <div className="flex flex-col gap-3">
+                  {data.by_diff_bucket.map((b) => (
+                    <div key={b.label} className="flex flex-col gap-1">
+                      <div className="flex justify-between text-xs">
+                        <span>{b.label}</span>
+                        <span className="font-mono tabular-nums">
+                          {b.count.toLocaleString('ja-JP')}団体 ({b.share_rate.toFixed(1)}%)
+                        </span>
+                      </div>
+                      <div className="h-2.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-subtle)' }}>
+                        <div className="h-full bg-amber-500/85" style={{ width: `${b.share_rate.toFixed(1)}%` }} />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
 
-            {/* PDF Digitization Coverage by Jurisdiction (総務省・47都道府県) */}
-            {data.pdf_coverage && sortedPdfRows.length > 0 && (
-              <section
-                className="rounded-2xl border p-5 shadow-sm overflow-x-auto"
-                style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-                  <div>
-                    <h2 className="text-sm font-bold">
-                      PDFデータ化状況（{data.fiscal_year_label}・総務省および都道府県別）
-                    </h2>
-                    <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                      取得済み全PDFファイル {data.pdf_coverage.total_pdfs.toLocaleString('ja-JP')} 件のうち、データ化済み {data.pdf_coverage.digitized_pdfs.toLocaleString('ja-JP')} 件（{data.pdf_coverage.digitized_rate.toFixed(1)}%）
-                    </p>
-                  </div>
-                  <label className="inline-flex items-center gap-1.5 text-xs">
-                    <span style={{ color: 'var(--text-secondary)' }}>並び順:</span>
-                    <select
-                      value={pdfSort}
-                      onChange={(e) => setPdfSort(e.target.value as PdfSortMode)}
-                      className="px-2 py-1 rounded-lg border text-xs cursor-pointer"
-                      style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)', color: 'var(--text-primary)' }}
-                      aria-label="PDFデータ化状況の並び順"
-                    >
-                      <option value="code_asc">コード順（総務省・北→南）</option>
-                      <option value="rate_desc">データ化率 高い順</option>
-                      <option value="rate_asc">データ化率 低い順</option>
-                      <option value="total_desc">全PDF数 多い順</option>
-                    </select>
-                  </label>
-                </div>
-
-                <table className="w-full min-w-[520px] border-collapse">
-                  <thead>
-                    <tr className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                      <th className="py-1.5 pr-3 text-left font-medium">管轄（総務省・都道府県）</th>
-                      <th className="py-1.5 px-2 text-right font-medium">全PDF数</th>
-                      <th className="py-1.5 px-2 text-right font-medium">データ化済PDF数</th>
-                      <th className="py-1.5 pl-3 text-right font-medium">データ化率</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sortedPdfRows.map((row) => (
-                      <tr key={row.pref_code} className="border-t text-xs" style={{ borderColor: 'var(--border-color)' }}>
-                        <td className="py-2 pr-3 font-medium">
-                          {row.pref_name}
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums">
-                          {row.total_pdfs.toLocaleString('ja-JP')}
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums text-sky-400">
-                          {row.digitized_pdfs.toLocaleString('ja-JP')}
-                        </td>
-                        <td className="py-2 pl-3 w-52">
-                          <div className="flex items-center gap-2">
-                            <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-subtle)' }}>
-                              <div
-                                className="h-full bg-sky-500/85"
-                                style={{ width: `${Math.min(100, row.digitized_rate).toFixed(1)}%` }}
-                              />
-                            </div>
-                            <span className="w-12 text-right font-mono text-[11px] tabular-nums">
-                              {row.digitized_rate.toFixed(1)}%
-                            </span>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                    <tr className="border-t text-xs font-bold" style={{ borderColor: 'var(--border-color)' }}>
-                      <td className="py-2.5 pr-3">合計（総務省＋47都道府県）</td>
-                      <td className="py-2.5 px-2 text-right font-mono tabular-nums">
-                        {data.pdf_coverage.total_pdfs.toLocaleString('ja-JP')}
-                      </td>
-                      <td className="py-2.5 px-2 text-right font-mono tabular-nums text-sky-400">
-                        {data.pdf_coverage.digitized_pdfs.toLocaleString('ja-JP')}
-                      </td>
-                      <td className="py-2.5 pl-3 w-52">
-                        <div className="flex items-center gap-2">
-                          <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-subtle)' }}>
-                            <div
-                              className="h-full bg-sky-500"
-                              style={{ width: `${Math.min(100, data.pdf_coverage.digitized_rate).toFixed(1)}%` }}
-                            />
-                          </div>
-                          <span className="w-12 text-right font-mono text-[11px] tabular-nums">
-                            {data.pdf_coverage.digitized_rate.toFixed(1)}%
-                          </span>
-                        </div>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </section>
-            )}
+            {/* 3. 総務省および都道府県別 */}
+            <CoverageTable
+              title={`総務省および都道府県別（${data.fiscal_year_label}）`}
+              subtitle="総務省＋47都道府県の政治団体数ベースデータ化状況"
+              rows={sortedPrefRows}
+              totalRow={{ ...summary, key: 'pref_total', label: '合計（総務省＋47都道府県）' }}
+              headerRight={
+                <label className="inline-flex items-center gap-1.5 text-xs">
+                  <span style={{ color: 'var(--text-secondary)' }}>並び順:</span>
+                  <select
+                    value={prefSort}
+                    onChange={(e) => setPrefSort(e.target.value as PrefSortMode)}
+                    className="px-2 py-1 rounded-lg border text-xs cursor-pointer"
+                    style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)', color: 'var(--text-primary)' }}
+                    aria-label="総務省および都道府県別の並び順"
+                  >
+                    <option value="code_asc">コード順（総務省・北→南）</option>
+                    <option value="rate_desc">処理済率 高い順</option>
+                    <option value="rate_asc">処理済率 低い順</option>
+                    <option value="total_desc">総団体数 多い順</option>
+                  </select>
+                </label>
+              }
+            />
 
             {/* Methodology / Explanation Card */}
             <section
@@ -551,23 +491,23 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
             >
               <div className="flex items-center gap-2">
                 <Info className="w-4 h-4 text-blue-400 shrink-0" />
-                <h2 className="text-sm font-bold">「データ調整中」の定義と改善アプローチ</h2>
+                <h2 className="text-sm font-bold">「データ調整中」「対象外（0円）」の定義と改善アプローチ</h2>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                 <div>
                   <h3 className="font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>
-                    1. 判定基準
+                    1. 収支整合の判定基準
                   </h3>
                   <p>
-                    収支報告書「その2（収支の状況）」に記載された<strong>本年の収入額</strong>と収入内訳9項目の合計、および<strong>支出総額</strong>と経常経費・政治活動費の合計を比較し、1円以上の差異がある場合に「データ調整中」と表示しています。
+                    収支報告書「その2（収支の状況）」の<strong>本年の収入額</strong>と収入内訳9項目の合計、および<strong>支出総額</strong>と経常経費・政治活動費の合計を比較し、1円以上の差異がある場合に「データ調整中」と表示しています。
                   </p>
                 </div>
                 <div>
                   <h3 className="font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>
-                    2. 主な差異要因
+                    2. 対象外（0円）と処理済率
                   </h3>
                   <p>
-                    自治体公表 PDF のスキャン品質、手書き文字や縦書き・罫線の折り返しによる OCR 認識誤差、複数枚にまたがる報告書の様式差異などが主な原因です。
+                    収入・支出ともに0円の団体は資金フロー可視化の対象外としてスキップしています。処理済率は <strong>（データ化済 ＋ 対象外0円）÷ 総団体数</strong> で算出しています。
                   </p>
                 </div>
                 <div>
@@ -575,7 +515,7 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
                     3. 改善の進め方
                   </h3>
                   <p>
-                    推測による数値補完は行わず、①決定的パーサー・恒等式検算の改善、②原本 PDF 目視に基づく確定値補正の順に、政党本部・資金管理団体・国会議員関係政治団体から優先的に精度を向上させています。
+                    団体名は自治体ページのテキスト情報を採用し、収支金額は推測補完を行わず、①決定的パーサー・恒等式検算の改善、②原本 PDF 目視に基づく確定値補正の順に精度を向上させています。
                   </p>
                 </div>
               </div>

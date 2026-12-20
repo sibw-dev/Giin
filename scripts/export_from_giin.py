@@ -2939,6 +2939,69 @@ def build_data_quality_for_year(
                 'by_prefecture': by_pref,
             }
 
+    coverage_summary: Optional[Dict[str, Any]] = None
+    coverage_by_category: List[Dict[str, Any]] = []
+    coverage_by_attribute: List[Dict[str, Any]] = []
+    coverage_by_prefecture: List[Dict[str, Any]] = []
+    if _table_columns(conn, 'quality_org_coverage'):
+        qcov_rows = conn.execute(
+            """
+            SELECT dimension, dim_key, dim_label, total_orgs, matched_orgs,
+                   adjusting_orgs, zero_excluded_orgs, undigitized_orgs
+            FROM quality_org_coverage
+            WHERE fiscal_year = ?
+            ORDER BY dimension, sort_order, dim_key
+            """,
+            (fy,),
+        ).fetchall()
+        for qr in qcov_rows:
+            tot = int(qr['total_orgs'] or 0)
+            matched = int(qr['matched_orgs'] or 0)
+            adjusting = int(qr['adjusting_orgs'] or 0)
+            zero_ex = int(qr['zero_excluded_orgs'] or 0)
+            undig = int(qr['undigitized_orgs'] or 0)
+            digitized = matched + adjusting
+            processed = digitized + zero_ex
+            item = {
+                'key': str(qr['dim_key']),
+                'label': str(qr['dim_label']),
+                'total_orgs': tot,
+                'digitized_orgs': digitized,
+                'matched_orgs': matched,
+                'adjusting_orgs': adjusting,
+                'zero_excluded_orgs': zero_ex,
+                'undigitized_orgs': undig,
+                'processed_orgs': processed,
+                'processed_rate': _round_pct(processed, tot),
+            }
+            dim = str(qr['dimension'])
+            if dim == 'category':
+                coverage_by_category.append(item)
+            elif dim == 'attribute':
+                coverage_by_attribute.append(item)
+            elif dim == 'prefecture':
+                coverage_by_prefecture.append(item)
+        if coverage_by_category:
+            tot_all = sum(r['total_orgs'] for r in coverage_by_category)
+            m_all = sum(r['matched_orgs'] for r in coverage_by_category)
+            a_all = sum(r['adjusting_orgs'] for r in coverage_by_category)
+            z_all = sum(r['zero_excluded_orgs'] for r in coverage_by_category)
+            u_all = sum(r['undigitized_orgs'] for r in coverage_by_category)
+            d_all = m_all + a_all
+            p_all = d_all + z_all
+            coverage_summary = {
+                'key': 'all',
+                'label': '合計',
+                'total_orgs': tot_all,
+                'digitized_orgs': d_all,
+                'matched_orgs': m_all,
+                'adjusting_orgs': a_all,
+                'zero_excluded_orgs': z_all,
+                'undigitized_orgs': u_all,
+                'processed_orgs': p_all,
+                'processed_rate': _round_pct(p_all, tot_all),
+            }
+
     org_matched = org_total - org_adjusting
     return {
         'fiscal_year': fy,
@@ -2960,6 +3023,10 @@ def build_data_quality_for_year(
         'by_mismatch_type': mismatch_type,
         'by_diff_bucket': by_diff_bucket,
         'pdf_coverage': pdf_coverage,
+        'coverage_summary': coverage_summary,
+        'coverage_by_category': coverage_by_category,
+        'coverage_by_attribute': coverage_by_attribute,
+        'coverage_by_prefecture': coverage_by_prefecture,
     }
 
 
