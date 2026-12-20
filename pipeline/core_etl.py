@@ -1993,6 +1993,7 @@ def build_core(
                 rep_inc_cap = int(sr.get("income_current_year") or 0)
                 rep_exp_cap = int(sr.get("total_expense") or 0)
                 prev_inc_by_form: Dict[Tuple[int, str], Tuple[str, str, str, str, str, str]] = {}
+                prev_occ_by_form_page: Dict[Tuple[int, str, int], str] = {}
 
                 # Pre-index unique non-ditto (form_no, page_no, norm_addr) -> candidate info for row_index=0 ditto fallback
                 _inc_addr_buckets: Dict[Tuple[int, int, str], Dict[str, Tuple[str, str, str, str, str, str]]] = {}
@@ -2016,6 +2017,8 @@ def build_core(
                     eff_pref_in = pref_in
                     eff_raw_eid = raw_eid
                     eff_dtype_in = dtype_in
+                    occ_eff = occ_in
+                    p_no_cur = int(raw_row["page_no"]) if raw_row.get("page_no") is not None else -1
                     inc_prev_key = (form_no, dtype_in if form_no == 7 else "")
                     if _is_subtotal_leak_name(eff_base_nm):
                         stats["impossible_detail_lines_skipped"] += 1
@@ -2025,15 +2028,23 @@ def build_core(
                         if prev_i is None and form_no == 7 and (not dtype_in or dtype_in == "不明"):
                             prev_i = prev_inc_by_form.get((form_no, ""))
                         if prev_i is None:
-                            p_no_cur = int(raw_row["page_no"]) if raw_row.get("page_no") is not None else -1
                             ak_cur = _norm_ditto_addr_key(raw_addr)
                             if p_no_cur >= 0 and len(ak_cur) >= 5:
                                 prev_i = inc_same_page_unique_addr.get((form_no, p_no_cur, ak_cur))
                         if prev_i is not None:
-                            eff_base_nm, eff_raw_addr, eff_pref_in, eff_raw_eid, eff_dtype_in, _ = prev_i
+                            eff_base_nm, eff_raw_addr, eff_pref_in, eff_raw_eid, eff_dtype_in, prev_occ = prev_i
+                            if (not occ_eff or _is_ditto_token(occ_eff)) and prev_occ and not _is_ditto_token(prev_occ):
+                                occ_eff = prev_occ
                         else:
                             eff_base_nm = ""
                             eff_raw_eid = ""
+                    if _is_ditto_token(occ_eff):
+                        inherited_occ = ""
+                        if p_no_cur >= 0:
+                            inherited_occ = prev_occ_by_form_page.get((form_no, dtype_in if form_no == 7 else "", p_no_cur), "")
+                            if not inherited_occ and form_no == 7:
+                                inherited_occ = prev_occ_by_form_page.get((form_no, "", p_no_cur), "")
+                        occ_eff = inherited_occ
                     line_uid = keys.make_line_uid(uid, form_no, int(raw_row["id"]))
                     file_id = int(raw_row["file_id"]) if raw_row.get("file_id") is not None else None
                     donor_name = dnn.normalize_org_or_corp_name(eff_base_nm, donor_type=eff_dtype_in) or eff_base_nm
@@ -2057,13 +2068,13 @@ def build_core(
                         donor_name = f"その他の{cat_in}（相手先不明）"
                         dtype = "その他集約"
                         occ_raw_clean = ""
-                        occ_cat = "その他・不明"
+                        occ_cat = "不明"
                         donor_eid = ""
                         stats["synthetic_unknown_aggregates"] += 1
                     else:
                         is_other = 0
                         dtype = infer_donor_type(dtype_eff, eff_raw_eid, donor_name)
-                        occ_raw_clean = occ_in if dtype == "個人" else ""
+                        occ_raw_clean = occ_eff if dtype == "個人" else ""
                         occ_cat = pfdb.normalize_occupation(occ_raw_clean, dtype)
                         had_valid = bool(eff_raw_eid and is_valid_entity_id(eff_raw_eid) and eff_raw_eid in entity_idx.known_eids)
                         eclass = _infer_counterparty_entity_class(dtype, donor_name)
@@ -2080,6 +2091,10 @@ def build_core(
                         if not had_valid:
                             stats["counterparty_entities_allocated"] += 1
                         prev_inc_by_form[inc_prev_key] = (donor_name, eff_raw_addr, pref, donor_eid, dtype, occ_raw_clean)
+                        if dtype == "個人" and occ_raw_clean and not _is_ditto_token(occ_raw_clean) and p_no_cur >= 0:
+                            prev_occ_by_form_page[(form_no, dtype_in if form_no == 7 else "", p_no_cur)] = occ_raw_clean
+                            if form_no == 7:
+                                prev_occ_by_form_page[(form_no, "", p_no_cur)] = occ_raw_clean
 
                     tx_date = pfdb.normalize_and_validate_date(date_in)
                     off_addr = eff_raw_addr if (not is_other and dtype != "個人") else ""
