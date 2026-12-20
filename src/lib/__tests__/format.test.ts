@@ -8,9 +8,12 @@ import {
   getEdgeSize,
   getNodeTypeLabel,
   getNtaCorporateUrl,
+  hasOwnReportPdf,
   hasSubmittedReport,
   isPartyHqNode,
+  isSafeHttpUrl,
   isValidCorporateNumber,
+  shouldShowRowSourcePdfLink,
 } from '../format';
 
 describe('FundMesh formatting helpers', () => {
@@ -106,5 +109,82 @@ describe('FundMesh formatting helpers', () => {
     expect(getNtaCorporateUrl('U000000000002', 'corp')).toBeNull();
     expect(getNtaCorporateUrl('D000000004552', 'organization')).toBeNull();
     expect(getNtaCorporateUrl('7180001007771', 'organization')).toBeNull();
+  });
+
+  it('determines row-level source PDF link visibility accurately', () => {
+    expect(isSafeHttpUrl('https://example.com/a.pdf')).toBe(true);
+    expect(isSafeHttpUrl('http://example.com/a.pdf')).toBe(true);
+    expect(isSafeHttpUrl('javascript:alert(1)')).toBe(false);
+    expect(isSafeHttpUrl('')).toBe(false);
+
+    expect(hasOwnReportPdf({ has_report: 1 })).toBe(true);
+    expect(hasOwnReportPdf({ has_report: 0 })).toBe(false);
+    expect(hasOwnReportPdf({ has_report: undefined })).toBe(false);
+
+    const orgWithReport = {
+      has_report: 1,
+      source_pdf_url: 'https://example.com/self.pdf',
+      source_pdf_name: 'self.pdf',
+    };
+    expect(
+      shouldShowRowSourcePdfLink(orgWithReport, {
+        source_pdf_url: 'https://example.com/self.pdf',
+        source_pdf_name: 'self.pdf',
+      })
+    ).toBe(false);
+    expect(
+      shouldShowRowSourcePdfLink(orgWithReport, {
+        source_pdf_url: 'https://example.com/other.pdf',
+        source_pdf_name: 'other.pdf',
+      })
+    ).toBe(true);
+    expect(
+      shouldShowRowSourcePdfLink(orgWithReport, {
+        source_pdf_url: '',
+        source_pdf_name: 'other.pdf',
+      })
+    ).toBe(false);
+    expect(
+      shouldShowRowSourcePdfLink(orgWithReport, {
+        source_pdf_url: 'javascript:alert(1)',
+        source_pdf_name: 'other.pdf',
+      })
+    ).toBe(false);
+
+    const orgNameOnly = {
+      has_report: 1,
+      source_pdf_url: '',
+      source_pdf_name: 'self.pdf',
+    };
+    expect(
+      shouldShowRowSourcePdfLink(orgNameOnly, {
+        source_pdf_url: 'https://example.com/a.pdf',
+        source_pdf_name: 'self.pdf',
+      })
+    ).toBe(false);
+    expect(
+      shouldShowRowSourcePdfLink(orgNameOnly, {
+        source_pdf_url: 'https://example.com/b.pdf',
+        source_pdf_name: 'other.pdf',
+      })
+    ).toBe(true);
+
+    const corpNode = {
+      has_report: 0,
+      source_pdf_url: 'https://example.com/same.pdf',
+      source_pdf_name: 'same.pdf',
+    };
+    expect(
+      shouldShowRowSourcePdfLink(corpNode, {
+        source_pdf_url: 'https://example.com/same.pdf',
+        source_pdf_name: 'same.pdf',
+      })
+    ).toBe(true);
+    expect(
+      shouldShowRowSourcePdfLink(corpNode, {
+        source_pdf_url: '',
+        source_pdf_name: 'same.pdf',
+      })
+    ).toBe(false);
   });
 });

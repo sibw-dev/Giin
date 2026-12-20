@@ -12,11 +12,7 @@ import {
   partitionDetailEdges,
   updateOcrFeedbackStatus,
 } from '../lib/api';
-import { formatNodeSubline, formatYen, formatYenCompact, getEdgeTypeLabel, getNodeTypeLabel, getNtaCorporateUrl, getPartyFormalName, hasSubmittedReport, isPartyHqNode } from '../lib/format';
-
-function isSafeHttpUrl(url: string | undefined): url is string {
-  return Boolean(url && /^https?:\/\//i.test(url));
-}
+import { formatNodeSubline, formatYen, formatYenCompact, getEdgeTypeLabel, getNodeTypeLabel, getNtaCorporateUrl, getPartyFormalName, hasOwnReportPdf, hasSubmittedReport, isPartyHqNode, isSafeHttpUrl, shouldShowRowSourcePdfLink } from '../lib/format';
 
 interface DetailPopupProps {
   selectedNode: GraphNodeRow | null;
@@ -419,7 +415,7 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
         </div>
       )}
 
-      {selectedNode.source_pdf_name && (
+      {hasOwnReportPdf(selectedNode) && selectedNode.source_pdf_name && (
         <div className="flex items-center gap-1.5 text-[11px] opacity-85 mb-3 break-all">
           <FileText className="w-3.5 h-3.5 shrink-0" />
           <span>出典: </span>
@@ -703,24 +699,40 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
                 <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
                   {filteredIncoming.slice(0, incomingLimit).map((e) => {
                     const peer = getNodeById(e.source_id);
+                    const showPdfLink = shouldShowRowSourcePdfLink(selectedNode, e);
                     return (
-                      <button
+                      <div
                         key={e.edge_id}
-                        type="button"
                         onMouseEnter={() => onHoverPeer?.(e.source_id)}
                         onMouseLeave={() => onHoverPeer?.(null)}
-                        onClick={() => onFocusNode(e.source_id)}
-                        className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-blue-500/10 flex items-center justify-between gap-2 cursor-pointer"
+                        className="w-full rounded-lg hover:bg-blue-500/10 flex items-center gap-1 pr-1"
                         style={{ backgroundColor: 'var(--bg-subtle)' }}
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate">{peer ? peer.label : e.source_id}</div>
-                          {e.category && (
-                            <div className="text-[10px] opacity-65 truncate">{e.category}</div>
-                          )}
-                        </div>
-                        <span className="font-mono text-[11px] shrink-0">{formatYen(e.amount)}</span>
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => onFocusNode(e.source_id)}
+                          className="min-w-0 flex-1 text-left px-2 py-1.5 flex items-center justify-between gap-2 cursor-pointer"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate">{peer ? peer.label : e.source_id}</div>
+                            {e.category && (
+                              <div className="text-[10px] opacity-65 truncate">{e.category}</div>
+                            )}
+                          </div>
+                          <span className="font-mono text-[11px] shrink-0">{formatYen(e.amount)}</span>
+                        </button>
+                        {showPdfLink && (
+                          <a
+                            href={e.source_pdf_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label="出典PDFを開く"
+                            className="p-1 rounded text-sky-400/80 hover:text-sky-300 hover:bg-sky-500/10 shrink-0"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -925,24 +937,40 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
                 <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
                   {filteredOutgoing.slice(0, outgoingLimit).map((e) => {
                     const peer = getNodeById(e.target_id);
+                    const showPdfLink = shouldShowRowSourcePdfLink(selectedNode, e);
                     return (
-                      <button
+                      <div
                         key={e.edge_id}
-                        type="button"
                         onMouseEnter={() => onHoverPeer?.(e.target_id)}
                         onMouseLeave={() => onHoverPeer?.(null)}
-                        onClick={() => onFocusNode(e.target_id)}
-                        className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-rose-500/10 flex items-center justify-between gap-2 cursor-pointer"
+                        className="w-full rounded-lg hover:bg-rose-500/10 flex items-center gap-1 pr-1"
                         style={{ backgroundColor: 'var(--bg-subtle)' }}
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate">{peer ? peer.label : e.target_id}</div>
-                          {e.category && (
-                            <div className="text-[10px] opacity-65 truncate">{e.category}</div>
-                          )}
-                        </div>
-                        <span className="font-mono text-[11px] shrink-0">{formatYen(e.amount)}</span>
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => onFocusNode(e.target_id)}
+                          className="min-w-0 flex-1 text-left px-2 py-1.5 flex items-center justify-between gap-2 cursor-pointer"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate">{peer ? peer.label : e.target_id}</div>
+                            {e.category && (
+                              <div className="text-[10px] opacity-65 truncate">{e.category}</div>
+                            )}
+                          </div>
+                          <span className="font-mono text-[11px] shrink-0">{formatYen(e.amount)}</span>
+                        </button>
+                        {showPdfLink && (
+                          <a
+                            href={e.source_pdf_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label="出典PDFを開く"
+                            className="p-1 rounded text-sky-400/80 hover:text-sky-300 hover:bg-sky-500/10 shrink-0"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
                     );
                   })}
                 </div>

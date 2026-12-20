@@ -1,4 +1,4 @@
-import type { EdgeType, GraphNodeRow, NodeType } from '../types/graph';
+import type { EdgeType, GraphEdgeRow, GraphNodeRow, NodeType } from '../types/graph';
 
 export function formatYen(amount: number | null | undefined): string {
   const n = Number(amount) || 0;
@@ -176,4 +176,39 @@ export function getNtaCorporateUrl(
   const s = (nodeId || '').trim();
   if (!isValidCorporateNumber(s)) return null;
   return `https://www.houjin-bangou.nta.go.jp/henkorireki-johoto.html?selHouzinNo=${s}`;
+}
+
+export function isSafeHttpUrl(url: string | null | undefined): url is string {
+  return Boolean(url && /^https?:\/\//i.test(url.trim()));
+}
+
+/** 自身の収支報告書PDFを持つノードか判定する。 */
+export function hasOwnReportPdf(
+  node: Pick<GraphNodeRow, 'has_report'> | null | undefined
+): boolean {
+  return Boolean(node && Number(node.has_report) === 1);
+}
+
+/**
+ * 主な収入元・主な支出先の各行に出典PDFリンクを表示すべきか判定する。
+ * - 自身の報告書を持たないノード（法人・個人・政治家・未提出団体等）: 有効なURLがあれば全行表示
+ * - 自身の報告書を持つノード: 自団体の出典PDFと異なる行のみ表示
+ */
+export function shouldShowRowSourcePdfLink(
+  node: Pick<GraphNodeRow, 'has_report' | 'source_pdf_url' | 'source_pdf_name'>,
+  edge: Pick<GraphEdgeRow, 'source_pdf_url' | 'source_pdf_name'>
+): boolean {
+  const edgeUrl = (edge.source_pdf_url || '').trim();
+  if (!isSafeHttpUrl(edgeUrl)) return false;
+  if (!hasOwnReportPdf(node)) return true;
+
+  const nodeUrl = (node.source_pdf_url || '').trim();
+  if (nodeUrl) {
+    return edgeUrl !== nodeUrl;
+  }
+  const nodeName = (node.source_pdf_name || '').trim();
+  if (nodeName) {
+    return (edge.source_pdf_name || '').trim() !== nodeName;
+  }
+  return true;
 }
