@@ -248,7 +248,7 @@ export const DonorAnalyticsView: React.FC<DonorAnalyticsViewProps> = ({
 
   const renderRatioBars = (
     items: NonNullable<typeof stats>['occupations'],
-    maxRows: number,
+    maxRows: number | null,
     emptyMsg: string
   ) => {
     if (!stats || items.length === 0) {
@@ -258,14 +258,14 @@ export const DonorAnalyticsView: React.FC<DonorAnalyticsViewProps> = ({
     const sorted = isAmount
       ? [...items].sort((a, b) => (b.amount - a.amount) || (b.count - a.count) || a.name.localeCompare(b.name, 'ja'))
       : items;
-    const display = sorted.slice(0, maxRows);
+    const display = maxRows !== null ? sorted.slice(0, maxRows) : sorted;
     const valOf = (it: (typeof display)[number]) => (isAmount ? it.amount : it.count);
     const maxVal = Math.max(...display.map(valOf), 1);
     const top = display[0];
     const omitted = sorted.length > display.length ? ` / 全${sorted.length}区分中 上位${display.length}件表示` : '';
 
     return (
-      <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-[minmax(88px,130px)_1fr_auto] items-center gap-x-2.5 gap-y-2 text-xs">
         {display.map((item) => {
           const val = valOf(item);
           const pct = (isAmount ? item.amountRatio : item.ratio).toFixed(1);
@@ -281,7 +281,7 @@ export const DonorAnalyticsView: React.FC<DonorAnalyticsViewProps> = ({
             .join(', ')})`;
 
           return (
-            <div key={item.name} className="grid grid-cols-[minmax(88px,130px)_1fr_auto] items-center gap-2.5 text-xs">
+            <React.Fragment key={item.name}>
               <span className="truncate font-medium" title={item.name}>
                 {item.name}
               </span>
@@ -309,14 +309,17 @@ export const DonorAnalyticsView: React.FC<DonorAnalyticsViewProps> = ({
                   />
                 )}
               </div>
-              <span className="font-mono text-[11px] whitespace-nowrap tabular-nums">
+              <span className="font-mono text-[11px] whitespace-nowrap tabular-nums text-right">
                 <span className="font-semibold">{formattedVal}</span>
                 <span className="opacity-70 ml-1">({pct}%)</span>
               </span>
-            </div>
+            </React.Fragment>
           );
         })}
-        <div className="pt-1.5 mt-1 border-t text-[11px]" style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
+        <div
+          className="col-span-3 pt-1.5 mt-1 border-t text-[11px]"
+          style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
+        >
           最多: {top.name}（{isAmount ? formatYen(top.amount) : `${top.count.toLocaleString('ja-JP')}者`}・
           {(isAmount ? top.amountRatio : top.ratio).toFixed(1)}%）{omitted}
         </div>
@@ -610,7 +613,7 @@ export const DonorAnalyticsView: React.FC<DonorAnalyticsViewProps> = ({
             )}
 
             {/* Occupation & Prefecture Charts */}
-            <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
               <div
                 className="rounded-2xl border p-5 shadow-sm"
                 style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
@@ -618,7 +621,7 @@ export const DonorAnalyticsView: React.FC<DonorAnalyticsViewProps> = ({
                 <h2 className="text-sm font-bold mb-4">
                   {metricMode === 'amount' ? '職業の割合（金額ベース）' : '職業の割合（人数ベース）'}
                 </h2>
-                {renderRatioBars(stats.occupations, 12, '該当条件の寄附データがありません。')}
+                {renderRatioBars(stats.occupations, null, '該当条件の寄附データがありません。')}
               </div>
 
               <div
@@ -628,7 +631,7 @@ export const DonorAnalyticsView: React.FC<DonorAnalyticsViewProps> = ({
                 <h2 className="text-sm font-bold mb-4">
                   {metricMode === 'amount' ? '都道府県の割合（金額ベース）' : '都道府県の割合（人数ベース）'}
                 </h2>
-                {renderRatioBars(stats.prefectures, 20, '該当条件の都道府県データがありません。')}
+                {renderRatioBars(stats.prefectures, null, '該当条件の都道府県データがありません。')}
               </div>
             </section>
 
