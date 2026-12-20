@@ -273,6 +273,100 @@ def build_political_org_reconcile_key(text: Optional[str]) -> str:
 
 _BRANCH_SUFFIXES: Tuple[str, ...] = ("支部", "総支部", "支部連合会", "都道府県委員会", "地区委員会", "都委員会", "府委員会", "県委員会", "道委員会")
 
+_DIET_CANDIDATE_NOISE_CHARS_RE = re.compile(
+    r"^[\s\u3000氏名の比等長考モタ千任署種類公職公員関係政治団体主務依頼現候一―\-・\(\)（）\{\}「」【】、。,.:：ノ人目寺六夕正笑大差支数そよなっ侯各使職幣簿]+$"
+)
+_DIET_CANDIDATE_NOISE_SUBSTRINGS: Tuple[str, ...] = (
+    "名比の", "名氏の", "氏の", "名氏", "名等", "千名", "任名", "公職", "政治団体",
+    "関係政治", "種類", "の 等", "名 等", "氏 等", "名モ", "署名", "大体", "差支", "なってい",
+    "長名等", "寺名", "寺寺", "名名", "等等", "人目", "人間", "千匁", "千夕", "正夕",
+    "氏タ", "の ( 名", "の等", "等氏", "公議員", "主国務", "名傳", "権利益", "氏奉等",
+    "氏才コ等", "氏第等", "名玉", "姓)名)", "出費", "名 第二", "によるということである",
+)
+_LOCAL_OFFICE_KEYWORDS: Tuple[str, ...] = (
+    "知事", "市長", "区長", "町長", "村長",
+    "都道府県議会", "都議会", "道議会", "府議会", "県議会", "市議会", "区議会", "町議会", "村議会",
+)
+_FUND_MGMT_NOISE_CHARS_RE = re.compile(
+    r"^[\s\u3000氏名の比等者たし有無線圖区亡乙兼白老石都府県市町村受付番号届出指定期間一―\-・\(\)（）\{\}「」【】、。,.:：ノ]+$"
+)
+_FUND_MGMT_NOISE_SUBSTRINGS: Tuple[str, ...] = (
+    "者名", "名氏の者", "名比の者", "名戈の者", "名ちの者", "有の名", "有の比名",
+    "首の名", "名の名", "名比", "し者名", "し名", "住所", "受付", "審査", "確認",
+    "番号", "管理団体", "等理団体", "均宇", "均定", "選挙区名", "無圖", "区無",
+    "亡無", "乙無", "区兼", "老の氏", "白の氏", "氏白", "届出", "公職の種類",
+    "指定の有無", "指定の期間", "ノ都",
+)
+
+
+def is_noise_fund_mgmt_notifier_name(name: str) -> bool:
+    """表紙『資金管理団体の届出をした者の氏名』欄の印刷文字・罫線誤読ノイズを判定する。"""
+    t = unicodedata.normalize("NFKC", name or "").strip()
+    if not t:
+        return True
+    comp = re.sub(r"[\s\u3000]+", "", t)
+    if len(comp) <= 1 or comp in PREFECTURE_NAMES:
+        return True
+    if _FUND_MGMT_NOISE_CHARS_RE.match(t):
+        return True
+    if any(sub in comp for sub in _FUND_MGMT_NOISE_SUBSTRINGS):
+        return True
+    return False
+
+
+def is_noise_diet_candidate_name(name: str) -> bool:
+    """表紙『公職の候補者の氏名』欄の空欄印刷文字・罫線誤読ノイズを判定する。"""
+    t = unicodedata.normalize("NFKC", name or "").strip()
+    if not t:
+        return True
+    comp = re.sub(r"[\s\u3000]+", "", t)
+    if len(comp) <= 1 or comp == "指名":
+        return True
+    if _DIET_CANDIDATE_NOISE_CHARS_RE.match(t):
+        return True
+    if any(sub in t for sub in _DIET_CANDIDATE_NOISE_SUBSTRINGS):
+        return True
+    return False
+
+
+def _is_explicit_local_public_office(office: str) -> bool:
+    """公職の種類に地方公職のみが明示されており国政公職が含まれない場合に True を返す。"""
+    t = unicodedata.normalize("NFKC", office or "").strip()
+    if not t:
+        return False
+    if any(k in t for k in ("衆議", "参議", "国会")):
+        return False
+    return any(k in t for k in _LOCAL_OFFICE_KEYWORDS)
+
+
+def _has_valid_cover_diet_candidate(cover_row: Optional[Dict[str, Any]]) -> bool:
+    """表紙にノイズ除外後かつ明示的地方公職ではない有効な候補者氏名が記入されているかを判定する。"""
+    if not cover_row:
+        return False
+    top_office = str(cover_row.get("diet_public_office") or "")
+    if _is_explicit_local_public_office(top_office):
+        return False
+    top_name = str(cover_row.get("diet_candidate_name") or "").strip()
+    if top_name and not is_noise_diet_candidate_name(top_name):
+        return True
+    raw_json = str(cover_row.get("diet_candidates_json") or "").strip()
+    if raw_json:
+        try:
+            arr = json.loads(raw_json)
+        except Exception:
+            arr = None
+        if isinstance(arr, list):
+            for item in arr:
+                if isinstance(item, dict):
+                    nm = str(item.get("name") or "").strip()
+                    off = str(item.get("office") or "").strip()
+                else:
+                    nm = str(item or "").strip()
+                    off = ""
+                if nm and not is_noise_diet_candidate_name(nm) and not _is_explicit_local_public_office(off):
+                    return True
+    return False
+
 
 def infer_org_classification(
     cover_row: Optional[Dict[str, Any]],
@@ -288,6 +382,7 @@ def infer_org_classification(
     """
     from .mic_registry import CLAUSE_ORDER, merge_clause_strings, normalize_registry_name
 
+    _ = has_politician_link  # 後方互換引数（国会議員関係政治団体フラグは名簿・表紙根拠のみで判定）
     norm_name = normalize_registry_name(org_name)
 
     # 1. Clause merge (MIC registry + cover row)
@@ -312,50 +407,55 @@ def infer_org_classification(
     mic_clause = str(reg_diet_orgs.get(norm_name, "") or "") if norm_name in reg_diet_orgs else ""
     law_clause = merge_clause_strings(mic_clause, "・".join(cover_clauses))
 
-    # 2. Orthogonal attribute: 資金管理団体 (0 or 1)
-    is_fm = 0
-    if norm_name and (
-        norm_name in reg_fm_orgs
-        or int((reg_other_orgs.get(norm_name) or {}).get("is_fund_mgmt", 0)) == 1
-    ):
-        is_fm = 1
-    elif cover_row and (
-        cover_row.get("is_fund_mgmt_org") == 1
-        or bool(str(cover_row.get("fund_mgmt_notifier_name") or "").strip())
-    ):
-        is_fm = 1
-
-    # 3. Orthogonal attribute: 国会議員関係政治団体 (0 or 1)
-    has_cover_diet = bool(
-        cover_row
-        and (
-            cover_clauses
-            or str(cover_row.get("diet_candidate_name") or "").strip()
-            or str(cover_row.get("diet_candidates_json") or "").strip()
-        )
-    )
-    is_diet = 1 if (law_clause or (norm_name in reg_diet_orgs) or has_cover_diet or has_politician_link) else 0
-
-    # 4. MECE 4-way org_category (政党 / 政党の支部 / 政治資金団体 / その他の政治団体)
+    # 2. MECE 4-way org_category (政党 / 政党の支部 / 政治資金団体 / その他の政治団体)
     # Match reg_parties without stripping parenthetical distinguishers (prevents e.g. 日本保守党(石濱 哲信) -> 政党)
     exact_party_key = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", org_name or ""))
     if is_party_hq or (exact_party_key and exact_party_key in reg_parties):
-        return "政党", is_fm, is_diet, law_clause
-    if norm_name and norm_name in reg_fund_orgs:
-        return "政治資金団体", is_fm, is_diet, law_clause
+        org_cat = "政党"
+    elif norm_name and norm_name in reg_fund_orgs:
+        org_cat = "政治資金団体"
+    else:
+        in_mic_other = bool(norm_name and norm_name in reg_other_orgs)
+        if norm_name and norm_name in reg_branches:
+            org_cat = "政党の支部"
+        elif not in_mic_other:
+            comp = re.sub(r"\s+", "", unicodedata.normalize("NFKC", org_name or ""))
+            has_party_kw = any(kw in comp for _, kws in PARTY_MATCH_RULES for kw in kws)
+            if cover_row and cover_row.get("is_cat_party_branch") == 1:
+                org_cat = "政党の支部"
+            elif has_party_kw and (comp.endswith(_BRANCH_SUFFIXES) or ("支部" in comp and not comp.endswith(("後援会", "の会")))):
+                org_cat = "政党の支部"
+            else:
+                org_cat = "その他の政治団体"
+        else:
+            org_cat = "その他の政治団体"
 
-    in_mic_other = bool(norm_name and norm_name in reg_other_orgs)
-    if norm_name and norm_name in reg_branches:
-        return "政党の支部", is_fm, is_diet, law_clause
-    if not in_mic_other:
-        comp = re.sub(r"\s+", "", unicodedata.normalize("NFKC", org_name or ""))
-        has_party_kw = any(kw in comp for _, kws in PARTY_MATCH_RULES for kw in kws)
-        if cover_row and cover_row.get("is_cat_party_branch") == 1:
-            return "政党の支部", is_fm, is_diet, law_clause
-        if has_party_kw and (comp.endswith(_BRANCH_SUFFIXES) or ("支部" in comp and not comp.endswith(("後援会", "の会")))):
-            return "政党の支部", is_fm, is_diet, law_clause
+    # 3. Orthogonal attribute: 資金管理団体 (0 or 1)
+    # 政治資金規正法第19条第1項により、政党・政党の支部・政治資金団体は資金管理団体に該当しない
+    if org_cat in ("政党", "政党の支部", "政治資金団体"):
+        is_fm = 0
+    else:
+        in_mic_fm = bool(
+            norm_name
+            and (
+                norm_name in reg_fm_orgs
+                or int((reg_other_orgs.get(norm_name) or {}).get("is_fund_mgmt", 0)) == 1
+            )
+        )
+        has_valid_notifier = bool(
+            cover_row
+            and not is_noise_fund_mgmt_notifier_name(str(cover_row.get("fund_mgmt_notifier_name") or ""))
+        )
+        is_fm = 1 if (in_mic_fm or (cover_row and cover_row.get("is_fund_mgmt_org") == 1) or has_valid_notifier) else 0
 
-    return "その他の政治団体", is_fm, is_diet, law_clause
+    # 4. Orthogonal attribute: 国会議員関係政治団体 (0 or 1)
+    # 政党本部・政治資金団体は政治資金規正法第19条の7の国会議員関係政治団体には該当しない
+    if org_cat in ("政党", "政治資金団体"):
+        return org_cat, is_fm, 0, ""
+
+    has_cover_diet = bool(cover_clauses) or _has_valid_cover_diet_candidate(cover_row)
+    is_diet = 1 if (law_clause or (norm_name in reg_diet_orgs) or has_cover_diet) else 0
+    return org_cat, is_fm, is_diet, law_clause
 
 
 def infer_org_category_and_clause(

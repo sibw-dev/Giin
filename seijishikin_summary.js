@@ -9,7 +9,7 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-19T19:09:10+09:00",
+  "last_updated": "2026-12-20T10:41:47+09:00",
   "matched_member_count": 607,
   "matched_org_count": 1641,
   "by_member_id": {
@@ -1079,7 +1079,7 @@ window.SEIJISHIKIN_DATA = {
     },
     "037": {
       "total_income": 2278272,
-      "total_expenditure": 813,
+      "total_expenditure": 11,
       "org_count": 1,
       "orgs": [
         {
@@ -1087,7 +1087,7 @@ window.SEIJISHIKIN_DATA = {
           "pref_code": "26",
           "org_category": "その他の政治団体",
           "income": 2278272,
-          "expenditure": 813,
+          "expenditure": 11,
           "verified": "partial",
           "pdf_filename": "2025_京都府_泉健太後援会.pdf",
           "source_url": "https://www.pref.kyoto.jp/senkan/r8teikikouhyou/documents/7-k-3034.pdf"
@@ -4629,7 +4629,7 @@ window.SEIJISHIKIN_DATA = {
     },
     "155": {
       "total_income": 176159,
-      "total_expenditure": 88526,
+      "total_expenditure": 8526,
       "org_count": 1,
       "orgs": [
         {
@@ -4637,7 +4637,7 @@ window.SEIJISHIKIN_DATA = {
           "pref_code": "08",
           "org_category": "その他の政治団体",
           "income": 176159,
-          "expenditure": 88526,
+          "expenditure": 8526,
           "verified": "partial",
           "pdf_filename": "2025_茨城県_税理士による国光あやの後援会.pdf",
           "source_url": "https://www.pref.ibaraki.jp/somu/shichoson/senkyo/seijishikin_syushi_kohyo/r7_11release/documents/r7-622.pdf"
@@ -10051,7 +10051,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "その他の政治団体",
           "income": 481908,
           "expenditure": 60550,
-          "verified": "exact",
+          "verified": "partial",
           "pdf_filename": "2025_茨城県_税理士による葉梨康弘後援会.pdf",
           "source_url": "https://www.pref.ibaraki.jp/somu/shichoson/senkyo/seijishikin_syushi_kohyo/r7_11release/documents/r7-628.pdf"
         },
@@ -15174,8 +15174,8 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "530": {
-      "total_income": 115190052,
-      "total_expenditure": 77953799,
+      "total_income": 115119699,
+      "total_expenditure": 78053078,
       "org_count": 6,
       "orgs": [
         {
@@ -15232,8 +15232,8 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "税理士による片山さつき後援会",
           "pref_code": "34",
           "org_category": "その他の政治団体",
-          "income": 70353,
-          "expenditure": 11031,
+          "income": 0,
+          "expenditure": 110310,
           "verified": "partial",
           "pdf_filename": "2025_東京都_税理士による片山さつき後援会.pdf",
           "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/07teiki-se_032"
@@ -20184,7 +20184,7 @@ window.SEIJISHIKIN_DATA = {
     },
     "691": {
       "total_income": 2020140,
-      "total_expenditure": 2765816,
+      "total_expenditure": 2766424,
       "org_count": 20,
       "orgs": [
         {
@@ -20222,7 +20222,7 @@ window.SEIJISHIKIN_DATA = {
           "pref_code": "18",
           "org_category": "その他の政治団体",
           "income": 608,
-          "expenditure": 0,
+          "expenditure": 608,
           "verified": "partial",
           "pdf_filename": "2025_福井県_山崎正昭上中町後援会（ＰＤＦ形式 528キロバイト）.pdf",
           "source_url": "https://www.pref.fukui.lg.jp/doc/senkan/r7shuushi/sonota-ya_d/fil/542.pdf"
@@ -21191,7 +21191,7 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-19T19:09:10+09:00",
+      "last_updated": "2026-12-20T10:41:47+09:00",
       "matched_member_count": 607,
       "matched_org_count": 1641,
       "by_member_id": {
@@ -22261,7 +22261,7 @@ window.SEIJISHIKIN_DATA = {
         },
         "037": {
           "total_income": 2278272,
-          "total_expenditure": 813,
+          "total_expenditure": 11,
           "org_count": 1,
           "orgs": [
             {
@@ -22269,7 +22269,7 @@ window.SEIJISHIKIN_DATA = {
               "pref_code": "26",
               "org_category": "その他の政治団体",
               "income": 2278272,
-              "expenditure": 813,
+              "expenditure": 11,
               "verified": "partial",
               "pdf_filename": "2025_京都府_泉健太後援会.pdf",
               "source_url": "https://www.pref.kyoto.jp/senkan/r8teikikouhyou/documents/7-k-3034.pdf"
@@ -25811,7 +25811,7 @@ window.SEIJISHIKIN_DATA = {
         },
         "155": {
           "total_income": 176159,
-          "total_expenditure": 88526,
+          "total_expenditure": 8526,
           "org_count": 1,
           "orgs": [
             {
@@ -25819,7 +25819,7 @@ window.SEIJISHIKIN_DATA = {
               "pref_code": "08",
               "org_category": "その他の政治団体",
               "income": 176159,
-              "expenditure": 88526,
+              "expenditure": 8526,
               "verified": "partial",
               "pdf_filename": "2025_茨城県_税理士による国光あやの後援会.pdf",
               "source_url": "https://www.pref.ibaraki.jp/somu/shichoson/senkyo/seijishikin_syushi_kohyo/r7_11release/documents/r7-622.pdf"
@@ -31233,7 +31233,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "その他の政治団体",
               "income": 481908,
               "expenditure": 60550,
-              "verified": "exact",
+              "verified": "partial",
               "pdf_filename": "2025_茨城県_税理士による葉梨康弘後援会.pdf",
               "source_url": "https://www.pref.ibaraki.jp/somu/shichoson/senkyo/seijishikin_syushi_kohyo/r7_11release/documents/r7-628.pdf"
             },
@@ -36356,8 +36356,8 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "530": {
-          "total_income": 115190052,
-          "total_expenditure": 77953799,
+          "total_income": 115119699,
+          "total_expenditure": 78053078,
           "org_count": 6,
           "orgs": [
             {
@@ -36414,8 +36414,8 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "税理士による片山さつき後援会",
               "pref_code": "34",
               "org_category": "その他の政治団体",
-              "income": 70353,
-              "expenditure": 11031,
+              "income": 0,
+              "expenditure": 110310,
               "verified": "partial",
               "pdf_filename": "2025_東京都_税理士による片山さつき後援会.pdf",
               "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/07teiki-se_032"
@@ -41366,7 +41366,7 @@ window.SEIJISHIKIN_DATA = {
         },
         "691": {
           "total_income": 2020140,
-          "total_expenditure": 2765816,
+          "total_expenditure": 2766424,
           "org_count": 20,
           "orgs": [
             {
@@ -41404,7 +41404,7 @@ window.SEIJISHIKIN_DATA = {
               "pref_code": "18",
               "org_category": "その他の政治団体",
               "income": 608,
-              "expenditure": 0,
+              "expenditure": 608,
               "verified": "partial",
               "pdf_filename": "2025_福井県_山崎正昭上中町後援会（ＰＤＦ形式 528キロバイト）.pdf",
               "source_url": "https://www.pref.fukui.lg.jp/doc/senkan/r7shuushi/sonota-ya_d/fil/542.pdf"

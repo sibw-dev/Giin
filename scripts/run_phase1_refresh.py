@@ -62,6 +62,7 @@ _configure_utf8_stdio()
 from pipeline.io_utils import utc_now_iso as _utc_now
 from pipeline.paths import (
     get_default_abr_cache_db,
+    get_default_public_db,
     get_phase1_refresh_dir,
     get_private_data_dir,
 )

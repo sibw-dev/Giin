@@ -4,6 +4,7 @@ __pycache__/
 *.log
 *.tmp
 .env
+.env.*
 .venv
 .venv_npu/
 .ov_cache/
