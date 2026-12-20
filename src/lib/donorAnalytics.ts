@@ -34,6 +34,7 @@ export interface DonorAnalyticsResult {
   uniqueCount: number;
   totalAmount: number;
   avgAmount: number | null;
+  orgCount?: number;
   memberCount: number;
   partyOrder: string[];
   partyOrderByAmount: string[];
@@ -54,6 +55,7 @@ export interface DonorPartyComparisonItem {
   uniqueCount: number;
   totalAmount: number;
   avgAmount: number;
+  orgCount?: number;
   memberCount: number;
   typeCounts: Record<'個人' | '法人その他の団体' | '政治団体', number>;
   typeAmounts: Record<'個人' | '法人その他の団体' | '政治団体', number>;
@@ -369,6 +371,7 @@ function hydratePreaggBucket(
     uniqueCount: bucket.uniqueCount,
     totalAmount: bucket.totalAmount,
     avgAmount: bucket.avgAmount,
+    orgCount: bucket.orgCount,
     memberCount: bucket.memberCount,
     partyOrder: bucket.partyOrder ?? partyList,
     partyOrderByAmount: bucket.partyOrderByAmount ?? partyList,
@@ -416,6 +419,7 @@ export function selectPreaggPartyComparison(
       uniqueCount: b.uniqueCount,
       totalAmount: b.totalAmount,
       avgAmount: b.avgAmount,
+      orgCount: b.orgCount,
       memberCount: b.memberCount,
       typeCounts: b.typeCounts,
       typeAmounts: b.typeAmounts,

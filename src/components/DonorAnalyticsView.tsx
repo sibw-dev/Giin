@@ -405,7 +405,7 @@ export const DonorAnalyticsView: React.FC<DonorAnalyticsViewProps> = ({
             <div>
               <h1 className="text-xl font-bold tracking-tight">政治資金 寄附者分析</h1>
               <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                ※ {data?.fiscal_year_label ? `${data.fiscal_year_label}分` : fiscalYear} 政治資金収支報告書（その7 寄附の内訳）より、国会議員に紐づく政治団体への寄附を集計しています。
+                ※ {data?.fiscal_year_label ? `${data.fiscal_year_label}分` : fiscalYear} 政治資金収支報告書（その7 寄附の内訳）より、政党・政党の支部・政治資金団体・国会議員関係政治団体への寄附を集計しています（「政治家ごと」選択時は政党本部を除いた議員関係団体のみ）。
                 {data?.privacy_note || '個人情報保護のため、詳細住所・寄附者氏名は公開データに含めず、都道府県と職業区分のみで集計しています。'}
               </p>
             </div>
@@ -474,7 +474,7 @@ export const DonorAnalyticsView: React.FC<DonorAnalyticsViewProps> = ({
               className="px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer"
               style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)', color: 'var(--text-primary)' }}
             >
-              <option value="all">政治家全体</option>
+              <option value="all">全体（政党・支部・政治資金団体・国会議員関係団体）</option>
               <option value="party">政党（会派）ごと</option>
               <option value="member">政治家ごと</option>
             </select>
@@ -492,7 +492,7 @@ export const DonorAnalyticsView: React.FC<DonorAnalyticsViewProps> = ({
               className="px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer disabled:opacity-60"
               style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)', color: 'var(--text-primary)' }}
             >
-              {scopeType === 'all' && <option value="all">全体（全政党・全議員）</option>}
+              {scopeType === 'all' && <option value="all">全体（全政党・支部・政治資金団体・国会議員関係団体）</option>}
               {scopeType === 'party' &&
                 partyOptions.map((p) => (
                   <option key={p} value={p}>
@@ -582,7 +582,7 @@ export const DonorAnalyticsView: React.FC<DonorAnalyticsViewProps> = ({
                 { label: '寄附者数（ユニーク）', value: `${stats.uniqueCount.toLocaleString('ja-JP')}者` },
                 { label: '寄附総額', value: stats.uniqueCount > 0 ? formatYen(stats.totalAmount) : '-' },
                 { label: '平均寄附額（1者あたり）', value: stats.avgAmount !== null ? formatYen(stats.avgAmount) : '-' },
-                { label: '対象議員数', value: `${stats.memberCount.toLocaleString('ja-JP')}名` },
+                { label: '対象団体数', value: `${(stats.orgCount ?? stats.memberCount).toLocaleString('ja-JP')}団体` },
               ].map((kpi) => (
                 <div
                   key={kpi.label}
@@ -730,8 +730,9 @@ export const DonorAnalyticsView: React.FC<DonorAnalyticsViewProps> = ({
                             <span
                               className="px-2 py-0.5 rounded-full text-[10px] font-medium"
                               style={{ backgroundColor: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}
+                              title={item.memberCount > 0 ? `紐づく国会議員: ${item.memberCount}名` : undefined}
                             >
-                              {item.memberCount}名
+                              {(item.orgCount ?? item.memberCount).toLocaleString('ja-JP')}団体
                             </span>
                             {pNodeId && (
                               <button

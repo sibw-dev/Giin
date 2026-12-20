@@ -2222,42 +2222,87 @@ def build_donor_analytics_for_year(
     ).fetchone()
     fy_label = str(fy_row['fiscal_year_label']).strip() if fy_row else fy
 
-    # Aggregate itemized Form 7 / income lines linked to Diet members (mirrors Giin export_donors_js)
+    # Primary party resolution per organization (zero double-counting across parties)
+    org_party_map: Dict[str, str] = {}
+    if _table_columns(conn, 'org_party_links'):
+        for row_pl in conn.execute(
+            """
+            SELECT opl.org_unique_entity_id, pt.party_name
+            FROM org_party_links opl
+            JOIN parties pt ON pt.unique_entity_id = opl.party_unique_entity_id
+            WHERE COALESCE(pt.party_name, '') != ''
+            """
+        ).fetchall():
+            oid = str(row_pl['org_unique_entity_id'] or '').strip()
+            pname = str(row_pl['party_name'] or '').strip()
+            if oid and pname and oid not in org_party_map:
+                org_party_map[oid] = pname
+
+    org_members_map: Dict[str, List[Tuple[str, str]]] = defaultdict(list)
+    if _table_columns(conn, 'org_politician_links'):
+        for row_mp in conn.execute(
+            """
+            SELECT DISTINCT opl.org_unique_entity_id, o.org_category, p.diet_member_id, p.party
+            FROM org_politician_links opl
+            JOIN organizations o ON o.unique_entity_id = opl.org_unique_entity_id
+            JOIN politicians p ON p.unique_entity_id = opl.politician_unique_entity_id
+            WHERE (opl.fiscal_year = ? OR opl.fiscal_year = '')
+              AND COALESCE(p.diet_member_id, '') != ''
+            """,
+            (fy,),
+        ).fetchall():
+            oid = str(row_mp['org_unique_entity_id'] or '').strip()
+            ocat = str(row_mp['org_category'] or '').strip()
+            mid = str(row_mp['diet_member_id'] or '').strip()
+            mparty = str(row_mp['party'] or '').strip()
+            if oid and mparty and oid not in org_party_map:
+                org_party_map[oid] = mparty
+            # Exclude party HQ (org_category == '政党') from individual politician attribution
+            if oid and mid and ocat != '政党':
+                org_members_map[oid].append((mid, mparty))
+
+    # Expanded party-wide donor scope:
+    # 政党, 政党の支部, 政治資金団体, and 国会議員関係政治団体 (is_diet_member_related_org = 1)
+    org_cols = _table_columns(conn, 'organizations')
+    if 'is_diet_member_related_org' in org_cols:
+        scope_clause = "(o.org_category IN ('政党', '政党の支部', '政治資金団体') OR o.is_diet_member_related_org = 1)"
+    else:
+        scope_clause = "o.org_category IN ('政党', '政党の支部', '政治資金団体')"
+
     rows = conn.execute(
-        """
+        f"""
         SELECT
             l.donor_unique_entity_id AS donor_uid,
             l.donor_type,
             MAX(l.payer_prefecture) AS prefecture,
             MAX(l.occupation_category) AS occupation_category,
-            p.diet_member_id,
-            p.party,
+            o.unique_entity_id AS org_uid,
             SUM(l.amount) AS total_amount,
             COUNT(*) AS gift_count
         FROM income_lines l
         JOIN reports r ON r.report_uid = l.report_uid
         JOIN organizations o ON o.unique_entity_id = r.org_unique_entity_id
-        JOIN org_politician_links opl
-          ON opl.org_unique_entity_id = o.unique_entity_id
-         AND (opl.fiscal_year = r.fiscal_year OR opl.fiscal_year = '')
-        JOIN politicians p ON p.unique_entity_id = opl.politician_unique_entity_id
         WHERE r.fiscal_year = ?
           AND l.is_other_aggregate = 0
           AND l.donor_unique_entity_id != ''
-          AND COALESCE(p.diet_member_id, '') != ''
           AND l.amount > 0
-        GROUP BY l.donor_unique_entity_id, l.donor_type, p.diet_member_id, p.party
+          AND {scope_clause}
+        GROUP BY l.donor_unique_entity_id, l.donor_type, o.unique_entity_id
         ORDER BY total_amount DESC, donor_uid ASC
         """,
         (fy,),
     ).fetchall()
 
     by_donor: Dict[str, Dict[str, Any]] = {}
+    all_scope_orgs: set = set()
     for r in rows:
         duid = str(r['donor_uid'])
         dtype = str(r['donor_type'] or '個人').strip() or '個人'
         pref = str(r['prefecture'] or '').strip()
         occ = str(r['occupation_category'] or '').strip()
+        oid = str(r['org_uid'] or '').strip()
+        if oid:
+            all_scope_orgs.add(oid)
         entry = by_donor.get(duid)
         if entry is None:
             entry = {
@@ -2272,8 +2317,8 @@ def build_donor_analytics_for_year(
         amt = int(r['total_amount'] or 0)
         entry['total'] += amt
         entry['gifts'].append({
-            'mid': str(r['diet_member_id']).strip(),
-            'party': str(r['party'] or '').strip(),
+            'oid': oid,
+            'party': org_party_map.get(oid) or '無所属',
             'amt': amt,
             'cnt': int(r['gift_count'] or 1),
         })
@@ -2292,7 +2337,6 @@ def build_donor_analytics_for_year(
         '熊本県', '大分県', '宮崎県', '鹿児島県', '沖縄県', '全国', '総務省', '海外', '日本国外', '不明',
     )
     pref_rank = {name: idx for idx, name in enumerate(PREFECTURE_ORDER)}
-    member_party_map = {m['id']: m['party'] for m in members_meta if m.get('id')}
 
     def _norm_pref(raw_pref: str) -> str:
         t = (raw_pref or '').strip()
@@ -2310,6 +2354,7 @@ def build_donor_analytics_for_year(
         return {
             'uniqueCount': 0,
             'totalAmount': 0,
+            'orgIds': set(),
             'memberIds': set(),
             'overallPartyCounts': defaultdict(int),
             'overallPartyAmounts': defaultdict(int),
@@ -2320,6 +2365,7 @@ def build_donor_analytics_for_year(
     def _add_to_bucket(
         b: Dict[str, Any],
         matched_amt: int,
+        oids: set,
         mids: set,
         donor_party_amt: Dict[str, int],
         occ_key: str,
@@ -2328,6 +2374,7 @@ def build_donor_analytics_for_year(
     ) -> None:
         b['uniqueCount'] += 1
         b['totalAmount'] += matched_amt
+        b['orgIds'].update(oids)
         b['memberIds'].update(mids)
         if include_party_breakdown:
             primary_party = sorted(donor_party_amt.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
@@ -2395,6 +2442,7 @@ def build_donor_analytics_for_year(
             'uniqueCount': u,
             'totalAmount': tot,
             'avgAmount': avg,
+            'orgCount': len(b['orgIds']),
             'memberCount': len(b['memberIds']),
             'occupations': _fmt_list(b['occMap'], False),
             'prefectures': _fmt_list(b['prefMap'], True),
@@ -2424,30 +2472,35 @@ def build_donor_analytics_for_year(
         gifts = d['gifts']
 
         donor_total = 0
+        donor_oids: set = set()
         donor_mids: set = set()
         per_party_amt: Dict[str, int] = defaultdict(int)
+        per_party_oids: Dict[str, set] = defaultdict(set)
         per_party_mids: Dict[str, set] = defaultdict(set)
         per_member_amt: Dict[str, int] = defaultdict(int)
+        per_member_oids: Dict[str, set] = defaultdict(set)
         per_member_party: Dict[str, str] = {}
 
         for g in gifts:
-            mid = str(g['mid'] or '')
+            oid = str(g['oid'] or '')
             amt = int(g['amt'] or 0)
             if amt <= 0:
                 continue
-            pname = member_party_map.get(mid) or g['party'] or ''
-            if pname:
-                party_counts[pname] += 1
-            if mid:
+            pkey = g['party'] or '無所属'
+            party_counts[pkey] += 1
+            donor_total += amt
+            if oid:
+                donor_oids.add(oid)
+                per_party_oids[pkey].add(oid)
+            per_party_amt[pkey] += amt
+            for mid, mparty in org_members_map.get(oid, ()):
                 member_ids_with_donors_set.add(mid)
                 donor_mids.add(mid)
-                per_member_amt[mid] += amt
-                per_member_party[mid] = pname or '不明'
-            pkey = pname or '不明'
-            donor_total += amt
-            per_party_amt[pkey] += amt
-            if mid:
                 per_party_mids[pkey].add(mid)
+                per_member_amt[mid] += amt
+                if oid:
+                    per_member_oids[mid].add(oid)
+                per_member_party[mid] = mparty or pkey
 
         if donor_total <= 0:
             continue
@@ -2455,10 +2508,19 @@ def build_donor_analytics_for_year(
         applicable_types = ('all', dtype) if dtype in ('個人', '法人その他の団体', '政治団体') else ('all',)
 
         for dt in applicable_types:
-            _add_to_bucket(overall_buckets[dt], donor_total, donor_mids, per_party_amt, occ_key, pref_key, True)
+            _add_to_bucket(
+                overall_buckets[dt], donor_total, donor_oids, donor_mids, per_party_amt, occ_key, pref_key, True
+            )
             for pkey, pamt in per_party_amt.items():
                 _add_to_bucket(
-                    party_buckets[pkey][dt], pamt, per_party_mids[pkey], {pkey: pamt}, occ_key, pref_key, False
+                    party_buckets[pkey][dt],
+                    pamt,
+                    per_party_oids[pkey],
+                    per_party_mids[pkey],
+                    {pkey: pamt},
+                    occ_key,
+                    pref_key,
+                    False,
                 )
                 pcb_map = pc_buckets[dt]
                 pcb = pcb_map.get(pkey)
@@ -2467,6 +2529,7 @@ def build_donor_analytics_for_year(
                         'party': pkey,
                         'uniqueCount': 0,
                         'totalAmount': 0,
+                        'orgIds': set(),
                         'memberIds': set(),
                         'typeCounts': {'個人': 0, '法人その他の団体': 0, '政治団体': 0},
                         'typeAmounts': {'個人': 0, '法人その他の団体': 0, '政治団体': 0},
@@ -2476,6 +2539,7 @@ def build_donor_analytics_for_year(
                     pcb_map[pkey] = pcb
                 pcb['uniqueCount'] += 1
                 pcb['totalAmount'] += pamt
+                pcb['orgIds'].update(per_party_oids[pkey])
                 pcb['memberIds'].update(per_party_mids[pkey])
                 tk = dtype if dtype in ('個人', '法人その他の団体', '政治団体') else '法人その他の団体'
                 pcb['typeCounts'][tk] += 1
@@ -2496,7 +2560,14 @@ def build_donor_analytics_for_year(
             for mid, mamt in per_member_amt.items():
                 mp = per_member_party[mid]
                 _add_to_bucket(
-                    member_buckets[mid][dt], mamt, {mid}, {mp: mamt}, occ_key, pref_key, False
+                    member_buckets[mid][dt],
+                    mamt,
+                    per_member_oids[mid],
+                    {mid},
+                    {mp: mamt},
+                    occ_key,
+                    pref_key,
+                    False,
                 )
 
     def _top3_list(raw_map: Dict[str, Dict[str, int]], denom: int, by_amount: bool) -> List[Dict[str, Any]]:
@@ -2541,6 +2612,7 @@ def build_donor_analytics_for_year(
                 'uniqueCount': u,
                 'totalAmount': tot,
                 'avgAmount': round(tot / u),
+                'orgCount': len(pcb['orgIds']),
                 'memberCount': len(pcb['memberIds']),
                 'typeCounts': pcb['typeCounts'],
                 'typeAmounts': pcb['typeAmounts'],
@@ -2558,6 +2630,7 @@ def build_donor_analytics_for_year(
         'fiscal_year_label': fy_label,
         'anonymize_individuals': bool(anonymize_individuals),
         'donor_count': len(donors_list),
+        'org_count': len(all_scope_orgs),
         'gift_row_count': len(rows),
         'privacy_note': '個人情報保護のため、詳細住所・寄附者氏名は公開データに含めず、都道府県と職業区分のみで集計しています。',
         'parties': parties_meta,

@@ -1819,6 +1819,11 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
                 politician_unique_entity_id TEXT NOT NULL,
                 fiscal_year TEXT NOT NULL
             );
+            CREATE TABLE org_party_links (
+                org_unique_entity_id TEXT NOT NULL,
+                party_unique_entity_id TEXT NOT NULL,
+                is_headquarters INTEGER NOT NULL DEFAULT 0
+            );
             CREATE TABLE reports (
                 report_uid INTEGER PRIMARY KEY,
                 org_unique_entity_id TEXT NOT NULL,
@@ -1878,6 +1883,13 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
             (UID_ORG_1, UID_POL_10, 'R7'),
         )
         conn.executemany(
+            'INSERT INTO org_party_links VALUES (?, ?, ?)',
+            [
+                (UID_ORG_2, UID_PARTY_JIMIN, 1),
+                (UID_ORG_4, UID_PARTY_JIMIN, 0),
+            ],
+        )
+        conn.executemany(
             'INSERT INTO reports VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [
                 # Exact match (both 0 diff)
@@ -1893,9 +1905,16 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
         conn.executemany(
             'INSERT INTO income_lines VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [
+                # Branch org (linked to member 001 -> included in overall/party/member)
                 ('L1', 1, UID_INDIV_OVER1M, '個人', '秘密 氏名', '東京都', '会社役員', 1_500_000, 0),
                 ('L2', 1, UID_CORP_FUNDER, '法人その他の団体', '株式会社テスト', '大阪府', '法人', 500_000, 0),
                 ('L3', 1, 'P_OTHER', '個人', 'その他', '', '', 100_000, 1),
+                # Party HQ without org_politician_links -> included in overall/party, NOT in by_member
+                ('L4', 2, UID_CORP_FUNDER, '法人その他の団体', '株式会社テスト', '大阪府', '法人', 2_000_000, 0),
+                # Non-Diet-related その他の政治団体 -> MUST be excluded from all scopes
+                ('L5', 3, UID_INDIV_UNDER1M, '個人', '対象外 太郎', '東京都', '会社員', 999_999, 0),
+                # Political fund org (政治資金団体) -> included via org_party_links
+                ('L6', 4, UID_POLORG_FUNDER, '政治団体', 'テスト連盟', '東京都', '政治団体', 300_000, 0),
             ],
         )
         return conn
@@ -1911,20 +1930,28 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
 
         self.assertEqual(payload['schema_version'], 'preagg-v1')
         self.assertNotIn('donors', payload)
-        self.assertEqual(payload['donor_count'], 2)
-        self.assertEqual(payload['gift_row_count'], 2)
+        # 3 unique donors across org1 (branch), org2 (party HQ), org4 (political fund org); org3 excluded
+        self.assertEqual(payload['donor_count'], 3)
+        self.assertEqual(payload['org_count'], 3)
         serialized = json.dumps(payload, ensure_ascii=False)
         self.assertNotIn('秘密 氏名', serialized)
+        self.assertNotIn('対象外 太郎', serialized)
         self.assertNotIn('payer_name', serialized)
         self.assertNotIn('full_address', serialized)
 
-        self.assertEqual(payload['overall']['all']['uniqueCount'], 2)
-        self.assertEqual(payload['overall']['all']['totalAmount'], 2_000_000)
+        self.assertEqual(payload['overall']['all']['uniqueCount'], 3)
+        self.assertEqual(payload['overall']['all']['orgCount'], 3)
+        self.assertEqual(payload['overall']['all']['totalAmount'], 4_300_000)
         self.assertEqual(payload['overall']['個人']['uniqueCount'], 1)
-        self.assertEqual(payload['by_party']['自民']['all']['uniqueCount'], 2)
+        self.assertEqual(payload['by_party']['自民']['all']['uniqueCount'], 3)
+        self.assertEqual(payload['by_party']['自民']['all']['orgCount'], 3)
+        self.assertEqual(payload['by_party']['自民']['all']['totalAmount'], 4_300_000)
+        # Member 001 gets only branch org (L1 + L2 = 2,000,000), NOT party HQ (L4)
+        self.assertEqual(payload['by_member']['001']['all']['totalAmount'], 2_000_000)
         self.assertEqual(payload['by_member']['001']['個人']['totalAmount'], 1_500_000)
         self.assertEqual(len(payload['party_comparison']['all']), 1)
         self.assertEqual(payload['party_comparison']['all'][0]['party'], '自民')
+        self.assertEqual(payload['party_comparison']['all'][0]['orgCount'], 3)
 
         party_map = {p['name']: p for p in payload['parties']}
         self.assertEqual(party_map['自民']['node_id'], UID_PARTY_JIMIN)
