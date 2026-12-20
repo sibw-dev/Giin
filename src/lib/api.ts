@@ -1,4 +1,6 @@
 import type {
+  DataQualityPayload,
+  DonorAnalyticsPayload,
   FeedbackIssueType,
   FeedbackStatus,
   GraphEdgeRow,
@@ -81,6 +83,41 @@ export async function fetchMeta(): Promise<MetaResponse> {
   const res = await fetch('/api/meta');
   if (!res.ok) throw new Error(`メタデータ取得に失敗しました (${res.status})`);
   return res.json();
+}
+
+const donorAnalyticsCache = new Map<string, DonorAnalyticsPayload>();
+const dataQualityCache = new Map<string, DataQualityPayload>();
+
+export async function fetchDonorAnalytics(
+  fiscalYear: string,
+  signal?: AbortSignal
+): Promise<DonorAnalyticsPayload> {
+  const cached = donorAnalyticsCache.get(fiscalYear);
+  if (cached) return cached;
+
+  const url = `/data/donor_analytics_${encodeURIComponent(fiscalYear)}.json`;
+  const payload = await fetchStaticJson<DonorAnalyticsPayload>(url, signal);
+  if (!payload || !Array.isArray(payload.donors)) {
+    throw new Error(`寄附者分析データ (${url}) の取得に失敗しました`);
+  }
+  donorAnalyticsCache.set(fiscalYear, payload);
+  return payload;
+}
+
+export async function fetchDataQuality(
+  fiscalYear: string,
+  signal?: AbortSignal
+): Promise<DataQualityPayload> {
+  const cached = dataQualityCache.get(fiscalYear);
+  if (cached) return cached;
+
+  const url = `/data/data_quality_${encodeURIComponent(fiscalYear)}.json`;
+  const payload = await fetchStaticJson<DataQualityPayload>(url, signal);
+  if (!payload || !payload.summary) {
+    throw new Error(`データ品質データ (${url}) の取得に失敗しました`);
+  }
+  dataQualityCache.set(fiscalYear, payload);
+  return payload;
 }
 
 export async function fetchOverviewGraph(

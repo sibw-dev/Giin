@@ -86,6 +86,21 @@ def verify_public_assets_dir(data_dir: str) -> Dict[str, Any]:
             if non_anonymized:
                 break
 
+            base_name = os.path.basename(rel_name)
+            if base_name.startswith('donor_analytics_') and isinstance(payload, dict):
+                donors = payload.get('donors')
+                if isinstance(donors, list):
+                    forbidden_keys = ('n', 'payer_name', 'full_address')
+                    for d in donors:
+                        if isinstance(d, dict):
+                            leaked = [k for k in forbidden_keys if k in d]
+                            if leaked:
+                                non_anonymized.append(f'{rel_name}: donor contains forbidden keys {leaked}')
+                                if len(non_anonymized) >= 10:
+                                    break
+                if non_anonymized:
+                    break
+
     if non_anonymized:
         raise ValueError(
             f'Refusing public deploy: found non-anonymized individual labels: {non_anonymized}'

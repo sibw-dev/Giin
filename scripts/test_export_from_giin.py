@@ -1706,6 +1706,265 @@ class LocalFeedbackAndSafetyTest(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_party_bands_and_unaffiliated_are_strictly_disjoint(self):
+        nodes = {
+            'P_JIMIN': {
+                'node_id': 'P_JIMIN', 'node_type': 'party', 'label': '自由民主党',
+                'party_name': '自民', 'color': '#D32F2F', 'total_in': 100, 'total_out': 100,
+                'total_volume': 200_000_000, 'lod_tier': 1, 'size': 40.0, 'x': 0.0, 'y': 0.0,
+            },
+            'P_ISHIN': {
+                'node_id': 'P_ISHIN', 'node_type': 'party', 'label': '日本維新の会',
+                'party_name': '維新', 'color': '#6FBA2C', 'total_in': 100, 'total_out': 100,
+                'total_volume': 100_000_000, 'lod_tier': 1, 'size': 36.0, 'x': 0.0, 'y': 0.0,
+            },
+            'P_CHUDO': {
+                'node_id': 'P_CHUDO', 'node_type': 'party', 'label': '中道改革連合',
+                'party_name': '中道', 'color': '#607D8B', 'total_in': 100, 'total_out': 100,
+                'total_volume': 50_000_000, 'lod_tier': 1, 'size': 32.0, 'x': 0.0, 'y': 0.0,
+            },
+            'M_SHIGETOKU': {
+                'node_id': 'M_SHIGETOKU', 'node_type': 'politician', 'label': '重徳 和彦',
+                'party_name': '中道', 'color': '#607D8B', 'total_in': 1000, 'total_out': 1000,
+                'total_volume': 2_000_000, 'lod_tier': 1, 'size': 16.0, 'x': 0.0, 'y': 0.0,
+            },
+        }
+        # Add Tier 1-2 orgs for 自民 & 維新 & 中道, plus 120 Tier-3 unaffiliated orgs
+        for i in range(15):
+            oid = f'O_JIMIN_{i}'
+            nodes[oid] = {
+                'node_id': oid, 'node_type': 'organization', 'label': oid,
+                'party_name': '自民', 'color': '#D32F2F', 'total_in': 500_000, 'total_out': 500_000,
+                'total_volume': 1_000_000, 'lod_tier': 2, 'size': 15.0, 'x': 0.0, 'y': 0.0,
+            }
+        for i in range(12):
+            oid = f'O_ISHIN_{i}'
+            nodes[oid] = {
+                'node_id': oid, 'node_type': 'organization', 'label': oid,
+                'party_name': '維新', 'color': '#6FBA2C', 'total_in': 500_000, 'total_out': 500_000,
+                'total_volume': 1_000_000, 'lod_tier': 2, 'size': 15.0, 'x': 0.0, 'y': 0.0,
+            }
+        for i in range(8):
+            oid = f'O_CHUDO_{i}'
+            nodes[oid] = {
+                'node_id': oid, 'node_type': 'organization', 'label': oid,
+                'party_name': '中道', 'color': '#607D8B', 'total_in': 500_000, 'total_out': 500_000,
+                'total_volume': 1_000_000, 'lod_tier': 2, 'size': 15.0, 'x': 0.0, 'y': 0.0,
+            }
+        for i in range(120):
+            oid = f'O_UNAFF_{i}'
+            nodes[oid] = {
+                'node_id': oid, 'node_type': 'organization', 'label': oid,
+                'party_name': '', 'color': '#64748B', 'total_in': 100_000, 'total_out': 100_000,
+                'total_volume': 200_000, 'lod_tier': 3 if i >= 5 else 2, 'size': 12.0, 'x': 0.0, 'y': 0.0,
+            }
+        org_pol_map = {'O_CHUDO_0': [{'unique_entity_id': 'M_SHIGETOKU'}]}
+        party_uid_by_name = {'自民': 'P_JIMIN', '維新': 'P_ISHIN', '中道': 'P_CHUDO'}
+        export_from_giin.apply_radial_layout(nodes, {}, org_pol_map, party_uid_by_name)
+
+        jimin_ys = [n['y'] for n in nodes.values() if n['party_name'] == '自民']
+        ishin_ys = [n['y'] for n in nodes.values() if n['party_name'] == '維新']
+        chudo_ys = [n['y'] for n in nodes.values() if n['party_name'] == '中道']
+        unaff_ys = [n['y'] for n in nodes.values() if n['party_name'] == '']
+
+        self.assertGreater(min(jimin_ys), max(ishin_ys))
+        self.assertGreater(min(ishin_ys), max(chudo_ys))
+        self.assertLess(max(unaff_ys), min(chudo_ys) - 100.0)
+        self.assertGreaterEqual(nodes['M_SHIGETOKU']['y'], min(chudo_ys))
+        self.assertLessEqual(nodes['M_SHIGETOKU']['y'], max(chudo_ys))
+
+
+class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
+    def _build_fixture_db(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(':memory:')
+        conn.executescript(
+            '''
+            CREATE TABLE unique_entity_redirects (
+                old_unique_entity_id TEXT PRIMARY KEY,
+                new_unique_entity_id TEXT NOT NULL,
+                reason TEXT NOT NULL DEFAULT '',
+                merged_at TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE entities (
+                unique_entity_id TEXT PRIMARY KEY,
+                entity_type TEXT NOT NULL,
+                canonical_name TEXT NOT NULL,
+                prefecture TEXT NOT NULL DEFAULT '',
+                occupation TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE parties (
+                unique_entity_id TEXT PRIMARY KEY,
+                party_name TEXT UNIQUE NOT NULL,
+                official_name TEXT NOT NULL DEFAULT '',
+                color_hex TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE politicians (
+                unique_entity_id TEXT PRIMARY KEY,
+                diet_member_id TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
+                house TEXT NOT NULL DEFAULT '',
+                constituency TEXT NOT NULL DEFAULT '',
+                party TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE organizations (
+                unique_entity_id TEXT PRIMARY KEY,
+                org_name TEXT NOT NULL,
+                org_category TEXT NOT NULL DEFAULT '',
+                law_clause TEXT NOT NULL DEFAULT '',
+                is_fund_management_org INTEGER NOT NULL DEFAULT 0,
+                is_diet_member_related_org INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE org_politician_links (
+                org_unique_entity_id TEXT NOT NULL,
+                politician_unique_entity_id TEXT NOT NULL,
+                fiscal_year TEXT NOT NULL
+            );
+            CREATE TABLE reports (
+                report_uid INTEGER PRIMARY KEY,
+                org_unique_entity_id TEXT NOT NULL,
+                fiscal_year TEXT NOT NULL,
+                fiscal_year_label TEXT NOT NULL,
+                income_current_year INTEGER NOT NULL DEFAULT 0,
+                total_expense INTEGER NOT NULL DEFAULT 0,
+                dues_amount INTEGER,
+                donation_individual INTEGER,
+                donation_corp INTEGER,
+                donation_political_org INTEGER,
+                donation_anonymous INTEGER,
+                business_income_total INTEGER,
+                loan_income_total INTEGER,
+                grant_income_total INTEGER,
+                other_income_total INTEGER,
+                ordinary_expense_total INTEGER,
+                political_expense_total INTEGER
+            );
+            CREATE TABLE income_lines (
+                line_uid TEXT PRIMARY KEY,
+                report_uid INTEGER NOT NULL,
+                donor_unique_entity_id TEXT NOT NULL,
+                donor_type TEXT NOT NULL,
+                payer_name TEXT NOT NULL,
+                payer_prefecture TEXT NOT NULL DEFAULT '',
+                occupation_category TEXT NOT NULL DEFAULT '',
+                amount INTEGER NOT NULL,
+                is_other_aggregate INTEGER NOT NULL DEFAULT 0
+            );
+            '''
+        )
+        conn.executemany(
+            'INSERT INTO parties VALUES (?, ?, ?, ?)',
+            [
+                (UID_PARTY_JIMIN, '自民', '自由民主党', '#D32F2F'),
+                (UID_PARTY_IND, '無所属', '無所属', '#64748B'),
+            ],
+        )
+        conn.executemany(
+            'INSERT INTO politicians VALUES (?, ?, ?, ?, ?, ?)',
+            [
+                (UID_POL_10, '001', '山田 太郎', '衆議院', '東京1区', '自民'),
+            ],
+        )
+        conn.executemany(
+            'INSERT INTO organizations VALUES (?, ?, ?, ?, ?, ?)',
+            [
+                (UID_ORG_1, '自民党支部1', '政党の支部', '1号', 1, 1),
+                (UID_ORG_2, '政党本部A', '政党', '', 0, 0),
+                (UID_ORG_3, '一般政治団体B', 'その他の政治団体', '', 0, 0),
+                (UID_ORG_4, '政治資金団体C', '政治資金団体', '2号', 0, 1),
+            ],
+        )
+        conn.execute(
+            'INSERT INTO org_politician_links VALUES (?, ?, ?)',
+            (UID_ORG_1, UID_POL_10, 'R7'),
+        )
+        conn.executemany(
+            'INSERT INTO reports VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [
+                # Exact match (both 0 diff)
+                (1, UID_ORG_1, 'R7', '令和7年', 1000, 500, 0, 1000, 0, 0, 0, 0, 0, 0, 0, 200, 300),
+                # Income mismatch only (diff = 50_000 -> 10万円未満)
+                (2, UID_ORG_2, 'R7', '令和7年', 200000, 100000, 0, 150000, 0, 0, 0, 0, 0, 0, 0, 100000, 0),
+                # Both mismatch (max_diff = 120_000_000 -> 1億円以上)
+                (3, UID_ORG_3, 'R7', '令和7年', 150000000, 5000000, 0, 30000000, 0, 0, 0, 0, 0, 0, 0, 1000000, 0),
+                # Expense mismatch only (diff = 500_000 -> 10万〜100万円)
+                (4, UID_ORG_4, 'R7', '令和7年', 1000000, 1000000, 0, 1000000, 0, 0, 0, 0, 0, 0, 0, 500000, 0),
+            ],
+        )
+        conn.executemany(
+            'INSERT INTO income_lines VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [
+                ('L1', 1, UID_INDIV_OVER1M, '個人', '秘密 氏名', '東京都', '会社役員', 1_500_000, 0),
+                ('L2', 1, UID_CORP_FUNDER, '法人その他の団体', '株式会社テスト', '大阪府', '法人', 500_000, 0),
+                ('L3', 1, 'P_OTHER', '個人', 'その他', '', '', 100_000, 1),
+            ],
+        )
+        return conn
+
+    def test_donor_analytics_omits_personal_names_and_links_real_party_node(self):
+        conn = self._build_fixture_db()
+        try:
+            payload = export_from_giin.build_donor_analytics_for_year(
+                conn, 'R7', palette_colors={'自民': '#D32F2F'}, anonymize_individuals=True
+            )
+        finally:
+            conn.close()
+
+        self.assertEqual(payload['donor_count'], 2)
+        self.assertEqual(payload['gift_row_count'], 2)
+        for d in payload['donors']:
+            self.assertNotIn('n', d)
+            self.assertNotIn('payer_name', d)
+            self.assertNotIn('full_address', d)
+
+        party_map = {p['name']: p for p in payload['parties']}
+        self.assertEqual(party_map['自民']['node_id'], UID_PARTY_JIMIN)
+        self.assertEqual(party_map['無所属']['node_id'], '')
+        self.assertEqual(payload['members'][0]['node_id'], UID_POL_10)
+
+    def test_data_quality_totals_and_buckets_are_consistent(self):
+        conn = self._build_fixture_db()
+        try:
+            dq = export_from_giin.build_data_quality_for_year(conn, 'R7')
+        finally:
+            conn.close()
+
+        s = dq['summary']
+        self.assertEqual(s['org_total'], 4)
+        self.assertEqual(s['org_matched'], 1)
+        self.assertEqual(s['org_adjusting'], 3)
+        self.assertEqual(s['report_total'], 4)
+        self.assertEqual(s['report_exact_match'], 1)
+
+        self.assertEqual(sum(r['total'] for r in dq['by_category']), s['org_total'])
+        self.assertEqual(sum(r['total'] for r in dq['by_flag_cross']), s['org_total'])
+        self.assertEqual(sum(dq['by_mismatch_type'].values()), s['org_adjusting'])
+        self.assertEqual(sum(b['count'] for b in dq['by_diff_bucket']), s['org_adjusting'])
+
+        p1 = dq['by_flag_cross'][0]
+        self.assertEqual(p1['total'], 1)
+        self.assertEqual(p1['adjusting'], 0)
+
+        buckets = {b['label']: b['count'] for b in dq['by_diff_bucket']}
+        self.assertEqual(buckets['10万円未満'], 1)
+        self.assertEqual(buckets['10万〜100万円'], 1)
+        self.assertEqual(buckets['1億円以上'], 1)
+
+    def test_verify_public_assets_rejects_donor_name_leak(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, 'donor_analytics_R7.json'), 'w', encoding='utf-8') as f:
+                json.dump({'donors': [{'k': 'P1', 'n': '山田花子'}]}, f)
+            with open(os.path.join(tmp, 'manifest.json'), 'w', encoding='utf-8') as f:
+                json.dump(
+                    {
+                        'target': 'public',
+                        'anonymize_individuals': True,
+                        'files': [{'name': 'donor_analytics_R7.json', 'bytes': 40}],
+                    },
+                    f,
+                )
+            with self.assertRaises(ValueError):
+                verify_public_assets.verify_public_assets_dir(tmp)
+
 
 if __name__ == '__main__':
     unittest.main()

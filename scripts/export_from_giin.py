@@ -21,6 +21,7 @@ import sys
 import time
 import unicodedata
 from collections import defaultdict
+from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -412,17 +413,9 @@ def apply_radial_layout(
     orgs_by_party_count: Dict[str, int] = defaultdict(int)
     for on in org_nodes:
         okey = (on['party_name'] if _is_real_party(on.get('party_name')) else '') or org_donated_party.get(on['node_id'], '')
-        if int(on.get('lod_tier') or 3) in (1, 2):
-            orgs_by_party_count[okey] += 1
+        orgs_by_party_count[okey] += 1
     for en in ext_party_polorgs:
-        if int(en.get('lod_tier') or 3) in (1, 2):
-            orgs_by_party_count[en['party_name']] += 1
-    if not orgs_by_party_count:
-        for on in org_nodes:
-            okey = (on['party_name'] if _is_real_party(on.get('party_name')) else '') or org_donated_party.get(on['node_id'], '')
-            orgs_by_party_count[okey] += 1
-        for en in ext_party_polorgs:
-            orgs_by_party_count[en['party_name']] += 1
+        orgs_by_party_count[en['party_name']] += 1
 
     # Party hubs + fallback unaffiliated group ('') stacked vertically along X = 0
     hub_specs: List[Tuple[str, Optional[Dict[str, Any]]]] = [
@@ -437,35 +430,54 @@ def apply_radial_layout(
     disc_radii: List[float] = []
     for pname, _pn in hub_specs:
         cnt = len(pols_by_party.get(pname, [])) + orgs_by_party_count.get(pname, 0)
-        disc_radii.append(max(140.0, 34.0 * math.sqrt(cnt + 1)))
+        disc_radii.append(max(180.0, 42.0 * math.sqrt(cnt + 1) + 60.0))
 
-    party_gap = 48.0
-    total_h = sum(2.0 * r for r in disc_radii) + party_gap * max(0, len(hub_specs) - 1)
+    party_gap = 180.0
+    unaffiliated_extra_gap = 400.0
+    gap_list: List[float] = []
+    for i in range(max(0, len(hub_specs) - 1)):
+        nxt_pname = hub_specs[i + 1][0]
+        gap_list.append(party_gap + (unaffiliated_extra_gap if nxt_pname == '' else 0.0))
+    total_h = sum(2.0 * r for r in disc_radii) + sum(gap_list)
     cur_top = total_h / 2.0
     party_hubs: Dict[str, Tuple[float, float]] = {}  # party_name -> (hub_y, disc_r)
-    for (pname, pn), dr in zip(hub_specs, disc_radii):
+    center_y_bounds: Dict[str, Tuple[float, float]] = {}
+    for idx_h, ((pname, pn), dr) in enumerate(zip(hub_specs, disc_radii)):
         cy = cur_top - dr
-        cur_top -= 2.0 * dr + party_gap
+        gap_after = gap_list[idx_h] if idx_h < len(gap_list) else 0.0
+        cur_top -= 2.0 * dr + gap_after
         if pn is not None:
             pn['x'] = 0.0
             pn['y'] = round(cy, 2)
             pn['size'] = _log_size(pn['total_volume'], 30.8, 57.2, 3e9)
+            center_y_bounds[pn['node_id']] = (cy - dr, cy + dr)
         party_hubs[pname] = (cy, dr)
+
+    def _clamp_center_y(node_id: str, cy: float, r: float) -> float:
+        bounds = center_y_bounds.get(node_id)
+        if bounds is None:
+            return cy
+        lo = bounds[0] + r
+        hi = bounds[1] - r
+        if lo <= hi:
+            return max(lo, min(hi, cy))
+        return (bounds[0] + bounds[1]) * 0.5
 
     # 1. Place politicians radially around their party headquarters node (X=0, Y=cy)
     party_pol_inner_r: Dict[str, float] = {}
     for pname, plist in pols_by_party.items():
         plist.sort(key=lambda n: -n['total_volume'])
-        cy, _dr = party_hubs.get(pname, (0.0, 160.0))
+        cy, dr_p = party_hubs.get(pname, (0.0, 180.0))
         party_r = float(nodes[party_uid_by_name[pname]]['size']) if pname in party_uid_by_name and party_uid_by_name[pname] in nodes else 32.0
         max_r = party_r + 30.0
         for idx, pn in enumerate(plist):
             ang = idx * golden
             r_pol = party_r + 30.0 + 20.0 * math.sqrt(idx + 1)
             max_r = max(max_r, r_pol)
-            pn['x'] = round(math.cos(ang) * r_pol, 2)
-            pn['y'] = round(cy + math.sin(ang) * r_pol, 2)
             pn['size'] = _log_size(pn['total_volume'], 14.3, 29.7, 5e8)
+            center_y_bounds[pn['node_id']] = (cy - dr_p, cy + dr_p)
+            pn['x'] = round(math.cos(ang) * r_pol, 2)
+            pn['y'] = round(_clamp_center_y(pn['node_id'], cy + math.sin(ang) * r_pol, float(pn['size'])), 2)
         party_pol_inner_r[pname] = max_r
 
     # 2. Place political organizations radially around linked same-party politician or party headquarters
@@ -495,25 +507,29 @@ def apply_radial_layout(
             ay = float(nodes[anchor_id]['y'])
             if nodes[anchor_id]['node_type'] == 'politician':
                 is_pol_anchor = True
+                a_pname = nodes[anchor_id].get('party_name') or ''
+                hub_pname = a_pname if _is_real_party(a_pname) else ''
             else:
                 hub_pname = nodes[anchor_id].get('party_name') or ''
         elif anchor_id.startswith('__hub__:'):
             hub_pname = anchor_id[len('__hub__:'):]
             ax = 0.0
-            ay = party_hubs.get(hub_pname, (0.0, 160.0))[0]
+            ay = party_hubs.get(hub_pname, (0.0, 180.0))[0]
         else:
             ax = 0.0
             ay = 0.0
 
+        hub_y_b, hub_dr_b = party_hubs.get(hub_pname, (ay, 180.0))
         olist.sort(key=lambda n: -n['total_volume'])
         base_r = 24.0 if is_pol_anchor else party_pol_inner_r.get(hub_pname, 56.0)
         step_r = 16.0 if is_pol_anchor else 30.0
         for idx, on in enumerate(olist):
             r = base_r + step_r * math.sqrt(idx + 1)
             ang = _stable_angle(on['node_id']) + idx * golden
-            on['x'] = round(ax + math.cos(ang) * r, 2)
-            on['y'] = round(ay + math.sin(ang) * r, 2)
             on['size'] = _log_size(on['total_volume'], 11.0, 35.2, 5e8)
+            center_y_bounds[on['node_id']] = (hub_y_b - hub_dr_b, hub_y_b + hub_dr_b)
+            on['x'] = round(ax + math.cos(ang) * r, 2)
+            on['y'] = round(_clamp_center_y(on['node_id'], ay + math.sin(ang) * r, float(on['size'])), 2)
 
     # 3. Collect neighbor organization coordinates & edge counts for external nodes
     neighbor_orgs: Dict[str, List[Tuple[float, float, int]]] = defaultdict(list)
@@ -593,8 +609,9 @@ def apply_radial_layout(
         for idx, en in enumerate(elist):
             r = min(max_ext_r, base_r + 26.0 * math.sqrt(idx + 1))
             e_ang = _stable_angle(en['node_id']) + idx * golden
+            center_y_bounds[en['node_id']] = (hub_y - disc_r, hub_y + disc_r)
             en['x'] = round(math.cos(e_ang) * r, 2)
-            en['y'] = round(hub_y + math.sin(e_ang) * r, 2)
+            en['y'] = round(_clamp_center_y(en['node_id'], hub_y + math.sin(e_ang) * r, float(en['size'])), 2)
             center_nodes.append(en)
 
     # Shared spatial-hash packing state across Center, Left, and Right so no region ever overlaps
@@ -644,7 +661,7 @@ def apply_radial_layout(
                 continue
 
             x0 = float(nd['x'])
-            y0 = float(nd['y'])
+            y0 = _clamp_center_y(nd['node_id'], float(nd['y']), r)
             if x_constraint_fn is not None:
                 x0 = x_constraint_fn(x0, y0, r)
 
@@ -661,7 +678,7 @@ def apply_radial_layout(
                     rad = step * sqrt(k) if k <= 500 else step * sqrt(500) + (k - 500) * 4.0
                     ang = base_ang + k * golden
                     cx = x0 + cos(ang) * rad
-                    cy = y0 + sin(ang) * rad
+                    cy = _clamp_center_y(nd['node_id'], y0 + sin(ang) * rad, r)
                     if x_constraint_fn is not None:
                         cx = x_constraint_fn(cx, cy, r)
 
@@ -743,6 +760,7 @@ def apply_radial_layout(
 
             if x_constraint_fn is not None:
                 x0 = x_constraint_fn(x0, y0, r)
+            y0 = _clamp_center_y(nd['node_id'], y0, r)
 
             best_x, best_y = x0, y0
             best_cnt = 10 ** 9
@@ -754,7 +772,7 @@ def apply_radial_layout(
                     rad = 32.0 * sqrt(k)
                     ang = base_ang + k * golden
                     cx = x0 + cos(ang) * rad
-                    cy = y0 + sin(ang) * rad
+                    cy = _clamp_center_y(nd['node_id'], y0 + sin(ang) * rad, r)
                     if x_constraint_fn is not None:
                         cx = x_constraint_fn(cx, cy, r)
                 cnt = t3_cell_count.get((int(floor(cx / t3_local_cell)), int(floor(cy / t3_local_cell))), 0)
@@ -2117,6 +2135,382 @@ def _atomic_write_json(path: str, payload: Any) -> int:
     return os.path.getsize(path)
 
 
+MECE_CATEGORY_ORDER = ('政党', '政治資金団体', '政党の支部', 'その他の政治団体')
+DIFF_BUCKET_SPECS: Tuple[Tuple[str, Optional[int]], ...] = (
+    ('10万円未満', 100_000),
+    ('10万〜100万円', 1_000_000),
+    ('100万〜1,000万円', 10_000_000),
+    ('1,000万〜1億円', 100_000_000),
+    ('1億円以上', None),
+)
+
+
+def _round_pct(part: int, total: int) -> float:
+    return round((part / total) * 100.0, 1) if total > 0 else 0.0
+
+
+def build_donor_analytics_for_year(
+    conn: sqlite3.Connection,
+    fiscal_year: str,
+    palette_colors: Optional[Dict[str, str]] = None,
+    anonymize_individuals: bool = True,
+) -> Dict[str, Any]:
+    """Build privacy-safe donor analytics JSON payload for a fiscal year.
+
+    Personal names (`n`) and detailed addresses are intentionally omitted so
+    public and local payloads share the exact same anonymized analytical schema.
+    """
+    conn.row_factory = sqlite3.Row
+    fy = str(fiscal_year or '').strip()
+    redirect_map, _ = _load_entity_resolution_maps(conn)
+
+    # Party metadata (use real graph node_id only for real parties)
+    party_cols = _table_columns(conn, 'parties')
+    full_col = 'official_name' if 'official_name' in party_cols else ("full_name" if "full_name" in party_cols else None)
+    has_color = 'color_hex' in party_cols
+    p_select = ['unique_entity_id', 'party_name']
+    if full_col:
+        p_select.append(f'{full_col} AS official_name')
+    if has_color:
+        p_select.append('color_hex')
+    parties_meta: List[Dict[str, Any]] = []
+    party_color_map: Dict[str, str] = dict(palette_colors or {})
+    for pr in conn.execute(f"SELECT {', '.join(p_select)} FROM parties ORDER BY party_name").fetchall():
+        pname = str(pr['party_name'] or '').strip()
+        if not pname:
+            continue
+        official = str(pr['official_name'] or '').strip() if full_col else pname
+        c_hex = (str(pr['color_hex'] or '').strip() if has_color else '') or party_color_map.get(pname, '#64748B')
+        party_color_map[pname] = c_hex
+        raw_uid = str(pr['unique_entity_id'] or '').strip()
+        resolved_uid = _resolve_eid(raw_uid, redirect_map) if (raw_uid and _is_real_party(pname)) else ''
+        parties_meta.append({
+            'name': pname,
+            'official_name': official or pname,
+            'node_id': resolved_uid,
+            'color': c_hex,
+        })
+
+    # Politician metadata
+    pol_cols = _table_columns(conn, 'politicians')
+    house_col = 'house' if 'house' in pol_cols else "'' AS house"
+    const_col = 'constituency' if 'constituency' in pol_cols else "'' AS constituency"
+    members_meta: List[Dict[str, Any]] = []
+    for mr in conn.execute(
+        f"""
+        SELECT unique_entity_id, diet_member_id, name, party, {house_col}, {const_col}
+        FROM politicians
+        WHERE COALESCE(diet_member_id, '') != ''
+        ORDER BY CAST(diet_member_id AS INTEGER), diet_member_id
+        """
+    ).fetchall():
+        raw_uid = str(mr['unique_entity_id'] or '').strip()
+        resolved_uid = _resolve_eid(raw_uid, redirect_map) if raw_uid else ''
+        members_meta.append({
+            'id': str(mr['diet_member_id']).strip(),
+            'node_id': resolved_uid,
+            'name': str(mr['name'] or '').strip(),
+            'party': str(mr['party'] or '').strip(),
+            'house': str(mr['house'] or '').strip(),
+            'constituency': str(mr['constituency'] or '').strip(),
+        })
+
+    # Fiscal year label
+    fy_row = conn.execute(
+        "SELECT fiscal_year_label FROM reports WHERE fiscal_year = ? AND COALESCE(fiscal_year_label, '') != '' LIMIT 1",
+        (fy,),
+    ).fetchone()
+    fy_label = str(fy_row['fiscal_year_label']).strip() if fy_row else fy
+
+    # Aggregate itemized Form 7 / income lines linked to Diet members (mirrors Giin export_donors_js)
+    rows = conn.execute(
+        """
+        SELECT
+            l.donor_unique_entity_id AS donor_uid,
+            l.donor_type,
+            MAX(l.payer_prefecture) AS prefecture,
+            MAX(l.occupation_category) AS occupation_category,
+            p.diet_member_id,
+            p.party,
+            SUM(l.amount) AS total_amount,
+            COUNT(*) AS gift_count
+        FROM income_lines l
+        JOIN reports r ON r.report_uid = l.report_uid
+        JOIN organizations o ON o.unique_entity_id = r.org_unique_entity_id
+        JOIN org_politician_links opl
+          ON opl.org_unique_entity_id = o.unique_entity_id
+         AND (opl.fiscal_year = r.fiscal_year OR opl.fiscal_year = '')
+        JOIN politicians p ON p.unique_entity_id = opl.politician_unique_entity_id
+        WHERE r.fiscal_year = ?
+          AND l.is_other_aggregate = 0
+          AND l.donor_unique_entity_id != ''
+          AND COALESCE(p.diet_member_id, '') != ''
+          AND l.amount > 0
+        GROUP BY l.donor_unique_entity_id, l.donor_type, p.diet_member_id, p.party
+        ORDER BY total_amount DESC, donor_uid ASC
+        """,
+        (fy,),
+    ).fetchall()
+
+    by_donor: Dict[str, Dict[str, Any]] = {}
+    for r in rows:
+        duid = str(r['donor_uid'])
+        dtype = str(r['donor_type'] or '個人').strip() or '個人'
+        pref = str(r['prefecture'] or '').strip()
+        occ = str(r['occupation_category'] or '').strip()
+        entry = by_donor.get(duid)
+        if entry is None:
+            entry = {
+                'k': duid,
+                't': dtype,
+                'p': pref,
+                'o': occ,
+                'total': 0,
+                'gifts': [],
+            }
+            by_donor[duid] = entry
+        amt = int(r['total_amount'] or 0)
+        entry['total'] += amt
+        entry['gifts'].append({
+            'mid': str(r['diet_member_id']).strip(),
+            'party': str(r['party'] or '').strip(),
+            'amt': amt,
+            'cnt': int(r['gift_count'] or 1),
+        })
+
+    donors_list = sorted(by_donor.values(), key=lambda x: (-x['total'], x['k']))
+    return {
+        'fiscal_year': fy,
+        'fiscal_year_label': fy_label,
+        'anonymize_individuals': bool(anonymize_individuals),
+        'donor_count': len(donors_list),
+        'gift_row_count': len(rows),
+        'privacy_note': '個人情報保護のため、詳細住所・寄附者氏名は公開データに含めず、都道府県と職業区分のみで集計しています。',
+        'parties': parties_meta,
+        'members': members_meta,
+        'donors': donors_list,
+    }
+
+
+def _make_quality_row(label: str, total: int, adjusting: int) -> Dict[str, Any]:
+    matched = total - adjusting
+    return {
+        'label': label,
+        'total': total,
+        'matched': matched,
+        'adjusting': adjusting,
+        'adjusting_rate': _round_pct(adjusting, total),
+    }
+
+
+def _bucket_label_for_diff(diff_amount: int) -> str:
+    for label, upper in DIFF_BUCKET_SPECS:
+        if upper is None or diff_amount < upper:
+            return label
+    return DIFF_BUCKET_SPECS[-1][0]
+
+
+def build_data_quality_for_year(
+    conn: sqlite3.Connection,
+    fiscal_year: str,
+) -> Dict[str, Any]:
+    """Compute deterministic data-quality metrics matching DetailPopup checkOrganizationBalance."""
+    conn.row_factory = sqlite3.Row
+    fy = str(fiscal_year or '').strip()
+    rows = conn.execute(
+        """
+        SELECT
+            r.report_uid,
+            r.fiscal_year_label,
+            r.org_unique_entity_id,
+            r.income_current_year,
+            r.total_expense,
+            r.dues_amount,
+            r.donation_individual,
+            r.donation_corp,
+            r.donation_political_org,
+            r.donation_anonymous,
+            r.business_income_total,
+            r.loan_income_total,
+            r.grant_income_total,
+            r.other_income_total,
+            r.ordinary_expense_total,
+            r.political_expense_total,
+            o.org_category,
+            o.law_clause,
+            o.is_fund_management_org,
+            o.is_diet_member_related_org
+        FROM reports r
+        JOIN organizations o ON o.unique_entity_id = r.org_unique_entity_id
+        WHERE r.fiscal_year = ?
+        """,
+        (fy,),
+    ).fetchall()
+
+    fy_label = fy
+    report_total = 0
+    report_exact_match = 0
+
+    org_state: Dict[str, Dict[str, Any]] = {}
+    for r in rows:
+        if fy_label == fy and str(r['fiscal_year_label'] or '').strip():
+            fy_label = str(r['fiscal_year_label']).strip()
+        report_total += 1
+        inc_sum = (
+            int(r['dues_amount'] or 0)
+            + int(r['donation_individual'] or 0)
+            + int(r['donation_corp'] or 0)
+            + int(r['donation_political_org'] or 0)
+            + int(r['donation_anonymous'] or 0)
+            + int(r['business_income_total'] or 0)
+            + int(r['loan_income_total'] or 0)
+            + int(r['grant_income_total'] or 0)
+            + int(r['other_income_total'] or 0)
+        )
+        exp_sum = int(r['ordinary_expense_total'] or 0) + int(r['political_expense_total'] or 0)
+        inc_diff = abs(int(r['income_current_year'] or 0) - inc_sum)
+        exp_diff = abs(int(r['total_expense'] or 0) - exp_sum)
+        has_inc_mismatch = inc_diff > 0
+        has_exp_mismatch = exp_diff > 0
+        if not has_inc_mismatch and not has_exp_mismatch:
+            report_exact_match += 1
+
+        oid = str(r['org_unique_entity_id'])
+        st = org_state.get(oid)
+        if st is None:
+            st = {
+                'org_category': str(r['org_category'] or '').strip() or '未分類',
+                'law_clause': str(r['law_clause'] or '').strip() or '未設定',
+                'is_fund': int(r['is_fund_management_org'] or 0) == 1,
+                'is_diet': int(r['is_diet_member_related_org'] or 0) == 1,
+                'has_inc': False,
+                'has_exp': False,
+                'max_diff': 0,
+            }
+            org_state[oid] = st
+        if has_inc_mismatch:
+            st['has_inc'] = True
+        if has_exp_mismatch:
+            st['has_exp'] = True
+        cur_max = max(inc_diff, exp_diff)
+        if cur_max > st['max_diff']:
+            st['max_diff'] = cur_max
+
+    org_total = len(org_state)
+    org_adjusting = 0
+    cat_counts: Dict[str, List[int]] = defaultdict(lambda: [0, 0])
+    flag_counts: Dict[str, List[int]] = {
+        'fund_1': [0, 0],
+        'fund_0': [0, 0],
+        'diet_1': [0, 0],
+        'diet_0': [0, 0],
+    }
+    cross_counts: Dict[Tuple[bool, bool], List[int]] = {
+        (True, True): [0, 0],
+        (True, False): [0, 0],
+        (False, True): [0, 0],
+        (False, False): [0, 0],
+    }
+    clause_counts: Dict[str, List[int]] = defaultdict(lambda: [0, 0])
+    mismatch_type = {'income_only': 0, 'expense_only': 0, 'both': 0}
+    diff_buckets: Dict[str, int] = {lbl: 0 for lbl, _ in DIFF_BUCKET_SPECS}
+
+    for st in org_state.values():
+        is_adj = st['has_inc'] or st['has_exp']
+        if is_adj:
+            org_adjusting += 1
+            if st['has_inc'] and st['has_exp']:
+                mismatch_type['both'] += 1
+            elif st['has_inc']:
+                mismatch_type['income_only'] += 1
+            else:
+                mismatch_type['expense_only'] += 1
+            diff_buckets[_bucket_label_for_diff(st['max_diff'])] += 1
+
+        c_b = cat_counts[st['org_category']]
+        c_b[0] += 1
+        if is_adj:
+            c_b[1] += 1
+
+        fk = 'fund_1' if st['is_fund'] else 'fund_0'
+        dk = 'diet_1' if st['is_diet'] else 'diet_0'
+        flag_counts[fk][0] += 1
+        flag_counts[dk][0] += 1
+        if is_adj:
+            flag_counts[fk][1] += 1
+            flag_counts[dk][1] += 1
+
+        xb = cross_counts[(st['is_fund'], st['is_diet'])]
+        xb[0] += 1
+        if is_adj:
+            xb[1] += 1
+
+        if st['is_diet']:
+            clb = clause_counts[st['law_clause']]
+            clb[0] += 1
+            if is_adj:
+                clb[1] += 1
+
+    ordered_cats = [c for c in MECE_CATEGORY_ORDER if c in cat_counts] + sorted(
+        c for c in cat_counts if c not in MECE_CATEGORY_ORDER
+    )
+    by_category = [_make_quality_row(c, cat_counts[c][0], cat_counts[c][1]) for c in ordered_cats]
+
+    by_flags = {
+        'fund_management_1': _make_quality_row('資金管理団体（指定あり）', flag_counts['fund_1'][0], flag_counts['fund_1'][1]),
+        'fund_management_0': _make_quality_row('資金管理団体（指定なし）', flag_counts['fund_0'][0], flag_counts['fund_0'][1]),
+        'diet_related_1': _make_quality_row('国会議員関係政治団体（該当）', flag_counts['diet_1'][0], flag_counts['diet_1'][1]),
+        'diet_related_0': _make_quality_row('国会議員関係政治団体（非該当）', flag_counts['diet_0'][0], flag_counts['diet_0'][1]),
+    }
+
+    cross_specs = (
+        ((True, True), '資金管理団体 × 国会議員関係政治団体'),
+        ((True, False), '資金管理団体 × 非国会議員関係'),
+        ((False, True), '非資金管理 × 国会議員関係政治団体'),
+        ((False, False), 'その他の一般団体'),
+    )
+    by_flag_cross = [
+        _make_quality_row(label, cross_counts[key][0], cross_counts[key][1])
+        for key, label in cross_specs
+    ]
+
+    by_law_clause = [
+        _make_quality_row(clause, vals[0], vals[1])
+        for clause, vals in sorted(clause_counts.items(), key=lambda kv: (-kv[1][0], kv[0]))
+    ]
+
+    by_diff_bucket = [
+        {
+            'label': lbl,
+            'count': diff_buckets[lbl],
+            'share_rate': _round_pct(diff_buckets[lbl], org_adjusting),
+        }
+        for lbl, _ in DIFF_BUCKET_SPECS
+    ]
+
+    org_matched = org_total - org_adjusting
+    return {
+        'fiscal_year': fy,
+        'fiscal_year_label': fy_label,
+        'generated_at': datetime.now(timezone.utc).isoformat(timespec='seconds'),
+        'summary': {
+            'org_total': org_total,
+            'org_matched': org_matched,
+            'org_adjusting': org_adjusting,
+            'org_adjusting_rate': _round_pct(org_adjusting, org_total),
+            'report_total': report_total,
+            'report_exact_match': report_exact_match,
+            'report_exact_match_rate': _round_pct(report_exact_match, report_total),
+        },
+        'by_category': by_category,
+        'by_flags': by_flags,
+        'by_flag_cross': by_flag_cross,
+        'by_law_clause': by_law_clause,
+        'by_mismatch_type': mismatch_type,
+        'by_diff_bucket': by_diff_bucket,
+    }
+
+
 def write_static_snapshots(
     metas: List[Dict[str, Any]],
     all_nodes: List[Dict[str, Any]],
@@ -2126,6 +2520,8 @@ def write_static_snapshots(
     anonymize_individuals: bool,
     max_chunk_bytes: int = DEFAULT_MAX_STATIC_CHUNK_BYTES,
     search_rows: Optional[List[Dict[str, Any]]] = None,
+    donor_analytics_by_fy: Optional[Dict[str, Dict[str, Any]]] = None,
+    data_quality_by_fy: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> List[str]:
     """Workers Static Assets 配信用の overview + 空間タイル JSON 群を出力する。"""
     os.makedirs(static_dir, exist_ok=True)
@@ -2461,6 +2857,14 @@ def write_static_snapshots(
                 fy_search_rows.append(n)
         _emit_compact_search_asset(fy, fy_search_rows)
 
+    # 3.5. donor_analytics_{fy}.json & data_quality_{fy}.json
+    for m in years_sorted:
+        fy = str(m['fiscal_year'])
+        if donor_analytics_by_fy and fy in donor_analytics_by_fy:
+            emit_json(f'donor_analytics_{fy}.json', donor_analytics_by_fy[fy])
+        if data_quality_by_fy and fy in data_quality_by_fy:
+            emit_json(f'data_quality_{fy}.json', data_quality_by_fy[fy])
+
     # 4. manifest.json
     emit_json(
         'manifest.json',
@@ -2509,6 +2913,8 @@ def main():
 
     conn = sqlite3.connect(db_path)
     metas, all_nodes, all_edges = [], [], []
+    donor_analytics_by_fy: Dict[str, Dict[str, Any]] = {}
+    data_quality_by_fy: Dict[str, Dict[str, Any]] = {}
     redirects: Dict[str, str] = {}
     try:
         palette_colors = load_party_colors_from_db(conn)
@@ -2522,6 +2928,13 @@ def main():
             metas.append(meta)
             all_nodes.extend(nodes)
             all_edges.extend(edges)
+            donor_analytics_by_fy[fy] = build_donor_analytics_for_year(
+                conn,
+                fy,
+                palette_colors=palette_colors,
+                anonymize_individuals=anonymize_individuals,
+            )
+            data_quality_by_fy[fy] = build_data_quality_for_year(conn, fy)
             print(f'[{fy}][{args.target}] orgs={meta["org_count"]}, nodes={meta["node_count"]}, edges={meta["edge_count"]}, inc={meta["total_income"]:,}, exp={meta["total_expense"]:,}')
         if args.diff:
             redirects, _ = _load_entity_resolution_maps(conn)
@@ -2606,6 +3019,8 @@ def main():
         target=args.target,
         anonymize_individuals=anonymize_individuals,
         search_rows=search_rows,
+        donor_analytics_by_fy=donor_analytics_by_fy,
+        data_quality_by_fy=data_quality_by_fy,
     )
     total_static_bytes = sum(os.path.getsize(p) for p in static_files)
 

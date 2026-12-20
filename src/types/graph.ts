@@ -159,3 +159,93 @@ export interface FilterState {
   flowFilter: 'all' | 'income' | 'expense';
   expenseCategoryFilter: ExpenseCategoryFilter;
 }
+
+export type AppRoute = 'flow' | 'donors' | 'quality';
+
+export interface DonorGiftRecord {
+  mid: string;
+  party: string;
+  amt: number;
+  cnt: number;
+}
+
+export interface DonorRecord {
+  k: string;
+  t: string;
+  p: string;
+  o: string;
+  total: number;
+  gifts: DonorGiftRecord[];
+}
+
+export interface DonorMemberMeta {
+  id: string;
+  node_id: string;
+  name: string;
+  party: string;
+  house: string;
+  constituency?: string;
+}
+
+export interface DonorPartyMeta {
+  name: string;
+  official_name: string;
+  node_id: string;
+  color: string;
+}
+
+export interface DonorAnalyticsPayload {
+  fiscal_year: string;
+  fiscal_year_label: string;
+  anonymize_individuals: boolean;
+  donor_count: number;
+  gift_row_count: number;
+  privacy_note: string;
+  parties: DonorPartyMeta[];
+  members: DonorMemberMeta[];
+  donors: DonorRecord[];
+}
+
+export interface QualityBreakdownRow {
+  label: string;
+  total: number;
+  matched: number;
+  adjusting: number;
+  adjusting_rate: number;
+}
+
+export interface DataQualityDiffBucket {
+  label: string;
+  count: number;
+  share_rate: number;
+}
+
+export interface DataQualityPayload {
+  fiscal_year: string;
+  fiscal_year_label: string;
+  generated_at: string;
+  summary: {
+    org_total: number;
+    org_matched: number;
+    org_adjusting: number;
+    org_adjusting_rate: number;
+    report_total: number;
+    report_exact_match: number;
+    report_exact_match_rate: number;
+  };
+  by_category: QualityBreakdownRow[];
+  by_flags: {
+    fund_management_1: QualityBreakdownRow;
+    fund_management_0: QualityBreakdownRow;
+    diet_related_1: QualityBreakdownRow;
+    diet_related_0: QualityBreakdownRow;
+  };
+  by_flag_cross: QualityBreakdownRow[];
+  by_law_clause: QualityBreakdownRow[];
+  by_mismatch_type: {
+    income_only: number;
+    expense_only: number;
+    both: number;
+  };
+  by_diff_bucket: DataQualityDiffBucket[];
+}

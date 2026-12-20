@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MultiDirectedGraph } from 'graphology';
 import type {
+  AppRoute,
   FilterState,
   GraphEdgeRow,
   GraphNodeRow,
@@ -26,6 +27,21 @@ import { GraphSourceManager, selectIntersectingTiles } from './lib/tileManager';
 import { HeaderBar } from './components/HeaderBar';
 import { GraphStage } from './components/GraphStage';
 import { DetailPopup } from './components/DetailPopup';
+import { DonorAnalyticsView } from './components/DonorAnalyticsView';
+import { DataQualityView } from './components/DataQualityView';
+
+function parseAppRoute(pathname: string): AppRoute {
+  const clean = (pathname || '/').replace(/\/+$/, '') || '/';
+  if (clean === '/donors') return 'donors';
+  if (clean === '/quality') return 'quality';
+  return 'flow';
+}
+
+function routeToPath(route: AppRoute): string {
+  if (route === 'donors') return '/donors';
+  if (route === 'quality') return '/quality';
+  return '/';
+}
 
 const INITIAL_FILTERS: FilterState = {
   fiscalYear: 'R7',
@@ -62,6 +78,42 @@ function readInitialUrlState(): { filters: FilterState; initialNodeId: string | 
 export const App: React.FC = () => {
   const initialUrlRef = useRef(readInitialUrlState());
   const pendingUrlNodeRef = useRef<string | null>(initialUrlRef.current.initialNodeId);
+  const [route, setRoute] = useState<AppRoute>(() =>
+    typeof window !== 'undefined' ? parseAppRoute(window.location.pathname) : 'flow'
+  );
+  const [flowInitialized, setFlowInitialized] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? parseAppRoute(window.location.pathname) === 'flow' : true
+  );
+
+  const navigate = useCallback((nextRoute: AppRoute, search = '') => {
+    const nextPath = `${routeToPath(nextRoute)}${search}`;
+    if (typeof window !== 'undefined') {
+      const current = `${window.location.pathname}${window.location.search}`;
+      if (current !== nextPath) {
+        window.history.pushState(null, '', nextPath);
+      }
+    }
+    if (nextRoute === 'flow') {
+      setFlowInitialized(true);
+    }
+    setRoute(nextRoute);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      const next = parseAppRoute(window.location.pathname);
+      if (next === 'flow') {
+        const params = new URLSearchParams(window.location.search);
+        const node = (params.get('node') || '').trim();
+        if (node) pendingUrlNodeRef.current = node;
+        setFlowInitialized(true);
+      }
+      setRoute(next);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const [theme, setTheme] = useState<ThemeMode>(() => {
     if (typeof window !== 'undefined') {
@@ -130,6 +182,7 @@ export const App: React.FC = () => {
   // Sync URL query parameters (year, party, flow, min, node) without cluttering history
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    if (route !== 'flow') return;
     if (pendingUrlNodeRef.current) return;
     const params = new URLSearchParams();
     if (filters.fiscalYear && filters.fiscalYear !== INITIAL_FILTERS.fiscalYear) {
@@ -148,15 +201,16 @@ export const App: React.FC = () => {
       params.set('node', selectedNodeId);
     }
     const qs = params.toString();
-    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+    const nextUrl = `/${qs ? `?${qs}` : ''}${window.location.hash}`;
     const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     if (nextUrl !== currentUrl) {
       window.history.replaceState(null, '', nextUrl);
     }
-  }, [filters.fiscalYear, filters.party, filters.flowFilter, filters.minAmount, selectedNodeId]);
+  }, [route, filters.fiscalYear, filters.party, filters.flowFilter, filters.minAmount, selectedNodeId]);
 
   // Global keyboard shortcuts: '/' or Ctrl/Cmd+K -> focus search, Esc -> close DetailPopup
   useEffect(() => {
+    if (route !== 'flow') return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase() || '';
@@ -183,7 +237,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [route]);
 
   // Load /data/meta.json (or /api/meta) once
   useEffect(() => {
@@ -200,8 +254,9 @@ export const App: React.FC = () => {
       });
   }, []);
 
-  // Load initial Tier 1 overview + spatial tile index on fiscalYear change
+  // Load initial Tier 1 overview + spatial tile index on fiscalYear change (lazy until flow route visited)
   useEffect(() => {
+    if (!flowInitialized) return;
     const controller = new AbortController();
     const mgr = sourceManagerRef.current;
     mgr.clear();
@@ -247,7 +302,26 @@ export const App: React.FC = () => {
     return () => {
       controller.abort();
     };
-  }, [filters.fiscalYear, syncStats]);
+  }, [flowInitialized, filters.fiscalYear, syncStats]);
+
+  const handleOpenNodeInFlow = useCallback(
+    (nodeId: string) => {
+      if (!nodeId) return;
+      if (flowInitialized && graphRef.current.order > 0) {
+        navigate('flow', `?node=${encodeURIComponent(nodeId)}`);
+        setSelectedEdgeId(null);
+        setSelectedNodeId(nodeId);
+        setNavHistory([nodeId]);
+        setNavIndex(0);
+        setFocusNodeId(nodeId);
+        setFocusTrigger((t) => t + 1);
+      } else {
+        pendingUrlNodeRef.current = nodeId;
+        navigate('flow', `?node=${encodeURIComponent(nodeId)}`);
+      }
+    },
+    [flowInitialized, navigate]
+  );
 
   // Dynamic viewport-driven spatial tile load & eviction
   useEffect(() => {
@@ -513,6 +587,33 @@ export const App: React.FC = () => {
 
   const isDetailOpen = Boolean(selectedNode || selectedEdge);
 
+  if (route === 'donors') {
+    return (
+      <DonorAnalyticsView
+        years={years}
+        fiscalYear={filters.fiscalYear}
+        theme={theme}
+        onChangeFiscalYear={(fy) => setFilters((f) => ({ ...f, fiscalYear: fy }))}
+        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        onNavigate={navigate}
+        onOpenNodeInFlow={handleOpenNodeInFlow}
+      />
+    );
+  }
+
+  if (route === 'quality') {
+    return (
+      <DataQualityView
+        years={years}
+        fiscalYear={filters.fiscalYear}
+        theme={theme}
+        onChangeFiscalYear={(fy) => setFilters((f) => ({ ...f, fiscalYear: fy }))}
+        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        onNavigate={navigate}
+      />
+    );
+  }
+
   return (
     <div className="w-screen h-screen relative overflow-hidden">
       <HeaderBar
@@ -521,6 +622,8 @@ export const App: React.FC = () => {
         filters={filters}
         theme={theme}
         loadedStats={loadedStats}
+        activeRoute={route}
+        onNavigate={navigate}
         onChangeFilters={(patch) => {
           if (patch.fiscalYear && patch.fiscalYear !== filters.fiscalYear) {
             setSelectedNodeId(null);

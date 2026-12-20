@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Search, Sun, Moon, Network, ExternalLink, X, AlertTriangle, Loader2, SlidersHorizontal, ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
-import type { FilterState, GraphNodeRow, MetaYear, ThemeMode } from '../types/graph';
+import type { AppRoute, FilterState, GraphNodeRow, MetaYear, ThemeMode } from '../types/graph';
 import { isSearchIndexReady, preloadSearchIndex, searchNodes } from '../lib/api';
 import { formatPrefectureDisplay, formatYenCompact, getNodeTypeLabel, getPartyFormalName } from '../lib/format';
+import { RouteNav } from './RouteNav';
 
 interface HeaderBarProps {
   years: MetaYear[];
@@ -15,6 +16,8 @@ interface HeaderBarProps {
   onToggleTheme: () => void;
   onSelectSearchResult: (node: GraphNodeRow) => void;
   onHeightChange?: (bottomPx: number) => void;
+  activeRoute: AppRoute;
+  onNavigate: (route: AppRoute, search?: string) => void;
 }
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
@@ -28,6 +31,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onToggleTheme,
   onSelectSearchResult,
   onHeightChange,
+  activeRoute,
+  onNavigate,
 }) => {
   const [query, setQuery] = useState('');
   const [isComposing, setIsComposing] = useState(false);
@@ -165,21 +170,24 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
     >
       {/* Top 1-row bar: Title | Search | Compact Actions */}
       <div className="flex flex-wrap items-center gap-3 justify-between">
-        {/* Product Title */}
-        <div className="flex items-center gap-2.5 shrink-0">
-          <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow">
-            <Network className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="font-bold text-sm leading-tight tracking-tight">
-              政治資金フロー可視化ツール
+        {/* Product Title & Route Nav */}
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow">
+              <Network className="w-4 h-4" />
             </div>
-            <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-              {loadedStats.isLoading
-                ? `読込中 (${loadedStats.stage}): ${loadedStats.nodes.toLocaleString()}ノード / ${loadedStats.edges.toLocaleString()}エッジ`
-                : `読込済 (${loadedStats.stage}): ${loadedStats.nodes.toLocaleString()}ノード / ${loadedStats.edges.toLocaleString()}エッジ`}
+            <div>
+              <div className="font-bold text-sm leading-tight tracking-tight">
+                政治資金フロー可視化ツール
+              </div>
+              <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                {loadedStats.isLoading
+                  ? `読込中 (${loadedStats.stage}): ${loadedStats.nodes.toLocaleString()}ノード / ${loadedStats.edges.toLocaleString()}エッジ`
+                  : `読込済 (${loadedStats.stage}): ${loadedStats.nodes.toLocaleString()}ノード / ${loadedStats.edges.toLocaleString()}エッジ`}
+              </div>
             </div>
           </div>
+          <RouteNav activeRoute={activeRoute} onNavigate={onNavigate} />
         </div>
 
         {/* Search Box */}
@@ -493,7 +501,19 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
         <span>
           <strong className="font-semibold">データ調整中:</strong>{' '}
-          現在データの抽出・名寄せ・集計を調整中のため、表示されている数値や関係性は正確ではありません。参考表示としてご覧いただき、一次情報は各出典PDFをご確認ください。
+          現在データの抽出・名寄せ・集計を調整中のため、表示されている数値や関係性は正確ではありません。データの整合状況は{' '}
+          <a
+            href="/quality"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              onNavigate('quality');
+            }}
+            className="underline font-semibold"
+          >
+            データ品質ページ
+          </a>{' '}
+          で確認できます。
         </span>
       </div>
     </header>
