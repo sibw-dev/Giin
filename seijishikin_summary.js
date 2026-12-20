@@ -9,7 +9,7 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-20T10:41:47+09:00",
+  "last_updated": "2026-12-20T15:01:18+09:00",
   "matched_member_count": 607,
   "matched_org_count": 1641,
   "by_member_id": {
@@ -925,7 +925,7 @@ window.SEIJISHIKIN_DATA = {
       "org_count": 2,
       "orgs": [
         {
-          "org_name": "自由民主党品川総支部(令和8年11月19日訂正)",
+          "org_name": "自由民主党品川総支部",
           "pref_code": "13",
           "org_category": "政党の支部",
           "income": 7364144,
@@ -5880,7 +5880,7 @@ window.SEIJISHIKIN_DATA = {
           "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/07teiki-to_256"
         },
         {
-          "org_name": "自由民主党東京都第十一選挙区支部(令和8年11月20日訂正)",
+          "org_name": "自由民主党東京都第十一選挙区支部",
           "pref_code": "13",
           "org_category": "政党の支部",
           "income": 12701089,
@@ -6697,7 +6697,7 @@ window.SEIJISHIKIN_DATA = {
           "source_url": "https://www.pref.nara.lg.jp/documents/26193/r7-253.pdf"
         },
         {
-          "org_name": "自由民主党奈良県第二選挙区支部(令和8年11月27日訂正)",
+          "org_name": "自由民主党奈良県第二選挙区支部",
           "pref_code": "29",
           "org_category": "政党の支部",
           "income": 143507082,
@@ -7984,7 +7984,7 @@ window.SEIJISHIKIN_DATA = {
           "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/07teiki-se_036"
         },
         {
-          "org_name": "自由民主党東京都第二選挙区支部(令和8年11月20日訂正)",
+          "org_name": "自由民主党東京都第二選挙区支部",
           "pref_code": "13",
           "org_category": "政党の支部",
           "income": 21633000,
@@ -21191,7 +21191,7 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-20T10:41:47+09:00",
+      "last_updated": "2026-12-20T15:01:18+09:00",
       "matched_member_count": 607,
       "matched_org_count": 1641,
       "by_member_id": {
@@ -22107,7 +22107,7 @@ window.SEIJISHIKIN_DATA = {
           "org_count": 2,
           "orgs": [
             {
-              "org_name": "自由民主党品川総支部(令和8年11月19日訂正)",
+              "org_name": "自由民主党品川総支部",
               "pref_code": "13",
               "org_category": "政党の支部",
               "income": 7364144,
@@ -27062,7 +27062,7 @@ window.SEIJISHIKIN_DATA = {
               "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/07teiki-to_256"
             },
             {
-              "org_name": "自由民主党東京都第十一選挙区支部(令和8年11月20日訂正)",
+              "org_name": "自由民主党東京都第十一選挙区支部",
               "pref_code": "13",
               "org_category": "政党の支部",
               "income": 12701089,
@@ -27879,7 +27879,7 @@ window.SEIJISHIKIN_DATA = {
               "source_url": "https://www.pref.nara.lg.jp/documents/26193/r7-253.pdf"
             },
             {
-              "org_name": "自由民主党奈良県第二選挙区支部(令和8年11月27日訂正)",
+              "org_name": "自由民主党奈良県第二選挙区支部",
               "pref_code": "29",
               "org_category": "政党の支部",
               "income": 143507082,
@@ -29166,7 +29166,7 @@ window.SEIJISHIKIN_DATA = {
               "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/07teiki-se_036"
             },
             {
-              "org_name": "自由民主党東京都第二選挙区支部(令和8年11月20日訂正)",
+              "org_name": "自由民主党東京都第二選挙区支部",
               "pref_code": "13",
               "org_category": "政党の支部",
               "income": 21633000,

@@ -16,7 +16,13 @@ import unicodedata
 from giin import member_name_db as mndb
 
 from . import domain as pfdb
-from .domain import KEIJO_CATEGORIES, PREF_NAME_TO_CODE as _DOMAIN_PREF_NAME_TO_CODE, SEIJI_CATEGORIES
+from .domain import (
+    KEIJO_CATEGORIES,
+    PARTY_MATCH_RULES,
+    POLITICAL_RECIPIENT_RE,
+    PREF_NAME_TO_CODE as _DOMAIN_PREF_NAME_TO_CODE,
+    SEIJI_CATEGORIES,
+)
 from . import donor_normalizer as dnn
 from . import keys
 from .cleansing.abr_geocoder import (
@@ -184,6 +190,37 @@ def _extract_sub_places(stem: str, pref_nm: str) -> Set[str]:
     if s and len(s) >= 2:
         places.add(s)
     return places
+
+
+_NON_POL_CORP_BLOCK_RE = re.compile(
+    r"(?:株式会社|有限会社|合同会社|合資会社|合名会社|公益社団法人|公益財団法人|"
+    r"一般社団法人|一般財団法人|学校法人|医療法人|社会福祉法人|宗教法人|"
+    r"特定非営利活動法人|NPO法人|協同組合|銀行|信用金庫|信用組合|日本郵便|郵便局)"
+)
+_AGG_NOISE_BLOCK_RE = re.compile(
+    r"(?:その他の寄|その附|そ他の|その害|合計|小計|不明|このページ)"
+)
+_CLEAR_POL_ORG_SUFFIX_RE = re.compile(
+    r"(?:県本部|都本部|府本部|道本部|党本部|総支部|支部連合会|支部|"
+    r"県委員会|都委員会|府委員会|道委員会|地区委員会|"
+    r"政治連盟|医師連盟|歯科医師連盟|薬剤師連盟|看護連盟|"
+    r"後援会|政策研究会|政経懇話会|政治活動委員会|選挙区)$"
+)
+
+
+def _is_clear_political_org_name(name: str) -> bool:
+    """法人・公益法人・集計ノイズを除き、明確に政治団体名称である場合のみ True を返す。"""
+    s = unicodedata.normalize("NFKC", name or "").strip()
+    comp = re.sub(r"[\s\u3000]+", "", s)
+    if len(comp) < 4:
+        return False
+    if _NON_POL_CORP_BLOCK_RE.search(comp) or _AGG_NOISE_BLOCK_RE.search(comp):
+        return False
+    if any(kw in comp for _, kws in PARTY_MATCH_RULES for kw in kws):
+        return True
+    if _CLEAR_POL_ORG_SUFFIX_RE.search(comp) or POLITICAL_RECIPIENT_RE.search(comp):
+        return True
+    return False
 
 
 def reconcile_political_org_clusters(
@@ -440,6 +477,96 @@ def reconcile_political_org_clusters(
                 merges[c_eid] = (target_hq, "party_hq_corp_dedup")
                 exact_count += 1
 
+    # (f) Merge corporation / unidentified_corp duplicates matching core_organizations
+    corp_to_core_count = 0
+    core_org_by_norm: Dict[str, List[Tuple[str, str]]] = defaultdict(list)
+    for ceid, (cname, cpcode) in canonical_orgs.items():
+        cnk = build_political_org_reconcile_key(cname)
+        if cnk and len(cnk) >= 3:
+            core_org_by_norm[cnk].append((ceid, cpcode))
+    if core_org_by_norm:
+        corp_rows_f = conn.execute(
+            "SELECT entity_id, canonical_name, pref_code FROM entities "
+            "WHERE entity_type IN ('corporation', 'unidentified_corp') AND status = 'active'"
+        ).fetchall()
+        for c_eid_r, c_nm_r, c_pref_r in corp_rows_f:
+            c_eid = str(c_eid_r)
+            if c_eid in merges or c_eid in absorbed_eids or c_eid in canonical_orgs:
+                continue
+            cnk = build_political_org_reconcile_key(str(c_nm_r or ""))
+            cands = core_org_by_norm.get(cnk)
+            if not cands:
+                continue
+            c_pref = str(c_pref_r or "").strip().zfill(2) if str(c_pref_r or "").strip() else ""
+            compat = [
+                (ceid, cpcode)
+                for ceid, cpcode in cands
+                if c_pref in ("00", "") or cpcode in ("00", "") or c_pref == cpcode
+            ]
+            target_eid: Optional[str] = None
+            if len(compat) == 1:
+                target_eid = compat[0][0]
+            elif len(compat) > 1 and c_pref not in ("00", ""):
+                exact_pref = [ceid for ceid, cpcode in compat if cpcode == c_pref]
+                if len(exact_pref) == 1:
+                    target_eid = exact_pref[0]
+            if target_eid and target_eid != c_eid:
+                merges[c_eid] = (target_eid, "corp_to_core_pol_org_reconcile")
+                exact_count += 1
+                corp_to_core_count += 1
+
+    # (g) Merge corporation / unidentified_corp duplicates matching clear counterparty-only political_org
+    corp_to_cp_count = 0
+    cp_pol_by_norm: Dict[str, List[Tuple[str, str]]] = defaultdict(list)
+    cp_pol_rows = conn.execute(
+        "SELECT entity_id, canonical_name, pref_code FROM entities "
+        "WHERE entity_type = 'political_org' AND status = 'active'"
+    ).fetchall()
+    for p_eid_r, p_nm_r, p_pref_r in cp_pol_rows:
+        p_eid = str(p_eid_r)
+        if p_eid in merges or p_eid in absorbed_eids or p_eid in canonical_orgs:
+            continue
+        p_nm = str(p_nm_r or "")
+        if not _is_clear_political_org_name(p_nm):
+            continue
+        pnk = build_political_org_reconcile_key(p_nm)
+        if pnk and len(pnk) >= 4:
+            p_pref = str(p_pref_r or "").strip().zfill(2) if str(p_pref_r or "").strip() else ""
+            cp_pol_by_norm[pnk].append((p_eid, p_pref))
+    if cp_pol_by_norm:
+        corp_rows_g = conn.execute(
+            "SELECT entity_id, canonical_name, pref_code FROM entities "
+            "WHERE entity_type IN ('corporation', 'unidentified_corp') AND status = 'active'"
+        ).fetchall()
+        for c_eid_r, c_nm_r, c_pref_r in corp_rows_g:
+            c_eid = str(c_eid_r)
+            if c_eid in merges or c_eid in absorbed_eids or c_eid in canonical_orgs:
+                continue
+            c_nm = str(c_nm_r or "")
+            if not _is_clear_political_org_name(c_nm):
+                continue
+            cnk = build_political_org_reconcile_key(c_nm)
+            cands = cp_pol_by_norm.get(cnk)
+            if not cands:
+                continue
+            c_pref = str(c_pref_r or "").strip().zfill(2) if str(c_pref_r or "").strip() else ""
+            compat = [
+                (peid, ppref)
+                for peid, ppref in cands
+                if c_pref in ("00", "") or ppref in ("00", "") or c_pref == ppref
+            ]
+            target_eid = None
+            if len(compat) == 1:
+                target_eid = compat[0][0]
+            elif len(compat) > 1 and c_pref not in ("00", ""):
+                exact_pref = [peid for peid, ppref in compat if ppref == c_pref]
+                if len(exact_pref) == 1:
+                    target_eid = exact_pref[0]
+            if target_eid and target_eid != c_eid:
+                merges[c_eid] = (target_eid, "corp_to_counterparty_pol_org_reconcile")
+                exact_count += 1
+                corp_to_cp_count += 1
+
     if merges:
         resolved_merges = {src: (_resolve_root(dst), rsn) for src, (dst, rsn) in merges.items() if src != _resolve_root(dst)}
         # Ensure all root entity_ids have an initial cluster row
@@ -511,6 +638,8 @@ def reconcile_political_org_clusters(
         "org_dedup_merged": dedup_count,
         "exact_merged": exact_count,
         "fuzzy_merged": fuzzy_count,
+        "corp_to_core_pol_org_merged": corp_to_core_count,
+        "corp_to_counterparty_pol_org_merged": corp_to_cp_count,
         "total_merged": dedup_count + exact_count + fuzzy_count,
         "spaces_cleaned": len(space_clean_updates),
     }

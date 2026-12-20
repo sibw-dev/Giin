@@ -843,6 +843,64 @@ class TestCoreSsot(unittest.TestCase):
         self.assertEqual(_strip_attached_ditto_noise("上同 }小野"), "小野")
         self.assertEqual(_strip_attached_ditto_noise("野上同"), "野上同")
 
+    def test_corp_to_political_org_reconciliation_and_guards(self) -> None:
+        from pipeline.core_etl import reconcile_political_org_clusters
+        from pipeline.entity_id.registry import init_cluster_schema
+
+        conn = sqlite3.connect(":memory:")
+        try:
+            init_core_schema(conn)
+            init_cluster_schema(conn)
+            now = "2026-12-20T00:00:00Z"
+            ent_rows = [
+                # Case (f): corporation -> core_organization
+                ("D000000028355", "political_org", "日本看護連盟", "日本看護連盟", "全国", "00", "", "active", now, now),
+                ("3700150008505", "corporation", "日本看護連盟", "日本看護連盟", "東京都", "13", "3700150008505", "active", now, now),
+                # Case (g): unidentified_corp -> counterparty-only political_org
+                ("D000000029559", "political_org", "公明党熊本県本部", "公明党熊本県本部", "熊本県", "43", "", "active", now, now),
+                ("U000000016613", "unidentified_corp", "公明党熊本県本部", "公明党熊本県本部", "熊本県", "43", "", "active", now, now),
+                # Negative guards (must NOT merge)
+                ("D000000030370", "political_org", "公益社団法人日本将棋連盟", "公益社団法人日本将棋連盟", "東京都", "13", "", "active", now, now),
+                ("1011005003366", "corporation", "公益社団法人日本将棋連盟", "公益社団法人日本将棋連盟", "東京都", "13", "1011005003366", "active", now, now),
+                ("D000000007397", "political_org", "日本郵便株式会社", "日本郵便株式会社", "全国", "00", "", "active", now, now),
+                ("1010001112577", "corporation", "日本郵便株式会社", "日本郵便株式会社", "東京都", "13", "1010001112577", "active", now, now),
+                ("D000000028526", "political_org", "その他の寄付", "その他の寄付", "全国", "00", "", "active", now, now),
+                ("U000000025427", "unidentified_corp", "その他の寄付", "その他の寄付", "全国", "00", "", "active", now, now),
+            ]
+            conn.executemany(
+                "INSERT INTO entities(entity_id, entity_type, canonical_name, entity_key, prefecture, pref_code, corporate_number, status, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                ent_rows,
+            )
+            conn.executemany(
+                "INSERT INTO entity_clusters(entity_id, unique_entity_id, reason, updated_at) VALUES (?, ?, 'sync_initial', ?)",
+                [(r[0], r[0], now) for r in ent_rows],
+            )
+            conn.execute(
+                "INSERT INTO core_organizations(entity_id, org_name, org_category, pref_code) VALUES (?, ?, ?, ?)",
+                ("D000000028355", "日本看護連盟", "その他の政治団体", "00"),
+            )
+            res = reconcile_political_org_clusters(
+                conn,
+                muni_full=set(),
+                muni_stems=set(),
+            )
+            self.assertEqual(res["corp_to_core_pol_org_merged"], 1)
+            self.assertEqual(res["corp_to_counterparty_pol_org_merged"], 1)
+
+            def _root(eid: str) -> str:
+                return str(conn.execute("SELECT unique_entity_id FROM entity_clusters WHERE entity_id = ?", (eid,)).fetchone()[0])
+
+            # Merged into canonical political_org
+            self.assertEqual(_root("3700150008505"), "D000000028355")
+            self.assertEqual(_root("U000000016613"), "D000000029559")
+            # Negative guards preserved separately
+            self.assertEqual(_root("1011005003366"), "1011005003366")
+            self.assertEqual(_root("1010001112577"), "1010001112577")
+            self.assertEqual(_root("U000000025427"), "U000000025427")
+        finally:
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

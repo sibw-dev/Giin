@@ -190,8 +190,13 @@ def strip_benchmark_suffix_filename(pdf_name: Optional[str]) -> str:
     return f"{stem}{Path(s).suffix}"
 
 
+_CORRECTION_SUFFIX_RE = re.compile(
+    r"[\s\u3000]*[（(【\[〔][^）)】\]〕]*(?:訂正|修正|再提出)[^）)】\]〕]*[）)】\]〕]\s*$"
+)
+
+
 def clean_listed_org_name(raw_name: Optional[str]) -> str:
-    """ファイル名接頭辞・自治体連番・末尾PDFコード・分冊/PDF容量表記を除いた正規団体名を返す。"""
+    """ファイル名接頭辞・自治体連番・末尾PDFコード・分冊/PDF容量表記・訂正注記を除いた正規団体名を返す。"""
     s = unicodedata.normalize("NFKC", str(raw_name or "")).strip()
     if not s:
         return ""
@@ -205,6 +210,9 @@ def clean_listed_org_name(raw_name: Optional[str]) -> str:
     for _ in range(4):
         prev = s
         s = _PART_SUFFIX_RE.sub("", s).strip()
+        cand_corr = _CORRECTION_SUFFIX_RE.sub("", s).strip()
+        if cand_corr:
+            s = cand_corr
         for pat in _TRAILING_PDF_CODE_RES:
             cand = pat.sub("", s).strip()
             if cand:
@@ -252,10 +260,15 @@ def normalize_political_org_ocr_name(text: Optional[str]) -> str:
 
 
 def build_political_org_reconcile_key(text: Optional[str]) -> str:
-    """名寄せ照合用に OCR 誤読・旧字体・漢数字 OCR 誤読（「二一八」→「二十八」等）・句読点ノイズを正規化したキーを返す。"""
+    """名寄せ照合用に OCR 誤読・旧字体・漢数字 OCR 誤読（「二一八」→「二十八」等）・訂正注記・句読点ノイズを正規化したキーを返す。"""
     s = normalize_political_org_ocr_name(text)
     if not s:
         return ""
+    for _ in range(3):
+        cand = _CORRECTION_SUFFIX_RE.sub("", s).strip()
+        if not cand or cand == s:
+            break
+        s = cand
     s = s.translate(_OLD_KANJI_TRANS)
     s = _KANSUJI_OCR_1_RE.sub(r"\1十\2", s)
     s = _KANSUJI_OCR_2_RE.sub(r"第十\1", s)

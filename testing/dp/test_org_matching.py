@@ -297,6 +297,26 @@ class TestOrgMatching(unittest.TestCase):
             self.assertEqual(by_pdf["2025_総務省_辻元清美ネット.pdf"], (611, "辻元 清美"))
             self.assertIn("引退太郎", non_inc)
 
+    def test_correction_suffix_stripping_and_reconcile_key(self) -> None:
+        from pipeline.org_matching import build_political_org_reconcile_key, clean_listed_org_name
+
+        self.assertEqual(
+            clean_listed_org_name("公明党東京都本部(令和8年11月20日訂正)"),
+            "公明党東京都本部",
+        )
+        self.assertEqual(
+            clean_listed_org_name("自由民主党神奈川県参議院選挙区第六支部(訂正あり)"),
+            "自由民主党神奈川県参議院選挙区第六支部",
+        )
+        self.assertEqual(
+            clean_listed_org_name("令和政経懇話会"),
+            "令和政経懇話会",
+        )
+        self.assertEqual(
+            build_political_org_reconcile_key("公明党東京都本部(令和8年11月20日訂正)"),
+            build_political_org_reconcile_key("公明党東京都本部"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
