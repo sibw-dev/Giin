@@ -48,6 +48,109 @@ _EXPORT_TABLE_MAP: Tuple[Tuple[str, str], ...] = (
 # _safe_replace imported from .io_utils
 
 
+_PDF_COVERAGE_TABLE_DDL = """
+CREATE TABLE IF NOT EXISTS pdf_coverage (
+    fiscal_year TEXT NOT NULL,
+    pref_code TEXT NOT NULL,
+    total_pdf_count INTEGER NOT NULL DEFAULT 0,
+    digitized_pdf_count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (fiscal_year, pref_code)
+);
+"""
+
+
+def _fiscal_year_to_western(fy: str) -> Optional[int]:
+    """Map Japanese fiscal year code (e.g. R7 -> 2025, R6 -> 2024) to western year."""
+    m = re.fullmatch(r"R(\d+)", str(fy or "").strip().upper())
+    if not m:
+        return None
+    return 2018 + int(m.group(1))
+
+
+def compute_pdf_coverage_rows(
+    core_db_path: str,
+    reports_root: Optional[str] = None,
+    fiscal_year: str = "R7",
+) -> List[Tuple[str, str, int, int]]:
+    """Compute (fiscal_year, pref_code, total_pdf_count, digitized_pdf_count) for all 48 jurisdictions."""
+    fy = keys.fiscal_year_code(fiscal_year)
+    western_year = _fiscal_year_to_western(fy)
+    if reports_root is None and western_year is not None:
+        repo_root = Path(__file__).resolve().parent.parent
+        candidate = repo_root / "Reports" / str(western_year)
+        if candidate.is_dir():
+            reports_root = str(candidate)
+
+    conn = sqlite3.connect(f"file:{os.path.abspath(core_db_path)}?mode=ro", uri=True, timeout=60.0)
+    try:
+        pref_rows = conn.execute("SELECT pref_code, pref_name FROM core_prefectures ORDER BY pref_code").fetchall()
+        pref_codes = [str(r[0]) for r in pref_rows]
+        name_to_code = {str(r[1]): str(r[0]) for r in pref_rows}
+
+        digitized_by_pref: Dict[str, int] = {}
+        table_names = {str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if "pdf_files" in table_names and "base_reports" in table_names:
+            for pcode, cnt in conn.execute(
+                """
+                SELECT br.pref_code, COUNT(DISTINCT pf.file_id)
+                FROM pdf_files pf
+                JOIN base_reports br ON br.report_uid = pf.report_uid
+                WHERE br.fiscal_year = ?
+                GROUP BY br.pref_code
+                """,
+                (fy,),
+            ).fetchall():
+                digitized_by_pref[str(pcode)] = int(cnt or 0)
+    finally:
+        conn.close()
+
+    total_by_pref: Dict[str, int] = {}
+    if reports_root and os.path.isdir(reports_root):
+        prefix_re = re.compile(rf"^{western_year}_([^_]+)_") if western_year is not None else re.compile(r"^\d{4}_([^_]+)_")
+        for _dp, _dns, fns in os.walk(reports_root):
+            for fn in fns:
+                if not fn.lower().endswith(".pdf"):
+                    continue
+                m = prefix_re.match(fn)
+                if not m:
+                    continue
+                raw_name = m.group(1)
+                pcode = name_to_code.get(raw_name)
+                if pcode is None and raw_name == "総務省":
+                    pcode = "00"
+                if pcode is not None:
+                    total_by_pref[pcode] = total_by_pref.get(pcode, 0) + 1
+
+    has_disk_totals = bool(reports_root and os.path.isdir(reports_root))
+    rows: List[Tuple[str, str, int, int]] = []
+    for pcode in pref_codes:
+        dig = digitized_by_pref.get(pcode, 0)
+        tot = total_by_pref.get(pcode, 0) if has_disk_totals else dig
+        rows.append((fy, pcode, tot, dig))
+    return rows
+
+
+def populate_public_pdf_coverage(
+    dst_conn: sqlite3.Connection,
+    core_db_path: str,
+    reports_root: Optional[str] = None,
+    fiscal_year: str = "R7",
+) -> int:
+    """Create and populate pdf_coverage table inside political_funds_public.db."""
+    rows = compute_pdf_coverage_rows(core_db_path, reports_root=reports_root, fiscal_year=fiscal_year)
+    with dst_conn:
+        dst_conn.execute(_PDF_COVERAGE_TABLE_DDL)
+        dst_conn.execute("DELETE FROM pdf_coverage WHERE fiscal_year = ?", (keys.fiscal_year_code(fiscal_year),))
+        dst_conn.executemany(
+            """
+            INSERT OR REPLACE INTO pdf_coverage (fiscal_year, pref_code, total_pdf_count, digitized_pdf_count)
+            VALUES (?, ?, ?, ?)
+            """,
+            rows,
+        )
+    return len(rows)
+
+
 def export_public_db(core_db_path: str, out_db_path: str) -> Dict[str, Any]:
     """Export anonymized v_public_* views from SSoT base.db into a standalone public SQLite DB atomically."""
     if not os.path.exists(core_db_path):
@@ -84,6 +187,7 @@ def export_public_db(core_db_path: str, out_db_path: str) -> Dict[str, Any]:
                     total += len(batch)
                 counts[table_name] = total
 
+        counts["pdf_coverage"] = populate_public_pdf_coverage(dst, core_db_path)
         dst.executescript(PUBLIC_DB_INDEXES_DDL)
     finally:
         dst.close()
