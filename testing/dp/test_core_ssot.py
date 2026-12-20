@@ -901,6 +901,221 @@ class TestCoreSsot(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_core_politicians_partial_unique_migration_and_giin_isolation(self) -> None:
+        from pipeline.core_schema import ensure_core_politicians_schema, init_core_schema
+        from pipeline.exporters import export_donors_js, export_summary_js
+
+        with tempfile.TemporaryDirectory() as tmpd:
+            db_path = str(Path(tmpd) / "legacy.db")
+            conn = sqlite3.connect(db_path)
+            try:
+                conn.execute(
+                    """
+                    CREATE TABLE core_politicians (
+                        entity_id TEXT PRIMARY KEY,
+                        diet_member_id TEXT UNIQUE NOT NULL,
+                        name TEXT NOT NULL,
+                        furigana TEXT NOT NULL DEFAULT '',
+                        office_type TEXT NOT NULL DEFAULT '',
+                        house TEXT NOT NULL DEFAULT '',
+                        constituency TEXT NOT NULL DEFAULT '',
+                        party TEXT NOT NULL DEFAULT '',
+                        pref_code TEXT NOT NULL DEFAULT '00',
+                        elections INTEGER,
+                        gender TEXT NOT NULL DEFAULT '',
+                        profile_url TEXT NOT NULL DEFAULT ''
+                    )
+                    """
+                )
+                conn.execute(
+                    "INSERT INTO core_politicians VALUES ('M000000000001', '001', '現職 太郎', '', '衆議院議員', '衆議院', '', '自民', '13', 1, '', '')"
+                )
+                # Simulate existing v_public_politicians view referencing core_politicians
+                conn.execute(
+                    "CREATE VIEW v_public_politicians AS SELECT entity_id, diet_member_id, name FROM core_politicians"
+                )
+                migrated = ensure_core_politicians_schema(conn)
+                self.assertTrue(migrated)
+                # Second call is idempotent no-op
+                self.assertFalse(ensure_core_politicians_schema(conn))
+
+                init_core_schema(conn)
+                now = "2026-12-20T00:00:00Z"
+                conn.executemany(
+                    "INSERT INTO entities(entity_id, entity_type, canonical_name, entity_key, prefecture, pref_code, diet_member_id, status, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
+                    [
+                        ("M000000000001", "politician", "現職 太郎", "現職太郎", "東京都", "13", "001", now, now),
+                        ("M000000000002", "politician", "相川 絹二郎", "相川絹二郎", "東京都", "13", "", now, now),
+                        ("M000000000003", "politician", "赤座 孝明", "赤座孝明", "東京都", "13", "", now, now),
+                        ("D000000000001", "political_org", "現職後援会", "現職後援会", "東京都", "13", "", now, now),
+                        ("D000000000002", "political_org", "ネオ幕府アキノリ党", "ネオ幕府アキノリ党", "東京都", "13", "", now, now),
+                    ],
+                )
+                conn.executemany(
+                    "INSERT INTO entity_clusters(entity_id, unique_entity_id, reason, updated_at) VALUES (?, ?, 'initial', ?)",
+                    [(eid, eid, now) for eid in ("M000000000001", "M000000000002", "M000000000003", "D000000000001", "D000000000002")],
+                )
+                # Multiple diet_member_id='' rows must succeed
+                conn.executemany(
+                    "INSERT INTO core_politicians(entity_id, diet_member_id, name, office_type, politician_category, incumbency_status, pref_code) "
+                    "VALUES (?, '', ?, ?, ?, ?, '13')",
+                    [
+                        ("M000000000002", "相川 絹二郎", "東京都知事", "首長", "unknown"),
+                        ("M000000000003", "赤座 孝明", "調布市議会議員", "地方議会議員", "unknown"),
+                    ],
+                )
+                # Duplicate non-empty diet_member_id must fail
+                with self.assertRaises(sqlite3.IntegrityError):
+                    conn.execute(
+                        "INSERT INTO core_politicians(entity_id, diet_member_id, name, pref_code) VALUES ('M000000000099', '001', '重複 議員', '13')"
+                    )
+                conn.executemany(
+                    "INSERT INTO core_organizations(entity_id, org_name, org_category, pref_code) VALUES (?, ?, 'その他の政治団体', '13')",
+                    [("D000000000001", "現職後援会"), ("D000000000002", "ネオ幕府アキノリ党")],
+                )
+                conn.executemany(
+                    "INSERT INTO core_org_politician_links(org_entity_id, politician_entity_id, fiscal_year, is_primary) VALUES (?, ?, 'R7', 1)",
+                    [("D000000000001", "M000000000001"), ("D000000000002", "M000000000002")],
+                )
+                conn.executemany(
+                    "INSERT INTO core_reports(report_uid, org_entity_id, fiscal_year, fiscal_year_label, income_current_year, total_expense) VALUES (?, ?, 'R7', '令和7年', 100000, 50000)",
+                    [(1, "D000000000001"), (2, "D000000000002")],
+                )
+                conn.execute(
+                    "INSERT INTO core_income_lines(line_uid, report_uid, form_no, donor_entity_id, donor_type, category, payer_name, amount, is_other_aggregate) "
+                    "VALUES ('2-7-1', 2, 7, 'M000000000002', '個人', '寄附', '相川 絹二郎', 100000, 0)"
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+            sum_js = str(Path(tmpd) / "summary.js")
+            don_js = str(Path(tmpd) / "donors.js")
+            export_summary_js(db_path, sum_js)
+            export_donors_js(db_path, don_js, fiscal_year="R7")
+            sum_txt = open(sum_js, encoding="utf-8").read()
+            don_txt = open(don_js, encoding="utf-8").read()
+            # Giin JS exports include ONLY diet_member_id != ''
+            self.assertIn("現職後援会", sum_txt)
+            self.assertNotIn("ネオ幕府アキノリ党", sum_txt)
+            self.assertNotIn("相川 絹二郎", don_txt)
+
+    def test_occupation_16_categories_and_same_page_ditto_inheritance(self) -> None:
+        from pipeline.domain import OCCUPATION_CATEGORIES, normalize_occupation
+
+        self.assertEqual(len(OCCUPATION_CATEGORIES), 16)
+        self.assertNotIn("その他・不明", OCCUPATION_CATEGORIES)
+        self.assertIn("その他", OCCUPATION_CATEGORIES)
+        self.assertIn("不明", OCCUPATION_CATEGORIES)
+
+        cases = [
+            ("", "個人", "不明"),
+            ("不明", "個人", "不明"),
+            ('"', "個人", "不明"),
+            ("〃", "個人", "不明"),
+            ("阪", "個人", "不明"),
+            ("学生", "個人", "その他"),
+            ("政党役員", "個人", "政党役員・職員"),
+            ("政労職員", "個人", "政党役員・職員"),
+            ("議員税書", "個人", "政党役員・職員"),
+            ("市議", "個人", "議員・首長"),
+            ("医会議員", "個人", "議員・首長"),
+            ("師医", "個人", "医師・医療"),
+            ("弁護士", "個人", "弁護士・士業"),
+            ("パート/アルバイト", "個人", "パート・アルバイト"),
+            ("大学教授", "個人", "公務員・教員"),
+            ("保育士", "個人", "公務員・教員"),
+            ("団体役員", "個人", "団体役員・職員"),
+            ("営者", "個人", "会社役員"),
+            ("会社経営", "個人", "会社役員"),
+            ("業農", "個人", "農林水産業"),
+            ("自由業", "個人", "自営業・個人事業"),
+            ("業由由", "個人", "自営業・個人事業"),
+            ("事務職", "個人", "会社員"),
+            ("営業", "個人", "会社員"),
+            ("主婦/主夫", "個人", "無職"),
+            ("年金生活者", "個人", "無職"),
+            ("", "法人その他の団体", "法人・団体"),
+            ("", "政治団体", "政治団体"),
+        ]
+        for raw, dtype, expected in cases:
+            self.assertEqual(
+                normalize_occupation(raw, dtype),
+                expected,
+                f"raw={raw!r} dtype={dtype!r}",
+            )
+
+        with tempfile.TemporaryDirectory() as td:
+            tdir = Path(td)
+            base_db = str(tdir / "base.db")
+            data_js = str(tdir / "data.js")
+            member_db = str(tdir / "member_name_db.json")
+            pages_csv = str(tdir / "pages.csv")
+            Path(data_js).write_text(
+                'window.DIET_DATA = {"members": [{"id": "001", "name": "テスト 太郎", "house": "衆議院", "party": "自民", "birthplace": "東京都"}]};\n',
+                encoding="utf-8",
+            )
+            Path(member_db).write_text(json.dumps({"members": []}, ensure_ascii=False), encoding="utf-8")
+            Path(pages_csv).write_text(
+                "pref_code,fiscal_year,category,status,target_url\n00,R7,政党,published,https://example.com/list\n",
+                encoding="utf-8",
+            )
+
+            conn = sqlite3.connect(base_db)
+            try:
+                init_base_db_schema(conn)
+                init_core_schema(conn)
+                org_eid = register_or_get_entity(
+                    conn, entity_type="political_org", canonical_name="職業継承テスト会", entity_key="職業継承テスト会", pref_code="13"
+                )
+                conn.execute(
+                    "INSERT INTO base_reports(report_uid, fiscal_year, pref_code, jurisdiction_type, report_group_key, org_name_listed, org_entity_id, is_active, created_at, updated_at) "
+                    "VALUES (1, 'R7', '13', 'prefecture', 'test_occ_ditto', '職業継承テスト会', ?, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                    (org_eid,),
+                )
+                conn.execute(
+                    "INSERT INTO pdf_files(file_id, report_uid, part_no, total_parts, file_path, file_hash, total_pages, source_pdf_url, registered_at) "
+                    "VALUES (1, 1, 1, 1, 'test_occ_ditto.pdf', 'h1', 3, 'https://example.com/test.pdf', '2026-01-01T00:00:00Z')"
+                )
+                conn.execute(
+                    "INSERT INTO page_jobs(job_id, file_id, page_no, form_no, status, updated_at) VALUES (1, 1, 1, 7, 'done', '2026-01-01T00:00:00Z'), (2, 1, 2, 7, 'done', '2026-01-01T00:00:00Z')"
+                )
+                conn.executemany(
+                    "INSERT INTO form_07_donations(id, report_uid, file_id, job_id, page_no, row_index, donor_category, row_kind, donor_name_raw, amount, address_raw, occupation_raw, cleaned_occupation, extracted_at) "
+                    "VALUES (?, 1, 1, ?, ?, ?, '個人', 'detail', ?, 10000, '東京都千代田区1-1', ?, ?, '2026-01-01T00:00:00Z')",
+                    [
+                        (1, 1, 1, 0, "佐藤 一郎", "会社役員", "会社役員"),
+                        (2, 1, 1, 1, "鈴木 二郎", '"', '"'),
+                        (3, 2, 2, 0, "高橋 三郎", '"', '"'),
+                    ],
+                )
+                conn.commit()
+                build_core(
+                    conn,
+                    fiscal_years=("R7",),
+                    data_js_path=data_js,
+                    pages_csv_path=pages_csv,
+                    member_db_path=member_db,
+                    address_resolver=_StubAddrResolver(),
+                )
+                got = [
+                    (r[0], r[1], r[2])
+                    for r in conn.execute(
+                        "SELECT payer_name, payer_occupation, occupation_category FROM core_income_lines ORDER BY line_uid"
+                    ).fetchall()
+                ]
+                self.assertEqual(
+                    got,
+                    [
+                        ("佐藤 一郎", "会社役員", "会社役員"),
+                        ("鈴木 二郎", "会社役員", "会社役員"),
+                        ("高橋 三郎", "", "不明"),
+                    ],
+                )
+            finally:
+                conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

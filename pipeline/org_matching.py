@@ -1185,3 +1185,135 @@ def resolve_entity_id_cached(raw_eid: str, alias_map: Dict[str, str]) -> str:
     return cur
 
 
+POLITICIAN_4_CATEGORIES: Tuple[str, ...] = ("国会議員", "地方議会議員", "首長", "公職（種別未記載）")
+
+_OFFICE_PAREN_RE = re.compile(r"[（(]([^）)]*)[）)]")
+_OFFICE_EDGE_NOISE_RE = re.compile(r"^[\s\u3000/／、,・\.\-―一{}(\[「『<>《》\"'’‘]+|[\s\u3000/／、,・\.\-―一{}(\[」』<>《》\"'’‘]+$")
+_LOCAL_CHIEF_OFFICE_RE = re.compile(r"(?:都道府県知事|知事|市長|区長|町長|村長)")
+_LOCAL_ASSEMBLY_OFFICE_RE = re.compile(
+    r"(?:議会議員|市会議員|区会議員|町会議員|村会議員|都議|道議|府議|県議|市議|区議|町議|村議)"
+)
+_DIET_HOUSE_LOWER_RE = re.compile(r"(?:衆議院|衆議完|衆議員)")
+_DIET_HOUSE_UPPER_RE = re.compile(r"(?:参議院|參議院|参議完|参議員)")
+_VALID_PERSON_CHARS_RE = re.compile(r"^[\u4e00-\u9fff\u3005\u30f5\u30f6\u30a1-\u30f4\u3041-\u309f\u30fc\u3006ヶヵ]+$")
+_KANJI_KATA_NOISE_MID_RE = re.compile(r"[\u4e00-\u9fff][コロハニエカタチト][\u4e00-\u9fff]")
+
+
+def classify_public_office(
+    office_raw: Optional[str],
+    *,
+    is_diet_incumbent: bool = False,
+    is_diet_related_org: bool = False,
+    house_hint: str = "",
+) -> Tuple[str, str, str, str]:
+    """Return (politician_category, incumbency_status, house, clean_office_type) deterministically."""
+    if is_diet_incumbent:
+        h = str(house_hint or "").strip()
+        if h not in ("衆議院", "参議院"):
+            h = ""
+        return ("国会議員", "incumbent", h, f"{h}議員" if h else "国会議員")
+
+    raw = unicodedata.normalize("NFKC", str(office_raw or "")).replace("\r", " ").replace("\n", " ").strip()
+    explicit_inc = ""
+    for m in _OFFICE_PAREN_RE.finditer(raw):
+        inside = re.sub(r"[\s\u3000・\.,/／]", "", m.group(1) or "")
+        if "現" in inside and "候" in inside:
+            explicit_inc = ""
+        elif "現職" in inside or "理職" in inside:
+            explicit_inc = "incumbent"
+        elif "候補" in inside:
+            explicit_inc = "candidate"
+
+    no_paren = _OFFICE_PAREN_RE.sub("", raw)
+    cleaned = strip_ocr_edge_symbols(no_paren)
+    cleaned = _OFFICE_EDGE_NOISE_RE.sub("", cleaned).strip()
+    cleaned = re.sub(r"^公\s*職\s*の\s*(?:種\s*)?類\s*", "", cleaned).strip()
+    cleaned_comp = re.sub(r"[\s\u3000]+", "", cleaned)
+
+    # Ignore pure header noise words
+    if cleaned_comp in ("", "公職種類", "公職の種類", "員", "寺", "一", "―"):
+        cleaned = ""
+        cleaned_comp = ""
+
+    if _DIET_HOUSE_LOWER_RE.search(cleaned_comp):
+        return ("国会議員", "candidate", "衆議院", "衆議院議員")
+    if _DIET_HOUSE_UPPER_RE.search(cleaned_comp):
+        return ("国会議員", "candidate", "参議院", "参議院議員")
+
+    if cleaned_comp and _LOCAL_CHIEF_OFFICE_RE.search(cleaned_comp) and "議長" not in cleaned_comp:
+        return ("首長", explicit_inc or "unknown", "", cleaned)
+    if cleaned_comp and _LOCAL_ASSEMBLY_OFFICE_RE.search(cleaned_comp):
+        return ("地方議会議員", explicit_inc or "unknown", "", cleaned)
+
+    if is_diet_related_org:
+        return ("国会議員", "candidate", "", "国会議員")
+    return ("公職（種別未記載）", "unknown", "", "")
+
+
+def validate_cover_non_incumbent_person(
+    raw_name: Optional[str],
+    office_raw: Optional[str],
+    *,
+    org_name: str,
+    rep_name: str,
+    is_diet_org: bool = False,
+    is_fund_mgmt_org: bool = False,
+) -> Optional[str]:
+    """Strictly validate a Tier-2 cover-extracted non-incumbent politician name. Returns clean display name or None."""
+    s_raw = unicodedata.normalize("NFKC", str(raw_name or "")).replace("\r", " ").replace("\n", " ").strip()
+    if not s_raw:
+        return None
+    if is_noise_diet_candidate_name(s_raw) or is_noise_fund_mgmt_notifier_name(s_raw):
+        return None
+
+    # Strip edge OCR symbols and normalize internal spaces
+    s_clean = re.sub(r"[\s\u3000]+", " ", strip_ocr_edge_symbols(s_raw)).strip()
+    parts = [p for p in s_clean.split(" ") if p]
+    if not parts:
+        return None
+    compact = "".join(parts)
+    if not (3 <= len(compact) <= 8):
+        return None
+    if not _VALID_PERSON_CHARS_RE.match(compact):
+        return None
+
+    # Guard against typical OCR misreads inserting single katakana between kanji (e.g. 堀コ慎也)
+    org_norm = norm_person_key(org_name or "")
+    if _KANJI_KATA_NOISE_MID_RE.search(compact) and norm_person_key(compact) not in org_norm:
+        return None
+
+    cand_norm = norm_person_key(compact)
+    rep_norm = norm_person_key(rep_name or "")
+
+    # Statutory guard (政治資金規正法第19条第1項): 資金管理団体は届出者本人が代表者
+    if is_fund_mgmt_org and rep_norm and len(rep_norm) >= 2:
+        if cand_norm != rep_norm and not _is_edit_dist_one(cand_norm, rep_norm):
+            return None
+
+    pol_cat, _inc, _house, clean_office = classify_public_office(
+        office_raw,
+        is_diet_incumbent=False,
+        is_diet_related_org=is_diet_org,
+    )
+
+    corroborated = False
+    if rep_norm and cand_norm == rep_norm:
+        corroborated = True
+    elif len(cand_norm) >= 3 and cand_norm in org_norm:
+        corroborated = True
+    elif (
+        len(parts) == 2
+        and 1 <= len(parts[0]) <= 4
+        and 1 <= len(parts[1]) <= 4
+        and 3 <= len(compact) <= 6
+        and pol_cat in ("国会議員", "地方議会議員", "首長")
+        and bool(clean_office)
+    ):
+        corroborated = True
+
+    if not corroborated:
+        return None
+    return " ".join(parts) if len(parts) == 2 else compact
+
+
+
