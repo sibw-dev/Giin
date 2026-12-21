@@ -21,8 +21,14 @@ import sys
 import time
 import unicodedata
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+try:
+    import orjson  # type: ignore[import-not-found]
+except ImportError:
+    orjson = None
 
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPT_DIR not in sys.path:
@@ -1725,6 +1731,46 @@ def _remove_tree_safe(path: str) -> None:
             time.sleep(0.1 * (attempt + 1))
 
 
+def _dumps_compact_bytes(payload: Any) -> bytes:
+    """Serialize payload to compact UTF-8 JSON bytes (uses orjson when installed)."""
+    if orjson is not None:
+        return orjson.dumps(payload)
+    return json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+
+
+def _dumps_compact_str(payload: Any) -> str:
+    """Serialize payload to compact UTF-8 JSON string (uses orjson when installed)."""
+    if orjson is not None:
+        return orjson.dumps(payload).decode('utf-8')
+    return json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
+
+
+def _atomic_write_bytes_if_changed(path: str, data: bytes) -> Tuple[int, bool]:
+    """Write bytes atomically only when the destination does not exist or content changed."""
+    size_bytes = len(data)
+    if os.path.exists(path):
+        try:
+            if os.path.getsize(path) == size_bytes:
+                with open(path, 'rb') as rf:
+                    if rf.read() == data:
+                        return size_bytes, False
+        except OSError:
+            pass
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    tmp_path = f'{path}.tmp'
+    with open(tmp_path, 'wb') as f:
+        f.write(data)
+    for attempt in range(5):
+        try:
+            os.replace(tmp_path, path)
+            return size_bytes, True
+        except OSError:
+            if attempt == 4:
+                raise
+            time.sleep(0.1 * (attempt + 1))
+    return size_bytes, True
+
+
 def _atomic_write_text(path: str, content: str) -> int:
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     tmp_path = f'{path}.tmp'
@@ -1780,9 +1826,22 @@ def build_compact_d1_records(
             if (fy, tgt) in vis_node_map and tgt != src:
                 incident_edges[(fy, tgt)].append(e)
 
+    node_tuple_cache: Dict[Tuple[str, str], List[Any]] = {
+        nk: [n[c] for c in STATIC_NODE_COLS] for nk, n in vis_node_map.items()
+    }
+    edge_tuple_cache: Dict[int, List[Any]] = {}
+
+    def _edge_tuple(edge: Dict[str, Any]) -> List[Any]:
+        eid_obj = id(edge)
+        cached = edge_tuple_cache.get(eid_obj)
+        if cached is None:
+            cached = [edge[c] for c in STATIC_EDGE_COLS]
+            edge_tuple_cache[eid_obj] = cached
+        return cached
+
     def _pack_bundle(fy: str, nid: str, max_edges: int = MAX_BUNDLE_EDGES) -> str:
         n = vis_node_map[(fy, nid)]
-        node_tuple = [n[c] for c in STATIC_NODE_COLS]
+        node_tuple = node_tuple_cache[(fy, nid)]
         o_in = int(other_inc_by_org.get((fy, nid), 0))
         o_out = int(other_exp_by_org.get((fy, nid), 0))
         inc_list = sorted(
@@ -1791,39 +1850,41 @@ def build_compact_d1_records(
         )
         top_edges = inc_list[:max_edges]
 
-        def _serialize(sub: List[Dict[str, Any]]) -> str:
+        def _serialize_bytes(sub: List[Dict[str, Any]]) -> bytes:
             peer_ids: List[str] = []
             seen_peers: set[str] = {nid}
             edge_tuples: List[List[Any]] = []
             for e in sub:
-                edge_tuples.append([e[c] for c in STATIC_EDGE_COLS])
+                edge_tuples.append(_edge_tuple(e))
                 s = str(e['source_id'])
                 t = str(e['target_id'])
                 for peer_id in (s, t):
                     if peer_id not in seen_peers and (fy, peer_id) in vis_node_map:
                         seen_peers.add(peer_id)
                         peer_ids.append(peer_id)
-            peer_tuples = [[vis_node_map[(fy, pid)][c] for c in STATIC_NODE_COLS] for pid in peer_ids]
+            peer_tuples = [node_tuple_cache[(fy, pid)] for pid in peer_ids]
             payload: List[Any] = [node_tuple, peer_tuples, edge_tuples, o_in, o_out]
             if int(n.get('has_report') or 0) == 1 and n.get('_breakdown') is not None:
                 payload.append(n['_breakdown'])
-            return json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
+            return _dumps_compact_bytes(payload)
 
-        packed = _serialize(top_edges)
-        while len(packed.encode('utf-8')) > MAX_BUNDLE_BYTES and len(top_edges) > 10:
+        packed_bytes = _serialize_bytes(top_edges)
+        while len(packed_bytes) > MAX_BUNDLE_BYTES and len(top_edges) > 10:
             next_len = max(10, int(len(top_edges) * 0.75))
             if next_len >= len(top_edges):
                 next_len = len(top_edges) - 1
             top_edges = top_edges[:next_len]
-            packed = _serialize(top_edges)
-        return packed
+            packed_bytes = _serialize_bytes(top_edges)
+        return packed_bytes.decode('utf-8')
+
+    sorted_vis_items = sorted(
+        vis_node_map.items(),
+        key=lambda kv: (-int(kv[1].get('total_volume') or 0), kv[0][0], kv[0][1]),
+    )
 
     bundle_rows: List[Dict[str, Any]] = []
     bundle_keys: set[Tuple[str, str]] = set()
-    for nk, n in sorted(
-        vis_node_map.items(),
-        key=lambda kv: (-int(kv[1].get('total_volume') or 0), kv[0][0], kv[0][1]),
-    ):
+    for nk, n in sorted_vis_items:
         fy, nid = nk
         ntype = str(n.get('node_type') or '')
         deg = len(incident_edges.get(nk, []))
@@ -1839,10 +1900,7 @@ def build_compact_d1_records(
             })
 
     search_rows: List[Dict[str, Any]] = []
-    for nk, n in sorted(
-        vis_node_map.items(),
-        key=lambda kv: (-int(kv[1].get('total_volume') or 0), kv[0][0], kv[0][1]),
-    ):
+    for nk, n in sorted_vis_items:
         fy, nid = nk
         ntype = str(n.get('node_type') or '')
         vol = int(n.get('total_volume') or 0)
@@ -2152,7 +2210,7 @@ CLOUDFLARE_MAX_ASSET_BYTES = 25 * 1024 * 1024
 
 
 def _json_utf8_bytes(payload: Any) -> int:
-    return len(json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
+    return len(_dumps_compact_bytes(payload))
 
 
 def _split_rows_by_utf8_budget(rows: Sequence[Any], row_budget: int) -> List[List[Any]]:
@@ -2186,20 +2244,10 @@ TILE_LEVEL_SPECS: List[Tuple[int, int, int, int, float]] = [
 
 
 def _atomic_write_json(path: str, payload: Any) -> int:
-    """UTF-8 JSONを一時ファイル経由でアトミックに書き出し、ファイルサイズ(bytes)を返す。"""
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    tmp_path = f'{path}.tmp'
-    with open(tmp_path, 'w', encoding='utf-8', newline='\n') as f:
-        json.dump(payload, f, ensure_ascii=False, separators=(',', ':'))
-    for attempt in range(5):
-        try:
-            os.replace(tmp_path, path)
-            return os.path.getsize(path)
-        except OSError:
-            if attempt == 4:
-                raise
-            time.sleep(0.1 * (attempt + 1))
-    return os.path.getsize(path)
+    """UTF-8 JSONを一時ファイル経由でアトミックに書き出し（同一内容時はスキップ）、ファイルサイズ(bytes)を返す。"""
+    raw = _dumps_compact_bytes(payload)
+    size_bytes, _changed = _atomic_write_bytes_if_changed(path, raw)
+    return size_bytes
 
 
 MECE_CATEGORY_ORDER = ('政党', '政治資金団体', '政党の支部', 'その他の政治団体')
@@ -2735,6 +2783,7 @@ def build_dining_venues_for_year(
     palette_colors: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     """Read pure restaurant meeting/dining venues from public.db dining_venues table."""
+    conn.row_factory = sqlite3.Row
     fy = fm_keys.fiscal_year_code(fiscal_year)
     fy_label = f'令和{int(fy[1:])}年' if fy.startswith('R') and fy[1:].isdigit() else fy
     venues: List[Dict[str, Any]] = []
@@ -3134,23 +3183,31 @@ def write_static_snapshots(
     data_quality_by_fy: Optional[Dict[str, Dict[str, Any]]] = None,
     dining_venues_by_fy: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> List[str]:
-    """Workers Static Assets 配信用の overview + 空間タイル JSON 群を出力する。"""
+    """Workers Static Assets 配信用の overview + 空間タイル JSON 群を差分出力する。"""
     os.makedirs(static_dir, exist_ok=True)
-    for fn in os.listdir(static_dir):
-        if fn.endswith('.json') or fn.endswith('.json.tmp') or fn == 'tiles':
-            _remove_tree_safe(os.path.join(static_dir, fn))
 
     written_files: List[Dict[str, Any]] = []
     written_paths: List[str] = []
+    expected_abs_paths: set[str] = set()
+    changed_count = 0
+    skipped_count = 0
 
-    def emit_json(rel_name: str, payload: Any) -> None:
+    def emit_json(rel_name: str, payload: Any, *, preencoded: Optional[bytes] = None) -> None:
+        nonlocal changed_count, skipped_count
         out_path = os.path.join(static_dir, *rel_name.split('/'))
-        size_bytes = _atomic_write_json(out_path, payload)
+        raw = preencoded if preencoded is not None else _dumps_compact_bytes(payload)
+        size_bytes = len(raw)
         if size_bytes >= CLOUDFLARE_MAX_ASSET_BYTES:
             raise RuntimeError(
                 f'[FAIL-FAST] Static asset {rel_name} is {size_bytes:,} bytes '
                 f'(>= {CLOUDFLARE_MAX_ASSET_BYTES:,} bytes Cloudflare limit)'
             )
+        _sz, changed = _atomic_write_bytes_if_changed(out_path, raw)
+        if changed:
+            changed_count += 1
+        else:
+            skipped_count += 1
+        expected_abs_paths.add(os.path.abspath(out_path))
         written_files.append({'name': rel_name, 'bytes': size_bytes})
         written_paths.append(out_path)
 
@@ -3172,9 +3229,10 @@ def write_static_snapshots(
             'edge_cols': STATIC_EDGE_COLS,
             'edges': edge_tuples,
         }
-        if _json_utf8_bytes(full_graph) <= max_chunk_bytes:
+        full_bytes = _dumps_compact_bytes(full_graph)
+        if len(full_bytes) <= max_chunk_bytes:
             rel_fn = f'{rel_base}.json'
-            emit_json(rel_fn, full_graph)
+            emit_json(rel_fn, full_graph, preencoded=full_bytes)
             return [rel_fn]
 
         graph_overhead = _json_utf8_bytes({
@@ -3409,8 +3467,9 @@ def write_static_snapshots(
             'node_cols': STATIC_SEARCH_COLS,
             'nodes': tuples,
         }
-        if _json_utf8_bytes(full_payload) <= max_chunk_bytes:
-            emit_json(f'search_index_{fy}.json', full_payload)
+        full_bytes = _dumps_compact_bytes(full_payload)
+        if len(full_bytes) <= max_chunk_bytes:
+            emit_json(f'search_index_{fy}.json', full_payload, preencoded=full_bytes)
             return
 
         overhead = _json_utf8_bytes({
@@ -3494,6 +3553,34 @@ def write_static_snapshots(
             'files': written_files,
         },
     )
+
+    # 5. Sweep stale JSON files and empty subdirectories under tiles/
+    removed_count = 0
+    for fn in os.listdir(static_dir):
+        full = os.path.join(static_dir, fn)
+        if (fn.endswith('.json') or fn.endswith('.json.tmp')) and os.path.isfile(full):
+            if os.path.abspath(full) not in expected_abs_paths:
+                _remove_tree_safe(full)
+                removed_count += 1
+    tiles_dir = os.path.join(static_dir, 'tiles')
+    if os.path.isdir(tiles_dir):
+        for root, dirs, files in os.walk(tiles_dir, topdown=False):
+            for fn in files:
+                fp = os.path.join(root, fn)
+                if os.path.abspath(fp) not in expected_abs_paths:
+                    _remove_tree_safe(fp)
+                    removed_count += 1
+            for dn in dirs:
+                dp = os.path.join(root, dn)
+                try:
+                    if not os.listdir(dp):
+                        os.rmdir(dp)
+                except OSError:
+                    pass
+    if skipped_count or removed_count:
+        print(
+            f'[STATIC][DIFF] changed={changed_count}, skipped={skipped_count}, removed={removed_count} ({static_dir})'
+        )
     return written_paths
 
 
@@ -3562,6 +3649,7 @@ def main():
         help='--target local 実行時に同一レイアウトを再利用して一時ステージングへ公開匿名JSONを出力し verify_public_assets を実行する',
     )
     parser.add_argument('--diff', action='store_true', help='d1_ledger.sqlite と比較して差分 SQL バッチのみ出力する')
+    parser.add_argument('--auto-diff', action='store_true', help='台帳（local時はSQLiteも）存在時は自動的に差分モード、不在時はフルモードで実行する')
     parser.add_argument('--ledger', default=None, help='D1 ハッシュ台帳 SQLite パス (既定: migrations/d1_ledger.sqlite)')
     parser.add_argument('--years', default='R7', help='対象年度カンマ区切り')
     args = parser.parse_args()
@@ -3576,12 +3664,35 @@ def main():
         sys.exit(1)
 
     anonymize_individuals = args.target == 'public'
-    default_batch_sub = f'seed_batches_{args.target}_diff' if args.diff else f'seed_batches_{args.target}'
+    ledger_path = args.ledger or d1_ledger.default_ledger_path(args.target)
+    use_diff = bool(args.diff)
+    if args.auto_diff and not use_diff:
+        has_ledger = os.path.exists(ledger_path)
+        has_local_db = True
+        if args.target == 'local':
+            import seed_d1 as _seed_d1_mod
+            has_local_db = _seed_d1_mod._find_wrangler_local_sqlite(BASE_DIR) is not None
+        if has_ledger and has_local_db:
+            use_diff = True
+            print(f'[AUTO-DIFF] 台帳検出のため差分モードで実行します ({ledger_path})')
+        else:
+            print(
+                f'[AUTO-DIFF] 初回フルモードで実行します (ledger={has_ledger}, local_sqlite={has_local_db})'
+            )
+
+    default_batch_sub = f'seed_batches_{args.target}_diff' if use_diff else f'seed_batches_{args.target}'
     out_dir = args.out_dir or os.path.join(BASE_DIR, 'migrations', default_batch_sub)
     static_dir = args.static_dir or os.path.join(BASE_DIR, 'public', 'data')
-    ledger_path = args.ledger or d1_ledger.default_ledger_path(args.target)
 
-    conn = sqlite3.connect(db_path)
+    def _open_ro_conn() -> sqlite3.Connection:
+        try:
+            c = sqlite3.connect(f'file:{db_path}?mode=ro', uri=True)
+        except sqlite3.Error:
+            c = sqlite3.connect(db_path)
+        c.row_factory = sqlite3.Row
+        return c
+
+    conn = _open_ro_conn()
     metas, all_nodes, all_edges = [], [], []
     donor_analytics_by_fy: Dict[str, Dict[str, Any]] = {}
     data_quality_by_fy: Dict[str, Dict[str, Any]] = {}
@@ -3590,25 +3701,53 @@ def main():
     try:
         palette_colors = load_party_colors_from_db(conn)
         for fy in [y.strip() for y in args.years.split(',') if y.strip()]:
-            meta, nodes, edges = build_graph_for_year(
-                conn,
-                fy,
-                anonymize_individuals=anonymize_individuals,
-                palette_colors=palette_colors,
-            )
+            def _run_graph() -> Tuple[Dict[str, Any], List[Dict[str, Any]], List[Dict[str, Any]]]:
+                c = _open_ro_conn()
+                try:
+                    return build_graph_for_year(
+                        c, fy, anonymize_individuals=anonymize_individuals, palette_colors=palette_colors
+                    )
+                finally:
+                    c.close()
+
+            def _run_donors() -> Dict[str, Any]:
+                c = _open_ro_conn()
+                try:
+                    return build_donor_analytics_for_year(
+                        c, fy, palette_colors=palette_colors, anonymize_individuals=anonymize_individuals
+                    )
+                finally:
+                    c.close()
+
+            def _run_quality() -> Dict[str, Any]:
+                c = _open_ro_conn()
+                try:
+                    return build_data_quality_for_year(c, fy)
+                finally:
+                    c.close()
+
+            def _run_venues() -> Dict[str, Any]:
+                c = _open_ro_conn()
+                try:
+                    return build_dining_venues_for_year(c, fy, palette_colors=palette_colors)
+                finally:
+                    c.close()
+
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                fut_graph = pool.submit(_run_graph)
+                fut_donors = pool.submit(_run_donors)
+                fut_quality = pool.submit(_run_quality)
+                fut_venues = pool.submit(_run_venues)
+                meta, nodes, edges = fut_graph.result()
+                donor_analytics_by_fy[fy] = fut_donors.result()
+                data_quality_by_fy[fy] = fut_quality.result()
+                dining_venues_by_fy[fy] = fut_venues.result()
+
             metas.append(meta)
             all_nodes.extend(nodes)
             all_edges.extend(edges)
-            donor_analytics_by_fy[fy] = build_donor_analytics_for_year(
-                conn,
-                fy,
-                palette_colors=palette_colors,
-                anonymize_individuals=anonymize_individuals,
-            )
-            data_quality_by_fy[fy] = build_data_quality_for_year(conn, fy)
-            dining_venues_by_fy[fy] = build_dining_venues_for_year(conn, fy, palette_colors=palette_colors)
             print(f'[{fy}][{args.target}] orgs={meta["org_count"]}, nodes={meta["node_count"]}, edges={meta["edge_count"]}, inc={meta["total_income"]:,}, exp={meta["total_expense"]:,}')
-        if args.diff:
+        if use_diff:
             redirects, _ = _load_entity_resolution_maps(conn)
     finally:
         conn.close()
@@ -3622,7 +3761,7 @@ def main():
             target=args.target,
         )
         manifest_payload: Dict[str, Any]
-        if args.diff:
+        if use_diff:
             diff_plan = d1_ledger.compute_diff(
                 ledger_path,
                 metas,

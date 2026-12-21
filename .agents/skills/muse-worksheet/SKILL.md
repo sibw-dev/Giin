@@ -138,23 +138,20 @@ description: >-
    ```
 
 5. **Step B5: FundMesh ローカル自動更新（`applied_count > 0` かつ Step B4 成功後に自動実行）**
-   `D:\dev\Giin\fundmesh` にて、更新済み `data/political_funds_public.db` からローカル用空間タイル JSON とローカル D1 を更新する。
+   `D:\dev\Giin\fundmesh` にて、更新済み `data/political_funds_public.db` からローカル用空間タイル JSON・ローカル D1・`dist/data` を高速更新する（台帳存在時は自動 `--diff`、コード未変更時は `npm run build` をスキップし差分同期のみ実行）。
 
    ```powershell
    Push-Location D:\dev\Giin\fundmesh
    try {
-     D:\dev\Giin\.venv\Scripts\python.exe -u scripts/export_from_giin.py --target local
-     if ($LASTEXITCODE -ne 0) { throw "export_from_giin failed: $LASTEXITCODE" }
-
-     D:\dev\Giin\.venv\Scripts\python.exe -u scripts/seed_d1.py --fast-local
-     if ($LASTEXITCODE -ne 0) { throw "seed_d1 --fast-local failed: $LASTEXITCODE" }
+     D:\dev\Giin\.venv\Scripts\python.exe -u scripts/sync_local_fast.py
+     if ($LASTEXITCODE -ne 0) { throw "sync_local_fast failed: $LASTEXITCODE" }
    } finally {
      Pop-Location
    }
    ```
 
-   - `npm run sync:giin:local` および `npm run d1:seed:local` と等価です。
-   - 初回やローカル D1 テーブル未作成エラーが出た場合のみ、先に `npm run db:migrate:local` を実行してから `seed_d1.py --fast-local` を再実行する。
+   - `npm run sync:local:fast` と等価です（フル再投入したい場合は `--full`、ビルド強制は `--force-build` を指定）。
+   - 初回やローカル D1 テーブル未作成エラーが出た場合のみ、先に `npm run db:migrate:local` を実行してから `sync_local_fast.py --full` を再実行する。
    - **本番デプロイ制限**: `fundmesh/AGENTS.md` 規約に従い、`npm run deploy:prod` / `npm run deploy:no-db` / `npm run d1:seed:remote`（`--remote` 操作全般）は、ユーザーの明示的な指示があるまで**自動実行しない**。
 
 6. **Step B6: 指標確認と結果報告**

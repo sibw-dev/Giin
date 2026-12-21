@@ -287,20 +287,40 @@ def _run_fast_local_sqlite(
     init_sql_path: str,
     feedback_sql_path: Optional[str],
     skip_init: bool,
+    *,
+    vacuum: bool = False,
+    base_dir: Optional[str] = None,
+    sql_runner: Optional[Callable[[str, str, bool], Tuple[bool, int, str]]] = None,
+    chunk_size: int = 50,
 ) -> None:
     """ローカル Miniflare SQLite へ高速一括投入する（0002_local_feedback.sql は非破壊維持）。"""
+    runner = sql_runner or run_wrangler_sql
+    sqlite_path = _find_wrangler_local_sqlite(base_dir)
     if not skip_init:
-        ok, _, err_msg = run_wrangler_sql(db_name, init_sql_path, remote=False)
-        if not ok:
-            print(f'[ERROR] {os.path.basename(init_sql_path)} failed:\n{err_msg}', file=sys.stderr)
-            sys.exit(1)
-        if feedback_sql_path and os.path.exists(feedback_sql_path):
-            ok_fb, _, err_fb = run_wrangler_sql(db_name, feedback_sql_path, remote=False)
-            if not ok_fb:
-                print(f'[ERROR] {os.path.basename(feedback_sql_path)} failed:\n{err_fb}', file=sys.stderr)
+        if sqlite_path is not None:
+            init_conn = sqlite3.connect(sqlite_path, timeout=15)
+            try:
+                init_conn.execute('PRAGMA synchronous=OFF')
+                with open(init_sql_path, 'r', encoding='utf-8') as f:
+                    init_conn.executescript(f.read())
+                if feedback_sql_path and os.path.exists(feedback_sql_path):
+                    with open(feedback_sql_path, 'r', encoding='utf-8') as f:
+                        init_conn.executescript(f.read())
+                init_conn.commit()
+            finally:
+                init_conn.close()
+        else:
+            ok, _, err_msg = runner(db_name, init_sql_path, False)
+            if not ok:
+                print(f'[ERROR] {os.path.basename(init_sql_path)} failed:\n{err_msg}', file=sys.stderr)
                 sys.exit(1)
+            if feedback_sql_path and os.path.exists(feedback_sql_path):
+                ok_fb, _, err_fb = runner(db_name, feedback_sql_path, False)
+                if not ok_fb:
+                    print(f'[ERROR] {os.path.basename(feedback_sql_path)} failed:\n{err_fb}', file=sys.stderr)
+                    sys.exit(1)
+            sqlite_path = _find_wrangler_local_sqlite(base_dir)
 
-    sqlite_path = _find_wrangler_local_sqlite()
     if not sqlite_path:
         print('[ERROR] Local Miniflare D1 SQLite file not found after migration.', file=sys.stderr)
         sys.exit(1)
@@ -311,25 +331,41 @@ def _run_fast_local_sqlite(
         conn.execute('PRAGMA synchronous=OFF')
         conn.execute('PRAGMA temp_store=MEMORY')
         conn.execute('PRAGMA cache_size=-100000')
-        total = len(batch_files)
-        for idx, bf in enumerate(batch_files, start=1):
-            with open(bf, 'r', encoding='utf-8') as f:
-                sql = f.read()
-            if sql.strip():
-                try:
-                    conn.executescript('BEGIN;\n' + sql + '\nCOMMIT;')
-                except sqlite3.Error:
-                    conn.rollback()
-                    raise
-            if idx % 20 == 0 or idx == total:
-                pct = idx * 100.0 / total
-                print(f'  [LOCAL][FAST] {idx}/{total} ({pct:.1f}%) ({time.time() - t0:.1f}s)')
+        orig_journal = str((conn.execute('PRAGMA journal_mode').fetchone() or ['WAL'])[0] or 'WAL').upper()
+        conn.execute('PRAGMA journal_mode=MEMORY')
+        try:
+            total = len(batch_files)
+            eff_chunk = max(1, int(chunk_size))
+            for start in range(0, total, eff_chunk):
+                chunk = batch_files[start:start + eff_chunk]
+                sql_parts: List[str] = []
+                for bf in chunk:
+                    with open(bf, 'r', encoding='utf-8') as f:
+                        s = f.read()
+                    if s.strip():
+                        sql_parts.append(s)
+                if sql_parts:
+                    try:
+                        conn.executescript('BEGIN;\n' + '\n'.join(sql_parts) + '\nCOMMIT;')
+                    except sqlite3.Error:
+                        conn.rollback()
+                        raise
+                done = min(start + len(chunk), total)
+                pct = done * 100.0 / total
+                print(f'  [LOCAL][FAST] {done}/{total} ({pct:.1f}%) ({time.time() - t0:.1f}s)')
+        finally:
+            restore_mode = 'WAL' if orig_journal == 'WAL' else orig_journal
+            try:
+                conn.execute(f'PRAGMA journal_mode={restore_mode}')
+            except sqlite3.Error:
+                pass
         conn.execute('ANALYZE')
         conn.commit()
-        page_cnt = int((conn.execute('PRAGMA page_count').fetchone() or [0])[0] or 0)
-        free_cnt = int((conn.execute('PRAGMA freelist_count').fetchone() or [0])[0] or 0)
-        if page_cnt > 0 and free_cnt * 10 > page_cnt:
-            conn.execute('VACUUM')
+        if vacuum:
+            page_cnt = int((conn.execute('PRAGMA page_count').fetchone() or [0])[0] or 0)
+            free_cnt = int((conn.execute('PRAGMA freelist_count').fetchone() or [0])[0] or 0)
+            if page_cnt > 0 and free_cnt * 10 > page_cnt:
+                conn.execute('VACUUM')
         conn.execute('PRAGMA wal_checkpoint(TRUNCATE)')
     finally:
         conn.close()
@@ -397,6 +433,7 @@ def seed_batches(
     diff_mode: bool = False,
     ledger_path: Optional[str] = None,
     fast_local: bool = False,
+    vacuum: bool = False,
     sql_runner: Optional[Callable[[str, str, bool], Tuple[bool, int, str]]] = None,
     utc_date_provider: Optional[Callable[[], str]] = None,
 ) -> Dict[str, Any]:
@@ -443,7 +480,7 @@ def seed_batches(
             return st
         eff_init = init_sql_path or os.path.join(BASE_DIR, 'migrations', '0001_init.sql')
         eff_fb = feedback_sql_path if feedback_sql_path is not None else os.path.join(BASE_DIR, 'migrations', '0002_local_feedback.sql')
-        _run_fast_local_sqlite(db_name, batch_files, eff_init, eff_fb, skip_init)
+        _run_fast_local_sqlite(db_name, batch_files, eff_init, eff_fb, skip_init, vacuum=vacuum)
         ledger_target_src = os.path.join(batches_dir, 'ledger_target.sqlite')
         if os.path.exists(ledger_target_src) and eff_ledger_path:
             d1_ledger.install_ledger_snapshot(ledger_target_src, eff_ledger_path)
@@ -640,6 +677,7 @@ def main():
     parser.add_argument('--db-name', default='fundmesh-db')
     parser.add_argument('--remote', action='store_true', help='リモート本番D1へ投入する')
     parser.add_argument('--fast-local', action='store_true', help='ローカル Miniflare SQLite へ高速直接投入する')
+    parser.add_argument('--vacuum', action='store_true', help='--fast-local フル投入後に不要領域が大きい場合のみ VACUUM を実行する')
     parser.add_argument('--batches-dir', default=None, help='SQLバッチディレクトリ')
     parser.add_argument('--start-index', type=int, default=None, help='再開用バッチ番号 (1始まり)')
     parser.add_argument('--skip-init', action='store_true', help='0001_init.sql をスキップ')
@@ -709,6 +747,7 @@ def main():
         diff_mode=args.diff,
         ledger_path=args.ledger,
         fast_local=args.fast_local,
+        vacuum=args.vacuum,
     )
 
 

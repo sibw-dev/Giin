@@ -28,6 +28,7 @@
     "bench:arch": "python -u scripts/bench_static_no_db.py",
     "sync:giin": "python -u scripts/export_from_giin.py --target public",
     "sync:giin:local": "python -u scripts/export_from_giin.py --target local",
+    "sync:local:fast": "python -u scripts/sync_local_fast.py",
     "sync:giin:public": "python -u scripts/export_from_giin.py --target public",
     "sync:giin:public:diff": "python -u scripts/export_from_giin.py --target public --diff"
   },

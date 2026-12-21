@@ -217,10 +217,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 126）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 127）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 127** | 2026-12-21 | **`[FM]` ローカル更新パイプライン高速化（`sync_local_fast.py` 自動差分 & `dist/data` 同期、二重 `json.dumps` 排除・並列集計・差分書込・`seed_d1.py` 直接初期化・TS 増分ビルド）** |
 | **Drop 126** | 2026-12-21 | **`[FM]` `/venues` 政治団体クリック時の資金フロー詳細遷移修正（`onOpenNodeInFlow` 配線）& `AGENTS.md` 本番デプロイ既定（本番 DB 除外）明文化・本番反映** |
 | **Drop 125** | 2026-12-21 | **`[DP]`/`[FM]`/`[GI]` `C2 (>= 1,000万円)` 全 `153` 件の Muse 追記（`705〜857` 行）& 本番反映（`fundmesh.sibw.dev` `--no-db` / `giin.sibw.dev` Pages 直接反映・本番 D1 操作ゼロ）** |
 | **Drop 124** | 2026-12-21 | **`[DP]`/`[FM]` `dining_venues` の `main` 統合 & `/venues` UI 改善（初期未選択・再クリック解除・縦スクロール対応）・本番反映** |
@@ -350,6 +351,20 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 127】`[FM]` ローカル更新パイプライン高速化（Step 1＋Step 2 統合実装）（2026-12-21）
+- **主な変更対象**: `fundmesh/scripts/export_from_giin.py`, `fundmesh/scripts/seed_d1.py`, `fundmesh/scripts/sync_local_fast.py`（新規）, `fundmesh/scripts/test_sync_local_fast.py`（新規）, `fundmesh/package.json`, `fundmesh/tsconfig.json`, `.agents/skills/muse-worksheet/SKILL.md`, `Drops.md`
+- **到達成果・定量数値**:
+  1. **Step 1（自動差分＆ビルドスキップ）**: `scripts/sync_local_fast.py`（`npm run sync:local:fast`）を新設。台帳とローカル Miniflare SQLite 存在時は自動で `--diff` モード（不在時・`--full` 時はフル）を選択し、コード未変更（`src/data/meta_summary.json` 除く）かつ `dist/index.html` 最新時は `npm run build` をスキップして `public/data` → `dist/data` の差分同期（`sync_dir_diff`）のみ実行。`.agents/skills/muse-worksheet/SKILL.md` Step B5 も同スクリプトへ更新。
+  2. **Step 2（`export_from_giin.py` / `seed_d1.py` / `tsconfig.json` 最適化）**:
+     - `export_from_giin.py`: 任意 `orjson` 高速パス、単一パス JSON シリアライズ（二重 `json.dumps` 排除）、`write_static_snapshots()` の同一内容スキップ＆陳腐ファイル掃除、`build_compact_d1_records()` のソート統合＆タプルキャッシュ、読取専用年次集計 4 関数の `ThreadPoolExecutor(max_workers=4)` 並列化（`build_dining_venues_for_year` / `_open_ro_conn` へ `sqlite3.Row` 明示設定）、`--auto-diff` オプション追加。
+     - `seed_d1.py`: 既存ローカル SQLite 検出時の `0001_init.sql` / `0002_local_feedback.sql` 直接適用（`npx wrangler` 2 回起動回避）、50 ファイル単位のバッチトランザクション化（一時 `journal_mode=MEMORY` → `WAL` 復帰）、`VACUUM` の既定スキップ（`--vacuum` 指定時のみ）。
+     - `tsconfig.json`: `incremental: true` / `tsBuildInfoFile: ./node_modules/.tmp/tsconfig.tsbuildinfo` を追加。
+  3. **検証・実データ計測（`political_funds_public.db`: `orgs=12,697`, `nodes=210,882`, `edges=286,905`, `168 files / 147.09 MB`）**:
+     - Python 単体テスト **55/55 合格**（`1.793s`）・Vitest **49/49 合格**（`3.11s`）。
+     - `export_from_giin.py --target local --static-only`: 初回 `156.81s` → 2 回目差分 `138.23s`（**`changed=2, skipped=166, removed=0`**）。
+     - `sync_dir_diff(public/data → dist/data)`: 初回コピー **`0.50s`**（`copied=168`）→ 再同期 **`0.10s`**（`skipped=168`）。
+     - `npm run build`（`tsc -b && vite build`）: 初回 `6.37s` → 増分 **`3.48s`**。
 
 ### 【Drop 126】`[FM]` `/venues` 政治団体クリック時の資金フロー詳細遷移修正 & 本番デプロイ既定規約更新（2026-12-21）
 - **主な変更対象**: `fundmesh/src/App.tsx`, `fundmesh/src/components/VenuesView.tsx`, `AGENTS.md`, `fundmesh/AGENTS.md`, `Drops.md`（本番 D1 操作ゼロ）
