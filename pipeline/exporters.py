@@ -255,6 +255,8 @@ def populate_public_quality_org_coverage(
             is_fund = int(r["is_fund_management_org"] or 0) == 1
             is_diet = int(r["is_diet_member_related_org"] or 0) == 1
             st = str(r["status"] or "undigitized")
+            if st == "non_report":
+                continue
             uid = int(r["report_uid"]) if r["report_uid"] is not None else None
 
             if st == "digitized":

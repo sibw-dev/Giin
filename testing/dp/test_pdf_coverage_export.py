@@ -137,6 +137,8 @@ class TestPdfCoverageExport(unittest.TestCase):
                     ("R7", "13:D:old2", "13", "政党の支部", 0, 1, "digitized", 102),
                     ("R7", "13:U:zero1", "13", "その他の政治団体", 1, 0, "zero_excluded", None),
                     ("R7", "13:U:undig1", "13", "その他の政治団体", 0, 0, "undigitized", None),
+                    ("R7", "13:U:nonrep1", "13", "その他の政治団体", 1, 1, "non_report", None),
+                    ("R7", "13:U:nonrep2", "13", "未判定", 0, 0, "non_report", None),
                 ],
             )
             bconn.commit()
@@ -188,6 +190,17 @@ class TestPdfCoverageExport(unittest.TestCase):
                         ("政治資金団体", 0, 0, 0, 0, 0),
                         ("政党の支部", 0, 0, 0, 0, 0),
                         ("その他の政治団体", 2, 0, 0, 1, 1),
+                    ],
+                )
+                attr_rows = dst.execute(
+                    "SELECT dim_key, total_orgs, matched_orgs, adjusting_orgs, zero_excluded_orgs, undigitized_orgs "
+                    "FROM quality_org_coverage WHERE dimension='attribute' ORDER BY sort_order"
+                ).fetchall()
+                self.assertEqual(
+                    attr_rows,
+                    [
+                        ("資金管理団体", 1, 0, 0, 1, 0),
+                        ("国会議員関係政治団体", 0, 0, 0, 0, 0),
                     ],
                 )
             finally:
