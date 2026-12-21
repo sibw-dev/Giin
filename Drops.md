@@ -7,9 +7,10 @@
 > 本ドキュメントは、**`[DP]`（政治資金データ基盤）**・**`[FM]`（FundMesh：政治資金ネットワーク可視化）**・**`[GI]`（Giin：国会議員属性ダッシュボード）** の3領域を横断管理する親マスタードキュメントです。
 
 > [!NOTE]
-> **現在の開発優先度・進行方針（2026-12-14 改定）**:
-> - **Step 1〜3（完了・Drop 87）**: `[DP]` 10億円以上の残存 11 件＋偽巨大ノードのクリーンアップ、Git 統合、および本番環境（`fundmesh.sibw.dev`＋`giin.sibw.dev`）への一括反映を完了。
-> - **Step 4（継続品質向上）**: 本番公開後の継続強化として、① Embedding 名寄せ Rank A 残余確認・データ精度向上（Drop 88〜92 段階推進）、② `CR-US-02/03` 全国 47 都道府県＋総務省の出典 PDF リンク切れ一括検査・差分再 OCR 同期、③ `[DP]` Phase 2（47都道府県残余約4万団体拡充）を段階推進する（`[GI]` Giin は保守運用・データ更新時のみ同期）。
+> **現在の開発優先度・進行方針（2026-12-21 改定：Plan C → Plan D & 夜間 Plan E-1）**:
+> - **Phase C（最優先・進行中）**: ① Drop 120 新規追加分を含む `資金管理=1 × 国会議員関係=1` 調整中（`51` 件）の L2 再パース解消＋残余の Muse 追記による再ゼロ化、② 高額乖離（`1,000万円以上` `167` 件）の L2 是正、③ ここまでの成果（Drop 104〜121）の本番環境（`fundmesh.sibw.dev` / `giin.sibw.dev`）反映判断。
+> - **Phase D（次期・機能＆公開品質）**: `CR-OC-03`（MECE 4区分＋2属性検索/フィルタ UI）、`Track [DP-FM-Party-Consolidated-Finance]`（政党本部↔支部 連結収支相殺）、`CR-CP-04〜06`（コンプライアンス・OSS・プライバシー残 3 件）を順次実装。
+> - **Phase E-1（夜間バッチ・段階的データ拡充）**: L2 パーサ改善の恩恵を反映しつつ、未データ化 `資金管理団体`（`9,334` 団体）をローカル OCR 夜間バッチで段階データ化する（`[GI]` Giin は保守運用・データ更新時のみ同期）。
 
 ---
 
@@ -216,10 +217,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 120）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 121）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 121** | 2026-12-21 | **`[DP]`/`[FM]` 開発優先度改定（Plan C → Plan D & 夜間 Plan E-1）・既存 L2 再パース適用（`0円完全一致 +25`）・Priority 1 残余 `48` 件の Muse 追記** |
 | **Drop 120** | 2026-12-21 | **`[DP]`/`[FM]` カタログ混在フラグ是正（岐阜・長崎）& 未データ化 `国会議員関係政治団体` `404` 団体ローカル OCR 全件データ化（`undigitized: 862 → 0`・コスト \$0）** |
 | **Drop 119** | 2026-12-21 | **`[DP]` 軽量 CI 依存パッケージに `openpyxl` を追加（`test_template_form_specs.py` 合格化）** |
 | **Drop 118** | 2026-12-21 | **`[DP]`/`[FM]` CI 修正（`test_pipeline_batch.py` の `ndlocr-lite` モック化、CI Node.js 24 移行）** |
@@ -343,6 +345,17 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 121】`[DP]`/`[FM]` 開発優先度改定（Plan C → Plan D & 夜間 Plan E-1）& Plan C 第1弾（L2 再パース・Priority 1 残余 Muse 追記）（2026-12-21）
+- **主な変更対象**: `Drops.md`（コード変更なし、外部有料 API 不使用・コスト \$0、ローカル反映まで）
+- **到達成果・定量数値**:
+  1. **進行方針改定**: `Drops.md` 冒頭の「現在の開発優先度・進行方針」を **Plan C（Priority 1 再ゼロ化＋高額乖離 L2 是正＋本番反映判断）→ Plan D（`CR-OC-03` / 政党連結収支 / `CR-CP-04〜06`）& 夜間 Plan E-1（未データ化 `資金管理団体` `9,334` 団体）** へ更新。
+  2. **既存 L2 再パース本実行（`reparse_summary_from_raw.py`）＋ Stage 4 再構築（`136.34s`）＋ FundMesh ローカル反映**:
+     - `base.db` `either_mismatch`: `5,921 → 5,894`（`-27`、`updated=57`、`inc_mismatch: 5,239 → 5,215`、`exp_mismatch: 1,844 → 1,835`）
+     - `public.db` `0円完全一致`（報告書）: `8,550 → 8,575`（**`+25`**、`adjusting: 5,923 → 5,898`）
+     - `C1 (資金管理=1 × 国会議員関係=1)` 調整中報告書: **`51 → 48`（`-3`）**
+     - `C2 (乖離 1,000万円以上)` 調整中報告書: **`167 → 162`（`-5`）**
+  3. **Muse 追記（`[PlanC-P1]`）**: Priority 1 残余 `48` 件（`--min-diff 1 --sort-by diff`、`max_diff=¥89,864,216` / `min_diff=¥1`）を Muse シート **`657`〜`704` 行** へ追記完了。
 
 ### 【Drop 120】`[DP]`/`[FM]` カタログ混在フラグ是正 & 未データ化 `国会議員関係政治団体` ローカル OCR 全件データ化（2026-12-21）
 - **主な変更対象**: `scripts/build_r7_org_catalog.py`, `scripts/digitize_catalog_targets.py`, `testing/dp/test_r7_org_catalog.py`, `testing/dp/test_digitize_catalog_targets.py`, `Drops.md`（外部有料 API 不使用・コスト \$0）
