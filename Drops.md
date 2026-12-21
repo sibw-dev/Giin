@@ -216,10 +216,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 119）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 120）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 120** | 2026-12-21 | **`[DP]`/`[FM]` カタログ混在フラグ是正（岐阜・長崎）& 未データ化 `国会議員関係政治団体` `404` 団体ローカル OCR 全件データ化（`undigitized: 862 → 0`・コスト \$0）** |
 | **Drop 119** | 2026-12-21 | **`[DP]` 軽量 CI 依存パッケージに `openpyxl` を追加（`test_template_form_specs.py` 合格化）** |
 | **Drop 118** | 2026-12-21 | **`[DP]`/`[FM]` CI 修正（`test_pipeline_batch.py` の `ndlocr-lite` モック化、CI Node.js 24 移行）** |
 | **Drop 117** | 2026-12-21 | **`[DP]`/`[FM]` CI 修正（`consolidate_pdf_storage.py` Windows 8.3 短縮パス正規化、CI Node.js 22 移行）** |
@@ -342,6 +343,17 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 120】`[DP]`/`[FM]` カタログ混在フラグ是正 & 未データ化 `国会議員関係政治団体` ローカル OCR 全件データ化（2026-12-21）
+- **主な変更対象**: `scripts/build_r7_org_catalog.py`, `scripts/digitize_catalog_targets.py`, `testing/dp/test_r7_org_catalog.py`, `testing/dp/test_digitize_catalog_targets.py`, `Drops.md`（外部有料 API 不使用・コスト \$0）
+- **到達成果・定量数値**:
+  1. **混在ラベル是正（`build_r7_org_catalog.py`）**: `is_mixed_src` へ `"国会議員関係・"` / `"・資金管理"` を追加し、岐阜県 `525460.html`（通常その他 509 件・国会議員関係見出し 5 件のみ）および長崎県 `資金管理団体（再掲）`（138 件）の誤フラグを解消。`国会議員関係政治団体` 未データ化数を **`862 → 404`（`-458`）**、総数を **`3,348 → 2,877`（`-471`）** へ是正。
+  2. **`--diet-only` オプション追加（`digitize_catalog_targets.py`）**: `r7_org_catalog` の `is_diet_member_related_org = 1 AND status = 'undigitized'` を直接対象化するフラグと単体テストを追加。
+  3. **ローカル OCR ＋ L1 エンリッチ ＋ `base.db` 差分同期**: `404` 団体（`416` PDF / `5,721` ページ、`bad_pdfs=0`）を `--device auto --workers 6`（`ndlocr-lite`・`son2_zero_skip=True`）で処理し、`5,568` ページ処理（`1.40 pages/sec`, `3,968.09s`, `error=0`, 収支あり `380` PDF / 収支 0 円 `36` PDF）、`base.db` 差分同期 `370` 報告書・`380` ファイル・`19,306` 明細行・`98` コミット（`121.96s`）。
+  4. **Stage 4 & `r7_org_catalog` / `public.db` / `FundMesh` ローカル反映**:
+     - `国会議員関係政治団体`: `total=2,751`, `matched=1,951`, `adjusting=644`, `zero_excluded=156`, **`undigitized=0`（100.0% 処理完了）**
+     - `資金管理団体`: `total=11,352`, `matched=1,461`, `adjusting=373`, `zero_excluded=184`, `undigitized=9,334`
+     - `政党`: `13` / `政治資金団体`: `3` / `政党の支部`: `8,126` / `その他の政治団体`: `45,540`（`undigitized=38,597`） / `未判定`: **`0`**
 
 ### 【Drop 119】`[DP]` 軽量 CI 依存パッケージへの `openpyxl` 追加（2026-12-21）
 - **主な変更対象**: `.github/workflows/ci-tests.yml`, `Drops.md`

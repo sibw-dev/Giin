@@ -210,6 +210,43 @@ class TestBuildR7OrgCatalog(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_mixed_source_category_does_not_inflate_diet_flag(self) -> None:
+        # Gifu 525460.html normal heading -> is_diet=0
+        cat_g1, fund_g1, diet_g1, _ = classify_from_html_context(
+            source_name="岐阜県",
+            page_url="https://www.pref.gifu.lg.jp/page/525460.html",
+            page_title="令和8年度公表収支報告書／その他団体／国議・ア行からタ行 - 岐阜県公式ホームページ",
+            section_heading="その他 の政治団体（ア）",
+            parent_text="",
+            source_category="その他の政治団体（国会議員関係・ア〜タ行）",
+            org_name="あつむを育てる会",
+        )
+        self.assertEqual((cat_g1, fund_g1, diet_g1), ("その他の政治団体", 0, 0))
+
+        # Gifu 525460.html explicit diet heading -> is_diet=1
+        cat_g2, fund_g2, diet_g2, _ = classify_from_html_context(
+            source_name="岐阜県",
+            page_url="https://www.pref.gifu.lg.jp/page/525460.html",
+            page_title="令和8年度公表収支報告書／その他団体／国議・ア行からタ行 - 岐阜県公式ホームページ",
+            section_heading="その他 の政治団体（国会議員関係政治団体）",
+            parent_text="",
+            source_category="その他の政治団体（国会議員関係・ア〜タ行）",
+            org_name="テスト国会議員後援会",
+        )
+        self.assertEqual((cat_g2, fund_g2, diet_g2), ("その他の政治団体", 0, 1))
+
+        # Nagasaki mixed label with 資金管理団体（再掲） -> is_fund=1, is_diet=0
+        cat_n, fund_n, diet_n, _ = classify_from_html_context(
+            source_name="長崎県",
+            page_url="https://www.pref.nagasaki.jp/bunrui/kenseijoho/senkyo/shushi/r7/",
+            page_title="令和7年分定期公表",
+            section_heading="資金管理団体（再掲）※令和7年12月31日現在の状況",
+            parent_text="",
+            source_category="国会議員関係政治団体・資金管理団体",
+            org_name="テスト資金管理団体",
+        )
+        self.assertEqual((cat_n, fund_n, diet_n), ("その他の政治団体", 1, 0))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -461,7 +461,9 @@ def classify_from_html_context(
 
     url_tail = urllib.parse.urlparse(page_url).path.lower().rsplit("/", 1)[-1]
     src_cat_norm = unicodedata.normalize("NFKC", source_category or "")
-    is_mixed_src = any(k in src_cat_norm for k in ("全4区分", "全区分", "混在", "入口"))
+    is_mixed_src = any(
+        k in src_cat_norm for k in ("全4区分", "全区分", "混在", "入口", "国会議員関係・", "・資金管理")
+    )
 
     # Handle explicit nested category strings first (e.g. Shizuoka: 国会議員関係政治団体（その他の政治団体）,
     # 政党の支部（国会議員関係政治団体を除く。）【公明党】)

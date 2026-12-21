@@ -54,14 +54,24 @@ def resolve_target_pdfs(
     cache_path: Path = DEFAULT_CACHE_JSON,
     download_list_csv: Path = DEFAULT_DOWNLOAD_LIST_CSV,
     fiscal_year: str = "R7",
+    diet_only: bool = False,
 ) -> Dict[str, Any]:
-    """Resolve all disk PDFs belonging to undigitized catalog rows in target categories."""
+    """Resolve all disk PDFs belonging to undigitized catalog rows in target categories (or diet_only)."""
     if not base_db.is_file():
         raise FileNotFoundError(f"base.db not found: {base_db}")
     if not reports_dir.is_dir():
         raise FileNotFoundError(f"Reports directory not found: {reports_dir}")
 
-    cat_placeholders = ",".join("?" for _ in categories)
+    where_parts = ["fiscal_year = ?", "status = 'undigitized'"]
+    params: List[Any] = [fiscal_year]
+    if categories:
+        cat_placeholders = ",".join("?" for _ in categories)
+        where_parts.append(f"org_category IN ({cat_placeholders})")
+        params.extend(categories)
+    if diet_only:
+        where_parts.append("is_diet_member_related_org = 1")
+    where_sql = " AND ".join(where_parts)
+
     cbase = sqlite3.connect(f"file:{base_db}?mode=ro", uri=True, timeout=30.0)
     cbase.row_factory = sqlite3.Row
     try:
@@ -71,12 +81,10 @@ def resolve_target_pdfs(
             f"""
             SELECT org_key, pref_code, official_org_name, org_category, pdf_count, sample_pdf_name, sample_pdf_url
             FROM r7_org_catalog
-            WHERE fiscal_year = ?
-              AND status = 'undigitized'
-              AND org_category IN ({cat_placeholders})
+            WHERE {where_sql}
             ORDER BY org_category, pref_code, org_key
             """,
-            (fiscal_year, *categories),
+            tuple(params),
         ).fetchall()
         base_fns: Set[str] = {
             os.path.basename(str(r[0] or ""))
@@ -352,7 +360,8 @@ def main() -> None:
     parser.add_argument("--base-db", default=str(pf_paths.get_default_base_db()))
     parser.add_argument("--batch-db", default=str(pf_paths.get_default_batch_db()))
     parser.add_argument("--reports-dir", default=str(DEFAULT_REPORTS_2025_DIR))
-    parser.add_argument("--categories", default="政党の支部,未判定")
+    parser.add_argument("--categories", default=None, help="Comma-separated org_category filter (default: 政党の支部,未判定; omitted when --diet-only)")
+    parser.add_argument("--diet-only", action="store_true", help="Filter r7_org_catalog rows to is_diet_member_related_org = 1")
     parser.add_argument("--workers", type=int, default=6)
     parser.add_argument("--device", default="auto", choices=["auto", "npu", "gpu", "cpu"])
     parser.add_argument("--dpi", type=int, default=300)
@@ -366,9 +375,12 @@ def main() -> None:
     parser.add_argument("--execute", action="store_true")
     args = parser.parse_args()
 
-    categories = [c.strip() for c in args.categories.split(",") if c.strip()]
-    if not categories:
-        raise ValueError("--categories must not be empty")
+    if args.categories is None:
+        categories = [] if args.diet_only else ["政党の支部", "未判定"]
+    else:
+        categories = [c.strip() for c in args.categories.split(",") if c.strip()]
+    if not categories and not args.diet_only:
+        raise ValueError("--categories must not be empty unless --diet-only is specified")
 
     base_db = Path(args.base_db)
     batch_db = Path(args.batch_db)
@@ -379,10 +391,11 @@ def main() -> None:
         reports_dir=reports_dir,
         categories=categories,
         batch_db=batch_db,
+        diet_only=args.diet_only,
     )
     batch_status = _check_batch_db_status(batch_db, res["matched_pdfs"])
 
-    print(f"[PLAN] categories={categories}")
+    print(f"[PLAN] categories={categories or 'ALL'} diet_only={args.diet_only}")
     print(f"[PLAN] target_orgs={res['target_orgs_total']} by_cat={res['org_counts_by_cat']}")
     print(f"[PLAN] matched_pdfs={len(res['matched_pdfs'])} by_cat={res['pdf_counts_by_cat']} total_pages={res['total_pages']:,}")
     print(f"[PLAN] pref_top_by_cat={res['pref_counts_by_cat']}")
