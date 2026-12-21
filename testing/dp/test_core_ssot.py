@@ -994,8 +994,8 @@ class TestCoreSsot(unittest.TestCase):
             don_js = str(Path(tmpd) / "donors.js")
             export_summary_js(db_path, sum_js)
             export_donors_js(db_path, don_js, fiscal_year="R7")
-            sum_txt = open(sum_js, encoding="utf-8").read()
-            don_txt = open(don_js, encoding="utf-8").read()
+            sum_txt = Path(sum_js).read_text(encoding="utf-8")
+            don_txt = Path(don_js).read_text(encoding="utf-8")
             # Giin JS exports include ONLY diet_member_id != ''
             self.assertIn("現職後援会", sum_txt)
             self.assertNotIn("ネオ幕府アキノリ党", sum_txt)
@@ -1231,8 +1231,44 @@ class TestCoreSsot(unittest.TestCase):
                 # Second invocation must detect 0 changes (idempotent)
                 ov_res2 = apply_overrides_fast(conn2, fiscal_years=("R7",), overrides_dir=str(ov_dir))
                 self.assertEqual(ov_res2["reports_updated"], 0)
+
+                # Partial breakdown override matched by filename (no report_uid key) must preserve unspecified breakdown cols
+                (ov_dir / "R7_verified.json").write_text(
+                    json.dumps(
+                        {
+                            "2025_東京都_テスト太郎後援会.pdf": {
+                                "carried_over_prev": 5000,
+                                "income_current_year": 260000,
+                                "income_total": 265000,
+                                "expenditure_total": 55000,
+                                "carried_over_next": 210000,
+                                "donation_corp": 10000,
+                            }
+                        },
+                        ensure_ascii=False,
+                    ),
+                    encoding="utf-8",
+                )
+                ov_res3 = apply_overrides_fast(conn2, fiscal_years=("R7",), overrides_dir=str(ov_dir))
+                self.assertEqual(ov_res3["overrides_matched"], 1)
+                self.assertEqual(ov_res3["reports_updated"], 1)
+                row_partial = conn2.execute(
+                    "SELECT income_current_year, total_expense, donation_individual, donation_corp, ordinary_expense_total FROM core_reports WHERE report_uid=10"
+                ).fetchone()
+                self.assertEqual(row_partial, (260000, 55000, 250000, 10000, 55000))
             finally:
                 conn2.close()
+
+            # Fail-Fast when core_reports table is missing or empty
+            empty_db = sqlite3.connect(":memory:")
+            try:
+                with self.assertRaises(RuntimeError):
+                    apply_overrides_fast(empty_db, fiscal_years=("R7",), overrides_dir=str(ov_dir))
+                init_core_schema(empty_db)
+                with self.assertRaises(RuntimeError):
+                    apply_overrides_fast(empty_db, fiscal_years=("R7",), overrides_dir=str(ov_dir))
+            finally:
+                empty_db.close()
 
 
 if __name__ == "__main__":

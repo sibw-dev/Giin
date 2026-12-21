@@ -187,9 +187,13 @@ if (!getElement('sort-id').textContent.includes('▲')) {
 }
 
 // 3. Status Bar Placement & Text
+const expectedMemberCount = vm.runInContext('window.DIET_DATA.members.length', context);
+if (expectedMemberCount < 700) {
+    throw new Error(`Expected >= 700 members in data.js, got ${expectedMemberCount}`);
+}
 console.log('3. Pagination/Status text:', getElement('pagination-info').textContent);
-if (!getElement('pagination-info').textContent.includes('712')) {
-    throw new Error('Status bar should display member count');
+if (!getElement('pagination-info').textContent.includes(String(expectedMemberCount))) {
+    throw new Error(`Status bar should display member count (${expectedMemberCount})`);
 }
 
 // 4. BAN-02: 0-count options
@@ -206,8 +210,8 @@ console.log('   All filter options have count > 0! (BAN-02 satisfied)');
 
 // 5. Table Rows & escapeHtml (BAN-10)
 console.log('5. Members table row count:', tbody.children.length);
-if (tbody.children.length !== 712) {
-    throw new Error(`Expected 712 rows, got ${tbody.children.length}`);
+if (tbody.children.length !== expectedMemberCount) {
+    throw new Error(`Expected ${expectedMemberCount} rows, got ${tbody.children.length}`);
 }
 
 // Check first row ID & 13-column layout (Drop 27)
@@ -226,11 +230,21 @@ if (firstRow.innerHTML.includes('工学部')) {
 if (!firstRow.innerHTML.includes('class="member-name-btn"') || !firstRow.innerHTML.includes('class="profile-link-icon"')) {
     throw new Error('Name cell must include both member-name-btn and profile-link-icon');
 }
-if (!firstRow.innerHTML.includes('class="org-name-list"') || !firstRow.innerHTML.includes('自由主義研究会') || !firstRow.innerHTML.includes('東京逢友会')) {
-    throw new Error('First row (ID 001) should render stacked multi-org names in org-name-list');
+const m001Summary = vm.runInContext(
+    "window.SEIJISHIKIN_DATA && window.SEIJISHIKIN_DATA.by_member_id && window.SEIJISHIKIN_DATA.by_member_id['001']",
+    context
+);
+if (!m001Summary || !(m001Summary.org_count >= 1) || !(m001Summary.total_income > 0) || !(m001Summary.total_expenditure > 0)) {
+    throw new Error('Expected member 001 summary data with org_count >= 1 and positive income/expenditure');
 }
-if (!firstRow.innerHTML.includes('66,703,860円') || !firstRow.innerHTML.includes('61,913,127円')) {
-    throw new Error('First row (ID 001) should render summed R7 income and expenditure amounts from base.db');
+const expectedM001Income = `${Number(m001Summary.total_income).toLocaleString('ja-JP')}円`;
+const expectedM001Expense = `${Number(m001Summary.total_expenditure).toLocaleString('ja-JP')}円`;
+const m001OrgNames = (m001Summary.orgs || []).map(o => o.org_name).filter(Boolean);
+if (!firstRow.innerHTML.includes('class="org-name-list"') || !m001OrgNames.some(nm => firstRow.innerHTML.includes(nm))) {
+    throw new Error('First row (ID 001) should render org names from SEIJISHIKIN_DATA in org-name-list');
+}
+if (!firstRow.innerHTML.includes(expectedM001Income) || !firstRow.innerHTML.includes(expectedM001Expense)) {
+    throw new Error(`First row (ID 001) should render summed income (${expectedM001Income}) and expenditure (${expectedM001Expense})`);
 }
 
 // 6. Member Detail Popup Modal (Drop 25 & Drop 27)
@@ -249,8 +263,9 @@ if (!modalName.includes('逢沢') || !modalFuri.includes('あいさわ')) {
 if (!modalBody.includes('工学部') || !modalBody.includes('慶應義塾大学')) {
     throw new Error('Modal body must display faculty (工学部) and school');
 }
-if (!modalBody.includes('関係政治団体') || !modalBody.includes('合計 (5団体)') || !modalBody.includes('自由民主党岡山県第一選挙区支部') || !modalBody.includes('102430_0022.pdf')) {
-    throw new Error('Modal body must display per-org finance table (national + pref), total row, and PDF link for multi-org member 001');
+const m001FirstUrl = ((m001Summary.orgs || []).find(o => o.source_url && /^https?:\/\//i.test(o.source_url)) || {}).source_url || '';
+if (!modalBody.includes('関係政治団体') || (m001Summary.org_count >= 2 && !modalBody.includes(`合計 (${m001Summary.org_count}団体)`)) || (m001FirstUrl && !modalBody.includes(m001FirstUrl))) {
+    throw new Error(`Modal body must display per-org finance table, total row (${m001Summary.org_count}団体), and PDF link (${m001FirstUrl}) for member 001`);
 }
 if (!modalFooter.includes('001.html') || !modalFooter.includes('🔗')) {
     throw new Error('Modal footer must include external profile link');

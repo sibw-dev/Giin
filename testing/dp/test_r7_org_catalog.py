@@ -2,6 +2,7 @@
 """Unit tests for scripts/build_r7_org_catalog.py and clean org_name helpers."""
 
 from pathlib import Path
+import tempfile
 import unittest
 
 from scripts.build_r7_org_catalog import (
@@ -131,10 +132,25 @@ class TestBuildR7OrgCatalog(unittest.TestCase):
         )
         self.assertEqual((cat, fund, diet), ("その他の政治団体", 0, 1))
 
-        akita_html = Path(r"D:\dev\Giin\Reports\err\令和７年分政治資金収支報告書について（定期公表） _ 美の国あきたネット.html")
-        if akita_html.is_file():
+        with tempfile.TemporaryDirectory() as tmp:
+            akita_html = Path(tmp) / "akita_r7.html"
+            akita_html.write_text(
+                """
+                <html><head><title>令和７年分政治資金収支報告書について（定期公表）</title></head>
+                <body>
+                  <h2>国会議員関係政治団体</h2>
+                  <ul>
+                    <li><a href="https://www.pref.akita.lg.jp/uploads/public/r7kokkaigiin/r7_ok_org.pdf">秋田テスト後援会（PDF：123KB）</a></li>
+                    <li><a href="https://www.pref.akita.lg.jp/r7syusi/old_skip.pdf">旧除外団体（PDF：100KB）</a></li>
+                  </ul>
+                </body></html>
+                """,
+                encoding="utf-8",
+            )
             entries = parse_akita_local_html(akita_html)
-            self.assertEqual(len(entries), 682)
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0]["pdf_url"], "https://www.pref.akita.lg.jp/uploads/public/r7kokkaigiin/r7_ok_org.pdf")
+            self.assertEqual(entries[0]["section_heading"], "国会議員関係政治団体")
             self.assertTrue(all("/r7syusi/" not in e["pdf_url"].lower() for e in entries))
 
     def test_diet_member_related_page_title_and_non_branch_heading(self) -> None:

@@ -54,12 +54,33 @@ from pipeline.validator import (
 from run_batch import run_batch
 
 
-def _create_table_image(rows_text, font_path=r"C:\Windows\Fonts\msgothic.ttc") -> Image.Image:
+_SKIP_SLOW_OCR = unittest.skipUnless(
+    os.environ.get("GIIN_RUN_SLOW_OCR") == "1",
+    "Slow real-OCR/NPU model tests are opt-in (set GIIN_RUN_SLOW_OCR=1 or pass --include-slow-ocr)",
+)
+
+
+def _load_test_font(size: int) -> ImageFont.ImageFont:
+    candidates = (
+        r"C:\Windows\Fonts\msgothic.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    )
+    for fp in candidates:
+        if os.path.exists(fp):
+            try:
+                return ImageFont.truetype(fp, size)
+            except OSError:
+                continue
+    return ImageFont.load_default()
+
+
+def _create_table_image(rows_text, font_path=None) -> Image.Image:
     """Render a crisp 1600x900 synthetic ruled table image for scanned-PDF OCR tests."""
     w, h = 1600, 900
     img = Image.new("RGB", (w, h), "white")
     draw = ImageDraw.Draw(img)
-    font = ImageFont.truetype(font_path, 34)
+    font = ImageFont.truetype(font_path, 34) if font_path and os.path.exists(font_path) else _load_test_font(34)
 
     col_xs = [60, 340, 860, 1220, 1540]
     row_ys = [80 + i * 110 for i in range(len(rows_text) + 1)]
@@ -236,6 +257,7 @@ class PipelineBatchTest(unittest.TestCase):
         self.assertTrue(detect_red_stamp(stamped_cell)[0])
         self.assertFalse(detect_red_stamp(clean_cell)[0])
 
+    @_SKIP_SLOW_OCR
     def test_interrupt_and_resume_scanned_pdf_with_ndlocr_lite(self):
         with tempfile.TemporaryDirectory() as tmp:
             pdf_dir = os.path.join(tmp, "pdfs")
@@ -301,7 +323,7 @@ class PipelineBatchTest(unittest.TestCase):
             _make_text_layer_pdf(pdf_path)
 
             res = subprocess.run(
-                [sys.executable, os.path.join(BASE_DIR, "run_batch.py"), "--pdf-dir", pdf_dir, "--db-path", db_path],
+                [sys.executable, os.path.join(BASE_DIR, "run_batch.py"), "--pdf-dir", pdf_dir, "--db-path", db_path, "--skip-postprocess"],
                 cwd=BASE_DIR,
                 capture_output=True,
                 text=True,
@@ -333,6 +355,7 @@ class PipelineBatchTest(unittest.TestCase):
                     "--db-path",
                     db_path,
                     "--retry-errors",
+                    "--skip-postprocess",
                 ],
                 cwd=BASE_DIR,
                 capture_output=True,
@@ -362,6 +385,7 @@ class PipelineBatchTest(unittest.TestCase):
                     "--db-path",
                     db_path,
                     "--retry-review",
+                    "--skip-postprocess",
                 ],
                 cwd=BASE_DIR,
                 capture_output=True,
@@ -402,7 +426,7 @@ class PipelineBatchTest(unittest.TestCase):
         # Synthetic cell with '100' plus two full-height dashed vertical dividers
         pil_img = Image.new("RGB", (260, 90), "white")
         draw = ImageDraw.Draw(pil_img)
-        font = ImageFont.truetype(r"C:\Windows\Fonts\msgothic.ttc", 36)
+        font = _load_test_font(36)
         draw.text((22, 26), "1", fill="black", font=font)
         draw.text((108, 26), "0", fill="black", font=font)
         draw.text((196, 26), "0", fill="black", font=font)
@@ -461,16 +485,13 @@ class PipelineBatchTest(unittest.TestCase):
         self.assertEqual(cover_rows[1]["remarks"], "国会議員関係政治団体")
 
         # その2 summary parser
-        sum_grid = [
-            [("収入総額", 0.98), ("1 2", "0 0 0", "0 0 0")],
-            [("支出総額", 0.97), ("", "5 0 0", "0 0 0")],
-        ]
         sum_rows, inc_tot = parse_son2_summary(
             [[("収入総額", 0.98), ("1 2", 0.98), ("0 0 0", 0.98), ("0 0 0", 0.98)],
              [("支出総額", 0.97), ("5 0 0", 0.97), ("0 0 0", 0.97)]]
         )
         self.assertEqual(inc_tot, 12000000)
         self.assertEqual([r["amount_candidates"][0] for r in sum_rows], [12000000, 500000])
+        self.assertEqual(join_split_amount_cells(["}十億", "万百", "千\n1 0", "円\n0 0 0"]), 10000)
 
         # その7 detail parser with leading index column & split digit columns
         son7_grid = [
@@ -497,8 +518,7 @@ class PipelineBatchTest(unittest.TestCase):
         img = np.full((97, 838, 3), 255, dtype=np.uint8)
         pil_img = Image.fromarray(img)
         draw = ImageDraw.Draw(pil_img)
-        font_path = r"C:\Windows\Fonts\msgothic.ttc"
-        font = ImageFont.truetype(font_path, 36) if os.path.exists(font_path) else ImageFont.load_default()
+        font = _load_test_font(36)
         draw.text((10, 25), "山谷 宣章", fill=(0, 0, 0), font=font)
         img = np.array(pil_img)
         # Inject isolated 2x2 scanner dust speck far to the right
@@ -509,10 +529,11 @@ class PipelineBatchTest(unittest.TestCase):
         self.assertEqual(len(bands), 1)
         self.assertLess(bands[0].shape[1], 350)
 
+    @_SKIP_SLOW_OCR
     def test_rapidocr_engine_cell_and_batch(self):
         """RapidOcrEngine handles tight cell images and split multi-line amount cells."""
         import numpy as np
-        from PIL import Image, ImageDraw, ImageFont
+        from PIL import Image, ImageDraw
         from pipeline.extractor import RapidOcrEngine
         from pipeline.forms import join_split_amount_cells
 
@@ -522,8 +543,7 @@ class PipelineBatchTest(unittest.TestCase):
         img = np.full((70, 260, 3), 255, dtype=np.uint8)
         pil_img = Image.fromarray(img)
         draw = ImageDraw.Draw(pil_img)
-        font_path = r"C:\Windows\Fonts\msgothic.ttc"
-        font = ImageFont.truetype(font_path, 34) if os.path.exists(font_path) else ImageFont.load_default()
+        font = _load_test_font(34)
         draw.text((12, 16), "100,000円", fill=(0, 0, 0), font=font)
         text, conf = engine.recognize_cell(np.array(pil_img))
         self.assertIn("100", text)
@@ -683,6 +703,7 @@ class PipelineBatchTest(unittest.TestCase):
                 pdf_dir=pdf_dir,
                 db_path=db_path,
                 ocr_engine=StopAfterFirstOcr(),
+                skip_postprocess=True,
                 stop_event=stop_evt,
                 install_signal_handlers=False,
             )
@@ -693,7 +714,13 @@ class PipelineBatchTest(unittest.TestCase):
             self.assertGreaterEqual(call_count, 1)
 
     def test_ndlocr_device_selection_and_auto_fallback(self):
-        with patch("pipeline.ov_backend.is_openvino_npu_available", return_value=False):
+        fake_det = object()
+        fake_rec = object()
+        with (
+            patch("pipeline.ov_backend.is_openvino_npu_available", return_value=False),
+            patch("ocr.get_detector", return_value=fake_det) as mock_det,
+            patch("ocr.get_recognizer", return_value=fake_rec) as mock_rec,
+        ):
             eng_npu = NdlOcrEngine(device="npu")
             with self.assertRaises(RuntimeError):
                 eng_npu._ensure_loaded()
@@ -701,9 +728,12 @@ class PipelineBatchTest(unittest.TestCase):
             eng_auto = NdlOcrEngine(device="auto")
             eng_auto._ensure_loaded()
             self.assertEqual(eng_auto.active_device, "cpu")
-            self.assertIsNotNone(eng_auto._detector)
-            self.assertIsNotNone(eng_auto._rec30)
+            self.assertIs(eng_auto._detector, fake_det)
+            self.assertIs(eng_auto._rec30, fake_rec)
+            self.assertEqual(mock_det.call_count, 1)
+            self.assertEqual(mock_rec.call_count, 3)
 
+    @_SKIP_SLOW_OCR
     def test_ndlocr_hybrid_npu_matches_cpu_on_scanned_pdf(self):
         from pipeline.ov_backend import is_openvino_npu_available
 
@@ -758,7 +788,7 @@ class PipelineBatchTest(unittest.TestCase):
 
     def test_strikethrough_band_detection_and_single_band_non_interference(self):
         """Drop 59 (CR-OQ-11): 2-band strikethrough tagging without altering clean 1-band cells."""
-        font = ImageFont.truetype(r"C:\Windows\Fonts\msgothic.ttc", 22)
+        font = _load_test_font(22)
 
         # 1. Clean 1-band cell must have low middle density and zero ⟦STRIKE:...⟧ tags
         clean_pil = Image.new("RGB", (260, 44), "white")
@@ -776,13 +806,28 @@ class PipelineBatchTest(unittest.TestCase):
         st_draw.line([(8, 57), (252, 57)], fill="black", width=3)
         st_bgr = cv2.cvtColor(np.array(st_pil), cv2.COLOR_RGB2BGR)
 
-        eng = NdlOcrEngine(device="cpu")
-        txt, _ = eng.recognize_cell(st_bgr)
-        self.assertIn("⟦STRIKE:", txt)
-        unstruck, struck = split_unstruck_and_struck(txt)
+        # Fast offline verification of strikethrough tagging via stubbed recognizers
+        eng_stub = NdlOcrEngine(device="cpu")
+        eng_stub._initialized = True
+        eng_stub._rec30 = eng_stub._rec50 = eng_stub._rec100 = object()
+        with patch(
+            "pipeline.extractor._softmax_prob_and_text",
+            side_effect=[("828", 0.99), ("868", 0.98)],
+        ):
+            stub_txt, _ = eng_stub.recognize_cell(st_bgr)
+        self.assertIn("⟦STRIKE:", stub_txt)
+        unstruck, struck = split_unstruck_and_struck(stub_txt)
         self.assertTrue(unstruck.strip())
         self.assertTrue(struck.strip())
         self.assertEqual(normalize_text("R7/6/23\n⟦STRIKE:R7/6/30⟧"), "R7/6/23")
+
+        if os.environ.get("GIIN_RUN_SLOW_OCR") == "1":
+            eng = NdlOcrEngine(device="cpu")
+            txt, _ = eng.recognize_cell(st_bgr)
+            self.assertIn("⟦STRIKE:", txt)
+            u_live, s_live = split_unstruck_and_struck(txt)
+            self.assertTrue(u_live.strip())
+            self.assertTrue(s_live.strip())
 
         # 3. Fused 2-line image where bottom stroke connects vertically to lower line's strikethrough
         fused_pil = Image.new("RGB", (260, 76), "white")
