@@ -836,6 +836,52 @@ def _pref_code_for_source(src: str) -> str:
     return resolve_pref_code(s) or "00"
 
 
+def _load_batch_cover_categories(batch_conn: sqlite3.Connection) -> Dict[str, Tuple[str, int, int]]:
+    """Read resolved page-1 MECE category and orthogonal flags from batch.db page_jobs."""
+    out: Dict[str, Tuple[str, int, int]] = {}
+    for fp, sj in batch_conn.execute(
+        """
+        SELECT pf.file_path, pj.structured_json
+        FROM pdf_files pf
+        JOIN page_jobs pj ON pj.file_id = pf.file_id
+        WHERE pj.detected_form_no = 1
+          AND pj.structured_json IS NOT NULL
+          AND pj.structured_json != ''
+        """
+    ).fetchall():
+        fn = os.path.basename(str(fp or ""))
+        if not fn:
+            continue
+        try:
+            obj = json.loads(str(sj))
+        except Exception:
+            continue
+        if isinstance(obj, dict) and isinstance(obj.get("form_01_cover"), dict):
+            obj = obj["form_01_cover"]
+        elif isinstance(obj, list) and obj and isinstance(obj[0], dict):
+            obj = obj[0]
+        if not isinstance(obj, dict):
+            continue
+        cat = ""
+        if obj.get("is_cat_party") == 1:
+            cat = "政党"
+        elif obj.get("is_cat_party_branch") == 1:
+            cat = "政党の支部"
+        elif obj.get("is_cat_fund_org") == 1:
+            cat = "政治資金団体"
+        elif obj.get("is_cat_other") == 1 or obj.get("is_cat_other_branch") == 1 or obj.get("is_cat_law18_2") == 1:
+            cat = "その他の政治団体"
+        if not cat:
+            continue
+        is_fund = 1 if obj.get("is_fund_mgmt_org") == 1 else 0
+        is_diet = 1 if (
+            obj.get("is_diet_member_related_org") == 1
+            or any(obj.get(k) == 1 for k in ("is_diet_clause_1", "is_diet_clause_2", "is_diet_clause_3", "is_diet_deemed"))
+        ) else 0
+        out[fn] = (cat, is_fund, is_diet)
+    return out
+
+
 def build_and_save_catalog(
     cache_path: Path = DEFAULT_CACHE_JSON,
     apply_org_names: bool = False,
@@ -877,10 +923,11 @@ def build_and_save_catalog(
     # Load official list PDFs (text-only)
     official_sets = load_official_list_sets(DEFAULT_LIST_PDF_DIR)
 
-    # Load batch.db pdf_files (basename -> is_zero_activity) and page_jobs form coverage stats
+    # Load batch.db pdf_files (basename -> is_zero_activity), page_jobs form coverage stats, and page-1 cover categories
     batch_db = pf_paths.get_default_batch_db()
     batch_zero_by_fn: Dict[str, int] = {}
     batch_form_stats_by_fn: Dict[str, Tuple[bool, bool]] = {}
+    batch_cover_by_fn: Dict[str, Tuple[str, int, int]] = {}
     cb = sqlite3.connect(f"file:{batch_db}?mode=ro", uri=True, timeout=30.0)
     try:
         for fp, is_z in cb.execute("SELECT file_path, is_zero_activity FROM pdf_files").fetchall():
@@ -904,6 +951,7 @@ def build_and_save_catalog(
                 has_report_form = int(form_cnt or 0) > 0
                 all_done = int(total_cnt or 0) > 0 and int(not_done_cnt or 0) == 0
                 batch_form_stats_by_fn[fn] = (has_report_form, all_done)
+        batch_cover_by_fn = _load_batch_cover_categories(cb)
     finally:
         cb.close()
 
@@ -1043,6 +1091,16 @@ def build_and_save_catalog(
                 html_fund = 1
             if norm_k in official_sets["国会議員関係政治団体"]:
                 html_diet = 1
+
+            # Supplement with batch.db page-1 cover checkbox classification (e.g., zero_excluded orgs)
+            cov_info = batch_cover_by_fn.get(fn)
+            if cov_info is not None:
+                cov_cat, cov_fund, cov_diet = cov_info
+                if html_cat == "未判定":
+                    html_cat = cov_cat
+                    html_reason = "batch_cover_f1"
+                html_fund = max(html_fund, cov_fund)
+                html_diet = max(html_diet, cov_diet)
 
             # Determine org grouping key: digitized reports group strictly by canonical core org_entity_id
             if base_info:

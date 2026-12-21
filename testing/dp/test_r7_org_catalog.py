@@ -176,6 +176,40 @@ class TestBuildR7OrgCatalog(unittest.TestCase):
         )
         self.assertEqual((cat_kn, fund_kn, diet_kn), ("その他の政治団体", 0, 1))
 
+    def test_load_batch_cover_categories_extracts_mece_and_flags(self) -> None:
+        import json
+        import sqlite3
+        from scripts.build_r7_org_catalog import _load_batch_cover_categories
+
+        conn = sqlite3.connect(":memory:")
+        try:
+            conn.execute("CREATE TABLE pdf_files (file_id INTEGER PRIMARY KEY, file_path TEXT)")
+            conn.execute(
+                "CREATE TABLE page_jobs (job_id INTEGER PRIMARY KEY, file_id INTEGER, detected_form_no INTEGER, structured_json TEXT)"
+            )
+            conn.executemany(
+                "INSERT INTO pdf_files VALUES (?, ?)",
+                [
+                    (1, r"D:\Reports\2025\2025_北海道_テスト支部.pdf"),
+                    (2, r"D:\Reports\2025\2025_秋田県_テスト後援会.pdf"),
+                    (3, r"D:\Reports\2025\2025_東京都_テスト政党.pdf"),
+                ],
+            )
+            conn.executemany(
+                "INSERT INTO page_jobs VALUES (?, ?, ?, ?)",
+                [
+                    (1, 1, 1, json.dumps({"is_cat_party_branch": 1, "is_fund_mgmt_org": 0, "is_diet_member_related_org": 1})),
+                    (2, 2, 1, json.dumps({"is_cat_other": 1, "is_fund_mgmt_org": 1, "is_diet_clause_1": 1})),
+                    (3, 3, 1, json.dumps({"is_cat_party": 1})),
+                ],
+            )
+            got = _load_batch_cover_categories(conn)
+            self.assertEqual(got["2025_北海道_テスト支部.pdf"], ("政党の支部", 0, 1))
+            self.assertEqual(got["2025_秋田県_テスト後援会.pdf"], ("その他の政治団体", 1, 1))
+            self.assertEqual(got["2025_東京都_テスト政党.pdf"], ("政党", 0, 0))
+        finally:
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

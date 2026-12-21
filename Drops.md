@@ -216,10 +216,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 113）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 114）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 114** | 2026-12-21 | **`[DP]`/`[FM]` `未判定 158` 件（`zero_excluded`）の表紙区分確定（全件 `その他の政治団体`・`未判定=0` 化）& `build_r7_org_catalog.py` `batch.db` 表紙読取対応** |
 | **Drop 113** | 2026-12-21 | **`[DP]`/`[GI]`/`[FM]` モノレポ統合 パターン A（`FundMesh` を `fundmesh/` へ `git subtree` 履歴付き統合・CI 統合・パス解決整理）(`CR-MC-01`)** |
 | **Drop 112** | 2026-12-21 | **`[DP]`/`[GI]`/`[FM]` コンプライアンス高優先 3 件是正（`seijishikin_donors.js` 完全廃止・MIT `LICENSE`・`THIRD_PARTY_LICENSES.md` / `NOTICE`・`requirements.txt` 追記）& モノレポ統合方針反映 (`CR-CP-01`〜`03`)** |
 | **Drop 111** | 2026-12-20 | **`[DP]`/`[FM]` 「データ調整中」Priority 1 完全ゼロ化 & Phase A 横断 L2 修復 (`CR-BA-01` / `CR-BA-04`)** |
@@ -336,6 +337,18 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 114】`[DP]`/`[FM]` `未判定 158` 件（`zero_excluded`）の表紙区分確定 & `build_r7_org_catalog.py` `batch.db` 表紙読取対応（2026-12-21）
+- **主な変更対象**: `scripts/classify_unresolved_zero_covers.py`（新規）, `scripts/build_r7_org_catalog.py`, `testing/dp/test_r7_org_catalog.py`, `Drops.md`
+- **原因**: Drop 105 で `son2_zero_skip=True` により `zero_excluded` 判定された 158 団体のうち 157 件で表紙（`page_no=1`）が `is_skipped=1`（残り 1 件はテキスト OCR で区分未検出）。また `build_r7_org_catalog.py` が `batch.db` `page_jobs`（`detected_form_no=1`）の `structured_json` を参照していなかった。
+- **到達成果・定量数値**:
+  1. `scripts/classify_unresolved_zero_covers.py` を新設し、`gemini-decision-2` により 158 件の表紙画像を判定・`batch.db` `page_jobs`（`page_no=1`）へ 50 件分割コミットで反映（`errors=0`, `unclear=0`, 最低確信度 `0.9883`, 入力 `358,590` tokens, 推定費用 `\$0.03587`）。3 件（`新党大地標茶町支部`・`はぎはら仁後援会`・`佐藤功平後援会`）の原本表紙目視で全件一致を確認。
+  2. `scripts/build_r7_org_catalog.py` に `_load_batch_cover_categories()` を追加し、`testing/dp/test_r7_org_catalog.py` に単体テストを追加。
+  3. `r7_org_catalog` / `public.db`（`quality_org_coverage`） / `FundMesh` ローカル静的資産を再生成：
+     - `未判定`（`zero_excluded`）: **`158 → 0`**（`category_source='batch_cover_f1': 158`、`non_report` の 80 件は分母除外対象）
+     - `その他の政治団体`: `45,406`（`zero_excluded=629`） → **`45,564`（`zero_excluded=787`, `+158`）**
+     - `資金管理団体`: `11,280`（`zero_excluded=152`） → **`11,297`（`zero_excluded=169`, `+17`）**
+     - `国会議員関係政治団体`: `3,292`（`zero_excluded=130`） → **`3,294`（`zero_excluded=132`, `+2`）**
 
 ### 【Drop 113】`[DP]`/`[GI]`/`[FM]` モノレポ統合 パターン A (`CR-MC-01`)（2026-12-21）
 - **主な変更対象**: `fundmesh/`（`git subtree add` 履歴付き取り込み、`fundmesh/LICENSE`・`fundmesh/.github/workflows/ci-tests.yml` 重複削除）、`fundmesh/scripts/export_from_giin.py`, `fundmesh/scripts/ensure_abr_server.py`, `fundmesh/scripts/test_export_from_giin.py`, `fundmesh/AGENTS.md`, `fundmesh/README.md`, `fundmesh/THIRD_PARTY_LICENSES.md`, `testing/run_test_suite.py`, `.github/workflows/ci-tests.yml`, `.gitignore`, `AGENTS.md`, `README.md`, `Drops.md`
