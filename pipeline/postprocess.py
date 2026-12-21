@@ -3,10 +3,12 @@
 
 import json
 import sqlite3
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from .db import COUNTERPARTY_FORM_NOS
 from .cleansing import AddressResolverProtocol, validate_records
+from .cleansing.address import prepare_abr_input
+from .cleansing.abr_geocoder import _detect_irregular_address_reason
 from .entity_id import (
     CorporateNumberResolverProtocol,
     classify_entity_id,
@@ -54,6 +56,58 @@ _POLITICAL_ORG_KEYWORDS = (
 _HIGH_SEVERITY_FLAGS = {"CROSS_SAME_ADDR_NEAR_NAME", "OCC_REPEAT_AT_BOUNDARY"}
 
 
+def prefetch_batch_addresses(
+    conn: sqlite3.Connection,
+    file_ids: Sequence[int],
+    address_resolver: Optional[AddressResolverProtocol],
+    *,
+    only_unenriched: bool = True,
+    max_workers: int = 8,
+) -> int:
+    """Deduplicate and warm ABR geocode cache across a batch of files concurrently before per-file enrichment."""
+    if not file_ids or address_resolver is None or not hasattr(address_resolver, "geocode_batch"):
+        return 0
+    ph = ",".join("?" for _ in file_ids)
+    extra_where = ""
+    if only_unenriched:
+        cp_list = ",".join(str(x) for x in sorted(COUNTERPARTY_FORM_NOS))
+        extra_where = (
+            f" AND (pj.detected_form_no IS NULL OR pj.detected_form_no IN ({cp_list}))"
+            " AND COALESCE(er.entity_id, '') = ''"
+            " AND COALESCE(er.cleaned_payer_or_payee, '') = ''"
+            " AND COALESCE(er.cleaned_address, '') = ''"
+        )
+    addr_rows = conn.execute(
+        f"""
+        SELECT DISTINCT er.address
+          FROM extracted_rows er
+          LEFT JOIN page_jobs pj ON pj.job_id = er.job_id
+         WHERE er.file_id IN ({ph})
+           AND COALESCE(TRIM(er.address), '') != ''{extra_where}
+        """,
+        tuple(int(x) for x in file_ids),
+    ).fetchall()
+
+    unique_abr_inputs: List[str] = []
+    seen_inputs: Set[str] = set()
+    for (raw_addr,) in addr_rows:
+        _pre, _postal, _comp, abr_in = prepare_abr_input(raw_addr)
+        key = (abr_in or "").strip()
+        if not key or key in seen_inputs or _detect_irregular_address_reason(key) is not None:
+            continue
+        seen_inputs.add(key)
+        unique_abr_inputs.append(key)
+
+    if not unique_abr_inputs:
+        return 0
+    geocode_batch_fn = getattr(address_resolver, "geocode_batch")
+    try:
+        geocode_batch_fn(unique_abr_inputs, max_workers=max_workers)
+    except TypeError:
+        geocode_batch_fn(unique_abr_inputs)
+    return len(unique_abr_inputs)
+
+
 def enrich_file_rows(
     conn: sqlite3.Connection,
     file_id: int,
@@ -63,6 +117,7 @@ def enrich_file_rows(
     is_private: bool = True,
     flag_review_on_high_severity: bool = True,
     only_unenriched: bool = False,
+    auto_commit: bool = True,
 ) -> Dict[str, int]:
     """Run FundMesh cleansing + 13-digit unified Entity ID assignment on all rows of file_id non-destructively.
 
@@ -126,7 +181,7 @@ def enrich_file_rows(
     updates: List[Tuple[str, str, str, str, str, str, str, str, int]] = []
     high_sev_pages: Set[int] = set()
 
-    with conn:
+    def _apply_tx() -> None:
         for orig, cleansed in zip(raw_rows, cleansed_list):
             section_type = cleansed.section_type
             name_field = cleansed.name
@@ -234,5 +289,11 @@ def enrich_file_rows(
                 (file_id, *sorted(high_sev_pages)),
             )
             stats["review_flagged_pages"] = len(high_sev_pages)
+
+    if auto_commit:
+        with conn:
+            _apply_tx()
+    else:
+        _apply_tx()
 
     return stats

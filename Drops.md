@@ -240,10 +240,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 105）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 106）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 106** | 2026-12-21 | **`[DP]`/`[GI]`/`[FM]` PDF読み取り〜FundMesh反映 パイプライン＆テスト全体高速化（全9項目・3-Wave 完了）** |
 | **Drop 105** | 2026-12-21 | **`[DP]`/`[FM]` 未データ化 `政党の支部` 146件・`未判定` 465件 全件データ化・非報告書 `non_report` 分母除外・`base.db` 差分同期基盤 (`only_file_ids`)** |
 | **Drop 104** | 2026-12-21 | **`[DP]`/`[FM]` 既存 13,849 団体 経常経費・政治活動費明細 補完（L2 費目 NULL 解消・マルチデバイス L0 再 OCR・異常行サニタイズ・15/16 号様式格納）** |
 | **Drop 103** | 2026-12-20 | **`[DP]`/`[FM]` 政治資金 寄附者分析 職業 16 区分再編（「その他」「不明」分割・500 名基準分離）・同一ページ職業同上継承・都道府県全件表示・バー枠幅統一** |
@@ -352,6 +353,23 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 106】`[DP]`/`[GI]`/`[FM]` PDF読み取り〜FundMesh反映 パイプライン＆テスト全体高速化（全9項目・3-Wave 完了）（2026-12-21）
+- **主な変更対象**: [`run_batch.py`](file:///d:/dev/Giin/run_batch.py), [`scripts/run_phase1_refresh.py`](file:///d:/dev/Giin/scripts/run_phase1_refresh.py), [`pipeline/exporters.py`](file:///d:/dev/Giin/pipeline/exporters.py), [`pipeline/core_etl.py`](file:///d:/dev/Giin/pipeline/core_etl.py), [`pipeline/ov_backend.py`](file:///d:/dev/Giin/pipeline/ov_backend.py), [`pipeline/extractor.py`](file:///d:/dev/Giin/pipeline/extractor.py), [`pipeline/db.py`](file:///d:/dev/Giin/pipeline/db.py), [`pipeline/postprocess.py`](file:///d:/dev/Giin/pipeline/postprocess.py), [`pipeline/cleansing/address.py`](file:///d:/dev/Giin/pipeline/cleansing/address.py), [`pipeline/cleansing/abr_geocoder.py`](file:///d:/dev/Giin/pipeline/cleansing/abr_geocoder.py), [`testing/run_test_suite.py`](file:///d:/dev/Giin/testing/run_test_suite.py), [`testing/dp/test_public_db_contract.py`](file:///d:/dev/Giin/testing/dp/test_public_db_contract.py), [`FundMesh/scripts/export_from_giin.py`](file:///D:/dev/FundMesh/scripts/export_from_giin.py), [`FundMesh/scripts/seed_d1.py`](file:///D:/dev/FundMesh/scripts/seed_d1.py), `Drops.md`
+- **到達成果・定量 Before / After**:
+  1. **Wave 1（優先度 S・`CR-PA-01..04`）**:
+     - `run_batch.py`: `base.db` 同期を既定で `only_file_ids` 差分同期化（`--full-base-sync` で全件）。
+     - `export_donors_js` / `export_summary_js` 2段 `public.db` 参照化: **`donors.js` `41.38s → 0.54s`（`76.6倍`）**、**`summary.js` `0.40s → 0.07s`（`5.7倍`）**。
+     - Stage 4 `--overrides-only`（`apply_overrides_fast`）: **`239.25s → 0.20s`（`1,196倍`）**（`14,103` 報告書・`959` 件照合）。
+     - FundMesh `--verify-public-stage`: 1 回のグラフ構築・レイアウト計算を再利用しメモリ上匿名化で `.tmp_public_data_stage` を検証（3 回実行→1 回化、`public/data` 非汚染）。
+  2. **Wave 2（優先度 A・`CR-PA-05..07`）**:
+     - 独立 GPU（`NVIDIA GeForce GT 1030`）検証: `onnxruntime-directml 1.24.4` 導入により単体 PARSeq **`24.6 inf/s`**（OpenVINO OpenCL `2.2 inf/s` の `11倍`）・全 4 モデル argmax 一致 `100.0%`・CPU 速度退行ゼロ（`34.9 inf/s`）を達成。実 PDF 100 頁 A/B ベンチマークでは `NPU:1+iGPU:1+CPU:6` **`120.77s (0.83 p/s)`** vs `+GT 1030` **`134.47s (0.74 p/s)`**（定常区間 55s で同一・初期化/競合で `+13.7s`）のため、計画基準に従い **`enable_dgpu=False` を既定値** とし `--enable-dgpu` / `--device dgpu` オプトイン対応として保持。
+     - `register_pdf_files()` `(file_size, mtime_ns)` 高速スキャン: 666 PDF 再スキャン **`37.83s → 0.255s`（`148.3倍`）**。
+     - L1 `only_unenriched=True` 既定化 + `prefetch_batch_addresses()`（ABR Port `8013` 重複排除並列解決）+ 50 ファイル分割コミット化。
+  3. **Wave 3（優先度 B・`CR-PA-08..09`）**:
+     - FundMesh ローカル D1 `--fast-local --diff`（`wrangler` 起動ゼロ・差分 SQL 直接適用）および `--prune-stale-local`（`metadata.sqlite` 保護付）を実装。実環境で孤立 SQLite **`107.73 MiB` 削除**（`ocr_feedback=36` 保持）。
+     - `testing/run_test_suite.py`: Gate 1 `dist/` `(size, mtime_ns)` 差分スキップ（`--force-dist` 対応）、Gate 2 並列 `py_compile`（8 スレッド）＋単一プロセス統合実行（`--skip-live-abr` 対応）、公開 DB スキーマ契約テスト（`test_public_db_contract.py`）新設、旧 `testing/__pycache__` 清掃。
+  4. **検証ゲート**: Giin `run_test_suite.py --scope giin` **`4.08s` PASS**・`--scope all`（全 141 Python 構文＋Giin 4 本＋DP 34 本）**`93.08s` 全 PASS**。FundMesh `test_export_from_giin.py` + `test_deploy_prod.py` **`49/49 OK`**。
 
 ### 【Drop 105】`[DP]`/`[FM]` 未データ化 `政党の支部` 146件・`未判定` 465件 全件データ化・非報告書 `non_report` 分母除外・`base.db` 差分同期基盤 (`only_file_ids`)（2026-12-21）
 - **主な変更対象**: [`pipeline/base_db/sync.py`](file:///d:/dev/Giin/pipeline/base_db/sync.py), [`pipeline/exporters.py`](file:///d:/dev/Giin/pipeline/exporters.py), [`scripts/build_r7_org_catalog.py`](file:///d:/dev/Giin/scripts/build_r7_org_catalog.py), [`scripts/digitize_catalog_targets.py`](file:///d:/dev/Giin/scripts/digitize_catalog_targets.py), [`testing/dp/test_pdf_coverage_export.py`](file:///d:/dev/Giin/testing/dp/test_pdf_coverage_export.py), `Drops.md`

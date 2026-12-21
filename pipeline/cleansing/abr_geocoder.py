@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Digital Agency Japan (ABR) geocoder adapter with v2.3.1 JSON schema, SQLite cache, and Fail-Fast enforcement."""
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
@@ -10,7 +11,7 @@ import re
 import sqlite3
 import subprocess
 import sys
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 import unicodedata
 import urllib.error
 import urllib.parse
@@ -563,11 +564,8 @@ class AbrGeocoderResolver:
             return None
         return parse_abr_json_payload(row[0])
 
-    def _cache_put(self, address: str, res: AbrGeocodeResult) -> None:
-        conn = self._get_cache_conn()
-        if conn is None:
-            return
-        payload = json.dumps(
+    def _format_cache_payload(self, address: str, res: AbrGeocodeResult) -> str:
+        return json.dumps(
             {
                 "query": {"input": res.input_address or address},
                 "result": {
@@ -587,10 +585,30 @@ class AbrGeocoderResolver:
             },
             ensure_ascii=False,
         )
+
+    def _cache_put(self, address: str, res: AbrGeocodeResult) -> None:
+        conn = self._get_cache_conn()
+        if conn is None:
+            return
+        payload = self._format_cache_payload(address, res)
         with conn:
             conn.execute(
                 "INSERT OR REPLACE INTO abr_cache_v2 (input_key, result_json, updated_at) VALUES (?, ?, ?)",
                 (address, payload, _utc_now()),
+            )
+
+    def _cache_put_many(self, items: List[Tuple[str, AbrGeocodeResult]]) -> None:
+        if not items:
+            return
+        conn = self._get_cache_conn()
+        if conn is None:
+            return
+        now = _utc_now()
+        rows = [(addr, self._format_cache_payload(addr, res), now) for addr, res in items]
+        with conn:
+            conn.executemany(
+                "INSERT OR REPLACE INTO abr_cache_v2 (input_key, result_json, updated_at) VALUES (?, ?, ?)",
+                rows,
             )
 
     def _query_rest(self, address: str) -> AbrGeocodeResult:
@@ -691,10 +709,10 @@ class AbrGeocoderResolver:
         self._cache_put(key, res)
         return res
 
-    def geocode_batch(self, addresses: List[str]) -> List[Optional[AbrGeocodeResult]]:
-        """Geocode multiple addresses efficiently, consulting SQLite cache first."""
+    def geocode_batch(self, addresses: List[str], max_workers: int = 8) -> List[Optional[AbrGeocodeResult]]:
+        """Geocode multiple addresses efficiently via SQLite cache + deduplicated parallel REST (or CLI batch)."""
         out: List[Optional[AbrGeocodeResult]] = [None] * len(addresses)
-        missing_indices: List[int] = []
+        missing_by_key: Dict[str, List[int]] = {}
         for idx, addr in enumerate(addresses):
             key = (addr or "").strip()
             if not key:
@@ -703,21 +721,52 @@ class AbrGeocoderResolver:
             if cached is not None:
                 out[idx] = cached
             else:
-                missing_indices.append(idx)
+                missing_by_key.setdefault(key, []).append(idx)
 
-        if not missing_indices:
+        if not missing_by_key:
             return out
 
+        unique_keys = list(missing_by_key.keys())
         if self.mode == "cli":
-            batch_inputs = [addresses[i].strip() for i in missing_indices]
-            batch_res = self._query_cli_batch(batch_inputs)
-            for idx, res in zip(missing_indices, batch_res):
-                self._cache_put(addresses[idx].strip(), res)
-                out[idx] = res
+            batch_res = self._query_cli_batch(unique_keys)
+            to_cache: List[Tuple[str, AbrGeocodeResult]] = []
+            for key, res in zip(unique_keys, batch_res):
+                to_cache.append((key, res))
+                for idx in missing_by_key[key]:
+                    out[idx] = res
+            self._cache_put_many(to_cache)
             return out
 
-        for idx in missing_indices:
-            out[idx] = self.geocode(addresses[idx])
+        eff_workers = max(1, min(int(max_workers or 1), len(unique_keys)))
+        resolved_by_key: Dict[str, AbrGeocodeResult] = {}
+        failed_keys: List[str] = []
+        if eff_workers == 1:
+            for key in unique_keys:
+                resolved_by_key[key] = self._query_rest(key)
+        else:
+            with ThreadPoolExecutor(max_workers=eff_workers) as pool:
+                fut_map = {pool.submit(self._query_rest, key): key for key in unique_keys}
+                for fut, key in fut_map.items():
+                    try:
+                        resolved_by_key[key] = fut.result()
+                    except AbrGeocoderUnavailableError:
+                        if self._auto_recover_on_hang:
+                            failed_keys.append(key)
+                        else:
+                            raise
+
+        if resolved_by_key:
+            self._cache_put_many(list(resolved_by_key.items()))
+            for key, res in resolved_by_key.items():
+                for idx in missing_by_key[key]:
+                    out[idx] = res
+
+        for key in failed_keys:
+            # Delegate isolated hangs/errors to resolve()'s canary & recovery path
+            self.resolve(key)
+            cached_after = self._cache_get(key)
+            for idx in missing_by_key[key]:
+                out[idx] = cached_after
         return out
 
     def resolve(self, compact_addr: str) -> ParsedAddressParts:

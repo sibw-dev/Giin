@@ -51,8 +51,8 @@ from pipeline.extractor import (
     extract_page_raw,
     is_son2_zero_activity,
 )
-from pipeline.ov_backend import is_openvino_gpu_available, is_openvino_npu_available
-from pipeline.postprocess import enrich_file_rows
+from pipeline.ov_backend import is_dgpu_available, is_openvino_gpu_available, is_openvino_npu_available
+from pipeline.postprocess import enrich_file_rows, prefetch_batch_addresses
 from pipeline.validator import validate_page_rows
 
 
@@ -117,23 +117,36 @@ def _load_pdf_list_file(list_path: str) -> List[str]:
     return out
 
 
-def _assign_worker_devices(workers: int, requested_device: str) -> List[Tuple[str, Optional[int]]]:
+def _assign_worker_devices(
+    workers: int,
+    requested_device: str,
+    *,
+    enable_dgpu: bool = False,
+) -> List[Tuple[str, Optional[int]]]:
     """Return [(device_str, intra_threads), ...] for each parallel worker."""
     req = (requested_device or "auto").strip().lower()
     cpu_cnt = os.cpu_count() or 8
-    cpu_workers = max(1, workers - (1 if req in ("auto", "npu") else 0))
     cpu_threads = max(1, min(4, cpu_cnt // max(1, workers)))
     configs: List[Tuple[str, Optional[int]]] = []
     has_npu = is_openvino_npu_available() if req == "auto" else (req == "npu")
     has_gpu = is_openvino_gpu_available() if req == "auto" else (req == "gpu")
+    has_dgpu = (enable_dgpu and is_dgpu_available()) if req == "auto" else (req in ("dgpu", "cuda", "dml"))
+
+    if req in ("cpu", "npu", "gpu", "dgpu", "cuda", "dml"):
+        dev_thr = cpu_threads if req == "cpu" else max(2, cpu_threads)
+        return [(req, dev_thr) for _ in range(workers)]
+
+    accel_queue: List[str] = []
+    if has_npu:
+        accel_queue.append("npu")
+    if has_gpu:
+        accel_queue.append("gpu")
+    if has_dgpu and workers >= len(accel_queue) + 2:
+        accel_queue.append("dgpu")
 
     for idx in range(workers):
-        if req == "cpu":
-            configs.append(("cpu", cpu_threads))
-        elif idx == 0 and has_npu:
-            configs.append(("npu", max(2, cpu_threads)))
-        elif idx == (1 if has_npu else 0) and has_gpu and req in ("auto", "gpu"):
-            configs.append(("gpu", max(2, cpu_threads)))
+        if idx < len(accel_queue):
+            configs.append((accel_queue[idx], max(2, cpu_threads)))
         else:
             configs.append(("cpu", cpu_threads))
     return configs
@@ -354,6 +367,60 @@ def _worker_process_main(
         result_queue.put((worker_idx, processed, sorted(touched), sorted(zero_fids), fatal_err))
 
 
+def _select_differential_base_sync_file_ids(
+    batch_conn: Any,
+    base_db_path: str,
+    candidate_file_ids: Set[int],
+    *,
+    skip_zero_activity: bool = False,
+) -> List[int]:
+    """Select completed report file_ids in batch.db that were touched/enriched or are missing from base.db."""
+    import sqlite3 as _sqlite3
+
+    existing_base_paths: Set[str] = set()
+    if base_db_path and os.path.exists(base_db_path):
+        bconn = _sqlite3.connect(f"file:{os.path.abspath(base_db_path)}?mode=ro", uri=True, timeout=30.0)
+        try:
+            tables = {str(r[0]) for r in bconn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            if "pdf_files" in tables:
+                existing_base_paths = {
+                    str(r[0]) for r in bconn.execute("SELECT file_path FROM pdf_files").fetchall() if r[0]
+                }
+        finally:
+            bconn.close()
+
+    rows = batch_conn.execute(
+        """
+        SELECT
+            pf.file_id,
+            pf.file_path,
+            pf.is_zero_activity,
+            COUNT(pj.job_id) AS total_cnt,
+            SUM(CASE WHEN pj.status != 'done' THEN 1 ELSE 0 END) AS not_done_cnt,
+            SUM(CASE WHEN pj.detected_form_no BETWEEN 1 AND 20 THEN 1 ELSE 0 END) AS form_cnt
+        FROM pdf_files pf
+        LEFT JOIN page_jobs pj ON pj.file_id = pf.file_id
+        GROUP BY pf.file_id, pf.file_path, pf.is_zero_activity
+        ORDER BY pf.file_id
+        """
+    ).fetchall()
+
+    selected: List[int] = []
+    for fid_raw, fpath_raw, is_z_raw, tot_cnt, not_done_cnt, form_cnt in rows:
+        fid = int(fid_raw)
+        fpath = str(fpath_raw or "")
+        if fid not in candidate_file_ids and fpath in existing_base_paths:
+            continue
+        if int(tot_cnt or 0) <= 0 or int(not_done_cnt or 0) != 0:
+            continue
+        if skip_zero_activity and int(is_z_raw or 0) == 1:
+            continue
+        if int(form_cnt or 0) <= 0:
+            continue
+        selected.append(fid)
+    return selected
+
+
 def run_batch(
     pdf_dir: Optional[str] = None,
     db_path: str = "data/pdf_batch_jobs.db",
@@ -381,6 +448,9 @@ def run_batch(
     forms_mode: str = "all",
     son2_zero_skip: bool = False,
     commit_batch_size: int = 50,
+    full_base_sync: bool = False,
+    enable_dgpu: bool = False,
+    re_enrich_all: bool = False,
 ) -> Dict[str, int]:
     """Execute resumable per-page PDF extraction batch with graceful shutdown and optional multi-worker parallel OCR."""
     commit_batch_size = int(commit_batch_size)
@@ -462,7 +532,7 @@ def run_batch(
                 # Release parent DB write lock & run preflight model build cleanly across spawned workers
                 conn.close()
                 conn = None
-                worker_cfgs = _assign_worker_devices(workers, device)
+                worker_cfgs = _assign_worker_devices(workers, device, enable_dgpu=enable_dgpu)
                 shared_counter = mp_ctx.Value("i", 0)
                 progress_counter = mp_ctx.Value("i", 0)
                 shared_lock = mp_ctx.Lock()
@@ -555,68 +625,115 @@ def run_batch(
                 enrich_targets = sorted(touched_file_ids - zero_file_ids)
             total_enrich = len(enrich_targets)
             enrich_start = time.perf_counter()
-            for idx_e, fid in enumerate(enrich_targets, start=1):
-                merged_cnt = consolidate_cross_page_groups(conn, fid)
-                if merged_cnt:
-                    print(f"[CONSOLIDATE] file_id={fid} unified {merged_cnt} cross-page row(s).", flush=True)
+            only_unenriched = not bool(re_enrich_all)
+            idx_e = 0
+            for chunk_start in range(0, total_enrich, commit_batch_size):
+                chunk_fids = enrich_targets[chunk_start : chunk_start + commit_batch_size]
                 if not skip_postprocess:
-                    try:
-                        estats = enrich_file_rows(
-                            conn,
-                            fid,
-                            address_resolver=active_addr_resolver,
-                            corp_resolver=active_corp_resolver,
-                            is_private=True,
-                        )
-                    except (RequiredResourceUnavailableError, KeyboardInterrupt):
-                        raise
-                    except Exception as exc:
-                        pf_r = conn.execute("SELECT file_path FROM pdf_files WHERE file_id = ?", (fid,)).fetchone()
-                        append_irregular_record(
-                            {
-                                "stage": "enrich_file_error",
-                                "file_id": fid,
-                                "file_path": str(pf_r[0]) if pf_r and pf_r[0] else None,
-                                "reason": type(exc).__name__,
-                                "detail": str(exc),
-                            }
-                        )
-                        mark_file_enriched(conn, fid)
-                        print(
-                            f"[WARN] Irregular data in file_id={fid} skipped & logged: {type(exc).__name__}: {exc}",
-                            file=sys.stderr,
-                            flush=True,
-                        )
-                        continue
-                    mark_file_enriched(conn, fid)
-                    el_e = max(0.01, time.perf_counter() - enrich_start)
-                    eta_e = ((total_enrich - idx_e) / (idx_e / el_e)) if idx_e > 0 else 0.0
-                    print(
-                        f"[ENRICH] file_id={fid} ({idx_e:,}/{total_enrich:,} {idx_e * 100.0 / total_enrich:.1f}% eta={_format_eta(eta_e)}) "
-                        f"rows={estats['enriched_rows']} "
-                        f"ids={estats['assigned_entity_ids']} corp={estats['corporation']} "
-                        f"U={estats['unidentified_corp']} D={estats['political_org']} "
-                        f"P={estats['individual']} flagged={estats['flagged_rows']}",
-                        flush=True,
+                    prefetch_batch_addresses(
+                        conn,
+                        chunk_fids,
+                        active_addr_resolver,
+                        only_unenriched=only_unenriched,
                     )
+                with conn:
+                    for fid in chunk_fids:
+                        idx_e += 1
+                        merged_cnt = consolidate_cross_page_groups(conn, fid, auto_commit=False)
+                        if merged_cnt:
+                            print(f"[CONSOLIDATE] file_id={fid} unified {merged_cnt} cross-page row(s).", flush=True)
+                        if not skip_postprocess:
+                            try:
+                                estats = enrich_file_rows(
+                                    conn,
+                                    fid,
+                                    address_resolver=active_addr_resolver,
+                                    corp_resolver=active_corp_resolver,
+                                    is_private=True,
+                                    only_unenriched=only_unenriched,
+                                    auto_commit=False,
+                                )
+                            except (RequiredResourceUnavailableError, KeyboardInterrupt):
+                                raise
+                            except Exception as exc:
+                                pf_r = conn.execute("SELECT file_path FROM pdf_files WHERE file_id = ?", (fid,)).fetchone()
+                                append_irregular_record(
+                                    {
+                                        "stage": "enrich_file_error",
+                                        "file_id": fid,
+                                        "file_path": str(pf_r[0]) if pf_r and pf_r[0] else None,
+                                        "reason": type(exc).__name__,
+                                        "detail": str(exc),
+                                    }
+                                )
+                                mark_file_enriched(conn, fid, auto_commit=False)
+                                print(
+                                    f"[WARN] Irregular data in file_id={fid} skipped & logged: {type(exc).__name__}: {exc}",
+                                    file=sys.stderr,
+                                    flush=True,
+                                )
+                                continue
+                            mark_file_enriched(conn, fid, auto_commit=False)
+                            el_e = max(0.01, time.perf_counter() - enrich_start)
+                            eta_e = ((total_enrich - idx_e) / (idx_e / el_e)) if idx_e > 0 else 0.0
+                            print(
+                                f"[ENRICH] file_id={fid} ({idx_e:,}/{total_enrich:,} {idx_e * 100.0 / total_enrich:.1f}% eta={_format_eta(eta_e)}) "
+                                f"rows={estats['enriched_rows']} "
+                                f"ids={estats['assigned_entity_ids']} corp={estats['corporation']} "
+                                f"U={estats['unidentified_corp']} D={estats['political_org']} "
+                                f"P={estats['individual']} flagged={estats['flagged_rows']}",
+                                flush=True,
+                            )
 
             summary = get_progress_summary(conn)
             summary["processed_in_run"] = processed_in_run
             summary["interrupted"] = 1 if local_stop.is_set() else 0
 
             if base_db_path:
-                if engine_for_base_db is None:
-                    engine_for_base_db = NdlOcrEngine(device=device, ov_cache_dir=ov_cache_dir)
-                bstats = sync_batch_db_to_base_db(
-                    batch_db_path=db_path,
-                    base_db_path=base_db_path,
-                    ocr_engine=engine_for_base_db,
-                    dpi=dpi,
-                    address_resolver=active_addr_resolver,
-                    forms_mode=forms_mode,
-                    skip_zero_activity=son2_zero_skip,
-                    commit_batch_size=commit_batch_size,
-                )
+                if full_base_sync:
+                    if engine_for_base_db is None and ocr_engine is not None:
+                        engine_for_base_db = ocr_engine
+                    elif engine_for_base_db is None:
+                        engine_for_base_db = NdlOcrEngine(device=device, ov_cache_dir=ov_cache_dir)
+                    bstats = sync_batch_db_to_base_db(
+                        batch_db_path=db_path,
+                        base_db_path=base_db_path,
+                        ocr_engine=engine_for_base_db,
+                        dpi=dpi,
+                        address_resolver=active_addr_resolver,
+                        forms_mode=forms_mode,
+                        skip_zero_activity=son2_zero_skip,
+                        commit_batch_size=commit_batch_size,
+                    )
+                else:
+                    candidate_sync_fids = set(touched_file_ids) | set(enrich_targets)
+                    diff_fids = _select_differential_base_sync_file_ids(
+                        conn,
+                        base_db_path,
+                        candidate_sync_fids,
+                        skip_zero_activity=son2_zero_skip,
+                    )
+                    if diff_fids:
+                        bstats = sync_batch_db_to_base_db(
+                            batch_db_path=db_path,
+                            base_db_path=base_db_path,
+                            ocr_engine=ocr_engine,
+                            dpi=dpi,
+                            address_resolver=active_addr_resolver,
+                            forms_mode=forms_mode,
+                            skip_zero_activity=son2_zero_skip,
+                            commit_batch_size=commit_batch_size,
+                            only_file_ids=diff_fids,
+                            allow_pdf_fallback=bool(ocr_engine is not None),
+                        )
+                    else:
+                        bstats = {
+                            "reports": 0,
+                            "files": 0,
+                            "fixed_forms": 0,
+                            "detail_rows": 0,
+                            "skipped_zero_files": 0,
+                        }
                 summary["base_db_reports"] = bstats.get("reports", 0)
                 summary["base_db_fixed_forms"] = bstats.get("fixed_forms", 0)
                 summary["base_db_detail_rows"] = bstats.get("detail_rows", 0)
@@ -675,9 +792,19 @@ def main() -> None:
     parser.add_argument("--ocr-engine", choices=["ndlocr", "rapidocr"], default="ndlocr", help="OCR engine backend")
     parser.add_argument(
         "--device",
-        choices=["auto", "npu", "gpu", "cpu"],
+        choices=["auto", "npu", "gpu", "dgpu", "cuda", "dml", "cpu"],
         default="auto",
-        help="Inference device for ndlocr (auto uses Intel NPU/iGPU hybrid when available)",
+        help="Inference device for ndlocr (auto uses Intel NPU + iGPU + discrete GPU hybrid when available)",
+    )
+    parser.add_argument(
+        "--enable-dgpu",
+        action="store_true",
+        help="Opt-in discrete GPU (CUDA/DirectML) worker in --device auto mode (disabled by default after GT 1030 A/B)",
+    )
+    parser.add_argument(
+        "--re-enrich-all",
+        action="store_true",
+        help="Re-enrich all extracted rows instead of differential unenriched counterparty rows only",
     )
     parser.add_argument(
         "--forms-mode",
@@ -728,6 +855,11 @@ def main() -> None:
         default=50,
         help="Number of files/reports per SQLite commit batch (default: 50)",
     )
+    parser.add_argument(
+        "--full-base-sync",
+        action="store_true",
+        help="Re-sync all files in batch.db to base.db instead of differential sync",
+    )
     args = parser.parse_args()
     if not args.pdf_dir and not args.pdf_list:
         parser.error("Either --pdf-dir or --pdf-list must be specified.")
@@ -755,6 +887,9 @@ def main() -> None:
         forms_mode=args.forms_mode,
         son2_zero_skip=args.son2_zero_skip,
         commit_batch_size=args.commit_batch_size,
+        full_base_sync=args.full_base_sync,
+        enable_dgpu=bool(args.enable_dgpu),
+        re_enrich_all=args.re_enrich_all,
     )
     if summary.get("interrupted"):
         sys.exit(130)

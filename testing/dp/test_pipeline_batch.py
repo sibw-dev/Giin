@@ -1042,6 +1042,133 @@ class PipelineBatchTest(unittest.TestCase):
             finally:
                 conn.close()
 
+    def test_run_batch_differential_base_sync_skips_synced_and_non_report_files(self):
+        import sqlite3
+        from run_batch import _select_differential_base_sync_file_ids
+
+        with tempfile.TemporaryDirectory() as tmp:
+            batch_db = os.path.join(tmp, "batch.db")
+            base_db = os.path.join(tmp, "base.db")
+            base_conn = sqlite3.connect(base_db)
+            base_conn.execute("CREATE TABLE pdf_files (file_id INTEGER PRIMARY KEY, file_path TEXT)")
+            base_conn.execute("INSERT INTO pdf_files VALUES (1, 'already_in_base.pdf')")
+            base_conn.commit()
+            base_conn.close()
+            bconn = connect_db(batch_db)
+            try:
+                init_schema(bconn)
+                bconn.executemany(
+                    "INSERT INTO pdf_files (file_id, file_path, file_hash, total_pages, registered_at, is_zero_activity) "
+                    "VALUES (?, ?, 'h', 1, '2026-01-01T00:00:00Z', ?)",
+                    [
+                        (1, "already_in_base.pdf", 0),
+                        (2, "new_report.pdf", 0),
+                        (3, "non_report_guide.pdf", 0),
+                        (4, "zero_activity.pdf", 1),
+                    ],
+                )
+                bconn.executemany(
+                    "INSERT INTO page_jobs (job_id, file_id, page_no, status, detected_form_no, updated_at) "
+                    "VALUES (?, ?, 1, 'done', ?, '2026-01-01T00:00:00Z')",
+                    [
+                        (10, 1, 2),
+                        (11, 2, 2),
+                        (12, 3, None),
+                        (13, 4, 2),
+                    ],
+                )
+                bconn.commit()
+                got = _select_differential_base_sync_file_ids(
+                    bconn,
+                    base_db,
+                    candidate_file_ids=set(),
+                    skip_zero_activity=True,
+                )
+                self.assertEqual(got, [2])
+                # If file 1 was explicitly re-processed/enriched in this run, include it too
+                got_touched = _select_differential_base_sync_file_ids(
+                    bconn,
+                    base_db,
+                    candidate_file_ids={1},
+                    skip_zero_activity=True,
+                )
+                self.assertEqual(got_touched, [1, 2])
+            finally:
+                bconn.close()
+
+    def test_register_pdf_files_skips_sha256_on_matching_size_and_mtime(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = os.path.join(tmp, "batch.db")
+            p1 = os.path.join(tmp, "2025_東京都_高速スキャン.pdf")
+            c = canvas.Canvas(p1, pagesize=A4)
+            c.drawString(50, 750, "fast scan page 1")
+            c.showPage()
+            c.save()
+
+            conn = connect_db(db_path)
+            init_schema(conn)
+            try:
+                reg1, jobs1 = register_pdf_files(conn, pdf_paths=[p1])
+                self.assertEqual((reg1, jobs1), (1, 1))
+                row = conn.execute("SELECT file_size, mtime_ns FROM pdf_files WHERE file_id = 1").fetchone()
+                self.assertIsNotNone(row[0])
+                self.assertIsNotNone(row[1])
+
+                # Second scan with unchanged size and mtime_ns must not call _compute_sha256
+                with patch("pipeline.db._compute_sha256", side_effect=AssertionError("sha256 must be skipped")):
+                    reg2, jobs2 = register_pdf_files(conn, pdf_paths=[p1])
+                self.assertEqual((reg2, jobs2), (0, 0))
+            finally:
+                conn.close()
+
+    def test_assign_worker_devices_with_dgpu_and_batch_address_prefetch(self):
+        from run_batch import _assign_worker_devices
+        from pipeline.postprocess import prefetch_batch_addresses
+
+        with (
+            patch("run_batch.is_openvino_npu_available", return_value=True),
+            patch("run_batch.is_openvino_gpu_available", return_value=True),
+            patch("run_batch.is_dgpu_available", return_value=True),
+        ):
+            cfgs_on = [dev for dev, _thr in _assign_worker_devices(9, "auto", enable_dgpu=True)]
+            self.assertEqual(cfgs_on[:4], ["npu", "gpu", "dgpu", "cpu"])
+            self.assertEqual(len(cfgs_on), 9)
+
+            cfgs_off = [dev for dev, _thr in _assign_worker_devices(8, "auto", enable_dgpu=False)]
+            self.assertEqual(cfgs_off[:3], ["npu", "gpu", "cpu"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = os.path.join(tmp, "batch.db")
+            conn = connect_db(db_path)
+            init_schema(conn)
+            try:
+                conn.execute(
+                    "INSERT INTO pdf_files (file_id, file_path, file_hash, total_pages, registered_at) "
+                    "VALUES (1, 'a.pdf', 'h1', 1, 'now')"
+                )
+                conn.execute(
+                    "INSERT INTO page_jobs (job_id, file_id, page_no, status, detected_form_no, updated_at) "
+                    "VALUES (1, 1, 1, 'done', 7, 'now')"
+                )
+                conn.executemany(
+                    "INSERT INTO extracted_rows (job_id, file_id, page_no, section_type, address) VALUES (1, 1, 1, 'その7', ?)",
+                    [("東京都千代田区永田町1-7-1",), ("東京都千代田区永田町 1-7-1",), ("大阪府大阪市中央区大手前2-1",)],
+                )
+                conn.commit()
+
+                seen_batches = []
+
+                class _BatchResolver:
+                    def geocode_batch(self, addrs, max_workers=8):
+                        seen_batches.append((list(addrs), max_workers))
+                        return []
+
+                cnt = prefetch_batch_addresses(conn, [1], _BatchResolver(), only_unenriched=True)
+                self.assertEqual(cnt, 2)  # Deduplicated after postal/space normalization
+                self.assertEqual(len(seen_batches), 1)
+            finally:
+                conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

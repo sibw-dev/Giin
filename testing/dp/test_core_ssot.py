@@ -1116,6 +1116,124 @@ class TestCoreSsot(unittest.TestCase):
             finally:
                 conn.close()
 
+    def test_two_stage_public_db_js_exports_and_apply_overrides_fast(self) -> None:
+        from pipeline.core_etl import apply_overrides_fast
+
+        with tempfile.TemporaryDirectory() as td:
+            tdir = Path(td)
+            base_db = str(tdir / "base.db")
+            pub_db = str(tdir / "public.db")
+            donors_from_base = str(tdir / "donors_base.js")
+            donors_from_pub = str(tdir / "donors_pub.js")
+            sum_from_base = str(tdir / "sum_base.js")
+            sum_from_pub = str(tdir / "sum_pub.js")
+            ov_dir = tdir / "overrides"
+            ov_dir.mkdir()
+            data_js = str(tdir / "data.js")
+            member_db = str(tdir / "member_name_db.json")
+            pages_csv = str(tdir / "pages.csv")
+            Path(data_js).write_text(
+                'window.DIET_DATA = {"members": [{"id": "001", "name": "テスト 太郎", "house": "衆議院", "party": "自民", "birthplace": "東京都"}]};\n',
+                encoding="utf-8",
+            )
+            Path(member_db).write_text(json.dumps({"members": [{"id": "001", "name": "テスト 太郎", "house": "衆議院", "party": "自民"}]}, ensure_ascii=False), encoding="utf-8")
+            Path(pages_csv).write_text(
+                "pref_code,fiscal_year,category,status,target_url\n13,R7,資金管理団体,published,https://example.com/list\n",
+                encoding="utf-8",
+            )
+
+            conn = sqlite3.connect(base_db)
+            try:
+                init_base_db_schema(conn)
+                init_core_schema(conn)
+                org_eid = register_or_get_entity(
+                    conn, entity_type="political_org", canonical_name="テスト太郎後援会", entity_key="テスト太郎後援会", pref_code="13"
+                )
+                conn.execute(
+                    "INSERT INTO base_reports(report_uid, fiscal_year, pref_code, jurisdiction_type, report_group_key, org_name_listed, org_entity_id, is_active, created_at, updated_at) "
+                    "VALUES (10, 'R7', '13', 'prefecture', 'test_fast_ov', 'テスト太郎後援会', ?, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                    (org_eid,),
+                )
+                conn.execute(
+                    "INSERT INTO pdf_files(file_id, report_uid, part_no, total_parts, file_path, file_hash, total_pages, source_pdf_url, registered_at) "
+                    "VALUES (10, 10, 1, 1, '2025_東京都_テスト太郎後援会.pdf', 'h10', 3, 'https://example.com/10.pdf', '2026-01-01T00:00:00Z')"
+                )
+                conn.execute(
+                    "INSERT INTO page_jobs(job_id, file_id, page_no, form_no, status, updated_at) "
+                    "VALUES (10, 10, 1, 1, 'done', '2026-01-01T00:00:00Z'), (11, 10, 2, 2, 'done', '2026-01-01T00:00:00Z'), (12, 10, 3, 7, 'done', '2026-01-01T00:00:00Z')"
+                )
+                conn.execute(
+                    "INSERT INTO form_01_cover(report_uid, file_id, job_id, page_no, row_index, extracted_at, org_name_raw, is_diet_clause_1, diet_candidate_name) "
+                    "VALUES (10, 10, 10, 1, 0, '2026-01-01T00:00:00Z', 'テスト太郎後援会', 1, 'テスト 太郎')"
+                )
+                conn.execute(
+                    "INSERT INTO form_02_summary(report_uid, file_id, job_id, page_no, row_index, extracted_at, carry_over_prev, income_current_year, total_income, total_expense, carry_over_next) "
+                    "VALUES (10, 10, 11, 2, 0, '2026-01-01T00:00:00Z', 0, 100000, 100000, 40000, 60000)"
+                )
+                conn.execute(
+                    "INSERT INTO form_07_donations(id, report_uid, file_id, job_id, page_no, row_index, donor_category, row_kind, donor_name_raw, amount, address_raw, occupation_raw, cleaned_occupation, extracted_at) "
+                    "VALUES (10, 10, 10, 12, 3, 0, '個人', 'detail', '寄附 花子', 100000, '東京都港区1-1', '会社員', '会社員', '2026-01-01T00:00:00Z')"
+                )
+                conn.commit()
+                build_core(
+                    conn,
+                    fiscal_years=("R7",),
+                    data_js_path=data_js,
+                    pages_csv_path=pages_csv,
+                    member_db_path=member_db,
+                    overrides_dir=str(ov_dir),
+                    address_resolver=_StubAddrResolver(),
+                )
+            finally:
+                conn.close()
+
+            export_public_db(base_db, pub_db)
+            r_b = export_donors_js(base_db, donors_from_base, fiscal_year="R7")
+            r_p = export_donors_js(pub_db, donors_from_pub, fiscal_year="R7")
+            self.assertEqual(r_b["donor_count"], r_p["donor_count"])
+            self.assertEqual(Path(donors_from_base).read_text(encoding="utf-8"), Path(donors_from_pub).read_text(encoding="utf-8"))
+
+            export_summary_js(base_db, sum_from_base, fiscal_years=("R7",))
+            export_summary_js(pub_db, sum_from_pub, fiscal_years=("R7",))
+            sb_obj = json.loads(Path(sum_from_base).read_text(encoding="utf-8").split("=", 1)[1].strip().rstrip(";"))
+            sp_obj = json.loads(Path(sum_from_pub).read_text(encoding="utf-8").split("=", 1)[1].strip().rstrip(";"))
+            self.assertEqual(sb_obj["by_member_id"], sp_obj["by_member_id"])
+
+            # Fast override update without rebuilding detail lines
+            (ov_dir / "R7_verified.json").write_text(
+                json.dumps(
+                    {
+                        "2025_東京都_テスト太郎後援会.pdf": {
+                            "report_uid": 10,
+                            "carried_over_prev": 5000,
+                            "income_current_year": 250000,
+                            "income_total": 255000,
+                            "expenditure_total": 55000,
+                            "carried_over_next": 200000,
+                            "donation_individual": 250000,
+                            "ordinary_expense_total": 55000,
+                            "political_expense_total": 0,
+                        }
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            conn2 = sqlite3.connect(base_db)
+            try:
+                ov_res = apply_overrides_fast(conn2, fiscal_years=("R7",), overrides_dir=str(ov_dir))
+                self.assertEqual(ov_res["overrides_matched"], 1)
+                self.assertEqual(ov_res["reports_updated"], 1)
+                row_after = conn2.execute(
+                    "SELECT income_current_year, total_expense, verified_status, donation_individual FROM core_reports WHERE report_uid=10"
+                ).fetchone()
+                self.assertEqual(row_after, (250000, 55000, "manual_verified", 250000))
+                # Second invocation must detect 0 changes (idempotent)
+                ov_res2 = apply_overrides_fast(conn2, fiscal_years=("R7",), overrides_dir=str(ov_dir))
+                self.assertEqual(ov_res2["reports_updated"], 0)
+            finally:
+                conn2.close()
+
 
 if __name__ == "__main__":
     unittest.main()
