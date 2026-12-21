@@ -494,7 +494,8 @@ def parse_style15_no_receipt(
             if _is_row_index_token(t) and idx == 0:
                 continue
             cands = extract_amount_candidates(t, require_currency_or_hundreds=True)
-            if cands and not _JP_CHARS_RE.search(t):
+            t_no_yen = re.sub(r"[円¥￥,\.\s\d]+", "", t)
+            if cands and not _JP_CHARS_RE.search(t_no_yen):
                 amt_cands = cands
             elif not left_parts or (len(left_parts) == 1 and not amt_cands and not re.fullmatch(r"[\d,\.]+", t)):
                 left_parts.append(t)
