@@ -298,6 +298,34 @@ class TestDrop122L2Repairs(unittest.TestCase):
         self.assertEqual(row_n["dues_amount"], 1111)
         conn.close()
 
+    def test_pattern_b2_zero_expense_when_total_income_equals_next(self) -> None:
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        init_base_db_schema(conn)
+        _seed_report(conn, 2100)
+        _seed_f2(
+            conn, 2100,
+            total_income=500000, carry_over_prev=200000, income_current_year=300000,
+            total_expense=40, carry_over_next=500000,
+        )
+        acts = repair_form02_summary_identities(conn, 2100)
+        row = conn.execute("SELECT total_expense FROM form_02_summary WHERE report_uid=2100").fetchone()
+        self.assertEqual(row["total_expense"], 0)
+        self.assertTrue(any(a["reason"] == "drop126_zero_expense_total_income_equals_next_no_expense_rows" for a in acts))
+
+        # Negative: do not zero if form_13 has positive expense_grand_total
+        _seed_report(conn, 2101)
+        _seed_f2(
+            conn, 2101,
+            total_income=500000, carry_over_prev=200000, income_current_year=300000,
+            total_expense=40, carry_over_next=500000,
+        )
+        _seed_f13(conn, 2101, expense_grand_total=40)
+        repair_form02_summary_identities(conn, 2101)
+        row_neg = conn.execute("SELECT total_expense FROM form_02_summary WHERE report_uid=2101").fetchone()
+        self.assertEqual(row_neg["total_expense"], 40)
+        conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

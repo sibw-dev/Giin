@@ -133,6 +133,53 @@ def repair_form02_summary_identities(
                 "reason": "zero_expense_carryover_equals_total_income_no_expense_rows",
             })
 
+    # Pattern B2 (Drop 126): zero-expense report where total_income == carry_over_next
+    # and no positive expense exists in form_13/14/15/16 (e.g. border noise '40' on total_expense).
+    cur_te_b2 = _clean_val(f2.get("total_expense"))
+    if (
+        tot_inc is not None
+        and int(tot_inc) >= 0
+        and next_co is not None
+        and int(next_co) == int(tot_inc)
+        and cur_te_b2 is not None
+        and int(cur_te_b2) > 0
+        and (prev_co is None or cur_inc is None or int(prev_co) + int(cur_inc) == int(tot_inc))
+        and int(_clean_val(f2.get("ordinary_expense_total")) or 0) == 0
+        and int(_clean_val(f2.get("political_expense_total")) or 0) == 0
+    ):
+        f13_b2 = t_conn.execute(
+            "SELECT ordinary_expense_total, political_expense_total, expense_grand_total FROM form_13_expense_summary WHERE report_uid = ?",
+            (report_uid,),
+        ).fetchone()
+        has_f13_b2 = bool(
+            f13_b2 is not None
+            and any(
+                int(_clean_val(f13_b2[c]) or 0) > 0
+                for c in ("ordinary_expense_total", "political_expense_total", "expense_grand_total")
+            )
+        )
+        has_det_b2 = False
+        for tbl_b2 in ("form_14_ordinary_expenses", "form_15_political_expenses", "form_16_grants_detail"):
+            s_b2 = t_conn.execute(
+                f"SELECT COALESCE(SUM(COALESCE(amount, 0)), 0) AS s FROM {tbl_b2} WHERE report_uid = ?",
+                (report_uid,),
+            ).fetchone()
+            if s_b2 and int(s_b2["s"] or 0) > 0:
+                has_det_b2 = True
+                break
+        if not has_f13_b2 and not has_det_b2:
+            old_te_b2 = int(cur_te_b2)
+            f2["total_expense"] = 0
+            added_flags.append(f"AUTO_REPAIRED_ZERO_EXPENSE_EQ_NEXT:{old_te_b2}->0")
+            actions.append({
+                "report_uid": report_uid,
+                "table_name": "form_02_summary",
+                "column_name": "total_expense",
+                "old_value": old_te_b2,
+                "new_value": 0,
+                "reason": "drop126_zero_expense_total_income_equals_next_no_expense_rows",
+            })
+
     # Pattern C: spurious prefix on F2 total_expense (e.g. '13' + '174486025') when form_13 ord + pol is consistent
     if tot_exp is not None and int(tot_exp) >= 1_000_000_000:
         f13_chk = t_conn.execute(

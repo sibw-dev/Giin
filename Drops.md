@@ -10,7 +10,7 @@
 > **現在の開発優先度・進行方針（2026-12-21 改定：Plan C → Plan D & 夜間 Plan E-1）**:
 > - **Phase C（最優先・進行中）**: ① Drop 120 新規追加分を含む `資金管理=1 × 国会議員関係=1` 調整中（`51 → 48 → 0` 件）は **Drop 123 で再ゼロ化完了**（Muse `48` 件反映）、② 高額乖離（`1,000万円以上` `167 → 162 → 153` 件）は決定的 L2 是正を完了し残 **`153` 件全件を Muse 追記済（Drop 125・目視待ち）**、③ ここまでの成果（Drop 104〜124）の **本番環境（`fundmesh.sibw.dev` / `giin.sibw.dev`）反映完了（Drop 125・`--no-db` / 本番 D1 操作ゼロ）**。
 > - **Phase D（次期・機能＆公開品質）**: `CR-OC-03`（MECE 4区分＋2属性検索/フィルタ UI）、`Track [DP-FM-Party-Consolidated-Finance]`（政党本部↔支部 連結収支相殺）、`CR-CP-04〜06`（コンプライアンス・OSS・プライバシー残 3 件）を順次実装。
-> - **Phase E-1（夜間バッチ・段階的データ拡充）**: L2 パーサ改善の恩恵を反映しつつ、未データ化 `資金管理団体`（`9,334` 団体）をローカル OCR 夜間バッチで段階データ化する（`[GI]` Giin は保守運用・データ更新時のみ同期）。
+> - **Phase E-1（夜間バッチ・実行中）**: **Drop 128**（片側 0 円再 OCR＋Pattern B2）完了に続き、未データ化 `資金管理団体`（`9,334` 団体 / `9,352` PDF / `61,156` ページ）のローカル OCR 全件データ化（`--fund-only`）を実行（`[GI]` Giin は保守運用・データ更新時のみ同期）。
 
 ---
 
@@ -217,10 +217,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 127）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 128）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 128** | 2026-12-21 | **`[DP]`/`[FM]` 片側 0 円政治団体 `1,189` 件の Dual-Pass 再 OCR＋Pattern B2 修復（片側 0 円 **`-106` 団体**・`0円完全一致 +69`・乖離削減 **`¥3.37 億`**）** |
 | **Drop 127** | 2026-12-21 | **`[FM]` ローカル更新パイプライン高速化（`sync_local_fast.py` 自動差分 & `dist/data` 同期、二重 `json.dumps` 排除・並列集計・差分書込・`seed_d1.py` 直接初期化・TS 増分ビルド）** |
 | **Drop 126** | 2026-12-21 | **`[FM]` `/venues` 政治団体クリック時の資金フロー詳細遷移修正（`onOpenNodeInFlow` 配線）& `AGENTS.md` 本番デプロイ既定（本番 DB 除外）明文化・本番反映** |
 | **Drop 125** | 2026-12-21 | **`[DP]`/`[FM]`/`[GI]` `C2 (>= 1,000万円)` 全 `153` 件の Muse 追記（`705〜857` 行）& 本番反映（`fundmesh.sibw.dev` `--no-db` / `giin.sibw.dev` Pages 直接反映・本番 D1 操作ゼロ）** |
@@ -351,6 +352,24 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 128】`[DP]`/`[FM]` 片側 0 円政治団体 `1,189` 件の Dual-Pass 再 OCR & Pattern B2 修復（2026-12-21）
+- **主な変更対象**: `pipeline/base_db/reconcile_summary.py`, `testing/dp/test_drop122_l2_repairs.py`, `Drops.md`（外部有料 API 不使用・コスト \$0、ローカル反映まで）
+- **到達成果・定量数値**:
+  1. **Pattern B2 追加（`reconcile_summary.py`）**: `total_income == carry_over_next` かつ `form_13/14/15/16` に正の支出が存在しない場合、罫線ノイズの `total_expense` を `0` に是正。
+  2. **4 工程ローカル Dual-Pass 再 OCR（`ndlocr-lite`・`--device auto`・非退行 `SAVEPOINT`・50 件分割コミット）**:
+     - Bucket A 欠損走査（`recover_missing_form13.py` 上位 `180/612` 件・`10万円以上` 全件）: `recovered=6`
+     - Buckets B & D（`reocr_100m_targets.py --zero-denom-only`）: **`89 / 451`** 改善（`19.7%`・乖離削減 `¥6,842,159`）
+     - Bucket A 既知 `form_13`（`reocr_100m_targets.py`）: **`55 / 241`** 改善（`22.8%`・乖離削減 **`¥325,338,067`**）
+     - Bucket C（`reocr_100m_targets.py --form02-only`）: **`38 / 170`** 改善（`22.4%`・乖離削減 `¥4,862,587`）
+     - 再パース（`reparse_summary_from_raw.py`）: `either_mismatch: 5,766 → 5,697`（`-69`、`updated=35`）
+  3. **団体ベース Before / After（`public.db`）**:
+     - **いずれか片側 0 円団体**: `1,189`（`20.9%`）→ **`1,083`（`19.2%`）**（**`-106` 団体解消**）
+     - 収入片側 0 円: `552`（`10.9%`）→ **`492`（`9.8%`）**（`inc=0&bd>0: 384→353`, `inc>0&bd=0: 170→141`）
+     - 支出片側 0 円: `699`（`40.5%`）→ **`644`（`38.8%`）**（`exp=0&bd>0: 84→71`, `exp>0&bd=0: 615→573`）
+     - 調整中団体全体: `5,699 → 5,633 / 14,017`（`-66`, `40.2%`）
+     - 報告書 `0円完全一致`: `8,703 → 8,772 / 14,473`（**`+69`, `60.6%`**）／`C1`: **`0 / 951`**／`C2 >=1,000万円`: `153 → 152`
+  4. **検証ゲート**: `testing/run_test_suite.py --scope all --skip-live-abr` 全 PASS（`24.87s`）、FundMesh Python テスト `55/55` PASS（`1.802s`）。
 
 ### 【Drop 127】`[FM]` ローカル更新パイプライン高速化（Step 1＋Step 2 統合実装）（2026-12-21）
 - **主な変更対象**: `fundmesh/scripts/export_from_giin.py`, `fundmesh/scripts/seed_d1.py`, `fundmesh/scripts/sync_local_fast.py`（新規）, `fundmesh/scripts/test_sync_local_fast.py`（新規）, `fundmesh/package.json`, `fundmesh/tsconfig.json`, `.agents/skills/muse-worksheet/SKILL.md`, `Drops.md`
