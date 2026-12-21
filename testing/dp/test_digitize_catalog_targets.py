@@ -214,6 +214,58 @@ class TestDigitizeCatalogTargets(unittest.TestCase):
             self.assertEqual([os.path.basename(p) for p in res["matched_pdfs"]], [p_diet.name])
             self.assertEqual(res["total_pages"], 2)
 
+    def test_resolve_target_pdfs_fund_only_filters_flag(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            reports_dir = root / "Reports" / "2025"
+            reports_dir.mkdir(parents=True)
+            base_db = root / "base.db"
+            cache_json = root / "cache.json"
+            dl_csv = root / "dl.csv"
+            cache_json.write_text('{"entries": []}', encoding="utf-8")
+            dl_csv.write_text("保存ファイル名,ダウンロードURL,政治団体名/リンク名\n", encoding="utf-8")
+
+            p_fund = reports_dir / "2025_東京都_資金管理A.pdf"
+            p_other = reports_dir / "2025_東京都_一般団体B.pdf"
+            _make_pdf(p_fund, pages=3)
+            _make_pdf(p_other, pages=1)
+
+            cbase = sqlite3.connect(str(base_db))
+            cbase.executescript(
+                """
+                CREATE TABLE core_prefectures (pref_code TEXT PRIMARY KEY, pref_name TEXT NOT NULL);
+                CREATE TABLE r7_org_catalog (
+                    fiscal_year TEXT, org_key TEXT, pref_code TEXT, official_org_name TEXT,
+                    org_category TEXT, is_fund_management_org INTEGER DEFAULT 0,
+                    pdf_count INTEGER, sample_pdf_name TEXT, sample_pdf_url TEXT,
+                    status TEXT
+                );
+                CREATE TABLE base_reports (report_uid INTEGER PRIMARY KEY, fiscal_year TEXT);
+                CREATE TABLE pdf_files (file_id INTEGER PRIMARY KEY, report_uid INTEGER, file_path TEXT);
+                """
+            )
+            cbase.execute("INSERT INTO core_prefectures VALUES ('13', '東京都')")
+            cbase.executemany(
+                "INSERT INTO r7_org_catalog VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    ("R7", f"13:U:{normalize_org_key('資金管理A')}", "13", "資金管理A", "その他の政治団体", 1, 1, p_fund.name, "", "undigitized"),
+                    ("R7", f"13:U:{normalize_org_key('一般団体B')}", "13", "一般団体B", "その他の政治団体", 0, 1, p_other.name, "", "undigitized"),
+                ],
+            )
+            cbase.commit()
+            cbase.close()
+
+            res = resolve_target_pdfs(
+                base_db=base_db,
+                reports_dir=reports_dir,
+                categories=[],
+                cache_path=cache_json,
+                download_list_csv=dl_csv,
+                fund_only=True,
+            )
+            self.assertEqual([os.path.basename(p) for p in res["matched_pdfs"]], [p_fund.name])
+            self.assertEqual(res["total_pages"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()
