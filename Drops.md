@@ -1,6 +1,6 @@
 # Giin / FundMesh / 政治資金データ基盤 改善・開発マスタードキュメント (Drops.md)
 
-> 最終更新: 2026-12-20  
+> 最終更新: 2026-12-21  
 > 運用規約は [`GLOBAL_RULES.md`](file:///C:/Users/m03k0/.gemini/antigravity/rules/GLOBAL_RULES.md) 第3章7項、および [`AGENTS.md`](file:///d:/dev/Giin/AGENTS.md) に準拠します。  
 > 未着手の将来構想テーマは **「Track（トラック）」** として管理し、着手・完了した個別施策単位にはその時点の最新連番を付与して **「Drop（ドロップ）」** としてアーカイブ化します。  
 > **運用ルール**: 実装完了した Track および CR ID は `1. 今後の改善・開発構想` と `2. 各Trackの詳細` から削除し、必要に応じて `3. 実装済 Drop一覧`（`Drop ID`・`完了日`・`施策名` のみ）および `4. アーカイブ：実装済み一覧（詳細）`（`主な変更対象`・`到達成果・定量数値`・補足事項）へ記録します。  
@@ -240,10 +240,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 103）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 104）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 104** | 2026-12-21 | **`[DP]`/`[FM]` 既存 13,849 団体 経常経費・政治活動費明細 補完（L2 費目 NULL 解消・マルチデバイス L0 再 OCR・異常行サニタイズ・15/16 号様式格納）** |
 | **Drop 103** | 2026-12-20 | **`[DP]`/`[FM]` 政治資金 寄附者分析 職業 16 区分再編（「その他」「不明」分割・500 名基準分離）・同一ページ職業同上継承・都道府県全件表示・バー枠幅統一** |
 | **Drop 102** | 2026-12-20 | **`[DP]`/`[FM]` 公職者ノード拡張（非現職候補者・地方議員・首長）・`core_politicians` 部分ユニーク索引化・27列静的スキーマ (`CR-NCA-02` / Phase B・Track 完了)** |
 | **Drop 101** | 2026-12-20 | **`[FM]` `node_type` / `org_category` / `attribute` 3軸再編 & ポップアップ4択UIバッジ統一 (`CR-NCA-01` / Phase A)** |
@@ -350,6 +351,15 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 104】`[DP]`/`[FM]` 既存 13,849 団体 経常経費・政治活動費明細 補完（L2 費目 NULL 解消・マルチデバイス L0 再 OCR・異常行サニタイズ・15/16 号様式格納）（2026-12-21）
+- **主な変更対象**: [`pipeline/forms/legacy.py`](file:///d:/dev/Giin/pipeline/forms/legacy.py), [`scripts/recover_expense_details_l2.py`](file:///d:/dev/Giin/scripts/recover_expense_details_l2.py), [`scripts/reocr_expense_details_l0.py`](file:///d:/dev/Giin/scripts/reocr_expense_details_l0.py), [`scripts/sanitize_drop104_l0_rows.py`](file:///d:/dev/Giin/scripts/sanitize_drop104_l0_rows.py), [`testing/dp/test_expense_details_recovery.py`](file:///d:/dev/Giin/testing/dp/test_expense_details_recovery.py), `Drops.md`
+- **到達成果・定量数値**:
+  1. **L2 費目 `item_category` NULL 解消（OCR ゼロ）**: 決定的 4 ルール（同一頁一意・行テキスト見出し・連続前頁継承・`form_13` 単一正値）により、`form_14` NULL **`2,413 → 1,373` 行（`-43.1%`）**、`form_15` NULL **`21,840 → 11,251` 行（`-48.5%`）** へ削減（L0 新規行追加後の純減）。
+  2. **L0 マルチデバイス再 OCR（ローカル `ndlocr-lite` のみ・API コストゼロ）**: Bucket A〜D（`15/16` 号様式 `720` 頁・添付誤判定スキップ `85` 頁・抽出 0 行頁 `2,436` 頁・欠落報告書未分類頁 `1,950` 頁）を並列処理（`npu:1 gpu:1 cpu:4` → `cpu:10`、`init_errors=0`）。`parse_style15_no_receipt` の「円」付き金額認識バグも修正。
+  3. **L2 異常行サニタイズ & L1 差分 ENRICH**: 日付セル連結（例: `5,000,000,715`）・`form_13` 総括行混入・PARSeq 英単語反復ノイズ・15/16 号様式ノイズを決定的ルールで除去し、L1 差分 ENRICH で `12,010` 行更新 / `11,584` Entity ID 付与（ABR Port `8013`）。
+  4. **Stage 4 再構築結果**: `base.db` `form_14` **`99,506 → 105,573` 行（`+6,067`）/ `2,321 → 2,519` 報告書**、`form_15` **`243,734 → 244,967` 行（`+1,233`）/ `10,702 → 10,823` 報告書**、`form_16` **`28,368 → 28,416` 行（`+48`）/ `1,641 → 1,651` 報告書**、`form_1015` **`0 → 35` 行（`15` 報告書）**、`form_1016` **`0 → 1,950` 行（`491` 報告書）**（二重計上防止のため `core_expense_lines`/`public.db` 混入 **`0` 件**）。`core_expense_lines` は `form_13` `683.7億 → 677.3億 (-6.34億)`、`form_14` `78.4億 → 83.3億 (+4.92億)`、`form_15` `1,018.8億 → 1,026.9億 (+8.14億)`、`form_16` `227.9億 → 228.5億 (+5,259万)`、`0円完全一致` **`8,125`**（回帰 `0` 件）。
+  5. **FundMesh ローカル反映 & 検証**: `orgs=12,277 / nodes=204,844 / edges=277,677`（`589/589` バッチ、`748.16 MiB`）、`ocr_feedback=35` 保持、`verify_public_assets.py` PASS（`files=166`, `individuals_verified=117,710`）。Giin `test_expense_details_recovery.py` + `test_core_ssot.py` `19/19 OK`・`scope=giin` Gate 1〜4 全 PASS、FundMesh `test_export_from_giin.py` `43/43 OK`・Vitest `36/36 passed`・`npm run build` OK。
 
 ### 【Drop 103】`[DP]`/`[FM]` 政治資金 寄附者分析 職業 16 区分再編・同一ページ職業同上継承・全件表示・バー枠幅統一（2026-12-20）
 - **主な変更対象**: [`pipeline/domain.py`](file:///d:/dev/Giin/pipeline/domain.py), [`pipeline/core_etl.py`](file:///d:/dev/Giin/pipeline/core_etl.py), [`testing/dp/test_core_ssot.py`](file:///d:/dev/Giin/testing/dp/test_core_ssot.py), [`FundMesh/scripts/export_from_giin.py`](file:///D:/dev/FundMesh/scripts/export_from_giin.py), [`FundMesh/src/lib/donorAnalytics.ts`](file:///D:/dev/FundMesh/src/lib/donorAnalytics.ts), [`FundMesh/src/components/DonorAnalyticsView.tsx`](file:///D:/dev/FundMesh/src/components/DonorAnalyticsView.tsx), [`FundMesh/src/lib/__tests__/donorAnalytics.test.ts`](file:///D:/dev/FundMesh/src/lib/__tests__/donorAnalytics.test.ts), `Drops.md`
