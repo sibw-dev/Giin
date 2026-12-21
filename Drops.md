@@ -240,10 +240,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 104）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 105）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 105** | 2026-12-21 | **`[DP]`/`[FM]` 未データ化 `政党の支部` 146件・`未判定` 465件 全件データ化・非報告書 `non_report` 分母除外・`base.db` 差分同期基盤 (`only_file_ids`)** |
 | **Drop 104** | 2026-12-21 | **`[DP]`/`[FM]` 既存 13,849 団体 経常経費・政治活動費明細 補完（L2 費目 NULL 解消・マルチデバイス L0 再 OCR・異常行サニタイズ・15/16 号様式格納）** |
 | **Drop 103** | 2026-12-20 | **`[DP]`/`[FM]` 政治資金 寄附者分析 職業 16 区分再編（「その他」「不明」分割・500 名基準分離）・同一ページ職業同上継承・都道府県全件表示・バー枠幅統一** |
 | **Drop 102** | 2026-12-20 | **`[DP]`/`[FM]` 公職者ノード拡張（非現職候補者・地方議員・首長）・`core_politicians` 部分ユニーク索引化・27列静的スキーマ (`CR-NCA-02` / Phase B・Track 完了)** |
@@ -351,6 +352,15 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 105】`[DP]`/`[FM]` 未データ化 `政党の支部` 146件・`未判定` 465件 全件データ化・非報告書 `non_report` 分母除外・`base.db` 差分同期基盤 (`only_file_ids`)（2026-12-21）
+- **主な変更対象**: [`pipeline/base_db/sync.py`](file:///d:/dev/Giin/pipeline/base_db/sync.py), [`pipeline/exporters.py`](file:///d:/dev/Giin/pipeline/exporters.py), [`scripts/build_r7_org_catalog.py`](file:///d:/dev/Giin/scripts/build_r7_org_catalog.py), [`scripts/digitize_catalog_targets.py`](file:///d:/dev/Giin/scripts/digitize_catalog_targets.py), [`testing/dp/test_pdf_coverage_export.py`](file:///d:/dev/Giin/testing/dp/test_pdf_coverage_export.py), `Drops.md`
+- **到達成果・定量数値**:
+  1. **非報告書（`status = 'non_report'`）の分母除外**: `build_r7_org_catalog.py` に `is_non_report_pdf()`（案内・閲覧場所・記載例 PDF 等）および `batch.db` `page_jobs` 全頁完了かつ様式 `1..20` ゼロの自動判定と優先度ランク（`_CATALOG_STATUS_RANK`）を導入。`populate_public_quality_org_coverage()` で `non_report` を `zero_excluded_orgs` に入れず分母（`total_orgs`）加算前にスキップ（`未判定` 内の統計表・索引・要領等 **`80` 件** を分母から除外）。
+  2. **マルチデバイス L0 OCR & L1 ENRICH（ローカル `ndlocr-lite` のみ・API コストゼロ）**: `npu:1 gpu:1` 固定で `cpu: 4/6/8` を実測比較し、定常最高速の **`workers=8`（`npu:1 gpu:1 cpu:6`、定常 `1.32 p/s`、RAM 最大 `85.7%`）** を採用。対象 `666` PDF（`5,515` 頁）を処理し、`pending=0`（`48分31秒`・平均 `1.74 p/s`・エラー/警告 `0` 件）、L1 `498/498` 件完了・収支0円新規判定 `168` 件。
+  3. **`base.db` 差分同期基盤（`only_file_ids`）**: `sync_batch_db_to_base_db()` に `only_file_ids` を追加して全件再同期（約 `15.7` 時間）を回避し、新規レポート該当 **`420` PDF（`254` 報告書・`1,476` 固定様式・`14,282` 明細行）のみを `42.13` 秒** で非破壊同期。
+  4. **カバレッジ & Stage 4 SSoT 監査**: `public.db` `quality_org_coverage` にて **`政党の支部` 未データ化 `146 → 0`**（計 `8,124` / 一致 `4,092` / 調整中 `3,787` / 0円 `245`）、**`未判定` 未データ化 `465 → 0`**（計 `158` / 0円 `158`、`non_report` `80` 件分母除外）、`その他の政治団体` 一致 `+123` / 調整中 `+106`、`SUM(prefecture) == SUM(category) == (53,704 / 7,953 / 5,718 / 1,032 / 39,001)`。`base_reports` **`13,849 → 14,103`（`+254`）**、`0円完全一致` **`8,125 → 8,314`（`+189`）**。
+  5. **FundMesh ローカル反映 & 検証ゲート**: ローカル D1 `orgs=12,382 / nodes=205,503 / edges=278,353`（`590/590` バッチ、`748.16 MiB`）、`ocr_feedback=36` 件保持、`verify_public_assets.py` PASS（`files=167`, `individuals_verified=118,381`）。Giin DP `26/26 OK`・`scope=giin` Gate 1〜4 全 PASS、FundMesh `test_export_from_giin.py` `44/44 OK`・Vitest `38/38 passed`・`npm run build` OK。
 
 ### 【Drop 104】`[DP]`/`[FM]` 既存 13,849 団体 経常経費・政治活動費明細 補完（L2 費目 NULL 解消・マルチデバイス L0 再 OCR・異常行サニタイズ・15/16 号様式格納）（2026-12-21）
 - **主な変更対象**: [`pipeline/forms/legacy.py`](file:///d:/dev/Giin/pipeline/forms/legacy.py), [`scripts/recover_expense_details_l2.py`](file:///d:/dev/Giin/scripts/recover_expense_details_l2.py), [`scripts/reocr_expense_details_l0.py`](file:///d:/dev/Giin/scripts/reocr_expense_details_l0.py), [`scripts/sanitize_drop104_l0_rows.py`](file:///d:/dev/Giin/scripts/sanitize_drop104_l0_rows.py), [`testing/dp/test_expense_details_recovery.py`](file:///d:/dev/Giin/testing/dp/test_expense_details_recovery.py), `Drops.md`
