@@ -47,7 +47,13 @@ npm run d1:seed:remote:diff
 ## テスト
 
 ```bash
-python -m unittest scripts/test_export_from_giin.py -v
+python -m unittest discover -s scripts -p "test_*.py" -v
 npm test
 npm run build
 ```
+
+## ライセンス
+
+- 本リポジトリのソースコードは [MIT License](LICENSE)（Copyright (c) 2026 Kozzy (sibw.dev)）の下で公開しています。
+- 使用している主要サードパーティ OSS のライセンス一覧は [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) を参照してください。
+- 収録・表示する政治資金データは、総務省および47都道府県選挙管理委員会公表資料を加工・匿名化したものであり、各出典元の利用規約（公共データ利用規約（第1.0版）等）に従います。
