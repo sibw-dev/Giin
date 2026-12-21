@@ -36,7 +36,11 @@ _SURPLUS_SUFFIX_RE = re.compile(r"(?:_unnamed|_\d+|_r\d+-\d+|_\d+_\d+)$")
 
 
 def _norm_key(p: str) -> str:
-    return os.path.normcase(os.path.normpath(os.path.abspath(p)))
+    try:
+        resolved = str(Path(p).resolve())
+    except OSError:
+        resolved = os.path.abspath(p)
+    return os.path.normcase(os.path.normpath(resolved))
 
 
 def _load_db_file_paths(db_path: Path) -> Set[str]:

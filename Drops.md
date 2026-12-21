@@ -216,10 +216,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 116）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 117）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 117** | 2026-12-21 | **`[DP]`/`[FM]` CI 修正（`consolidate_pdf_storage.py` Windows 8.3 短縮パス正規化、CI Node.js 22 移行）** |
 | **Drop 116** | 2026-12-21 | **`[DP]` 軽量 CI 環境での `test_abr_and_nta_api.py` `ModuleNotFoundError: No module named 'ocr'` 修正（NPU Fail-Fast テスト内の `ndlocr-lite` モジュールモック化）** |
 | **Drop 115** | 2026-12-21 | **`[DP]`/`[FM]` Muse worksheet 追記・確認結果反映（Stage 4＋FundMesh ローカル自動更新）ワークスペース Skill 新設（`.agents/skills/muse-worksheet/SKILL.md`）** |
 | **Drop 114** | 2026-12-21 | **`[DP]`/`[FM]` `未判定 158` 件（`zero_excluded`）の表紙区分確定（全件 `その他の政治団体`・`未判定=0` 化）& `build_r7_org_catalog.py` `batch.db` 表紙読取対応** |
@@ -339,6 +340,12 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 117】`[DP]`/`[FM]` CI 修正（Windows 8.3 パス正規化・Node.js 22 移行）（2026-12-21）
+- **主な変更対象**: `scripts/consolidate_pdf_storage.py`, `.github/workflows/ci-tests.yml`, `Drops.md`
+- **背景・内容**:
+  1. `windows-latest` CI 上で `tempfile.TemporaryDirectory()` が返す 8.3 短縮パス（`RUNNER~1`）と `Path.resolve()` 後パス（`runneradmin`）が `_norm_key()`（`os.path.abspath` のみ）で不一致となり、`testing/dp/test_consolidate_pdf_storage.py` が `Remaining SS20261127 references in DB after remap` で失敗していたため、`Path(p).resolve()`（`OSError` 時のみ `os.path.abspath` フォールバック）へ変更。
+  2. `fundmesh` CI ジョブで `EBADENGINE` 警告および Node 20（npm 10）での `@cloudflare/workers-utils` 任意 peerDependency（`vitest@^4.1.0 || ^5.0.0`）に起因する `npm ci` `EUSAGE` 失敗が出ていたため、`.github/workflows/ci-tests.yml` の `node-version` を `'20'` から `'22'` へ更新（ローカル Node 24 / npm 11 では `package-lock.json` 差分なし・`npm ci` / `npm test` / `npm run build` 合格を確認）。
 
 ### 【Drop 116】`[DP]` 軽量 CI 向け `test_abr_and_nta_api.py` の `ndlocr-lite` モック化（2026-12-21）
 - **主な変更対象**: [`testing/dp/test_abr_and_nta_api.py`](file:///d:/dev/Giin/testing/dp/test_abr_and_nta_api.py), `Drops.md`
