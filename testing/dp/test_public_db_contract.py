@@ -7,11 +7,14 @@ import sqlite3
 import tempfile
 import unittest
 
-from pipeline.base_db import init_base_db_schema
 from pipeline.core_etl import build_core
-from pipeline.core_schema import init_core_schema
 from pipeline.entity_id.registry import register_or_get_entity
 from pipeline.exporters import export_public_db
+from testing.dp._fixtures import (
+    StubAddrResolver,
+    create_base_db_with_core_schema,
+    create_minimal_giin_inputs,
+)
 
 # Mirrors FundMesh/scripts/export_from_giin.py REQUIRED_GIIN_TABLES + auxiliary tables
 REQUIRED_PUBLIC_TABLES = (
@@ -104,41 +107,19 @@ FORBIDDEN_SENSITIVE_COLUMNS = frozenset(
 )
 
 
-class _StubAddrResolver:
-    last_result = None
-    last_skip_reason = None
-
-    def resolve(self, raw_addr: str):
-        from pipeline.cleansing.address import ParsedAddressParts
-
-        if "東京" in (raw_addr or ""):
-            return ParsedAddressParts("東京都", "千代田区", "永田町", "1-7-1")
-        return ParsedAddressParts("", "", "", raw_addr or "")
-
-
 class TestPublicDbContract(unittest.TestCase):
     def test_exported_public_db_satisfies_fundmesh_schema_and_anonymization_contract(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tdir = Path(td)
             base_db = str(tdir / "base.db")
             pub_db = str(tdir / "public.db")
-            data_js = str(tdir / "data.js")
-            member_db = str(tdir / "member_name_db.json")
-            pages_csv = str(tdir / "pages.csv")
-            Path(data_js).write_text(
-                'window.DIET_DATA = {"members": [{"id": "001", "name": "契約 太郎", "house": "衆議院", "party": "自民", "birthplace": "東京都"}]};\n',
-                encoding="utf-8",
-            )
-            Path(member_db).write_text('{"members": []}', encoding="utf-8")
-            Path(pages_csv).write_text(
-                "pref_code,fiscal_year,category,status,target_url\n00,R7,政党,published,https://example.com\n",
-                encoding="utf-8",
-            )
+            inputs = create_minimal_giin_inputs(tdir)
+            data_js = inputs["data_js"]
+            member_db = inputs["member_db"]
+            pages_csv = inputs["pages_csv"]
 
-            conn = sqlite3.connect(base_db)
+            conn = create_base_db_with_core_schema(base_db)
             try:
-                init_base_db_schema(conn)
-                init_core_schema(conn)
                 org_eid = register_or_get_entity(
                     conn, entity_type="political_org", canonical_name="契約テスト会", entity_key="契約テスト会", pref_code="13"
                 )
@@ -191,7 +172,7 @@ class TestPublicDbContract(unittest.TestCase):
                     data_js_path=data_js,
                     pages_csv_path=pages_csv,
                     member_db_path=member_db,
-                    address_resolver=_StubAddrResolver(),
+                    address_resolver=StubAddrResolver(),
                 )
             finally:
                 conn.close()

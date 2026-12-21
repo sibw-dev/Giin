@@ -13,8 +13,8 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from pipeline.base_db import init_base_db_schema
-from pipeline.cleansing.abr_geocoder import ParsedAddressParts
 from pipeline.core_etl import build_core
+from testing.dp._fixtures import StubAddrResolver as _StubAddrResolver
 from pipeline.core_schema import (
     CORE_INDEX_NAMES,
     CORE_REPORTS_BREAKDOWN_COLS,
@@ -37,16 +37,6 @@ from pipeline.exporters import (
     export_public_db,
     export_summary_js,
 )
-
-
-class _StubAddrResolver:
-    def resolve(self, compact_addr: str) -> ParsedAddressParts:
-        s = compact_addr or ""
-        if "東京都" in s:
-            return ParsedAddressParts("東京都", "千代田区", "", s)
-        if "山口県" in s:
-            return ParsedAddressParts("山口県", "下関市", "", s)
-        return ParsedAddressParts("", "", "", s)
 
 
 class TestCoreSsot(unittest.TestCase):

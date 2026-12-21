@@ -7,6 +7,7 @@ Design.md（統合デザインハーネス）第3層 Design Quality Gate およ�
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from html.parser import HTMLParser
 import io
 import os
 import sys
@@ -75,81 +76,167 @@ def _is_dist_up_to_date(root_dir=ROOT_DIR):
         return False
 
 
+class _IndexHtmlInspector(HTMLParser):
+    """Structured HTML inspector for Gate 1 static checks (tolerant of attr order & whitespace)."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.inline_style_count = 0
+        self.elements_by_id = {}
+        self.meta_tags = []
+        self.link_tags = []
+        self.anchor_hrefs = set()
+        self._id_stack = []
+
+    def handle_starttag(self, tag, attrs):
+        tag_l = tag.lower()
+        attr_map = {k.lower(): (v if v is not None else '') for k, v in attrs}
+        if tag_l == 'style':
+            self.inline_style_count += 1
+        elif tag_l == 'meta':
+            self.meta_tags.append(attr_map)
+        elif tag_l == 'link':
+            self.link_tags.append(attr_map)
+        elif tag_l == 'a' and attr_map.get('href'):
+            self.anchor_hrefs.add(attr_map['href'])
+        elem_id = attr_map.get('id')
+        if elem_id:
+            self.elements_by_id[elem_id] = {'tag': tag_l, 'attrs': attr_map, 'text_parts': []}
+            self._id_stack.append((tag_l, elem_id))
+
+    def handle_data(self, data):
+        for _t, eid in self._id_stack:
+            self.elements_by_id[eid]['text_parts'].append(data)
+
+    def handle_endtag(self, tag):
+        tag_l = tag.lower()
+        for idx in range(len(self._id_stack) - 1, -1, -1):
+            if self._id_stack[idx][0] == tag_l:
+                self._id_stack.pop(idx)
+                break
+
+    def text_of(self, elem_id):
+        info = self.elements_by_id.get(elem_id)
+        if not info:
+            return ''
+        return ' '.join(''.join(info['text_parts']).split())
+
+
+def inspect_index_html(html):
+    """Parse index.html and return a list of Gate 1 error messages plus passed log lines."""
+    inspector = _IndexHtmlInspector()
+    inspector.feed(html)
+    inspector.close()
+
+    errors = []
+    passed = []
+
+    # BAN-09: inline <style> tags forbidden
+    if inspector.inline_style_count:
+        errors.append(f"[BAN-09] index.html にインライン <style> が検出されました ({inspector.inline_style_count} 件)")
+    else:
+        passed.append("[BAN-09] インライン <style> タグ 0件")
+
+    # Required UI elements
+    required_elements = [
+        ('theme-toggle', 'テーマ切替ボタン'),
+        ('status-bar', '件数ステータスバー (テーブル直上)'),
+        ('pagination-info', '件数情報表示スパン'),
+        ('members-table', '議員一覧テーブル'),
+        ('sort-id', 'IDソートヘッダー'),
+        ('member-detail-modal', '議員詳細ポップアップモーダル'),
+        ('share-url-btn', 'URL共有コピーボタン'),
+        ('share-toast', '共有トースト通知要素'),
+        ('site-footer', 'フッター要素'),
+    ]
+    for elem_id, label in required_elements:
+        if elem_id not in inspector.elements_by_id:
+            errors.append(f"index.html に必須要素 '{elem_id}' ({label}) が見つかりません")
+        else:
+            passed.append(f"必須UI要素 '{elem_id}' ({label}) 存在確認")
+
+    # Retired faculty column check (Drop 25)
+    if 'sort-faculty' in inspector.elements_by_id:
+        errors.append("index.html の一覧テーブルに削除対象の 'sort-faculty' が残っています")
+    else:
+        passed.append("一覧テーブル学部名列の非表示化 (sort-faculty 非存在) 確認")
+
+    # Initial sort indicator check (whitespace/attribute-order tolerant)
+    sort_id_text = inspector.text_of('sort-id')
+    if 'ID' not in sort_id_text or '▲' not in sort_id_text:
+        errors.append(f"index.html の IDソートヘッダー初期表示が 'ID ▲' を含んでいません: {sort_id_text!r}")
+    else:
+        passed.append("IDソートヘッダー初期表示 'ID ▲' 整合確認")
+
+    # Canonical link check
+    has_canonical = any(
+        lk.get('rel') == 'canonical' and lk.get('href') == 'https://giin.sibw.dev/'
+        for lk in inspector.link_tags
+    )
+    if not has_canonical:
+        errors.append("index.html に canonical URL (https://giin.sibw.dev/) が見つかりません")
+    else:
+        passed.append("canonical URL (giin.sibw.dev) 存在確認")
+
+    # OGP / Twitter meta tags
+    meta_checks = [
+        ('property', 'og:title', None, 'OGP og:title'),
+        ('property', 'og:description', None, 'OGP og:description'),
+        ('property', 'og:url', 'https://giin.sibw.dev/', 'OGP og:url (giin.sibw.dev)'),
+        ('property', 'og:image', 'https://giin.sibw.dev/ogp.png', 'OGP og:image (giin.sibw.dev)'),
+        ('name', 'twitter:card', 'summary_large_image', 'Twitter Card summary_large_image'),
+    ]
+    for key, val, expected_content, label in meta_checks:
+        matched = any(
+            m.get(key) == val and (expected_content is None or m.get('content') == expected_content)
+            for m in inspector.meta_tags
+        )
+        if not matched:
+            errors.append(f"index.html に '{label}' が見つかりません")
+        else:
+            passed.append(f"{label} 存在確認")
+
+    # Footer / external portal links
+    required_links = [
+        ('https://sibw.dev', 'ポータル sibw.dev リンク'),
+        ('https://github.com/m03k0103', '制作者ポートフォリオリンク'),
+        ('https://pmhub.sibw.dev/', '姉妹ツール PMHub リンク'),
+        ('https://blocs.sibw.dev/', '姉妹ツール World Blocs リンク'),
+        ('https://fundmesh.sibw.dev/', '姉妹ツール FundMesh リンク'),
+    ]
+    for href_prefix, label in required_links:
+        if not any(h == href_prefix or h.startswith(href_prefix + '/') or h.startswith(href_prefix) for h in inspector.anchor_hrefs):
+            errors.append(f"index.html に '{label}' ({href_prefix}) が見つかりません")
+        else:
+            passed.append(f"{label} 存在確認")
+
+    # Retired donor-lookup tab/modal check (Drop 98)
+    retired_ids = ('tab-btn-donor-lookup', 'donor-lookup-section', 'donor-detail-modal')
+    found_retired = [rid for rid in retired_ids if rid in inspector.elements_by_id]
+    if found_retired:
+        errors.append(f"index.html に撤去済みの要素が残存しています: {', '.join(found_retired)}")
+    else:
+        passed.append("寄附者別 寄附先参照タブ・モーダル撤去確認 (Drop 98)")
+
+    return errors, passed
+
+
 def run_gate1_static_checks(force_dist=False):
     """Gate 1: 静的ルール・DOM構造・CSSトークン・セキュリティ検査 (Design.md §3 Gate 1)"""
     print_gate_header("Gate 1: 静的CSS / DOM構造 / セキュリティ検査")
     errors = []
 
-    # 1. index.html 検査
+    # 1. index.html 検査 (構造化 HTMLParser)
     html_path = os.path.join(ROOT_DIR, 'index.html')
     if not os.path.exists(html_path):
         errors.append("index.html が存在しません")
     else:
         with open(html_path, 'r', encoding='utf-8') as f:
             html = f.read()
-
-        # BAN-09: インライン <style> タグ禁止
-        inline_styles = re.findall(r'<style\b[^>]*>([\s\S]*?)</style>', html, re.IGNORECASE)
-        if inline_styles:
-            errors.append(f"[BAN-09] index.html にインライン <style> が検出されました ({len(inline_styles)} 件)")
-        else:
-            print("  ✓ [BAN-09] インライン <style> タグ 0件")
-
-        # 必須要素の存在確認
-        required_elements = [
-            ('theme-toggle', 'テーマ切替ボタン'),
-            ('status-bar', '件数ステータスバー (テーブル直上)'),
-            ('pagination-info', '件数情報表示スパン'),
-            ('members-table', '議員一覧テーブル'),
-            ('sort-id', 'IDソートヘッダー'),
-            ('member-detail-modal', '議員詳細ポップアップモーダル')
-        ]
-        for elem_id, label in required_elements:
-            if f'id="{elem_id}"' not in html and f"id='{elem_id}'" not in html:
-                errors.append(f"index.html に必須要素 '{elem_id}' ({label}) が見つかりません")
-            else:
-                print(f"  ✓ 必須UI要素 '{elem_id}' ({label}) 存在確認")
-
-        # 一覧から学部名列が削除されていることの確認 (Drop 25)
-        if 'id="sort-faculty"' in html or "id='sort-faculty'" in html:
-            errors.append("index.html の一覧テーブルに削除対象の 'sort-faculty' が残っています")
-        else:
-            print("  ✓ 一覧テーブル学部名列の非表示化 (sort-faculty 非存在) 確認")
-
-        # 初期ソートインジケーター確認
-        if 'id="sort-id">ID ▲</th>' not in html:
-            errors.append("index.html の IDソートヘッダー初期マークアップが 'ID ▲' となっていません")
-        else:
-            print("  ✓ IDソートヘッダー初期表示 'ID ▲' 整合確認")
-
-        # OGP / Twitter Card / 共有ボタン / フッター導線確認 (Drop 52 / Drop 65)
-        required_snippets = [
-            ('rel="canonical" href="https://giin.sibw.dev/"', 'canonical URL (giin.sibw.dev)'),
-            ('property="og:title"', 'OGP og:title'),
-            ('property="og:description"', 'OGP og:description'),
-            ('property="og:url" content="https://giin.sibw.dev/"', 'OGP og:url (giin.sibw.dev)'),
-            ('property="og:image" content="https://giin.sibw.dev/ogp.png"', 'OGP og:image (giin.sibw.dev)'),
-            ('name="twitter:card" content="summary_large_image"', 'Twitter Card summary_large_image'),
-            ('id="share-url-btn"', 'URL共有コピーボタン'),
-            ('id="share-toast"', '共有トースト通知要素'),
-            ('id="site-footer"', 'フッター要素'),
-            ('https://sibw.dev', 'ポータル sibw.dev リンク'),
-            ('https://github.com/m03k0103', '制作者ポートフォリオリンク'),
-            ('https://pmhub.sibw.dev/', '姉妹ツール PMHub リンク'),
-            ('https://blocs.sibw.dev/', '姉妹ツール World Blocs リンク'),
-            ('https://fundmesh.sibw.dev/', '姉妹ツール FundMesh リンク'),
-        ]
-        for snippet, label in required_snippets:
-            if snippet not in html:
-                errors.append(f"index.html に '{label}' ({snippet}) が見つかりません")
-            else:
-                print(f"  ✓ {label} 存在確認")
-
-        # 寄附者別 寄附先参照タブ撤去確認 (Drop 98)
-        if 'tab-btn-donor-lookup' in html or 'donor-lookup-section' in html or 'donor-detail-modal' in html:
-            errors.append("index.html に撤去済みの donor-lookup / donor-detail-modal 要素が残存しています")
-        else:
-            print("  ✓ 寄附者別 寄附先参照タブ・モーダル撤去確認 (Drop 98)")
+        html_errors, html_passed = inspect_index_html(html)
+        errors.extend(html_errors)
+        for msg in html_passed:
+            print(f"  ✓ {msg}")
 
     # 1.4. _headers 検査 (pages.dev 検索インデックス防止)
     headers_path = os.path.join(ROOT_DIR, '_headers')
