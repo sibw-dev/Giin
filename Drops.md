@@ -216,10 +216,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 115）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 116）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 116** | 2026-12-21 | **`[DP]` 軽量 CI 環境での `test_abr_and_nta_api.py` `ModuleNotFoundError: No module named 'ocr'` 修正（NPU Fail-Fast テスト内の `ndlocr-lite` モジュールモック化）** |
 | **Drop 115** | 2026-12-21 | **`[DP]`/`[FM]` Muse worksheet 追記・確認結果反映（Stage 4＋FundMesh ローカル自動更新）ワークスペース Skill 新設（`.agents/skills/muse-worksheet/SKILL.md`）** |
 | **Drop 114** | 2026-12-21 | **`[DP]`/`[FM]` `未判定 158` 件（`zero_excluded`）の表紙区分確定（全件 `その他の政治団体`・`未判定=0` 化）& `build_r7_org_catalog.py` `batch.db` 表紙読取対応** |
 | **Drop 113** | 2026-12-21 | **`[DP]`/`[GI]`/`[FM]` モノレポ統合 パターン A（`FundMesh` を `fundmesh/` へ `git subtree` 履歴付き統合・CI 統合・パス解決整理）(`CR-MC-01`)** |
@@ -338,6 +339,10 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 116】`[DP]` 軽量 CI 向け `test_abr_and_nta_api.py` の `ndlocr-lite` モック化（2026-12-21）
+- **主な変更対象**: [`testing/dp/test_abr_and_nta_api.py`](file:///d:/dev/Giin/testing/dp/test_abr_and_nta_api.py), `Drops.md`
+- **背景・内容**: GitHub Actions `CI Tests`（`.github/workflows/ci-tests.yml`）は軽量依存のみをインストールしており `ndlocr-lite`（`ocr` / `model_download`）を含まないため、`test_horizontal_fail_fast_guards_for_required_local_files_and_services` が `pipeline/extractor.py` の `import ocr` で失敗していた。一時ダミーファイルと `patch.dict(sys.modules, {"ocr": ..., "model_download": ...})` によりモック化し、`ndlocr-lite` 未導入環境でも NPU Fail-Fast ガードがそのまま検証されるよう修正。
 
 ### 【Drop 115】`[DP]`/`[FM]` Muse worksheet 追記・確認結果反映（Stage 4＋FundMesh ローカル自動更新）Skill 新設（2026-12-21）
 - **主な変更対象**: `.agents/skills/muse-worksheet/SKILL.md`（新規）, `Drops.md`

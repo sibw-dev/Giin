@@ -7,6 +7,7 @@ from pathlib import Path
 import sqlite3
 import sys
 import tempfile
+import types
 import unittest
 from unittest.mock import patch
 
@@ -404,10 +405,29 @@ class AbrAndNtaWebApiTest(unittest.TestCase):
                 bconn.close()
 
         # 5. OCR engine NPU available but init failed must NOT silently fall back to CPU
-        eng = NdlOcrEngine(device="auto")
-        with patch("pipeline.ov_backend.is_openvino_npu_available", return_value=True), patch(
-            "pipeline.ov_backend.build_hybrid_npu_models", side_effect=RuntimeError("simulated NPU driver error")
-        ):
-            with self.assertRaises(RuntimeError) as ctx:
-                eng._ensure_loaded()
-            self.assertIn("NPU", str(ctx.exception))
+        # Stub ndlocr-lite modules (`ocr`, `model_download`) and dummy model files so the guard
+        # runs identically in lightweight CI environments where ndlocr-lite is not installed.
+        with tempfile.TemporaryDirectory() as tmp_ocr:
+            ocr_root = Path(tmp_ocr)
+            (ocr_root / "config").mkdir(parents=True, exist_ok=True)
+            (ocr_root / "model").mkdir(parents=True, exist_ok=True)
+            for rel in ("ocr.py", "config/ndl.yaml", "config/NDLmoji.yaml", "model/det.onnx", "model/rec.onnx"):
+                (ocr_root / rel).write_bytes(b"stub")
+
+            def _stub_resolve_model_paths(ns, _model_dir):
+                ns.det_weights = str(ocr_root / "model" / "det.onnx")
+                ns.rec_weights = str(ocr_root / "model" / "rec.onnx")
+                ns.rec_weights30 = str(ocr_root / "model" / "rec.onnx")
+                ns.rec_weights50 = str(ocr_root / "model" / "rec.onnx")
+
+            dummy_ocr = types.SimpleNamespace(__file__=str(ocr_root / "ocr.py"))
+            dummy_md = types.SimpleNamespace(resolve_model_paths=_stub_resolve_model_paths)
+            eng = NdlOcrEngine(device="auto")
+            with patch.dict(sys.modules, {"ocr": dummy_ocr, "model_download": dummy_md}), patch(
+                "pipeline.ov_backend.is_openvino_npu_available", return_value=True
+            ), patch(
+                "pipeline.ov_backend.build_hybrid_npu_models", side_effect=RuntimeError("simulated NPU driver error")
+            ):
+                with self.assertRaises(RuntimeError) as ctx:
+                    eng._ensure_loaded()
+                self.assertIn("NPU", str(ctx.exception))
