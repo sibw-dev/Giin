@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="light"] {
+  --bg-canvas: #f8fafc;
+  --bg-glass: rgba(255, 255, 255, 0.88);
+  --bg-card: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --border-color: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --accent: #2563eb;
+  --income-color: #0284c7;
+  --expense-color: #e11d48;
+  --notice-bg: rgba(245, 158, 11, 0.14);
+  --notice-border: rgba(217, 119, 6, 0.45);
+  --notice-text: #92400e;
+}
+
+[data-theme="dark"] {
+  --bg-canvas: #0b1120;
+  --bg-glass: rgba(15, 23, 42, 0.86);
+  --bg-card: #0f172a;
+  --bg-subtle: #1e293b;
+  --border-color: #334155;
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --accent: #3b82f6;
+  --income-color: #38bdf8;
+  --expense-color: #fb7185;
+  --notice-bg: rgba(245, 158, 11, 0.16);
+  --notice-border: rgba(245, 158, 11, 0.45);
+  --notice-text: #fcd34d;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: 'Inter', 'Noto Sans JP', system-ui, -apple-system, sans-serif;
+}
+
+.glass-panel {
+  background: var(--bg-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border-color);
+}
+
+.detail-popup-sheet {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  top: auto;
+  max-height: 58vh;
+  z-index: 40;
+}
+
+@media (min-width: 640px) {
+  .detail-popup-sheet {
+    left: auto;
+    right: 16px;
+    bottom: auto;
+    top: var(--detail-top, 136px);
+    max-height: var(--detail-max-h, calc(100vh - 152px));
+    width: 400px;
+  }
+}

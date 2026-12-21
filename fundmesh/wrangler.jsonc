@@ -1,0 +1,35 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fundmesh",
+  "account_id": "56476b4eff7b54bae6b3b2a58ec888a2",
+  "main": "worker/index.ts",
+  "compatibility_date": "2025-05-01",
+  "workers_dev": false,
+  "routes": [
+    {
+      "pattern": "fundmesh.sibw.dev",
+      "zone_name": "sibw.dev",
+      "custom_domain": true
+    }
+  ],
+  "dev": {
+    "host": "localhost",
+    "port": 8788
+  },
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fundmesh-db",
+      "database_id": "80382317-f9df-4dd7-a292-743e78bca65e"
+    }
+  ]
+}
