@@ -1116,6 +1116,183 @@ class TestCoreSsot(unittest.TestCase):
             finally:
                 conn.close()
 
+    def test_ocr_kaku_rengo_key_and_date_amount_reconcile(self) -> None:
+        from pipeline.core_etl import reconcile_political_org_clusters
+        from pipeline.org_matching import build_political_org_reconcile_key
+
+        self.assertEqual(
+            build_political_org_reconcile_key("立憲民主覚神奈川県総支部連合"),
+            build_political_org_reconcile_key("立憲民主党神奈川県総支部連合会"),
+        )
+        self.assertEqual(
+            build_political_org_reconcile_key("由民主覚三重県第四選挙区支部"),
+            build_political_org_reconcile_key("自由民主党三重県第四選挙区支部"),
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            conn = sqlite3.connect(str(Path(td) / "base.db"))
+            try:
+                conn.executescript(
+                    """
+                    CREATE TABLE entities (entity_id TEXT PRIMARY KEY, entity_type TEXT, canonical_name TEXT, pref_code TEXT, status TEXT);
+                    CREATE TABLE core_organizations (entity_id TEXT PRIMARY KEY, org_name TEXT, pref_code TEXT);
+                    CREATE TABLE core_reports (report_uid INTEGER PRIMARY KEY, org_entity_id TEXT, fiscal_year TEXT);
+                    CREATE TABLE core_income_lines (
+                        line_uid TEXT PRIMARY KEY, report_uid INTEGER, form_no INTEGER, donor_entity_id TEXT,
+                        amount INTEGER, transaction_date TEXT, is_other_aggregate INTEGER
+                    );
+                    CREATE TABLE core_expense_lines (
+                        line_uid TEXT PRIMARY KEY, report_uid INTEGER, recipient_type TEXT,
+                        recipient_org_entity_id TEXT, payee_entity_id TEXT,
+                        amount INTEGER, transaction_date TEXT, is_other_aggregate INTEGER
+                    );
+                    CREATE TABLE entity_clusters (entity_id TEXT PRIMARY KEY, unique_entity_id TEXT, reason TEXT, updated_at TEXT);
+                    CREATE TABLE unique_entity_redirects (old_unique_entity_id TEXT PRIMARY KEY, new_unique_entity_id TEXT, reason TEXT, merged_at TEXT);
+                    """
+                )
+                conn.executemany(
+                    "INSERT INTO entities VALUES (?, ?, ?, ?, 'active')",
+                    [
+                        ("D_RECV", "political_org", "立憲民主党神奈川県第18区総支部", "14"),
+                        ("D_SEND", "political_org", "テスト政治経済研究会", "14"),
+                        # Typo entity that is similar (>=0.72) and matches date+amount
+                        ("D_TYPO_MATCH", "political_org", "テスト政治経済研会", "14"),
+                        # Different ordinal (第1区 vs 第2区) must NOT merge even with same date+amount
+                        ("D_ORD_1", "political_org", "自由民主党神奈川県第1区支部", "14"),
+                        ("D_ORD_2", "political_org", "自由民主党神奈川県第2区支部", "14"),
+                        # Same name similarity but mismatched amount must NOT merge
+                        ("D_TYPO_NOMATCH", "political_org", "テスト政治経済研充会", "14"),
+                    ],
+                )
+                conn.executemany(
+                    "INSERT INTO core_organizations VALUES (?, ?, ?)",
+                    [
+                        ("D_RECV", "立憲民主党神奈川県第18区総支部", "14"),
+                        ("D_SEND", "テスト政治経済研究会", "14"),
+                        ("D_ORD_1", "自由民主党神奈川県第1区支部", "14"),
+                    ],
+                )
+                conn.executemany(
+                    "INSERT INTO core_reports VALUES (?, ?, 'R7')",
+                    [
+                        (1, "D_RECV"),
+                        (2, "D_SEND"),
+                        (3, "D_ORD_1"),
+                    ],
+                )
+                conn.executemany(
+                    "INSERT INTO core_income_lines VALUES (?, ?, 7, ?, ?, ?, 0)",
+                    [
+                        ("i1", 1, "D_TYPO_MATCH", 750000, "2025-05-10"),
+                        ("i2", 1, "D_ORD_2", 500000, "2025-06-01"),
+                        ("i3", 1, "D_TYPO_NOMATCH", 999999, "2025-05-10"),
+                    ],
+                )
+                conn.executemany(
+                    "INSERT INTO core_expense_lines VALUES (?, ?, '政治団体', ?, ?, ?, ?, 0)",
+                    [
+                        ("e1", 2, "D_RECV", "D_RECV", 750000, "2025-05-10"),
+                        ("e2", 3, "D_RECV", "D_RECV", 500000, "2025-06-01"),
+                    ],
+                )
+                conn.executemany(
+                    "INSERT INTO entity_clusters VALUES (?, ?, 'initial', 'now')",
+                    [
+                        ("D_RECV", "D_RECV"),
+                        ("D_SEND", "D_SEND"),
+                        ("D_TYPO_MATCH", "D_TYPO_MATCH"),
+                        ("D_ORD_1", "D_ORD_1"),
+                        ("D_ORD_2", "D_ORD_2"),
+                        ("D_TYPO_NOMATCH", "D_TYPO_NOMATCH"),
+                    ],
+                )
+                stats = reconcile_political_org_clusters(conn, muni_full=set(), muni_stems=set())
+                self.assertGreaterEqual(stats["date_amount_merged"], 1)
+                redir = dict(
+                    conn.execute("SELECT old_unique_entity_id, new_unique_entity_id FROM unique_entity_redirects").fetchall()
+                )
+                self.assertEqual(redir.get("D_TYPO_MATCH"), "D_SEND")
+                self.assertNotIn("D_ORD_2", redir)
+                self.assertNotIn("D_TYPO_NOMATCH", redir)
+            finally:
+                conn.close()
+
+    def test_form15_and_form16_multiset_dedup(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tdir = Path(td)
+            base_db = str(tdir / "base.db")
+            data_js = str(tdir / "data.js")
+            member_db = str(tdir / "member_name_db.json")
+            pages_csv = str(tdir / "pages.csv")
+            Path(data_js).write_text(
+                'window.DIET_DATA = {"members": [{"id": "001", "name": "テスト 太郎", "house": "衆議院", "party": "立憲", "birthplace": "神奈川県"}]};\n',
+                encoding="utf-8",
+            )
+            Path(member_db).write_text(json.dumps({"members": []}, ensure_ascii=False), encoding="utf-8")
+            Path(pages_csv).write_text(
+                "pref_code,fiscal_year,category,status,target_url\n14,R7,政党の支部,published,https://example.com/list\n",
+                encoding="utf-8",
+            )
+
+            conn = sqlite3.connect(base_db)
+            try:
+                init_base_db_schema(conn)
+                init_core_schema(conn)
+                org_eid = register_or_get_entity(
+                    conn, entity_type="political_org", canonical_name="立憲民主党神奈川県総支部連合会", entity_key="立憲民主党神奈川県総支部連合会", pref_code="14"
+                )
+                conn.execute(
+                    "INSERT INTO base_reports(report_uid, fiscal_year, pref_code, jurisdiction_type, report_group_key, org_name_listed, org_entity_id, is_active, created_at, updated_at) "
+                    "VALUES (1, 'R7', '14', 'prefecture', 'test_f15_16', '立憲民主党神奈川県総支部連合会', ?, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                    (org_eid,),
+                )
+                conn.execute(
+                    "INSERT INTO pdf_files(file_id, report_uid, part_no, total_parts, file_path, file_hash, total_pages, source_pdf_url, registered_at) "
+                    "VALUES (1, 1, 1, 1, 'test_f15_16.pdf', 'h1', 3, 'https://example.com/test.pdf', '2026-01-01T00:00:00Z')"
+                )
+                conn.execute(
+                    "INSERT INTO page_jobs(job_id, file_id, page_no, form_no, status, updated_at) VALUES (1, 1, 1, 15, 'done', '2026-01-01T00:00:00Z'), (2, 1, 2, 16, 'done', '2026-01-01T00:00:00Z')"
+                )
+                conn.executemany(
+                    "INSERT INTO form_15_political_expenses(id, report_uid, file_id, job_id, page_no, row_index, item_category, sub_category, row_kind, purpose_raw, payee_name_raw, cleaned_name, amount, date_str, extracted_at) "
+                    "VALUES (?, 1, 1, 1, 1, ?, '寄附・交付金', '寄附・交付金', 'detail', '交付金', ?, ?, ?, ?, '2026-01-01T00:00:00Z')",
+                    [
+                        (1, 0, "立憲民主党神奈川県第18区総支部", "立憲民主党神奈川県第18区総支部", 750000, "R7.2.18"),
+                    ],
+                )
+                conn.executemany(
+                    "INSERT INTO form_16_grants_detail(id, report_uid, file_id, job_id, page_no, row_index, row_kind, expense_item_raw, recipient_name_raw, cleaned_name, amount, date_str, extracted_at) "
+                    "VALUES (?, 1, 1, 2, 2, ?, 'detail', '交付金', ?, ?, ?, ?, '2026-01-01T00:00:00Z')",
+                    [
+                        # Duplicate of form 15 (truncated OCR name) -> must be skipped
+                        (1, 0, "立憲民主党神奈川県第18区総", "立憲民主党神奈川県第18区総", 750000, "R7.2.18"),
+                        # Distinct grant only in form 16 -> must be kept
+                        (2, 1, "立憲民主党神奈川県第19区総支部", "立憲民主党神奈川県第19区総支部", 500000, "R7.3.10"),
+                    ],
+                )
+                conn.commit()
+                stats = build_core(
+                    conn,
+                    fiscal_years=("R7",),
+                    data_js_path=data_js,
+                    pages_csv_path=pages_csv,
+                    member_db_path=member_db,
+                    address_resolver=_StubAddrResolver(),
+                )
+                self.assertEqual(stats["form16_dedup_skipped"], 1)
+                rows = conn.execute(
+                    "SELECT form_no, payee_name, amount FROM core_expense_lines WHERE is_other_aggregate=0 ORDER BY form_no, amount DESC"
+                ).fetchall()
+                self.assertEqual(
+                    rows,
+                    [
+                        (15, "立憲民主党神奈川県第18区総支部", 750000),
+                        (16, "立憲民主党神奈川県第19区総支部", 500000),
+                    ],
+                )
+            finally:
+                conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

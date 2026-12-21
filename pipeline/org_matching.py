@@ -58,8 +58,9 @@ _JP_CHAR_CLS = r"\u3005\u3006\u3040-\u309f\u30a0-\u30ff\u31f0-\u31ff\u4e00-\u9ff
 _JP_OCR_SPACE_RE_1 = re.compile(rf"(?<=[{_JP_CHAR_CLS}0-9])[\s\u3000]+(?=[{_JP_CHAR_CLS}])")
 _JP_OCR_SPACE_RE_2 = re.compile(r"(?<=第)[\s\u3000]+(?=\d)")
 _OCR_PARTY_KAKU_RE = re.compile(
-    r"(自由民主|立憲民主|国民民主|日本共産|社会民主|公明|参政|日本保守|自民|社民)覚"
+    r"(自由民主|立憲民主|国民民主|日本共産|社会民主|公明|参政|日本保守|自民|社民|いのちの)覚"
 )
+_OCR_JIMIN_HEAD_RE = re.compile(r"^(?:由民主|目由民主)(?:党|覚)")
 _OCR_SENKYOKU_TYPO_RE = re.compile(r"選挙[又団]")
 _OCR_FU_TYPO_RE = re.compile(r"(京都|大阪)付")
 _OLD_KANJI_TRANS = str.maketrans({
@@ -253,6 +254,7 @@ def normalize_political_org_ocr_name(text: Optional[str]) -> str:
     s = s.replace("連合金", "連合会")
     s = s.replace("政覚", "政党")
     s = s.replace("共產党", "共産党")
+    s = _OCR_JIMIN_HEAD_RE.sub("自由民主党", s)
     s = _OCR_PARTY_KAKU_RE.sub(r"\1党", s)
     s = _OCR_SENKYOKU_TYPO_RE.sub("選挙区", s)
     s = _OCR_FU_TYPO_RE.sub(r"\1府", s)
@@ -281,6 +283,10 @@ def build_political_org_reconcile_key(text: Optional[str]) -> str:
     s = s.replace("総支部連合金", "総支部連合会")
     s = s.replace("支部連合金", "支部連合会")
     s = s.replace("支部連支部連合会", "支部連合会")
+    if s.endswith("総支部連合"):
+        s = f"{s}会"
+    elif s.endswith("支部連合"):
+        s = f"{s}会"
     return s
 
 

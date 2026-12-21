@@ -3,6 +3,7 @@
 
 from collections import defaultdict
 import csv
+from difflib import SequenceMatcher
 from functools import lru_cache
 import json
 import os
@@ -569,6 +570,158 @@ def reconcile_political_org_clusters(
                 exact_count += 1
                 corp_to_cp_count += 1
 
+    # (h) Safe date + amount + high-similarity reconciliation for still-unmerged counterparty political_org
+    date_amount_count = 0
+
+    def _resolve_cur(e_id: str) -> str:
+        cur = e_id
+        for _ in range(4):
+            nxt = merges.get(cur)
+            if not nxt or nxt[0] == cur:
+                break
+            cur = nxt[0]
+        return cur
+
+    def _norm_tx_date(raw_d: Any) -> str:
+        s_d = str(raw_d or "").strip()
+        if not s_d or len(s_d) < 6:
+            return ""
+        return s_d
+
+    rev_expense_by_recv_date_amt: Dict[Tuple[str, str, int], Set[str]] = defaultdict(set)
+    for sender_eid_r, recv_eid_r, dt_r, amt_r in conn.execute(
+        """
+        SELECT r.org_entity_id,
+               COALESCE(NULLIF(e.recipient_org_entity_id, ''), e.payee_entity_id),
+               e.transaction_date,
+               e.amount
+          FROM core_expense_lines e
+          JOIN core_reports r ON r.report_uid = e.report_uid
+         WHERE e.is_other_aggregate = 0
+           AND e.amount >= 50000
+           AND e.transaction_date IS NOT NULL
+           AND e.transaction_date != ''
+           AND e.recipient_type = '政治団体'
+        """
+    ).fetchall():
+        s_eid = str(sender_eid_r or "")
+        rc_eid = _resolve_cur(str(recv_eid_r or ""))
+        dt = _norm_tx_date(dt_r)
+        amt = int(amt_r or 0)
+        if s_eid in canonical_orgs and rc_eid in canonical_orgs and s_eid != rc_eid and dt and amt >= 50_000:
+            rev_expense_by_recv_date_amt[(rc_eid, dt, amt)].add(s_eid)
+
+    rev_income_by_sender_date_amt: Dict[Tuple[str, str, int], Set[str]] = defaultdict(set)
+    for recv_eid_r, donor_eid_r, dt_r, amt_r in conn.execute(
+        """
+        SELECT r.org_entity_id,
+               i.donor_entity_id,
+               i.transaction_date,
+               i.amount
+          FROM core_income_lines i
+          JOIN core_reports r ON r.report_uid = i.report_uid
+         WHERE i.is_other_aggregate = 0
+           AND i.amount >= 50000
+           AND i.transaction_date IS NOT NULL
+           AND i.transaction_date != ''
+           AND i.form_no IN (5, 7, 11)
+        """
+    ).fetchall():
+        rc_eid = str(recv_eid_r or "")
+        s_eid = _resolve_cur(str(donor_eid_r or ""))
+        dt = _norm_tx_date(dt_r)
+        amt = int(amt_r or 0)
+        if rc_eid in canonical_orgs and s_eid in canonical_orgs and rc_eid != s_eid and dt and amt >= 50_000:
+            rev_income_by_sender_date_amt[(s_eid, dt, amt)].add(rc_eid)
+
+    unmerged_pol_names: Dict[str, Tuple[str, str]] = {}
+    for eid_r, raw_nm_r, ep_r in pol_rows:
+        eid = str(eid_r)
+        if eid in canonical_orgs or eid in absorbed_eids or eid in merges:
+            continue
+        unmerged_pol_names[eid] = (str(raw_nm_r or ""), str(ep_r or "00").zfill(2))
+
+    if unmerged_pol_names:
+        cand_by_unmerged: Dict[str, Set[str]] = defaultdict(set)
+        for recv_eid_r, donor_eid_r, dt_r, amt_r in conn.execute(
+            """
+            SELECT r.org_entity_id, i.donor_entity_id, i.transaction_date, i.amount
+              FROM core_income_lines i
+              JOIN core_reports r ON r.report_uid = i.report_uid
+             WHERE i.is_other_aggregate = 0
+               AND i.amount >= 50000
+               AND i.transaction_date IS NOT NULL
+               AND i.transaction_date != ''
+               AND i.form_no IN (5, 7, 11)
+            """
+        ).fetchall():
+            d_eid = str(donor_eid_r or "")
+            if d_eid not in unmerged_pol_names:
+                continue
+            rc_eid = _resolve_cur(str(recv_eid_r or ""))
+            dt = _norm_tx_date(dt_r)
+            amt = int(amt_r or 0)
+            hits = rev_expense_by_recv_date_amt.get((rc_eid, dt, amt))
+            if hits:
+                cand_by_unmerged[d_eid].update(hits)
+
+        for sender_eid_r, recv_eid_r, dt_r, amt_r in conn.execute(
+            """
+            SELECT r.org_entity_id,
+                   COALESCE(NULLIF(e.recipient_org_entity_id, ''), e.payee_entity_id),
+                   e.transaction_date,
+                   e.amount
+              FROM core_expense_lines e
+              JOIN core_reports r ON r.report_uid = e.report_uid
+             WHERE e.is_other_aggregate = 0
+               AND e.amount >= 50000
+               AND e.transaction_date IS NOT NULL
+               AND e.transaction_date != ''
+               AND e.recipient_type = '政治団体'
+            """
+        ).fetchall():
+            rc_eid = str(recv_eid_r or "")
+            if rc_eid not in unmerged_pol_names:
+                continue
+            s_eid = _resolve_cur(str(sender_eid_r or ""))
+            dt = _norm_tx_date(dt_r)
+            amt = int(amt_r or 0)
+            hits = rev_income_by_sender_date_amt.get((s_eid, dt, amt))
+            if hits:
+                cand_by_unmerged[rc_eid].update(hits)
+
+        for eid, cands_h in cand_by_unmerged.items():
+            raw_nm, epcode = unmerged_pol_names[eid]
+            nk = _reconcile_key_cached(raw_nm)
+            if not nk or len(nk) < 3:
+                continue
+            e_ords = _extract_ordinal_numbers(nk)
+            e_pref_nm = _extract_pref47_name(nk)
+            compat_cands: List[str] = []
+            for ceid in cands_h:
+                if ceid == eid or ceid not in canonical_orgs:
+                    continue
+                cname, cpcode = canonical_orgs[ceid]
+                cnk = _reconcile_key_cached(cname)
+                if not cnk or len(cnk) < 3:
+                    continue
+                c_ords = _extract_ordinal_numbers(cnk)
+                if e_ords != c_ords:
+                    continue
+                c_pref_nm = _extract_pref47_name(cnk)
+                if e_pref_nm and c_pref_nm and e_pref_nm != c_pref_nm:
+                    continue
+                eff_cp = _PREF_NAME_TO_CODE.get(c_pref_nm, cpcode) if (cpcode in ("00", "") and c_pref_nm) else cpcode
+                if not e_pref_nm and epcode not in ("00", "") and eff_cp not in ("00", "") and epcode != eff_cp:
+                    continue
+                is_contain = len(nk) >= 6 and len(cnk) >= 6 and (nk in cnk or cnk in nk)
+                sim = SequenceMatcher(None, nk, cnk).ratio()
+                if is_contain or sim >= 0.72:
+                    compat_cands.append(ceid)
+            if len(compat_cands) == 1:
+                merges[eid] = (compat_cands[0], "pol_org_date_amount_reconcile")
+                date_amount_count += 1
+
     if merges:
         resolved_merges = {src: (_resolve_root(dst), rsn) for src, (dst, rsn) in merges.items() if src != _resolve_root(dst)}
         # Ensure all root entity_ids have an initial cluster row
@@ -642,7 +795,8 @@ def reconcile_political_org_clusters(
         "fuzzy_merged": fuzzy_count,
         "corp_to_core_pol_org_merged": corp_to_core_count,
         "corp_to_counterparty_pol_org_merged": corp_to_cp_count,
-        "total_merged": dedup_count + exact_count + fuzzy_count,
+        "date_amount_merged": date_amount_count,
+        "total_merged": dedup_count + exact_count + fuzzy_count + date_amount_count,
         "spaces_cleaned": len(space_clean_updates),
     }
 
@@ -1553,6 +1707,7 @@ def build_core(
         "counterparty_entities_allocated": 0,
         "synthetic_unknown_aggregates": 0,
         "impossible_detail_lines_skipped": 0,
+        "form16_dedup_skipped": 0,
     }
 
     try:
@@ -2582,12 +2737,18 @@ def build_core(
                         page_no=int(r14["page_no"]) if r14.get("page_no") is not None else -1,
                     )
 
+                f15_grant_slots: Dict[Tuple[str, int], List[Tuple[str, str]]] = defaultdict(list)
                 for r15 in f15_by_uid.get(uid, ()):
                     cat15 = normalize_expense_category("政治活動費", r15.get("item_category"))
                     sub15 = str(r15.get("sub_category") or cat15)
                     is_oth = r15.get("row_kind") == "other_aggregate"
                     raw_eid = str(r15.get("entity_id") or "").strip()
                     res_eid = resolve_entity_id_cached(raw_eid, alias_cache) if (raw_eid and not is_oth) else ""
+                    base_payee_15 = f"その他の{cat15}（明細記載基準未満）" if is_oth else str(r15.get("cleaned_name") or r15.get("payee_name_raw") or "")
+                    date_15 = "" if is_oth else str(r15.get("date_str") or r15.get("date_iso") or "").strip()
+                    amt_15 = int(r15["amount"])
+                    if not is_oth and cat15 == "寄附・交付金" and date_15 and amt_15 > 0:
+                        f15_grant_slots[(date_15, amt_15)].append((res_eid, _reconcile_key_cached(base_payee_15)))
                     _append_expense(
                         line_uid=keys.make_line_uid(uid, 15, int(r15["id"])),
                         file_id=int(r15["file_id"]) if r15.get("file_id") is not None else None,
@@ -2596,11 +2757,11 @@ def build_core(
                         cat=cat15,
                         sub_cat=sub15,
                         purpose=str(r15.get("purpose_raw") or f"その他の{cat15}"),
-                        base_payee=f"その他の{cat15}（明細記載基準未満）" if is_oth else str(r15.get("cleaned_name") or r15.get("payee_name_raw") or ""),
+                        base_payee=base_payee_15,
                         raw_addr="" if is_oth else str(r15.get("cleaned_address") or r15.get("address_raw") or "").strip(),
                         pref_in="" if is_oth else str(r15.get("prefecture") or "").strip(),
-                        date_in="" if is_oth else str(r15.get("date_str") or r15.get("date_iso") or "").strip(),
-                        amount=int(r15["amount"]),
+                        date_in=date_15,
+                        amount=amt_15,
                         is_other=is_oth,
                         raw_eid=res_eid,
                         page_no=int(r15["page_no"]) if r15.get("page_no") is not None else -1,
@@ -2609,6 +2770,32 @@ def build_core(
                 for r16 in f16_by_uid.get(uid, ()):
                     raw_eid = str(r16.get("entity_id") or "").strip()
                     res_eid = resolve_entity_id_cached(raw_eid, alias_cache) if raw_eid else ""
+                    base_payee_16 = str(r16.get("cleaned_name") or r16.get("recipient_name_raw") or "")
+                    date_16 = str(r16.get("date_str") or r16.get("date_iso") or "").strip()
+                    amt_16 = int(r16["amount"])
+                    if date_16 and amt_16 > 0:
+                        slots = f15_grant_slots.get((date_16, amt_16))
+                        if slots:
+                            nk16 = _reconcile_key_cached(base_payee_16)
+                            matched_idx: Optional[int] = None
+                            for s_idx, (eid15, nk15) in enumerate(slots):
+                                if res_eid and eid15 and res_eid == eid15:
+                                    matched_idx = s_idx
+                                    break
+                                if nk16 and nk15:
+                                    if nk16 == nk15:
+                                        matched_idx = s_idx
+                                        break
+                                    if len(nk16) >= 4 and len(nk15) >= 4 and (nk16 in nk15 or nk15 in nk16):
+                                        matched_idx = s_idx
+                                        break
+                                    if SequenceMatcher(None, nk16, nk15).ratio() >= 0.70:
+                                        matched_idx = s_idx
+                                        break
+                            if matched_idx is not None:
+                                slots.pop(matched_idx)
+                                stats["form16_dedup_skipped"] += 1
+                                continue
                     _append_expense(
                         line_uid=keys.make_line_uid(uid, 16, int(r16["id"])),
                         file_id=int(r16["file_id"]) if r16.get("file_id") is not None else None,
@@ -2617,11 +2804,11 @@ def build_core(
                         cat="寄附・交付金",
                         sub_cat=str(r16.get("expense_item_raw") or "交付金"),
                         purpose=str(r16.get("expense_item_raw") or "本部・支部交付金"),
-                        base_payee=str(r16.get("cleaned_name") or r16.get("recipient_name_raw") or ""),
+                        base_payee=base_payee_16,
                         raw_addr=str(r16.get("cleaned_address") or r16.get("office_address_raw") or "").strip(),
                         pref_in=str(r16.get("prefecture") or "").strip(),
-                        date_in=str(r16.get("date_str") or r16.get("date_iso") or "").strip(),
-                        amount=int(r16["amount"]),
+                        date_in=date_16,
+                        amount=amt_16,
                         is_other=False,
                         raw_eid=res_eid,
                         page_no=int(r16["page_no"]) if r16.get("page_no") is not None else -1,
