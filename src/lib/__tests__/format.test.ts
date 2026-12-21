@@ -8,9 +8,11 @@ import {
   getEdgeSize,
   getNodeTypeLabel,
   getNtaCorporateUrl,
+  getRowSourcePdfUrl,
   hasOwnReportPdf,
   hasSubmittedReport,
   isPartyHqNode,
+  isPoliticalOrgPeer,
   isSafeHttpUrl,
   isValidCorporateNumber,
   shouldShowRowSourcePdfLink,
@@ -186,5 +188,38 @@ describe('FundMesh formatting helpers', () => {
         source_pdf_name: 'same.pdf',
       })
     ).toBe(false);
+  });
+
+  it('resolves political org peers and counterparty PDF URLs for reconciled rows', () => {
+    expect(isPoliticalOrgPeer({ node_type: 'party' })).toBe(true);
+    expect(isPoliticalOrgPeer({ node_type: 'organization' })).toBe(true);
+    expect(isPoliticalOrgPeer({ node_type: 'corp', org_category: '政治団体' })).toBe(true);
+    expect(isPoliticalOrgPeer({ node_type: 'corp', org_category: '法人その他の団体' })).toBe(false);
+    expect(isPoliticalOrgPeer({ node_type: 'individual' })).toBe(false);
+
+    const org = { has_report: 1, source_pdf_url: 'https://example.com/self.pdf', source_pdf_name: 'self.pdf' };
+    expect(
+      getRowSourcePdfUrl(org, {
+        source_pdf_url: 'https://example.com/self.pdf',
+        source_pdf_name: 'self.pdf',
+        reconcile_status: 'both_matched',
+        counterparty_pdf_url: 'https://example.com/cp.pdf',
+      })
+    ).toBe('https://example.com/cp.pdf');
+    expect(
+      getRowSourcePdfUrl(org, {
+        source_pdf_url: 'https://example.com/self.pdf',
+        source_pdf_name: 'self.pdf',
+        reconcile_status: 'self_only',
+      })
+    ).toBeNull();
+    expect(
+      getRowSourcePdfUrl(org, {
+        source_pdf_url: 'https://example.com/cp.pdf',
+        source_pdf_name: 'cp.pdf',
+        reconcile_status: 'counterparty_only',
+        counterparty_pdf_url: 'https://example.com/cp.pdf',
+      })
+    ).toBe('https://example.com/cp.pdf');
   });
 });

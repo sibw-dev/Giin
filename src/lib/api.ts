@@ -662,19 +662,77 @@ export function partitionDetailEdges(
   let outgoing: GraphEdgeRow[];
 
   if (selectedNode.node_type === 'organization' || selectedNode.node_type === 'party') {
+    const mergeDirection = (
+      selfEdges: GraphEdgeRow[],
+      cpEdges: GraphEdgeRow[],
+      getPeerId: (e: GraphEdgeRow) => string
+    ): GraphEdgeRow[] => {
+      const cpByPeer = new Map<string, { amount: number; pdfUrl: string; rep: GraphEdgeRow }>();
+      for (const e of cpEdges) {
+        const pid = getPeerId(e);
+        const cur = cpByPeer.get(pid);
+        if (!cur) {
+          cpByPeer.set(pid, {
+            amount: Number(e.amount || 0),
+            pdfUrl: (e.source_pdf_url || '').trim(),
+            rep: e,
+          });
+        } else {
+          cur.amount += Number(e.amount || 0);
+          if (!cur.pdfUrl && e.source_pdf_url) {
+            cur.pdfUrl = e.source_pdf_url.trim();
+          }
+        }
+      }
+
+      const selfSumByPeer = new Map<string, number>();
+      for (const e of selfEdges) {
+        const pid = getPeerId(e);
+        selfSumByPeer.set(pid, (selfSumByPeer.get(pid) || 0) + Number(e.amount || 0));
+      }
+
+      const result: GraphEdgeRow[] = [];
+      const handledPeers = new Set<string>();
+      for (const e of selfEdges) {
+        const pid = getPeerId(e);
+        const cp = cpByPeer.get(pid);
+        if (cp) {
+          const selfTotal = selfSumByPeer.get(pid) || 0;
+          result.push({
+            ...e,
+            reconcile_status: selfTotal === cp.amount ? 'both_matched' : 'both_mismatch',
+            counterparty_amount: cp.amount,
+            counterparty_pdf_url: cp.pdfUrl || undefined,
+          });
+          handledPeers.add(pid);
+        } else {
+          result.push({
+            ...e,
+            reconcile_status: 'self_only',
+          });
+        }
+      }
+      for (const e of cpEdges) {
+        const pid = getPeerId(e);
+        if (!handledPeers.has(pid)) {
+          result.push({
+            ...e,
+            reconcile_status: 'counterparty_only',
+            counterparty_amount: cpByPeer.get(pid)?.amount,
+            counterparty_pdf_url: (e.source_pdf_url || '').trim() || undefined,
+          });
+        }
+      }
+      return result;
+    };
+
     const primaryIn = rawIncoming.filter((e) => e.edge_type === 'income');
-    const coveredSources = new Set(primaryIn.map((e) => e.source_id));
-    incoming = [
-      ...primaryIn,
-      ...rawIncoming.filter((e) => e.edge_type === 'expense' && !coveredSources.has(e.source_id)),
-    ];
+    const cpIn = rawIncoming.filter((e) => e.edge_type === 'expense');
+    incoming = mergeDirection(primaryIn, cpIn, (e) => e.source_id);
 
     const primaryOut = rawOutgoing.filter((e) => e.edge_type === 'expense');
-    const coveredTargets = new Set(primaryOut.map((e) => e.target_id));
-    outgoing = [
-      ...primaryOut,
-      ...rawOutgoing.filter((e) => e.edge_type === 'income' && !coveredTargets.has(e.target_id)),
-    ];
+    const cpOut = rawOutgoing.filter((e) => e.edge_type === 'income');
+    outgoing = mergeDirection(primaryOut, cpOut, (e) => e.target_id);
   } else {
     incoming = rawIncoming;
     outgoing = rawOutgoing;

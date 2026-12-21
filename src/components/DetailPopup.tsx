@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, ArrowDownLeft, ArrowUpRight, ArrowLeft, ArrowRight, Crosshair, FileText, ExternalLink, Flag, Trash2, Check, AlertTriangle, Building2, Search } from 'lucide-react';
+import { X, ArrowDownLeft, ArrowUpRight, ArrowLeft, ArrowRight, Crosshair, FileText, ExternalLink, Flag, Trash2, Check, CheckCheck, CircleDot, AlertTriangle, Building2, Search } from 'lucide-react';
 import type { FeedbackIssueType, GraphEdgeRow, GraphNodeRow, OcrFeedbackItem, OrgCategoryBreakdown } from '../types/graph';
 import {
   aggregateCounterpartyFlows,
@@ -12,7 +12,7 @@ import {
   partitionDetailEdges,
   updateOcrFeedbackStatus,
 } from '../lib/api';
-import { formatNodeSubline, formatYen, formatYenCompact, getEdgeTypeLabel, getNodeTypeLabel, getNtaCorporateUrl, getPartyFormalName, hasOwnReportPdf, hasSubmittedReport, isPartyHqNode, isSafeHttpUrl, shouldShowRowSourcePdfLink } from '../lib/format';
+import { formatNodeSubline, formatYen, formatYenCompact, getEdgeTypeLabel, getNodeTypeLabel, getNtaCorporateUrl, getPartyFormalName, getRowSourcePdfUrl, hasOwnReportPdf, hasSubmittedReport, isPartyHqNode, isPoliticalOrgPeer, isSafeHttpUrl } from '../lib/format';
 
 interface DetailPopupProps {
   selectedNode: GraphNodeRow | null;
@@ -699,7 +699,8 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
                 <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
                   {filteredIncoming.slice(0, incomingLimit).map((e) => {
                     const peer = getNodeById(e.source_id);
-                    const showPdfLink = shouldShowRowSourcePdfLink(selectedNode, e);
+                    const rowPdfUrl = getRowSourcePdfUrl(selectedNode, e);
+                    const showReconcile = isOrgNode && isPoliticalOrgPeer(peer) && e.reconcile_status;
                     return (
                       <div
                         key={e.edge_id}
@@ -714,16 +715,44 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
                           className="min-w-0 flex-1 text-left px-2 py-1.5 flex items-center justify-between gap-2 cursor-pointer"
                         >
                           <div className="min-w-0 flex-1">
-                            <div className="truncate">{peer ? peer.label : e.source_id}</div>
-                            {e.category && (
-                              <div className="text-[10px] opacity-65 truncate">{e.category}</div>
+                            <div className="flex items-center gap-1 min-w-0">
+                              {showReconcile && e.reconcile_status === 'both_matched' && (
+                                <span className="shrink-0 inline-flex" title="双方一致（両団体の収支報告書で金額一致）">
+                                  <CheckCheck className="w-3.5 h-3.5 text-emerald-400" />
+                                </span>
+                              )}
+                              {showReconcile && e.reconcile_status === 'both_mismatch' && (
+                                <span
+                                  className="shrink-0 inline-flex"
+                                  title={`双方記載あり・金額差異（相手側記載: ${formatYen(e.counterparty_amount)}）`}
+                                >
+                                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                                </span>
+                              )}
+                              {showReconcile && (e.reconcile_status === 'self_only' || e.reconcile_status === 'counterparty_only') && (
+                                <span
+                                  className="shrink-0 inline-flex"
+                                  title={e.reconcile_status === 'self_only' ? '片側のみ記載（自団体のみ）' : '片側のみ記載（相手団体のみ）'}
+                                >
+                                  <CircleDot className="w-3.5 h-3.5 text-slate-400" />
+                                </span>
+                              )}
+                              <span className="truncate">{peer ? peer.label : e.source_id}</span>
+                            </div>
+                            {(e.category || (showReconcile && e.reconcile_status === 'both_mismatch' && e.counterparty_amount != null)) && (
+                              <div className="text-[10px] opacity-75 truncate flex items-center gap-1.5">
+                                {e.category && <span className="opacity-85">{e.category}</span>}
+                                {showReconcile && e.reconcile_status === 'both_mismatch' && e.counterparty_amount != null && (
+                                  <span className="text-amber-400 font-medium">相手側記載: {formatYen(e.counterparty_amount)}</span>
+                                )}
+                              </div>
                             )}
                           </div>
                           <span className="font-mono text-[11px] shrink-0">{formatYen(e.amount)}</span>
                         </button>
-                        {showPdfLink && (
+                        {rowPdfUrl && (
                           <a
-                            href={e.source_pdf_url}
+                            href={rowPdfUrl}
                             target="_blank"
                             rel="noopener noreferrer"
                             aria-label="出典PDFを開く"
@@ -937,7 +966,8 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
                 <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
                   {filteredOutgoing.slice(0, outgoingLimit).map((e) => {
                     const peer = getNodeById(e.target_id);
-                    const showPdfLink = shouldShowRowSourcePdfLink(selectedNode, e);
+                    const rowPdfUrl = getRowSourcePdfUrl(selectedNode, e);
+                    const showReconcile = isOrgNode && isPoliticalOrgPeer(peer) && e.reconcile_status;
                     return (
                       <div
                         key={e.edge_id}
@@ -952,16 +982,44 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
                           className="min-w-0 flex-1 text-left px-2 py-1.5 flex items-center justify-between gap-2 cursor-pointer"
                         >
                           <div className="min-w-0 flex-1">
-                            <div className="truncate">{peer ? peer.label : e.target_id}</div>
-                            {e.category && (
-                              <div className="text-[10px] opacity-65 truncate">{e.category}</div>
+                            <div className="flex items-center gap-1 min-w-0">
+                              {showReconcile && e.reconcile_status === 'both_matched' && (
+                                <span className="shrink-0 inline-flex" title="双方一致（両団体の収支報告書で金額一致）">
+                                  <CheckCheck className="w-3.5 h-3.5 text-emerald-400" />
+                                </span>
+                              )}
+                              {showReconcile && e.reconcile_status === 'both_mismatch' && (
+                                <span
+                                  className="shrink-0 inline-flex"
+                                  title={`双方記載あり・金額差異（相手側記載: ${formatYen(e.counterparty_amount)}）`}
+                                >
+                                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                                </span>
+                              )}
+                              {showReconcile && (e.reconcile_status === 'self_only' || e.reconcile_status === 'counterparty_only') && (
+                                <span
+                                  className="shrink-0 inline-flex"
+                                  title={e.reconcile_status === 'self_only' ? '片側のみ記載（自団体のみ）' : '片側のみ記載（相手団体のみ）'}
+                                >
+                                  <CircleDot className="w-3.5 h-3.5 text-slate-400" />
+                                </span>
+                              )}
+                              <span className="truncate">{peer ? peer.label : e.target_id}</span>
+                            </div>
+                            {(e.category || (showReconcile && e.reconcile_status === 'both_mismatch' && e.counterparty_amount != null)) && (
+                              <div className="text-[10px] opacity-75 truncate flex items-center gap-1.5">
+                                {e.category && <span className="opacity-85">{e.category}</span>}
+                                {showReconcile && e.reconcile_status === 'both_mismatch' && e.counterparty_amount != null && (
+                                  <span className="text-amber-400 font-medium">相手側記載: {formatYen(e.counterparty_amount)}</span>
+                                )}
+                              </div>
                             )}
                           </div>
                           <span className="font-mono text-[11px] shrink-0">{formatYen(e.amount)}</span>
                         </button>
-                        {showPdfLink && (
+                        {rowPdfUrl && (
                           <a
-                            href={e.source_pdf_url}
+                            href={rowPdfUrl}
                             target="_blank"
                             rel="noopener noreferrer"
                             aria-label="出典PDFを開く"

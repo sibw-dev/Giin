@@ -51,6 +51,8 @@ export interface GraphNodeRow {
   incumbency_status?: 'incumbent' | 'candidate' | 'unknown' | '';
 }
 
+export type ReconcileStatus = 'both_matched' | 'both_mismatch' | 'self_only' | 'counterparty_only';
+
 export interface GraphEdgeRow {
   fiscal_year: string;
   edge_id: string;
@@ -64,6 +66,9 @@ export interface GraphEdgeRow {
   source_pdf_name: string;
   source_pdf_url: string;
   report_uid?: number;
+  reconcile_status?: ReconcileStatus;
+  counterparty_amount?: number;
+  counterparty_pdf_url?: string;
 }
 
 export interface WorldBounds {

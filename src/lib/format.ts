@@ -189,6 +189,18 @@ export function hasOwnReportPdf(
   return Boolean(node && Number(node.has_report) === 1);
 }
 
+/** 相手ノードが政治団体・政党かどうか判定する（突合アイコン表示対象）。 */
+export function isPoliticalOrgPeer(
+  node: (Pick<GraphNodeRow, 'node_type'> & Partial<Pick<GraphNodeRow, 'org_category'>>) | null | undefined
+): boolean {
+  if (!node) return false;
+  return (
+    node.node_type === 'party' ||
+    node.node_type === 'organization' ||
+    (node.node_type === 'corp' && node.org_category === '政治団体')
+  );
+}
+
 /**
  * 主な収入元・主な支出先の各行に出典PDFリンクを表示すべきか判定する。
  * - 自身の報告書を持たないノード（法人・個人・政治家・未提出団体等）: 有効なURLがあれば全行表示
@@ -211,4 +223,27 @@ export function shouldShowRowSourcePdfLink(
     return (edge.source_pdf_name || '').trim() !== nodeName;
   }
   return true;
+}
+
+/**
+ * 行右端の「□の中に↗」で開くべき出典 PDF URL を返す。
+ * - 双方記載 / 相手側のみ記載で counterparty_pdf_url が有効な場合: 相手団体 PDF URL
+ * - それ以外: shouldShowRowSourcePdfLink() が true なら edge.source_pdf_url
+ */
+export function getRowSourcePdfUrl(
+  node: Pick<GraphNodeRow, 'has_report' | 'source_pdf_url' | 'source_pdf_name'>,
+  edge: Pick<GraphEdgeRow, 'source_pdf_url' | 'source_pdf_name' | 'reconcile_status' | 'counterparty_pdf_url'>
+): string | null {
+  if (
+    (edge.reconcile_status === 'both_matched' ||
+      edge.reconcile_status === 'both_mismatch' ||
+      edge.reconcile_status === 'counterparty_only') &&
+    isSafeHttpUrl(edge.counterparty_pdf_url)
+  ) {
+    return edge.counterparty_pdf_url.trim();
+  }
+  if (shouldShowRowSourcePdfLink(node, edge)) {
+    return edge.source_pdf_url.trim();
+  }
+  return null;
 }
