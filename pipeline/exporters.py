@@ -255,6 +255,8 @@ def populate_public_quality_org_coverage(
             is_fund = int(r["is_fund_management_org"] or 0) == 1
             is_diet = int(r["is_diet_member_related_org"] or 0) == 1
             st = str(r["status"] or "undigitized")
+            if st == "non_report":
+                continue
             uid = int(r["report_uid"]) if r["report_uid"] is not None else None
 
             if st == "digitized":
@@ -353,6 +355,8 @@ def export_public_db(core_db_path: str, out_db_path: str) -> Dict[str, Any]:
 
         counts["pdf_coverage"] = populate_public_pdf_coverage(dst, core_db_path)
         counts["quality_org_coverage"] = populate_public_quality_org_coverage(dst, core_db_path)
+        from .dining_venues import populate_public_dining_venues
+        counts["dining_venues"] = populate_public_dining_venues(dst, core_db_path)
         dst.executescript(PUBLIC_DB_INDEXES_DDL)
     finally:
         dst.close()
