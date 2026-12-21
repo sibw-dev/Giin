@@ -1494,8 +1494,10 @@ class D1DiffLedgerTest(unittest.TestCase):
 class LocalFeedbackAndSafetyTest(unittest.TestCase):
     def test_0001_init_preserves_ocr_feedback_and_csv_follows_two_row_null_spec(self):
         import csv
-        init_sql = open(os.path.join(_BASE_DIR, 'migrations', '0001_init.sql'), encoding='utf-8').read()
-        fb_sql = open(os.path.join(_BASE_DIR, 'migrations', '0002_local_feedback.sql'), encoding='utf-8').read()
+        with open(os.path.join(_BASE_DIR, 'migrations', '0001_init.sql'), encoding='utf-8') as f:
+            init_sql = f.read()
+        with open(os.path.join(_BASE_DIR, 'migrations', '0002_local_feedback.sql'), encoding='utf-8') as f:
+            fb_sql = f.read()
 
         conn = sqlite3.connect(':memory:')
         try:
@@ -2253,8 +2255,10 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
                 f.write(b'y' * 512)
 
             conn = sqlite3.connect(active_db)
-            init_sql = open(os.path.join(_BASE_DIR, 'migrations', '0001_init.sql'), encoding='utf-8').read()
-            fb_sql = open(os.path.join(_BASE_DIR, 'migrations', '0002_local_feedback.sql'), encoding='utf-8').read()
+            with open(os.path.join(_BASE_DIR, 'migrations', '0001_init.sql'), encoding='utf-8') as f:
+                init_sql = f.read()
+            with open(os.path.join(_BASE_DIR, 'migrations', '0002_local_feedback.sql'), encoding='utf-8') as f:
+                fb_sql = f.read()
             conn.executescript(init_sql)
             conn.executescript(fb_sql)
             conn.execute(
@@ -2264,11 +2268,20 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
             conn.commit()
             conn.close()
 
-            # Prune must delete only stale files and preserve active.sqlite
+            meta_db = os.path.join(d1_dir, 'metadata.sqlite')
+            meta_wal = os.path.join(d1_dir, 'metadata.sqlite-wal')
+            with open(meta_db, 'wb') as f:
+                f.write(b'm' * 256)
+            with open(meta_wal, 'wb') as f:
+                f.write(b'w' * 128)
+
+            # Prune must delete only stale files and preserve active.sqlite and metadata.sqlite*
             prune_res = seed_d1.prune_stale_local_sqlite_files(base_dir=tmp)
             self.assertEqual(prune_res['active'], 'active.sqlite')
             self.assertEqual(sorted(prune_res['removed']), ['stale_old.sqlite', 'stale_old.sqlite-wal'])
             self.assertTrue(os.path.isfile(active_db))
+            self.assertTrue(os.path.isfile(meta_db))
+            self.assertTrue(os.path.isfile(meta_wal))
             self.assertFalse(os.path.exists(stale_db))
 
             # Build initial ledger snapshot & apply a diff batch directly without wrangler
@@ -2310,6 +2323,93 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
                 self.assertEqual(l_chk.execute("SELECT row_hash FROM ledger_years WHERE fiscal_year='R7'").fetchone(), ('abc123',))
             finally:
                 l_chk.close()
+
+            # Failing SQL batch must roll back active.sqlite AND leave d1_ledger untouched
+            bad_sql = os.path.join(tmp, 'seed_0002.sql')
+            with open(bad_sql, 'w', encoding='utf-8') as f:
+                f.write(
+                    "INSERT OR REPLACE INTO meta_years "
+                    "(fiscal_year, label, org_count, node_count, edge_count, total_income, total_expense) "
+                    "VALUES ('R8', '令和8年', 1, 1, 0, 999, 1);\n"
+                    "INSERT INTO nonexistent_table_rollback_check VALUES (1);\n"
+                )
+            bad_deltas = {
+                'seed_0002.sql': {
+                    'upsert_metas': [('R8', 'badhash')],
+                    'delete_years': [],
+                    'upsert_search': [],
+                    'delete_search': [],
+                    'upsert_bundles': [],
+                    'delete_bundles': [],
+                }
+            }
+            with self.assertRaises(sqlite3.Error):
+                seed_d1._run_fast_local_diff_sqlite(
+                    [bad_sql], bad_deltas, ledger_path, base_dir=tmp
+                )
+
+            c_rb = sqlite3.connect(active_db)
+            try:
+                self.assertIsNone(c_rb.execute("SELECT 1 FROM meta_years WHERE fiscal_year='R8'").fetchone())
+            finally:
+                c_rb.close()
+
+            l_rb = sqlite3.connect(ledger_path)
+            try:
+                self.assertIsNone(l_rb.execute("SELECT 1 FROM ledger_years WHERE fiscal_year='R8'").fetchone())
+            finally:
+                l_rb.close()
+
+    def test_verify_public_assets_rejects_individual_label_leak_in_snapshot(self):
+        with tempfile.TemporaryDirectory() as stage_dir:
+            metas = [{
+                'fiscal_year': 'R7',
+                'label': '令和7年',
+                'org_count': 0,
+                'node_count': 1,
+                'edge_count': 0,
+                'total_income': 0,
+                'total_expense': 0,
+            }]
+            leaked_nodes = [{
+                'fiscal_year': 'R7',
+                'node_id': 'P000000000999',
+                'node_type': 'individual',
+                'label': '漏洩 太郎',
+                'party_name': '',
+                'color': '#94A3B8',
+                'x': 0.0,
+                'y': 0.0,
+                'size': 4.0,
+                'total_in': 0,
+                'total_out': 10000,
+                'total_volume': 10000,
+                'lod_tier': 2,
+                'org_category': '個人',
+                'is_fund_management_org': 0,
+                'is_diet_member_related_org': 0,
+                'law_clause': '',
+                'prefecture': '東京都',
+                'occupation': '会社員',
+                'diet_member_id': '',
+                'house': '',
+                'source_pdf_name': '',
+                'source_pdf_url': '',
+                'report_uid': 0,
+                'has_report': 0,
+                'is_party_hq': 0,
+                'incumbency_status': '',
+            }]
+            export_from_giin.write_static_snapshots(
+                metas,
+                leaked_nodes,
+                [],
+                static_dir=stage_dir,
+                target='public',
+                anonymize_individuals=False,
+            )
+            with self.assertRaises((AssertionError, RuntimeError, ValueError, SystemExit)):
+                verify_public_assets.verify_public_assets_dir(stage_dir)
 
 
 if __name__ == '__main__':

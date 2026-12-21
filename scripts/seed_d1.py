@@ -262,7 +262,11 @@ def _run_fast_local_diff_sqlite(
             with open(bf, 'r', encoding='utf-8') as f:
                 sql = f.read()
             if sql.strip():
-                conn.executescript('BEGIN;\n' + sql + '\nCOMMIT;')
+                try:
+                    conn.executescript('BEGIN;\n' + sql + '\nCOMMIT;')
+                except sqlite3.Error:
+                    conn.rollback()
+                    raise
             if eff_ledger_path and batch_deltas:
                 bf_name = os.path.basename(bf)
                 if bf_name in batch_deltas and os.path.exists(eff_ledger_path):
@@ -312,7 +316,11 @@ def _run_fast_local_sqlite(
             with open(bf, 'r', encoding='utf-8') as f:
                 sql = f.read()
             if sql.strip():
-                conn.executescript('BEGIN;\n' + sql + '\nCOMMIT;')
+                try:
+                    conn.executescript('BEGIN;\n' + sql + '\nCOMMIT;')
+                except sqlite3.Error:
+                    conn.rollback()
+                    raise
             if idx % 20 == 0 or idx == total:
                 pct = idx * 100.0 / total
                 print(f'  [LOCAL][FAST] {idx}/{total} ({pct:.1f}%) ({time.time() - t0:.1f}s)')
