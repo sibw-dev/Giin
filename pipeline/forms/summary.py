@@ -731,6 +731,8 @@ def parse_son2_summary_structured(
 
     out["confidence"] = float(min(confs)) if confs else None
     out["raw_text"] = "\n".join(raw_lines) if raw_lines else (fallback_text.strip() or None)
+    if cands_by_col:
+        out["_cands_by_col"] = cands_by_col
     if multi_zero_flags:
         out["_multi_zero_flags"] = multi_zero_flags
     return out
@@ -971,10 +973,13 @@ _SON13_KEY_MAP: Tuple[Tuple[str, str], ...] = (
     ("水費", "exp_utility"),
     ("備品・消耗品費", "exp_supplies"),
     ("備品消耗品費", "exp_supplies"),
+    ("備晶消耗品費", "exp_supplies"),
+    ("備品。消耗品費", "exp_supplies"),
     ("(3)品費", "exp_supplies"),
     ("政治活動費", "political_expense_total"),
     ("事務所費", "exp_office"),
     ("組織活動費", "exp_org_activity"),
+    ("組繊活動費", "exp_org_activity"),
     ("選挙関係費", "exp_election"),
     ("挙関係費", "exp_election"),
     ("機関紙誌の発行その他の事業費", "exp_business_total"),
@@ -1014,43 +1019,130 @@ def parse_son13_expense_summary_structured(
             if v is not None and int(v) not in b:
                 b.append(int(v))
 
+    def _norm_dot_thousands(cell: str) -> str:
+        s_c = unicodedata.normalize("NFKC", cell or "").strip()
+        if not s_c:
+            return s_c
+        return re.sub(
+            r"(?<!\d)(\d{1,3}(?:[,\.]\s*\d{3})+)(?!\d)",
+            lambda m: re.sub(r"\s+", "", m.group(1)).replace(".", ","),
+            s_c,
+        )
+
+    def _split_son13_label_and_value_cells(raw_line: str) -> Tuple[str, List[str]]:
+        norm_ln = unicodedata.normalize("NFKC", raw_line or "").strip()
+        if not norm_ln:
+            return ("", [])
+        parts = [p.strip() for p in re.split(r"[|｜]", norm_ln) if p.strip()]
+        lbl_parts: List[str] = []
+        val_parts: List[str] = []
+        in_vals = False
+        for idx_p, pt in enumerate(parts):
+            if not in_vals:
+                pt_norm = _norm_dot_thousands(pt)
+                pt_comp = re.sub(r"\s+", "", pt_norm)
+                has_kanji_or_kana = bool(re.search(r"[\u3040-\u9fff]", pt_comp))
+                is_amt_cell = (
+                    idx_p >= 1
+                    and not has_kanji_or_kana
+                    and (
+                        bool(re.search(r"\d{1,3}(?:,\d{3})+", pt_comp))
+                        or bool(re.fullmatch(r"\d{2,}", pt_comp))
+                        or bool(re.fullmatch(r"[0〇○゜\u309a°]", pt_comp))
+                        or bool(re.fullmatch(r"\d+", pt_comp) and idx_p >= 2)
+                    )
+                )
+                if is_amt_cell:
+                    in_vals = True
+                    val_parts.append(pt_norm)
+                else:
+                    lbl_parts.append(pt_comp)
+            else:
+                val_parts.append(_norm_dot_thousands(pt))
+        return ("".join(lbl_parts), val_parts)
+
+    def _extract_after_kei_cells(raw_line: str) -> List[str]:
+        norm_ln = unicodedata.normalize("NFKC", raw_line or "").strip()
+        parts = [p.strip() for p in re.split(r"[|｜]", norm_ln) if p.strip()]
+        for idx_p, pt in enumerate(parts):
+            pt_comp = re.sub(r"\s+", "", pt)
+            if "計" in pt_comp or "言" in pt_comp:
+                return [_norm_dot_thousands(x) for x in parts[idx_p + 1 :]]
+        return [_norm_dot_thousands(x) for x in parts[1:]]
+
+    def _is_son13_grandtotal_row(lbl_joined: str, raw_line: str = "") -> bool:
+        lc = re.sub(r"[\s|｜]+", "", unicodedata.normalize("NFKC", lbl_joined or ""))
+        if not lc:
+            return False
+        if any(k in lc for k in ("この頁", "頁の小", "小計")):
+            return False
+        if "合計" in lc or "合言" in lc or "支出総額" in lc:
+            return True
+        if re.fullmatch(r"[ハ△合口ロ人]{1,3}計", lc):
+            return True
+        if raw_line:
+            rn = unicodedata.normalize("NFKC", raw_line.strip())
+            if re.match(r"^[ハ△合口ロ人\s]{1,5}[|｜]\s*計(?:\s*[|｜]|$)", rn):
+                return True
+        return False
+
     util_idx: Optional[int] = None
+    row_lbl_joined: List[str] = []
     for idx_r, rec in enumerate(rows):
         if rec.get("confidence") is not None:
             confs.append(float(rec["confidence"]))
         if rec.get("raw_text"):
             raw_lines.append(str(rec["raw_text"]))
         lbl_comp = re.sub(r"\s+", "", unicodedata.normalize("NFKC", rec.get("item_name") or ""))
-        cands = list(rec.get("amount_candidates") or [])
         cand_src13 = rec.get("cleaned_raw_text") or rec.get("raw_text")
+        lbl_joined, val_cells_13 = _split_son13_label_and_value_cells(str(cand_src13 or ""))
+        row_lbl_joined.append(lbl_joined)
+        cands = list(rec.get("amount_candidates") or [])
         if cand_src13:
-            for cv in extract_row_amount_candidates(str(cand_src13).split(" | ")[1:], allow_zero=True):
+            for cv in extract_row_amount_candidates([_norm_dot_thousands(x) for x in str(cand_src13).split(" | ")[1:]], allow_zero=True):
                 if cv not in cands:
                     cands.append(cv)
+            if val_cells_13:
+                for cv in extract_row_amount_candidates(val_cells_13, allow_zero=True):
+                    if cv not in cands:
+                        cands.insert(0, cv) if cv not in (rec.get("amount_candidates") or []) else None
         amt = int(cands[0]) if cands else None
         if amt is None and re.search(r"[|｜]\s*[〇○゜\u309a°]\s*$", unicodedata.normalize("NFKC", rec.get("raw_text") or "")):
             amt = 0
             cands.insert(0, 0)
-        for pat, col in _SON13_KEY_MAP:
-            if pat not in lbl_comp:
-                continue
-            # Do not let section header rows shared with sub-item labels lock 経常経費/政治活動費 totals
-            if pat == "経常経費":
-                if any(k in lbl_comp for k in ("人件費", "光熱水費", "水費", "備品", "事務所費", "事務費")):
+        lbl_candidates = (lbl_comp, lbl_joined) if (lbl_joined and lbl_joined != lbl_comp) else (lbl_comp,)
+        matched_row = False
+        for lbl_try in lbl_candidates:
+            if matched_row:
+                break
+            for pat, col in _SON13_KEY_MAP:
+                if pat not in lbl_try:
                     continue
-                if any(k in lbl_comp for k in ("(1)", "(I)", "1)")):
-                    col = "exp_personnel"
-            if pat == "政治活動費":
-                if any(k in lbl_comp for k in ("組織活動費", "選挙関係費", "機関紙誌", "宣伝", "パーティー", "調査研究費", "寄附", "その他の経費")):
-                    continue
-                if any(k in lbl_comp for k in ("(1)", "(I)", "1)")):
-                    col = "exp_org_activity"
-            if col == "exp_utility":
-                util_idx = idx_r
-            _add13(col, cands)
-            if out[col] is None and amt is not None:
-                out[col] = amt
-            break
+                # Do not let section header rows shared with sub-item labels lock 経常経費/政治活動費 totals
+                if pat == "経常経費":
+                    if any(k in lbl_try for k in ("人件費", "光熱水費", "水費", "備品", "備晶", "事務所費", "事務費")):
+                        continue
+                    if any(k in lbl_try for k in ("(1)", "(I)", "1)")):
+                        col = "exp_personnel"
+                if pat == "政治活動費":
+                    if any(k in lbl_try for k in ("組織活動費", "組繊活動費", "選挙関係費", "機関紙誌", "宣伝", "パーティー", "調査研究費", "寄附", "その他の経費")):
+                        continue
+                    if any(k in lbl_try for k in ("(1)", "(I)", "1)")):
+                        col = "exp_org_activity"
+                if col == "exp_utility":
+                    util_idx = idx_r
+                _add13(col, cands)
+                if out[col] is None and amt is not None:
+                    out[col] = amt
+                matched_row = True
+                break
+        if not matched_row and _is_son13_grandtotal_row(lbl_joined, str(cand_src13 or "")):
+            gt_cells = _extract_after_kei_cells(str(cand_src13 or ""))
+            gt_cands = extract_row_amount_candidates(gt_cells, allow_zero=True) if gt_cells else cands
+            if gt_cands:
+                _add13("expense_grand_total", gt_cands)
+                if out["expense_grand_total"] is None:
+                    out["expense_grand_total"] = int(gt_cands[0])
 
     # Positional fallback for (1) 人件費 right before (2) 光熱水費
     if util_idx is not None and util_idx - 1 >= 0:
@@ -1064,7 +1156,9 @@ def parse_son13_expense_summary_structured(
     pol_start_idx: Optional[int] = None
     for idx_r, rec in enumerate(rows):
         lbl_r = re.sub(r"\s+", "", unicodedata.normalize("NFKC", rec.get("item_name") or ""))
-        if any(k in lbl_r for k in ("政治活動費", "組織活動費", "選挙関係費", "挙関係費", "その他の事業費", "機関紙誌の発行", "調査研究費", "寄附・交付金", "寄附交付金", "その他の経費")):
+        lbl_jr = row_lbl_joined[idx_r] if idx_r < len(row_lbl_joined) else ""
+        lbl_chk = f"{lbl_r} {lbl_jr}"
+        if any(k in lbl_chk for k in ("政治活動費", "組織活動費", "組繊活動費", "選挙関係費", "挙関係費", "その他の事業費", "機関紙誌の発行", "調査研究費", "寄附・交付金", "寄附交付金", "その他の経費")):
             pol_start_idx = idx_r
             break
 
@@ -1072,30 +1166,44 @@ def parse_son13_expense_summary_structured(
     ord_end = pol_start_idx if pol_start_idx is not None and pol_start_idx >= ord_start else len(rows)
 
     def _is_son13_subtotal_row(lbl_comp: str, raw_line: str = "") -> bool:
-        if any(k in lbl_comp for k in ("この頁", "頁の小", "その他の支出")):
+        lc_norm = re.sub(r"[\s|｜]+", "", unicodedata.normalize("NFKC", lbl_comp or ""))
+        if any(k in lc_norm for k in ("この頁", "頁の小", "その他の支出", "合計", "合言")):
+            return False
+        if re.fullmatch(r"[ハ△合口ロ人]{1,3}計", lc_norm):
             return False
         if (
-            "小計" in lbl_comp
-            or ("小" in lbl_comp and "計" in lbl_comp)
-            or "ノ計" in lbl_comp
-            or "ノ言" in lbl_comp
-            or "ノ」、計" in lbl_comp
-            or "ノJヽ計" in lbl_comp
-            or lbl_comp == "小"
-            or bool(re.match(r"^(?:小|ノ)[、」Jヽ,\.\s・]*(?:[|｜])?(?:計|言|1|\(1\)|[（(]1[)）])", lbl_comp))
+            "小計" in lc_norm
+            or ("小" in lc_norm and "計" in lc_norm)
+            or "ノ計" in lc_norm
+            or "ノ言" in lc_norm
+            or "ノ」、計" in lc_norm
+            or "ノJヽ計" in lc_norm
+            or lc_norm == "小"
+            or bool(re.match(r"^(?:小|ノ)[、」Jヽ,\.\s・]*(?:[|｜])?(?:計|言|1|\(1\)|[（(]1[)）])", lc_norm))
+            or bool(re.match(r"^[/′'ノ小ア][よJlｌヽ、」,\.\s・]{0,4}計$", lc_norm))
         ):
             return True
-        if raw_line and re.match(r"^(?:ノ|小)[、」Jヽ,\.\s・]*(?:[|｜]\s*)?(?:計|言|1)\b", unicodedata.normalize("NFKC", raw_line.strip())):
-            return True
+        if raw_line:
+            rn = unicodedata.normalize("NFKC", raw_line.strip())
+            if re.match(r"^(?:ノ|小)[、」Jヽ,\.\s・]*(?:[|｜]\s*)?(?:計|言|1)\b", rn):
+                return True
+            if re.match(r"^[/′'ノ小アよJlｌヽ、」,\.\s・]{1,6}[|｜]\s*計(?:\s*[|｜]|$)", rn):
+                return True
         return False
 
     for j in range(ord_start, ord_end):
         lbl_j = re.sub(r"\s+", "", unicodedata.normalize("NFKC", rows[j].get("item_name") or ""))
+        lbl_jj = row_lbl_joined[j] if j < len(row_lbl_joined) else ""
         src_j = rows[j].get("cleaned_raw_text") or rows[j].get("raw_text") or ""
-        if _is_son13_subtotal_row(lbl_j, str(src_j)):
+        if _is_son13_subtotal_row(lbl_jj or lbl_j, str(src_j)) or _is_son13_subtotal_row(lbl_j, str(src_j)):
             cj = list(rows[j].get("amount_candidates") or [])
             if src_j:
-                parts_j = str(src_j).split(" | ")
+                after_kei_j = _extract_after_kei_cells(str(src_j))
+                if after_kei_j:
+                    for cv in extract_row_amount_candidates(after_kei_j, allow_zero=True):
+                        if cv not in cj:
+                            cj.insert(0, cv) if not rows[j].get("amount_candidates") else cj.append(cv)
+                parts_j = [_norm_dot_thousands(p) for p in str(src_j).split(" | ")]
                 for pslice in (parts_j[1:], parts_j[2:]):
                     if pslice:
                         for cv in extract_row_amount_candidates(pslice, allow_zero=True):
@@ -1103,7 +1211,7 @@ def parse_son13_expense_summary_structured(
                                 cj.append(cv)
             if cj:
                 _add13("ordinary_expense_total", cj)
-                has_item_kw_j = any(k in lbl_j for k in ("事務所費", "所費", "人件費", "光熱", "水費", "備品"))
+                has_item_kw_j = any(k in (lbl_j + lbl_jj) for k in ("事務所費", "所費", "人件費", "光熱", "水費", "備品", "備晶"))
                 multi_sub_j = _split_multi_number_cell_candidates(" ".join(str(src_j or "").split(" | ")[1:])) if has_item_kw_j else []
                 if len(multi_sub_j) >= 2:
                     pick_j = multi_sub_j[-1]
@@ -1119,11 +1227,17 @@ def parse_son13_expense_summary_structured(
     pol_search_start = pol_start_idx if pol_start_idx is not None else ord_start
     for j in range(len(rows) - 1, pol_search_start - 1, -1):
         lbl_j = re.sub(r"\s+", "", unicodedata.normalize("NFKC", rows[j].get("item_name") or ""))
+        lbl_jj = row_lbl_joined[j] if j < len(row_lbl_joined) else ""
         src_j = rows[j].get("cleaned_raw_text") or rows[j].get("raw_text") or ""
-        if _is_son13_subtotal_row(lbl_j, str(src_j)):
+        if _is_son13_subtotal_row(lbl_jj or lbl_j, str(src_j)) or _is_son13_subtotal_row(lbl_j, str(src_j)):
             cj = list(rows[j].get("amount_candidates") or [])
             if src_j:
-                parts_j = str(src_j).split(" | ")
+                after_kei_j = _extract_after_kei_cells(str(src_j))
+                if after_kei_j:
+                    for cv in extract_row_amount_candidates(after_kei_j, allow_zero=True):
+                        if cv not in cj:
+                            cj.insert(0, cv) if not rows[j].get("amount_candidates") else cj.append(cv)
+                parts_j = [_norm_dot_thousands(p) for p in str(src_j).split(" | ")]
                 for pslice in (parts_j[1:], parts_j[2:]):
                     if pslice:
                         for cv in extract_row_amount_candidates(pslice, allow_zero=True):
@@ -1131,7 +1245,7 @@ def parse_son13_expense_summary_structured(
                                 cj.append(cv)
             if cj:
                 _add13("political_expense_total", cj)
-                has_item_kw_j = any(k in lbl_j for k in ("その他の経費", "調査研究費", "寄附", "選挙", "組織", "事業費"))
+                has_item_kw_j = any(k in (lbl_j + lbl_jj) for k in ("その他の経費", "調査研究費", "寄附", "選挙", "組織", "組繊", "事業費"))
                 multi_sub_j = _split_multi_number_cell_candidates(" ".join(str(src_j or "").split(" | ")[1:])) if has_item_kw_j else []
                 if len(multi_sub_j) >= 2:
                     pick_j = multi_sub_j[-1]
@@ -1150,25 +1264,38 @@ def parse_son13_expense_summary_structured(
         if not norm:
             continue
         comp = re.sub(r"\s+", "", norm)
-        if "経常経費" in comp or any(k in comp for k in ("人件費", "光熱水費", "備品", "事務所費")):
+        lbl_no_pipe, fb_val_cells = _split_son13_label_and_value_cells(norm)
+        chk_lbl = lbl_no_pipe or comp
+        if "経常経費" in chk_lbl or any(k in chk_lbl for k in ("人件費", "光熱水費", "備品", "備晶", "事務所費")):
             fb13_sec = "ordinary"
-        elif "政治活動費" in comp or any(k in comp for k in ("組織活動費", "選挙関係費", "調査研究費", "その他の経費")):
+        elif "政治活動費" in chk_lbl or any(k in chk_lbl for k in ("組織活動費", "組繊活動費", "選挙関係費", "調査研究費", "その他の経費")):
             fb13_sec = "political"
         if not re.search(r"[\u3040-\u9fff]", norm):
-            pc = extract_amount_candidates(norm, require_currency_or_hundreds=True)
-            if not pc:
-                m_dot = re.search(r"\b(\d{1,3}(?:\.\s*\d{3})+)\b", norm)
-                if m_dot:
-                    pc = [int(re.sub(r"[\.\s]", "", m_dot.group(1)))]
+            pc = extract_amount_candidates(_norm_dot_thousands(norm), require_currency_or_hundreds=True)
             if pc:
                 prev_fb13 = pc
                 continue
         matched13 = False
-        if _is_son13_subtotal_row(comp, norm) and fb13_sec in ("ordinary", "political"):
+        if _is_son13_grandtotal_row(lbl_no_pipe, norm):
+            matched13 = True
+            gt_cells_fb = _extract_after_kei_cells(norm)
+            gt_cands_fb = extract_row_amount_candidates(gt_cells_fb, allow_zero=True) if gt_cells_fb else []
+            if prev_fb13:
+                _add13("expense_grand_total", [int(c) for c in prev_fb13])
+                if out["expense_grand_total"] is None:
+                    out["expense_grand_total"] = int(prev_fb13[-1])
+            elif gt_cands_fb:
+                _add13("expense_grand_total", [int(c) for c in gt_cands_fb])
+                if out["expense_grand_total"] is None:
+                    out["expense_grand_total"] = int(gt_cands_fb[0])
+        elif _is_son13_subtotal_row(lbl_no_pipe or comp, norm) and fb13_sec in ("ordinary", "political"):
             sub_col13 = "ordinary_expense_total" if fb13_sec == "ordinary" else "political_expense_total"
             matched13 = True
-            tail_sub = re.split(r"[|｜]", norm, maxsplit=1)[1] if "|" in norm or "｜" in norm else ""
-            sub_cands = extract_amount_candidates(tail_sub, require_currency_or_hundreds=True) if tail_sub else []
+            after_kei_fb = _extract_after_kei_cells(norm)
+            sub_cands = extract_row_amount_candidates(after_kei_fb, allow_zero=True) if after_kei_fb else []
+            if not sub_cands:
+                tail_sub = re.split(r"[|｜]", norm, maxsplit=1)[1] if "|" in norm or "｜" in norm else ""
+                sub_cands = extract_amount_candidates(_norm_dot_thousands(tail_sub), require_currency_or_hundreds=True) if tail_sub else []
             if prev_fb13:
                 _add13(sub_col13, [int(c) for c in prev_fb13])
                 if out[sub_col13] is None or out[sub_col13] == 0:
@@ -1176,7 +1303,7 @@ def parse_son13_expense_summary_structured(
             elif sub_cands:
                 _add13(sub_col13, [int(c) for c in sub_cands])
                 if out[sub_col13] is None or out[sub_col13] == 0:
-                    out[sub_col13] = int(sub_cands[-1])
+                    out[sub_col13] = int(sub_cands[0])
             elif re.search(r"0|[〇○゜\u309a°]", comp):
                 _add13(sub_col13, [0])
                 if out[sub_col13] is None:
@@ -1184,22 +1311,27 @@ def parse_son13_expense_summary_structured(
         for pat, col in _SON13_KEY_MAP:
             if matched13:
                 break
-            if pat not in comp:
+            if pat not in chk_lbl:
                 continue
             if pat == "経常経費":
-                if any(k in comp for k in ("人件費", "光熱水費", "水費", "備品", "事務所費", "事務費")):
+                if any(k in chk_lbl for k in ("人件費", "光熱水費", "水費", "備品", "備晶", "事務所費", "事務費")):
                     continue
-                if any(k in comp for k in ("(1)", "(I)", "1)")):
+                if any(k in chk_lbl for k in ("(1)", "(I)", "1)")):
                     col = "exp_personnel"
             if pat == "政治活動費":
-                if any(k in comp for k in ("組織活動費", "選挙関係費", "機関紙誌", "宣伝", "パーティー", "調査研究費", "寄附", "その他の経費")):
+                if any(k in chk_lbl for k in ("組織活動費", "組繊活動費", "選挙関係費", "機関紙誌", "宣伝", "パーティー", "調査研究費", "寄附", "その他の経費")):
                     continue
-                if any(k in comp for k in ("(1)", "(I)", "1)")):
+                if any(k in chk_lbl for k in ("(1)", "(I)", "1)")):
                     col = "exp_org_activity"
             matched13 = True
+            val_cands_fb = extract_row_amount_candidates(fb_val_cells, allow_zero=True) if fb_val_cells else []
             m_kw = re.search(re.escape(pat), comp)
             tail = comp[m_kw.end() :] if m_kw else ""
-            if tail and re.match(r"^(?:[|｜:：]*0(?:円|$)(?!0)|[〇○゜\u309a°])", tail) and not prev_fb13:
+            if val_cands_fb:
+                _add13(col, [int(c) for c in val_cands_fb])
+                if out[col] is None:
+                    out[col] = int(val_cands_fb[0])
+            elif tail and re.match(r"^(?:[|｜:：]*0(?:円|$)(?!0)|[〇○゜\u309a°])", tail) and not prev_fb13:
                 _add13(col, [0])
                 if out[col] is None:
                     out[col] = 0
@@ -1208,7 +1340,7 @@ def parse_son13_expense_summary_structured(
                 if flag not in multi_zero_flags:
                     multi_zero_flags.append(flag)
             elif tail and re.search(r"\d", tail):
-                cands = extract_amount_candidates(tail, require_currency_or_hundreds=True)
+                cands = extract_amount_candidates(_norm_dot_thousands(tail), require_currency_or_hundreds=True)
                 if not cands:
                     m_dot = re.search(r"(\d{1,3}(?:\.\s*\d{3})+)", tail)
                     if m_dot:
@@ -1285,6 +1417,50 @@ def reconcile_son13_with_summary2(
 
     if s2_total_expense is not None:
         exp_target = int(s2_total_expense)
+        # Drop 122: noise-zeroing when grand == s2_total_expense, one part == s2_total_expense,
+        # and the other part is tiny (<1000) border noise with all its sub-items empty/zero.
+        if (
+            exp_target > 0
+            and g_cur is not None
+            and int(g_cur) == exp_target
+        ):
+            ord_sub_empty = all(out.get(c) in (None, 0) for c in ("exp_personnel", "exp_utility", "exp_supplies", "exp_office"))
+            pol_sub_empty = all(
+                out.get(c) in (None, 0)
+                for c in ("exp_org_activity", "exp_election", "exp_business_total", "exp_research", "exp_grants", "exp_other")
+            )
+            if p_cur is not None and int(p_cur) == exp_target and o_cur is not None and 0 < int(o_cur) < 1000 and ord_sub_empty:
+                out["ordinary_expense_total"] = 0
+                out["political_expense_total"] = exp_target
+                out["expense_grand_total"] = exp_target
+                return
+            if o_cur is not None and int(o_cur) == exp_target and p_cur is not None and 0 < int(p_cur) < 1000 and pol_sub_empty:
+                out["ordinary_expense_total"] = exp_target
+                out["political_expense_total"] = 0
+                out["expense_grand_total"] = exp_target
+                return
+        # Drop 122: unique single-part candidate match from cands13 when ord+pol != exp_target
+        if exp_target > 0 and (int(o_cur or 0) + int(p_cur or 0) != exp_target) and cands:
+            ord_hits: List[int] = []
+            pol_hits: List[int] = []
+            if p_cur is not None:
+                o_tgt = exp_target - int(p_cur)
+                if o_tgt >= 0 and (int(p_cur) > 0 or o_tgt == exp_target) and o_tgt in (cands.get("ordinary_expense_total") or []):
+                    ord_hits.append(o_tgt)
+            if o_cur is not None:
+                p_tgt = exp_target - int(o_cur)
+                if p_tgt >= 0 and (int(o_cur) > 0 or p_tgt == exp_target) and p_tgt in (cands.get("political_expense_total") or []):
+                    pol_hits.append(p_tgt)
+            if len(ord_hits) == 1 and not pol_hits:
+                out["ordinary_expense_total"] = ord_hits[0]
+                out["political_expense_total"] = int(p_cur)
+                out["expense_grand_total"] = exp_target
+                return
+            if len(pol_hits) == 1 and not ord_hits:
+                out["ordinary_expense_total"] = int(o_cur)
+                out["political_expense_total"] = pol_hits[0]
+                out["expense_grand_total"] = exp_target
+                return
         if o_cur is not None and p_cur is not None:
             f13_sum = int(o_cur) + int(p_cur)
             if 0 < f13_sum < 1_000_000_000 and exp_target >= 1_000_000_000 and str(exp_target).endswith(str(f13_sum)):

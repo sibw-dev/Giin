@@ -26,6 +26,7 @@ from ..forms import (
     classify_detail_page_category,
     detect_form_number,
     extract_row_amount_candidates,
+    parse_son2_summary_structured,
 )
 from ..io_utils import safe_replace, utc_now_iso as _utc_now
 from ..validator import resolve_amounts_subset_sum
@@ -764,6 +765,109 @@ def repair_form02_summary_identities(
                     "reason": "phase_a_f13_10_subitems_exact_sum",
                 })
 
+    # Pattern M (Drop 122): Carry-over / total_income exact identity proves 9-col inc_sum is exact income_current_year
+    tot_inc_m = _clean_val(f2.get("total_income"))
+    prev_co_m = _clean_val(f2.get("carry_over_prev"))
+    cur_inc_m = _clean_val(f2.get("income_current_year"))
+    tot_exp_m = _clean_val(f2.get("total_expense"))
+    next_co_m = _clean_val(f2.get("carry_over_next"))
+    inc_bd_cols_m = (
+        "dues_amount",
+        "donation_individual",
+        "donation_corp",
+        "donation_political_org",
+        "donation_anonymous",
+        "business_income_total",
+        "loan_income_total",
+        "grant_income_total",
+        "other_income_total",
+    )
+    inc_sum_m = sum(int(_clean_val(f2.get(c)) or 0) for c in inc_bd_cols_m)
+    if (
+        inc_sum_m > 0
+        and cur_inc_m != inc_sum_m
+        and prev_co_m is not None
+        and tot_exp_m is not None
+        and next_co_m is not None
+    ):
+        cur_ic_int = int(cur_inc_m or 0)
+        cond_m1 = (
+            (int(prev_co_m) + cur_ic_int - int(tot_exp_m) != int(next_co_m))
+            and (int(prev_co_m) + inc_sum_m - int(tot_exp_m) == int(next_co_m))
+            and (
+                tot_inc_m is None
+                or int(prev_co_m) + inc_sum_m == int(tot_inc_m)
+                or int(prev_co_m) + cur_ic_int != int(tot_inc_m)
+            )
+        )
+        cond_m2 = (
+            tot_inc_m is not None
+            and int(tot_inc_m) > 0
+            and (int(prev_co_m) + cur_ic_int != int(tot_inc_m))
+            and (int(tot_inc_m) - int(prev_co_m) == inc_sum_m)
+            and (int(tot_inc_m) - int(tot_exp_m) == int(next_co_m))
+        )
+        if cond_m1 or cond_m2:
+            old_ic_m = cur_inc_m
+            f2["income_current_year"] = inc_sum_m
+            if (int(prev_co_m) + inc_sum_m - int(tot_exp_m) == int(next_co_m)) and (
+                tot_inc_m is None or int(tot_inc_m) != int(prev_co_m) + inc_sum_m
+            ):
+                f2["total_income"] = int(prev_co_m) + inc_sum_m
+            added_flags.append(f"AUTO_REPAIRED_INCOME_FROM_CARRYOVER_BREAKDOWN_IDENTITY:{old_ic_m}->{inc_sum_m}")
+            actions.append({
+                "report_uid": report_uid,
+                "table_name": "form_02_summary",
+                "column_name": "income_current_year",
+                "old_value": old_ic_m,
+                "new_value": inc_sum_m,
+                "reason": "drop122_carryover_or_total_income_proves_inc_sum",
+            })
+
+    # Pattern N (Drop 122): Carry-over / total_income exact identity proves form_13 exp_sum is exact total_expense
+    tot_inc_n = _clean_val(f2.get("total_income"))
+    prev_co_n = _clean_val(f2.get("carry_over_prev"))
+    cur_inc_n = _clean_val(f2.get("income_current_year"))
+    cur_exp_n = _clean_val(f2.get("total_expense"))
+    next_co_n = _clean_val(f2.get("carry_over_next"))
+    f13_n = t_conn.execute(
+        "SELECT ordinary_expense_total, political_expense_total, expense_grand_total FROM form_13_expense_summary WHERE report_uid = ?",
+        (report_uid,),
+    ).fetchone()
+    if f13_n is not None and next_co_n is not None:
+        o13_n = _clean_val(f13_n["ordinary_expense_total"])
+        p13_n = _clean_val(f13_n["political_expense_total"])
+        g13_n = _clean_val(f13_n["expense_grand_total"])
+        if o13_n is not None or p13_n is not None:
+            exp_sum_n = int(o13_n or 0) + int(p13_n or 0)
+            if exp_sum_n > 0 and cur_exp_n != exp_sum_n and (g13_n is None or int(g13_n) == exp_sum_n):
+                cur_exp_int = int(cur_exp_n or 0)
+                cond_n1 = (
+                    prev_co_n is not None
+                    and cur_inc_n is not None
+                    and (int(prev_co_n) + int(cur_inc_n) - cur_exp_int != int(next_co_n))
+                    and (int(prev_co_n) + int(cur_inc_n) - exp_sum_n == int(next_co_n))
+                )
+                cond_n2 = (
+                    tot_inc_n is not None
+                    and int(tot_inc_n) > 0
+                    and (int(tot_inc_n) - cur_exp_int != int(next_co_n))
+                    and (int(tot_inc_n) - int(next_co_n) == exp_sum_n)
+                    and (prev_co_n is None or cur_inc_n is None or int(prev_co_n) + int(cur_inc_n) == int(tot_inc_n))
+                )
+                if cond_n1 or cond_n2:
+                    old_exp_n = cur_exp_n
+                    f2["total_expense"] = exp_sum_n
+                    added_flags.append(f"AUTO_REPAIRED_EXPENSE_FROM_CARRYOVER_F13_IDENTITY:{old_exp_n}->{exp_sum_n}")
+                    actions.append({
+                        "report_uid": report_uid,
+                        "table_name": "form_02_summary",
+                        "column_name": "total_expense",
+                        "old_value": old_exp_n,
+                        "new_value": exp_sum_n,
+                        "reason": "drop122_carryover_or_total_income_proves_f13_exp_sum",
+                    })
+
     if actions:
         identity_prefixes = (
             "SUMMARY_INCOME_MISMATCH",
@@ -1379,10 +1483,20 @@ def validate_income_breakdown_consistency(
         dues_v = _clean_val(f2.get("dues_amount"))
         prev_co = _clean_val(f2.get("carry_over_prev"))
         tot_inc_v = _clean_val(f2.get("total_income"))
+        tot_exp_v = _clean_val(f2.get("total_expense"))
+        next_co_v = _clean_val(f2.get("carry_over_next"))
         carryover_verified = (
             prev_co is None
             or tot_inc_v is None
             or (int(prev_co) + int(cur_inc) == int(tot_inc_v))
+        )
+        core5_exact = (
+            tot_inc_v is not None
+            and prev_co is not None
+            and tot_exp_v is not None
+            and next_co_v is not None
+            and int(prev_co) + int(cur_inc) == int(tot_inc_v)
+            and int(tot_inc_v) - int(tot_exp_v) == int(next_co_v)
         )
         if (
             dues_v is not None
@@ -1403,6 +1517,120 @@ def validate_income_breakdown_consistency(
                 "new_value": 0,
                 "reason": "spurious_lt1000_dues_cleared_by_exact_income_breakdown",
             })
+
+        # Pattern O (Drop 122): Exact core-5 identity proves income_current_year, and uniquely 1
+        # column-specific raw_text candidate hits exact missing/inflated breakdown column.
+        inc_bd_cols_op = (
+            "dues_amount",
+            "donation_individual",
+            "donation_corp",
+            "donation_political_org",
+            "donation_anonymous",
+            "business_income_total",
+            "loan_income_total",
+            "grant_income_total",
+            "other_income_total",
+        )
+        cur_bd_vals_op = {c: int(_clean_val(f2.get(c)) or 0) for c in inc_bd_cols_op}
+        inc_sum_op = sum(cur_bd_vals_op.values())
+        if core5_exact and int(cur_inc) > 0 and inc_sum_op != int(cur_inc) and (f2.get("raw_text") or "").strip():
+            raw_o = str(f2["raw_text"])
+            grid_o = [
+                [(pt.strip(), 0.9) for pt in ln.strip().split(" | ") if pt.strip()]
+                for ln in raw_o.splitlines()
+                if ln.strip()
+            ]
+            parsed_o = parse_son2_summary_structured(grid_o, fallback_text=raw_o)
+            cands_by_col_o = parsed_o.get("_cands_by_col") or {}
+            cand_hits_o: List[Tuple[str, int, int]] = []
+            for col_o in (
+                "dues_amount",
+                "donation_individual",
+                "donation_corp",
+                "donation_political_org",
+                "donation_anonymous",
+            ):
+                old_o = cur_bd_vals_op[col_o]
+                target_o = int(cur_inc) - (inc_sum_op - old_o)
+                if target_o >= 0 and target_o != old_o and target_o in (cands_by_col_o.get(col_o) or []):
+                    cand_hits_o.append((col_o, old_o, target_o))
+            if len(cand_hits_o) == 1:
+                col_o, old_o, target_o = cand_hits_o[0]
+                f2[col_o] = target_o
+                updated_cols[col_o] = target_o
+                if col_o in ("donation_individual", "donation_corp", "donation_political_org") and int(_clean_val(f2.get("donation_anonymous")) or 0) == 0:
+                    new_don_s = (
+                        int(_clean_val(f2.get("donation_individual")) or 0)
+                        + int(_clean_val(f2.get("donation_corp")) or 0)
+                        + int(_clean_val(f2.get("donation_political_org")) or 0)
+                    )
+                    f2["donation_subtotal"] = new_don_s
+                    f2["donation_total"] = new_don_s
+                    updated_cols["donation_subtotal"] = new_don_s
+                    updated_cols["donation_total"] = new_don_s
+                calc_income = int(cur_inc)
+                flags_json = _append_flag(flags_json, f"AUTO_REPAIRED_F2_BREAKDOWN_FROM_RAW_CAND:{col_o}:{old_o}->{target_o}")
+                actions.append({
+                    "report_uid": report_uid,
+                    "table_name": "form_02_summary",
+                    "column_name": col_o,
+                    "old_value": old_o,
+                    "new_value": target_o,
+                    "reason": "drop122_core5_exact_and_column_raw_candidate",
+                })
+
+        # Pattern P (Drop 122): Exact core-5 identity proves income_current_year, and uniquely 1
+        # small OCR border-noise cell (0 < excess < 10_000) equals exact excess with no detail evidence.
+        cur_bd_vals_p = {c: int(_clean_val(f2.get(c)) or 0) for c in inc_bd_cols_op}
+        inc_sum_p = sum(cur_bd_vals_p.values())
+        excess_p = inc_sum_p - int(cur_inc)
+        if core5_exact and 0 < excess_p < 10_000:
+            match_cols_p = [c for c, v in cur_bd_vals_p.items() if v == excess_p]
+            if len(match_cols_p) == 1:
+                col_p = match_cols_p[0]
+                has_corrob_p = False
+                if col_p == "dues_amount":
+                    has_corrob_p = int(_clean_val(f2.get("dues_member_count")) or 0) > 0
+                elif col_p in ("donation_individual", "donation_corp", "donation_political_org", "donation_anonymous"):
+                    cnt7_p = t_conn.execute(
+                        "SELECT COUNT(*) FROM form_07_donations WHERE report_uid = ? AND amount > 0",
+                        (report_uid,),
+                    ).fetchone()[0]
+                    has_corrob_p = int(cnt7_p or 0) > 0
+                else:
+                    tbl_map_p = {
+                        "business_income_total": "form_03_business_income",
+                        "loan_income_total": "form_04_loans",
+                        "grant_income_total": "form_05_grant_income",
+                        "other_income_total": "form_06_other_income",
+                    }
+                    cnt_p = t_conn.execute(
+                        f"SELECT COUNT(*) FROM {tbl_map_p[col_p]} WHERE report_uid = ? AND amount > 0",
+                        (report_uid,),
+                    ).fetchone()[0]
+                    has_corrob_p = int(cnt_p or 0) > 0
+                if not has_corrob_p:
+                    f2[col_p] = 0
+                    updated_cols[col_p] = 0
+                    if col_p in ("donation_individual", "donation_corp", "donation_political_org", "donation_anonymous"):
+                        di_p = int(_clean_val(f2.get("donation_individual")) or 0)
+                        dc_p = int(_clean_val(f2.get("donation_corp")) or 0)
+                        dp_p = int(_clean_val(f2.get("donation_political_org")) or 0)
+                        da_p = int(_clean_val(f2.get("donation_anonymous")) or 0)
+                        f2["donation_subtotal"] = di_p + dc_p + dp_p
+                        f2["donation_total"] = di_p + dc_p + dp_p + da_p
+                        updated_cols["donation_subtotal"] = f2["donation_subtotal"]
+                        updated_cols["donation_total"] = f2["donation_total"]
+                    calc_income = int(cur_inc)
+                    flags_json = _append_flag(flags_json, f"AUTO_REPAIRED_F2_SMALL_NOISE_BREAKDOWN:{col_p}:{excess_p}->0")
+                    actions.append({
+                        "report_uid": report_uid,
+                        "table_name": "form_02_summary",
+                        "column_name": col_p,
+                        "old_value": excess_p,
+                        "new_value": 0,
+                        "reason": "drop122_core5_exact_small_noise_no_detail_evidence",
+                    })
 
     if cur_inc is not None and (any_comp_known or (int(cur_inc) > 0 and has_any_income_detail_form)):
         if calc_income != int(cur_inc):

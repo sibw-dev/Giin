@@ -8,7 +8,7 @@
 
 > [!NOTE]
 > **現在の開発優先度・進行方針（2026-12-21 改定：Plan C → Plan D & 夜間 Plan E-1）**:
-> - **Phase C（最優先・進行中）**: ① Drop 120 新規追加分を含む `資金管理=1 × 国会議員関係=1` 調整中（`51` 件）の L2 再パース解消＋残余の Muse 追記による再ゼロ化、② 高額乖離（`1,000万円以上` `167` 件）の L2 是正、③ ここまでの成果（Drop 104〜121）の本番環境（`fundmesh.sibw.dev` / `giin.sibw.dev`）反映判断。
+> - **Phase C（最優先・進行中）**: ① Drop 120 新規追加分を含む `資金管理=1 × 国会議員関係=1` 調整中（`51 → 48 → 0` 件）は **Drop 123 で再ゼロ化完了**（Muse `48` 件反映）、② 高額乖離（`1,000万円以上` `167 → 162 → 153` 件）の決定的 L2 是正を完了し残 `153` 件の扱いを判断、③ ここまでの成果（Drop 104〜123）の本番環境（`fundmesh.sibw.dev` / `giin.sibw.dev`）反映判断。
 > - **Phase D（次期・機能＆公開品質）**: `CR-OC-03`（MECE 4区分＋2属性検索/フィルタ UI）、`Track [DP-FM-Party-Consolidated-Finance]`（政党本部↔支部 連結収支相殺）、`CR-CP-04〜06`（コンプライアンス・OSS・プライバシー残 3 件）を順次実装。
 > - **Phase E-1（夜間バッチ・段階的データ拡充）**: L2 パーサ改善の恩恵を反映しつつ、未データ化 `資金管理団体`（`9,334` 団体）をローカル OCR 夜間バッチで段階データ化する（`[GI]` Giin は保守運用・データ更新時のみ同期）。
 
@@ -217,10 +217,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 122）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 123）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 123** | 2026-12-21 | **`[DP]`/`[FM]` Plan C 第2弾：Muse Priority 1 全 `48` 件反映（`資金管理=1 × 国会議員関係=1` 再ゼロ化達成）・決定的 L2 修復 4 パターン（`0円完全一致 +128`・`C2 >=1,000万円 -9`）・`py_compile` `.venv_npu` 除外高速化** |
 | **Drop 122** | 2026-12-21 | **`[FM]` Google Maps API キー管理一元化（`vite.config.ts` `envDir: '..'`）・GCP キー制限設定（HTTP リファラー＆Maps JS API 限定）・CI シークレット連携** |
 | **Drop 121** | 2026-12-21 | **`[DP]`/`[FM]` 開発優先度改定（Plan C → Plan D & 夜間 Plan E-1）・既存 L2 再パース適用（`0円完全一致 +25`）・Priority 1 残余 `48` 件の Muse 追記** |
 | **Drop 120** | 2026-12-21 | **`[DP]`/`[FM]` カタログ混在フラグ是正（岐阜・長崎）& 未データ化 `国会議員関係政治団体` `404` 団体ローカル OCR 全件データ化（`undigitized: 862 → 0`・コスト \$0）** |
@@ -346,6 +347,22 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 123】`[DP]`/`[FM]` Plan C 第2弾：Muse Priority 1 全 `48` 件反映（再ゼロ化）& 決定的 L2 パーサ・リコンサイラ 4 パターン改善（2026-12-21）
+- **主な変更対象**: `pipeline/forms/summary.py`, `pipeline/base_db/reconcile_summary.py`, `testing/run_test_suite.py`, `testing/dp/test_drop122_l2_repairs.py`, `seijishikin_overrides/R7_verified.json`, `Drops.md`（外部有料 API 不使用・コスト \$0、ローカル反映まで）
+- **到達成果・定量数値**:
+  1. **Muse Priority 1 反映（`R7_verified.json`・`AC:AF` 書き戻し）**: `backup_private_dbs.py`（`20261221_193627`）取得後、`sync_muse_sheet_overrides.py --sync-overrides --execute` により **`applied_count=48` / `identity_failed=0` / `already_synced=651` / `incomplete_skipped=0` / `unresolved_rows=3`** を反映（`overrides_applied: 959 → 1,007`）。
+  2. **決定的 L2 パーサ・リコンサイラ 4 改善（`summary.py` / `reconcile_summary.py`）**:
+     - `parse_son13_expense_summary_structured`: セル分割漢字ラベル・ドット区切り桁（`9,559.506` / `18.050.532`）・誤読小計/合計（`/よ ヽ | 計`, `/Jヽ | 計`, `ハ | 計`, `△ | 計` 等）抽出対応および OCR 誤字variant（`組繊活動費`, `備晶消耗品費`）追加。
+     - `reconcile_son13_with_summary2`: `grand == s2_total_expense` 時の微小ノイズ（`<1,000` 円）ゼロ化および `cands13` からの一意候補一致復元。
+     - `repair_form02_summary_identities`（Pattern M / N）: 繰越・収入総額恒等式が証明する `inc_sum` / `form_13` `exp_sum` による `income_current_year` / `total_expense` 復元。
+     - `validate_income_breakdown_consistency`（Pattern O / P）: 5項目恒等式完全一致下での列固有 `raw_text` 候補一致修復（`uid=4209`: `791,606 → 11,791,606`）と、明細裏付けゼロの微小ノイズセル（`<10,000` 円）除去。
+  3. **再パース＋Stage 4＋検証ゲート結果**:
+     - `base.db`: `inc_mismatch: 5,215 → 5,108 (-107)` / `exp_mismatch: 1,835 → 1,731 (-104)` / `either_mismatch: 5,894 → 5,766 (-128)`（`updated=277`）。
+     - `public.db` `0円完全一致`（報告書）: `8,575 → 8,703 / 14,473`（**`+128`, `60.1%`**、`調整中: 5,898 → 5,770`）。
+     - **`C1 (資金管理=1 × 国会議員関係=1)`**: **`0 / 951` 報告書 (`0.00%`) / `0 / 899` 団体 (`0.0%`) — 完全ゼロ化達成**。
+     - **`C2 (乖離 1,000万円以上)`**: `162 → 153`（**`-9`**、`10億以上=0`）。
+     - テスト高速化: `testing/run_test_suite.py` の `excluded_dirs` に `.venv_npu` を追加し、`--scope all --skip-live-abr` を **`27.70s`**（`py_compile` `166` ファイル）で全合格。FundMesh Python テスト `50/50` 合格。
 
 ### 【Drop 122】`[FM]` Google Maps API キー管理一元化・GCP 制限設定・CI 環境変数連携（2026-12-21）
 - **主な変更対象**: `fundmesh/vite.config.ts`, `.github/workflows/ci-tests.yml`, `Drops.md`（GCP `api-project-207406934008` キー制限・GitHub Actions シークレット設定含む）

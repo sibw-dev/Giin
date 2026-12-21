@@ -371,7 +371,7 @@ def run_gate1_static_checks(force_dist=False):
 
 def _collect_active_python_files(scope='all'):
     """スコープ ('all' | 'giin' | 'dp') に応じたアクティブな Python ファイルを収集する。"""
-    excluded_dirs = {'.git', '.venv', '__pycache__', 'Reports', 'seijishikin_reports', 'data', 'scratch', 'dist', 'node_modules', '.wrangler'}
+    excluded_dirs = {'.git', '.venv', '.venv_npu', '__pycache__', 'Reports', 'seijishikin_reports', 'data', 'scratch', 'dist', 'node_modules', '.wrangler'}
     if scope == 'giin':
         py_files = []
         for fn in GIIN_ROOT_SCRIPTS:
