@@ -65,6 +65,8 @@ jobs:
         run: npm test
 
       - name: Build TypeScript & Vite bundle
+        env:
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
         run: npm run build
 
       - name: Run Python export & deploy tests

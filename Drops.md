@@ -217,10 +217,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 121）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 122）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 122** | 2026-12-21 | **`[FM]` Google Maps API キー管理一元化（`vite.config.ts` `envDir: '..'`）・GCP キー制限設定（HTTP リファラー＆Maps JS API 限定）・CI シークレット連携** |
 | **Drop 121** | 2026-12-21 | **`[DP]`/`[FM]` 開発優先度改定（Plan C → Plan D & 夜間 Plan E-1）・既存 L2 再パース適用（`0円完全一致 +25`）・Priority 1 残余 `48` 件の Muse 追記** |
 | **Drop 120** | 2026-12-21 | **`[DP]`/`[FM]` カタログ混在フラグ是正（岐阜・長崎）& 未データ化 `国会議員関係政治団体` `404` 団体ローカル OCR 全件データ化（`undigitized: 862 → 0`・コスト \$0）** |
 | **Drop 119** | 2026-12-21 | **`[DP]` 軽量 CI 依存パッケージに `openpyxl` を追加（`test_template_form_specs.py` 合格化）** |
@@ -345,6 +346,13 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 122】`[FM]` Google Maps API キー管理一元化・GCP 制限設定・CI 環境変数連携（2026-12-21）
+- **主な変更対象**: `fundmesh/vite.config.ts`, `.github/workflows/ci-tests.yml`, `Drops.md`（GCP `api-project-207406934008` キー制限・GitHub Actions シークレット設定含む）
+- **到達成果・定量数値**:
+  1. **環境変数の一元化**: `fundmesh/vite.config.ts` に `envDir: '..'` を追加し、モノレポルート `D:\dev\Giin\.env.local` の `VITE_GOOGLE_MAPS_API_KEY` を Vite ビルド時に直接読み込む構成へ統一（`VITE_` 接頭辞のみクライアント公開）。
+  2. **GCP API キー制限**: `api-project-207406934008` の `Google Map API key 2` に対し、HTTP リファラー制限（`https://fundmesh.sibw.dev/*`, `http://localhost:8012/*`, `http://localhost:5178/*`, `http://127.0.0.1:8012/*`）および API 制限（`maps-backend.googleapis.com` のみ）を適用。
+  3. **CI シークレット連携**: GitHub Actions リポジトリシークレット `VITE_GOOGLE_MAPS_API_KEY` を登録し、`.github/workflows/ci-tests.yml` の `fundmesh` ジョブ `Build TypeScript & Vite bundle` ステップへ環境変数を注入。
 
 ### 【Drop 121】`[DP]`/`[FM]` 開発優先度改定（Plan C → Plan D & 夜間 Plan E-1）& Plan C 第1弾（L2 再パース・Priority 1 残余 Muse 追記）（2026-12-21）
 - **主な変更対象**: `Drops.md`（コード変更なし、外部有料 API 不使用・コスト \$0、ローカル反映まで）
