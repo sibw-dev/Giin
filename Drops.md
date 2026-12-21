@@ -217,10 +217,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 125）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 126）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 126** | 2026-12-21 | **`[FM]` `/venues` 政治団体クリック時の資金フロー詳細遷移修正（`onOpenNodeInFlow` 配線）& `AGENTS.md` 本番デプロイ既定（本番 DB 除外）明文化・本番反映** |
 | **Drop 125** | 2026-12-21 | **`[DP]`/`[FM]`/`[GI]` `C2 (>= 1,000万円)` 全 `153` 件の Muse 追記（`705〜857` 行）& 本番反映（`fundmesh.sibw.dev` `--no-db` / `giin.sibw.dev` Pages 直接反映・本番 D1 操作ゼロ）** |
 | **Drop 124** | 2026-12-21 | **`[DP]`/`[FM]` `dining_venues` の `main` 統合 & `/venues` UI 改善（初期未選択・再クリック解除・縦スクロール対応）・本番反映** |
 | **Drop 123** | 2026-12-21 | **`[DP]`/`[FM]` Plan C 第2弾：Muse Priority 1 全 `48` 件反映（`資金管理=1 × 国会議員関係=1` 再ゼロ化達成）・決定的 L2 修復 4 パターン（`0円完全一致 +128`・`C2 >=1,000万円 -9`）・`py_compile` `.venv_npu` 除外高速化** |
@@ -349,6 +350,13 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 126】`[FM]` `/venues` 政治団体クリック時の資金フロー詳細遷移修正 & 本番デプロイ既定規約更新（2026-12-21）
+- **主な変更対象**: `fundmesh/src/App.tsx`, `fundmesh/src/components/VenuesView.tsx`, `AGENTS.md`, `fundmesh/AGENTS.md`, `Drops.md`（本番 D1 操作ゼロ）
+- **到達成果・定量数値**:
+  1. **`/venues` → 資金フロー詳細遷移修正**: `VenuesView.tsx` の政治団体ボタンが `onNavigate('flow', '?node=...')` を直接呼んでいた問題を解消し、`App.tsx` から `onOpenNodeInFlow={handleOpenNodeInFlow}` を配線（初回未初期化時・再遷移時とも該当ノードの詳細ポップアップ＆フォーカスが表示されることをローカル検証済、Vitest **49/49 合格**）。
+  2. **本番デプロイ既定範囲の明文化**: ルート `AGENTS.md`（4.2 節）および `fundmesh/AGENTS.md`（3.2 節・5 節）へ、「本番デプロイ」の既定範囲は本番 DB（リモート D1）を含まない Workers・静的アセットのみ（`npm run deploy` / `npm run deploy:no-db`）とし、`seed_d1.py --remote` 等は明示指示時のみ実行する規約を追記。
+  3. **本番反映**: `https://fundmesh.sibw.dev/` へ本番 D1 操作なしでデプロイ（`npm run deploy`）。
 
 ### 【Drop 125】`[DP]`/`[FM]`/`[GI]` `C2 (>= 1,000万円)` 全 `153` 件の Muse 追記 & 本番環境 `--no-db` 反映（2026-12-21）
 - **主な変更対象**: `Drops.md`（運用反映のみ、外部有料 API 不使用・コスト \$0、**本番 D1 操作ゼロ**）

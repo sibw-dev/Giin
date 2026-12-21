@@ -614,6 +614,7 @@ export const App: React.FC = () => {
         onChangeYear={(fy) => setFilters((f) => ({ ...f, fiscalYear: fy }))}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         onNavigate={navigate}
+        onOpenNodeInFlow={handleOpenNodeInFlow}
       />
     );
   }

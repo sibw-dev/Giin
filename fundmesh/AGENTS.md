@@ -45,7 +45,7 @@
 2. **誤投入・誤配信防止ガードと本番デプロイ制限**
    - [`scripts/seed_d1.py`](file:///d:/dev/FundMesh/scripts/seed_d1.py) の `--remote` 実行時は `manifest.json` 検証により、[`scripts/verify_public_assets.py`](file:///d:/dev/FundMesh/scripts/verify_public_assets.py)（`npm run deploy` に統合）は静的アセット内の `individual` 全行を検証し、未匿名化データのリモート投入・公開配信を遮断します。
    - ローカル専用の目視レビュー記録（`/api/feedback`・`ocr_feedback`）はホスト名判定（`localhost` / `127.0.0.1`）で本番環境から遮断し、`0001_init.sql` 再適用時も破壊しません。
-   - 本番環境（Cloudflare Workers + リモート D1）へのシード投入・デプロイ（`seed_d1.py --remote`, `wrangler deploy`）は、ユーザーの明示的な指示があるまで実行してはなりません。
+   - 通常、ユーザーが「本番デプロイ」と指示した場合は **本番 DB（リモート D1）を含まない** Workers・静的アセットのみのデプロイ（`npm run deploy` / `npm run deploy:no-db`）を既定範囲として扱う。本番リモート D1 へのシード投入（`seed_d1.py --remote`, `seed_d1.py --remote --diff`）およびデプロイ（`wrangler deploy`）は、ユーザーの明示的な指示があるまで実行してはならない（特にリモート D1 書込は本番 DB 更新の明示指示がある場合のみ実施）。
 
 ---
 
@@ -67,4 +67,4 @@ UI・フロントエンドを変更した場合は、[`Design.md`](file:///D:/de
 
 1. **既存 WIP がある場合の隔離 (`git worktree`)**: `git status` 上に他タスクの未コミット変更が存在する場合、作業ツリーへ直接上書き・一括 `git add` を行わず、専用 `git worktree` で隔離実装・検証・Push すること。
 2. **共有ローカルポート（`8012` / `8013`）の非干渉**: ローカル確認用 `wrangler dev`（Port `8012`）およびデータ基盤側の共有 ABR ジオコーダ（Port `8013`）を、他セッションの稼働有無を確認せず無断停止しないこと。
-3. **本番操作の禁止**: `--remote` 付き D1 シードおよび `wrangler deploy`（`npm run deploy`）は、ユーザーの明示的な指示があるまで実行しないこと。
+3. **本番操作の制限と既定範囲（本番 DB 除外）**: ユーザーの明示的な指示があるまで本番操作は実行しないこと。なお、ユーザーが「本番デプロイ」と指示した場合の既定範囲は **本番 DB（リモート D1）を含まない** `wrangler deploy`（`npm run deploy` / `npm run deploy:no-db`）とし、`--remote` 付き D1 シード（`seed_d1.py --remote` / `--remote --diff`）は本番 DB 更新の明示指示がある場合のみ実行すること。

@@ -46,6 +46,7 @@ interface VenuesViewProps {
   onChangeYear: (year: string) => void;
   onToggleTheme: () => void;
   onNavigate: (route: AppRoute, search?: string) => void;
+  onOpenNodeInFlow: (nodeId: string) => void;
 }
 
 const DEFAULT_CENTER = { lat: 35.675, lng: 139.738 }; // 赤坂・永田町エリア
@@ -93,6 +94,7 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
   onChangeYear,
   onToggleTheme,
   onNavigate,
+  onOpenNodeInFlow,
 }) => {
   const apiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim() || '';
   const [payload, setPayload] = useState<DiningVenuesPayload | null>(null);
@@ -659,7 +661,7 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
                             />
                             <button
                               type="button"
-                              onClick={() => onNavigate('flow', `?node=${encodeURIComponent(o.org_id)}`)}
+                              onClick={() => onOpenNodeInFlow(o.org_id)}
                               className="truncate hover:underline text-left cursor-pointer"
                             >
                               {o.org_name || o.org_id}
