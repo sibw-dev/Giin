@@ -139,8 +139,8 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
   }, [payload, sortBy, prefFilter, partyFilter, query]);
 
   const selectedVenue = useMemo(() => {
-    if (!selectedId) return filtered[0] ?? null;
-    return filtered.find((v) => v.venue_id === selectedId) ?? filtered[0] ?? null;
+    if (!selectedId) return null;
+    return filtered.find((v) => v.venue_id === selectedId) ?? null;
   }, [filtered, selectedId]);
 
   const selectedRank = useMemo(() => {
@@ -154,13 +154,21 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
     [filtered]
   );
 
-  const handleSelectVenue = (venueId: string) => {
-    setSelectedId(venueId);
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
+  const updateVenueQueryParam = (venueId: string | null) => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (venueId) {
       url.searchParams.set('venue', venueId);
-      window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+    } else {
+      url.searchParams.delete('venue');
     }
+    window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+  };
+
+  const handleSelectVenue = (venueId: string) => {
+    const nextId = selectedId === venueId ? null : venueId;
+    setSelectedId(nextId);
+    updateVenueQueryParam(nextId);
   };
 
   const getVenueShareUrl = (venueId: string) => {
@@ -183,7 +191,7 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
 
   return (
     <div
-      className="min-h-screen w-full overflow-x-hidden"
+      className="w-screen h-screen overflow-y-auto overflow-x-hidden"
       style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
     >
       {/* Top Bar */}
@@ -234,7 +242,7 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 py-5 space-y-4">
+      <main className="max-w-7xl mx-auto px-4 py-5 pb-10 space-y-4">
         {/* Heading */}
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -481,7 +489,7 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
             </div>
 
             {/* Right: Google Map + Selected Venue Detail */}
-            <div className="lg:col-span-7 space-y-4 lg:sticky lg:top-20">
+            <div className="lg:col-span-7 space-y-4">
               <div className="glass-panel rounded-xl overflow-hidden border" style={{ borderColor: 'var(--border-color)' }}>
                 {apiKey ? (
                   <div className="h-[420px] lg:h-[480px] w-full">
@@ -515,7 +523,10 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
                         {selectedVenue && selectedVenue.lat != null && selectedVenue.lng != null && (
                           <InfoWindow
                             position={{ lat: selectedVenue.lat, lng: selectedVenue.lng }}
-                            onCloseClick={() => setSelectedId(null)}
+                            onCloseClick={() => {
+                              setSelectedId(null);
+                              updateVenueQueryParam(null);
+                            }}
                           >
                             <div className="text-slate-900 text-xs max-w-[240px] space-y-1">
                               <div className="font-bold text-sm">{selectedVenue.venue_name}</div>
@@ -537,7 +548,7 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
                     </div>
                     <p className="text-xs leading-relaxed opacity-85">
                       Google Maps Platform のデモキー（無料・課金登録不要）を取得し、
-                      <code className="px-1.5 py-0.5 rounded bg-slate-800 mx-1">D:\dev\FundMesh\.env.local</code>
+                      <code className="px-1.5 py-0.5 rounded bg-slate-800 mx-1">D:\dev\Giin\.env.local</code>
                       に <code className="px-1.5 py-0.5 rounded bg-slate-800 mx-1">VITE_GOOGLE_MAPS_API_KEY=...</code>
                       として保存して再ビルドすると、この領域にインタラクティブな Googleマップ（{mappableVenues.length}店のピン）が表示されます。
                     </p>
@@ -569,7 +580,7 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
               </div>
 
               {/* Selected Venue Detail Card */}
-              {selectedVenue && (
+              {selectedVenue ? (
                 <div className="glass-panel rounded-xl p-4 border space-y-3" style={{ borderColor: 'var(--border-color)' }}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
@@ -674,6 +685,13 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
                       ))}
                     </div>
                   </div>
+                </div>
+              ) : (
+                <div
+                  className="glass-panel rounded-xl px-4 py-3 border text-xs"
+                  style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
+                >
+                  左の一覧または地図上のピンをクリックすると、店舗の詳細と利用政治団体が表示されます（再クリックで選択解除）。
                 </div>
               )}
             </div>

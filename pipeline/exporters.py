@@ -355,6 +355,8 @@ def export_public_db(core_db_path: str, out_db_path: str) -> Dict[str, Any]:
 
         counts["pdf_coverage"] = populate_public_pdf_coverage(dst, core_db_path)
         counts["quality_org_coverage"] = populate_public_quality_org_coverage(dst, core_db_path)
+        from .dining_venues import populate_public_dining_venues
+        counts["dining_venues"] = populate_public_dining_venues(dst, core_db_path)
         dst.executescript(PUBLIC_DB_INDEXES_DDL)
     finally:
         dst.close()

@@ -217,10 +217,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 123）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 124）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 124** | 2026-12-21 | **`[DP]`/`[FM]` `dining_venues` の `main` 統合 & `/venues` UI 改善（初期未選択・再クリック解除・縦スクロール対応）・本番反映** |
 | **Drop 123** | 2026-12-21 | **`[DP]`/`[FM]` Plan C 第2弾：Muse Priority 1 全 `48` 件反映（`資金管理=1 × 国会議員関係=1` 再ゼロ化達成）・決定的 L2 修復 4 パターン（`0円完全一致 +128`・`C2 >=1,000万円 -9`）・`py_compile` `.venv_npu` 除外高速化** |
 | **Drop 122** | 2026-12-21 | **`[FM]` Google Maps API キー管理一元化（`vite.config.ts` `envDir: '..'`）・GCP キー制限設定（HTTP リファラー＆Maps JS API 限定）・CI シークレット連携** |
 | **Drop 121** | 2026-12-21 | **`[DP]`/`[FM]` 開発優先度改定（Plan C → Plan D & 夜間 Plan E-1）・既存 L2 再パース適用（`0円完全一致 +25`）・Priority 1 残余 `48` 件の Muse 追記** |
@@ -347,6 +348,13 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 124】`[DP]`/`[FM]` `dining_venues` の `main` 統合 & `/venues` UI 改善・本番反映（2026-12-21）
+- **主な変更対象**: `pipeline/dining_venues.py`, `pipeline/exporters.py`, `testing/dp/test_dining_venues.py`, `fundmesh/src/components/VenuesView.tsx`, `Drops.md`
+- **到達成果・定量数値**:
+  1. **`dining_venues` の `main` 統合**: `feature/drop104-expense-details-recovery`（`23e6579`）から `pipeline/dining_venues.py`・`testing/dp/test_dining_venues.py` を `main` へ統合し、`pipeline/exporters.py` で `populate_public_dining_venues()` を呼出すよう接続（単体テスト **4/4 OK**、法人格除去済 `dining_venues` **2,015** 件・GSI ジオコード **246** 件）。
+  2. **`/venues` UI 改善**: 初期表示時の先頭店舗自動選択を廃止し未選択状態へ変更。選択中店舗の再クリック（および `InfoWindow` 閉じるボタン）での選択解除と `?venue=` URL クエリ同期を実装。ルートコンテナへ `w-screen h-screen overflow-y-auto overflow-x-hidden` を適用し右カラムの `lg:sticky` を解除して詳細カード最下部までの縦スクロールを有効化。API キー未設定時の案内パスを `D:\dev\Giin\.env.local` へ更新。
+  3. **検証・本番反映**: Vitest **49/49 合格**・`npm run build` Exit `0`・`verify_public_assets.py` 合格（匿名化確認済）・`https://fundmesh.sibw.dev/` へ本番デプロイ。
 
 ### 【Drop 123】`[DP]`/`[FM]` Plan C 第2弾：Muse Priority 1 全 `48` 件反映（再ゼロ化）& 決定的 L2 パーサ・リコンサイラ 4 パターン改善（2026-12-21）
 - **主な変更対象**: `pipeline/forms/summary.py`, `pipeline/base_db/reconcile_summary.py`, `testing/run_test_suite.py`, `testing/dp/test_drop122_l2_repairs.py`, `seijishikin_overrides/R7_verified.json`, `Drops.md`（外部有料 API 不使用・コスト \$0、ローカル反映まで）
