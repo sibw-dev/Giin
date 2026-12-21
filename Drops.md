@@ -216,10 +216,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 114）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 115）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 115** | 2026-12-21 | **`[DP]`/`[FM]` Muse worksheet 追記・確認結果反映（Stage 4＋FundMesh ローカル自動更新）ワークスペース Skill 新設（`.agents/skills/muse-worksheet/SKILL.md`）** |
 | **Drop 114** | 2026-12-21 | **`[DP]`/`[FM]` `未判定 158` 件（`zero_excluded`）の表紙区分確定（全件 `その他の政治団体`・`未判定=0` 化）& `build_r7_org_catalog.py` `batch.db` 表紙読取対応** |
 | **Drop 113** | 2026-12-21 | **`[DP]`/`[GI]`/`[FM]` モノレポ統合 パターン A（`FundMesh` を `fundmesh/` へ `git subtree` 履歴付き統合・CI 統合・パス解決整理）(`CR-MC-01`)** |
 | **Drop 112** | 2026-12-21 | **`[DP]`/`[GI]`/`[FM]` コンプライアンス高優先 3 件是正（`seijishikin_donors.js` 完全廃止・MIT `LICENSE`・`THIRD_PARTY_LICENSES.md` / `NOTICE`・`requirements.txt` 追記）& モノレポ統合方針反映 (`CR-CP-01`〜`03`)** |
@@ -337,6 +338,12 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 115】`[DP]`/`[FM]` Muse worksheet 追記・確認結果反映（Stage 4＋FundMesh ローカル自動更新）Skill 新設（2026-12-21）
+- **主な変更対象**: `.agents/skills/muse-worksheet/SKILL.md`（新規）, `Drops.md`
+- **到達成果**:
+  1. Muse Google スプレッドシート（`A1:AF`）への乖離案件追記（`scripts/sync_muse_sheet_overrides.py --append-top` の dry-run 確認〜本実行・重複除外・検算式自動付与）および確認結果の反映（`scripts/backup_private_dbs.py` → `--sync-overrides` dry-run/本実行 → `seijishikin_overrides/R7_verified.json` アトミック更新 → `run_phase1_refresh.py --production --stage4-only`）を定型化するワークスペース Skill を新設。
+  2. 新規反映（`applied_count > 0`）かつ Stage 4 成功後に `fundmesh/` のローカル環境（`export_from_giin.py --target local`＋`seed_d1.py --fast-local`）まで自動更新する手順を統合し、本番リモート操作（`--remote` / `wrangler deploy`）の明示承認ガードおよび恒等式 NG 推測補完禁止ルールを明文化。
 
 ### 【Drop 114】`[DP]`/`[FM]` `未判定 158` 件（`zero_excluded`）の表紙区分確定 & `build_r7_org_catalog.py` `batch.db` 表紙読取対応（2026-12-21）
 - **主な変更対象**: `scripts/classify_unresolved_zero_covers.py`（新規）, `scripts/build_r7_org_catalog.py`, `testing/dp/test_r7_org_catalog.py`, `Drops.md`
