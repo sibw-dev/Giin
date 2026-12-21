@@ -170,8 +170,9 @@ def run_wrangler_sql(db_name: str, sql_path: str, remote: bool) -> Tuple[bool, i
     return True, rows_written, ''
 
 
-def _find_wrangler_local_sqlite() -> Optional[str]:
-    d1_dir = os.path.join(BASE_DIR, '.wrangler', 'state', 'v3', 'd1', 'miniflare-D1DatabaseObject')
+def _find_wrangler_local_sqlite(base_dir: Optional[str] = None) -> Optional[str]:
+    eff_base = base_dir or BASE_DIR
+    d1_dir = os.path.join(eff_base, '.wrangler', 'state', 'v3', 'd1', 'miniflare-D1DatabaseObject')
     if not os.path.isdir(d1_dir):
         return None
     # wrangler.jsonc の database_id に対応する sqlite 優先、無ければ最大ファイル
@@ -190,6 +191,90 @@ def _find_wrangler_local_sqlite() -> Optional[str]:
         except sqlite3.Error:
             continue
     return candidates[0] if candidates else None
+
+
+def prune_stale_local_sqlite_files(base_dir: Optional[str] = None) -> Dict[str, Any]:
+    """Remove orphaned/stale Miniflare D1 SQLite files other than the active one."""
+    eff_base = base_dir or BASE_DIR
+    d1_dir = os.path.join(eff_base, '.wrangler', 'state', 'v3', 'd1', 'miniflare-D1DatabaseObject')
+    if not os.path.isdir(d1_dir):
+        return {'active': None, 'removed': [], 'freed_bytes': 0}
+    active = _find_wrangler_local_sqlite(eff_base)
+    if not active:
+        return {'active': None, 'removed': [], 'freed_bytes': 0}
+    active_abs = os.path.abspath(active)
+    active_base = os.path.basename(active_abs)
+    removed: List[str] = []
+    freed = 0
+    for name in sorted(os.listdir(d1_dir)):
+        if '.sqlite' not in name:
+            continue
+        if name == 'metadata.sqlite' or name.startswith('metadata.sqlite-'):
+            continue
+        if name == active_base or name.startswith(active_base + '-'):
+            continue
+        fp = os.path.join(d1_dir, name)
+        if not os.path.isfile(fp):
+            continue
+        try:
+            sz = os.path.getsize(fp)
+            os.remove(fp)
+            removed.append(name)
+            freed += sz
+        except OSError as exc:
+            print(f'[WARN] Could not remove stale SQLite {name}: {exc}', file=sys.stderr)
+    return {'active': active_base, 'removed': removed, 'freed_bytes': freed}
+
+
+def _run_fast_local_diff_sqlite(
+    batch_files: List[str],
+    batch_deltas: Dict[str, Dict[str, Any]],
+    eff_ledger_path: Optional[str],
+    base_dir: Optional[str] = None,
+) -> Tuple[int, int]:
+    """ローカル Miniflare SQLite へ差分 SQL バッチを wrangler 起動なしで高速直接適用する。"""
+    sqlite_path = _find_wrangler_local_sqlite(base_dir)
+    if not sqlite_path:
+        raise FileNotFoundError(
+            'Local Miniflare D1 SQLite file not found. Run a full --fast-local seed first.'
+        )
+
+    t0 = time.time()
+    total_rows = 0
+    conn = sqlite3.connect(sqlite_path, timeout=15)
+    try:
+        tables = {
+            str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        }
+        missing = [t for t in ('meta_years', 'entity_search', 'node_bundles') if t not in tables]
+        if missing:
+            raise RuntimeError(
+                f'[FAIL-FAST] Local D1 SQLite is missing required table(s): {", ".join(missing)}. '
+                'Run a full --fast-local seed first.'
+            )
+        conn.execute('PRAGMA synchronous=OFF')
+        conn.execute('PRAGMA temp_store=MEMORY')
+        conn.execute('PRAGMA cache_size=-100000')
+        total = len(batch_files)
+        for idx, bf in enumerate(batch_files, start=1):
+            counts = count_sql_statements(bf)
+            total_rows += counts['search'] + counts['bundles'] + counts['meta']
+            with open(bf, 'r', encoding='utf-8') as f:
+                sql = f.read()
+            if sql.strip():
+                conn.executescript('BEGIN;\n' + sql + '\nCOMMIT;')
+            if eff_ledger_path and batch_deltas:
+                bf_name = os.path.basename(bf)
+                if bf_name in batch_deltas and os.path.exists(eff_ledger_path):
+                    d1_ledger.apply_batch_delta(eff_ledger_path, batch_deltas[bf_name])
+            if idx % 20 == 0 or idx == total:
+                pct = idx * 100.0 / total
+                print(f'  [LOCAL][DIFF][FAST] {idx}/{total} ({pct:.1f}%) ({time.time() - t0:.2f}s)')
+        conn.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+    finally:
+        conn.close()
+    print(f'  [LOCAL][DIFF][FAST] 完了: {len(batch_files)} バッチ / {total_rows:,} 行 ({time.time() - t0:.2f}s)')
+    return len(batch_files), total_rows
 
 
 def _run_fast_local_sqlite(
@@ -339,7 +424,15 @@ def seed_batches(
             with open(deltas_path, 'r', encoding='utf-8') as f:
                 batch_deltas = json.load(f)
 
-    if fast_local and not remote and not diff_mode and sql_runner is None:
+    if fast_local and not remote and sql_runner is None:
+        if diff_mode:
+            _applied, inserted = _run_fast_local_diff_sqlite(batch_files, batch_deltas, eff_ledger_path)
+            st = _default_state(db_name, manifest_hash, total)
+            st['init_applied'] = True
+            st['last_completed_index'] = total
+            st['total_rows_inserted'] = inserted
+            st['total_d1_rows_written'] = inserted
+            return st
         eff_init = init_sql_path or os.path.join(BASE_DIR, 'migrations', '0001_init.sql')
         eff_fb = feedback_sql_path if feedback_sql_path is not None else os.path.join(BASE_DIR, 'migrations', '0002_local_feedback.sql')
         _run_fast_local_sqlite(db_name, batch_files, eff_init, eff_fb, skip_init)
@@ -548,8 +641,19 @@ def main():
     parser.add_argument('--status', action='store_true', help='現在の分割投入進捗を表示して終了する')
     parser.add_argument('--force-today', action='store_true', help='同日(UTC)の累計消費チェックを無視して追記実行する')
     parser.add_argument('--diff', action='store_true', help='差分 SQL バッチを投入し、成功バッチごとに d1_ledger.sqlite を更新する')
+    parser.add_argument('--prune-stale-local', action='store_true', help='アクティブ以外の孤立ローカル Miniflare D1 SQLite ファイルを削除する')
     parser.add_argument('--ledger', default=None, help='D1 ハッシュ台帳 SQLite パス')
     args = parser.parse_args()
+
+    if args.prune_stale_local:
+        res = prune_stale_local_sqlite_files()
+        freed_mb = res['freed_bytes'] / (1024 * 1024)
+        print(
+            f"[LOCAL][PRUNE] active={res['active']} removed={len(res['removed'])} "
+            f"freed={freed_mb:.2f} MiB files={res['removed']}"
+        )
+        if not args.status and not args.fast_local and not args.remote and not args.diff and not args.batches_dir:
+            return
 
     default_sub = ('seed_batches_public' if args.remote else 'seed_batches_local') + ('_diff' if args.diff else '')
     batches_dir = args.batches_dir or os.path.join(BASE_DIR, 'migrations', default_sub)

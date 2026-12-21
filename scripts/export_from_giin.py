@@ -3494,6 +3494,53 @@ def write_static_snapshots(
     return written_paths
 
 
+_EXPENSE_PURPOSE_PAREN_RE = re.compile(r'^([^（]+?)（(.+?)( ほか\d+件)?）$')
+
+
+def anonymize_graph_for_public_stage(
+    all_nodes: Sequence[Dict[str, Any]],
+    all_edges: Sequence[Dict[str, Any]],
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Derive public-anonymized node/edge copies in memory from an already-laid-out local graph."""
+    indiv_names_by_nid: Dict[str, str] = {}
+    pub_nodes: List[Dict[str, Any]] = []
+    for n in all_nodes:
+        if n.get('node_type') == 'individual':
+            nid = str(n['node_id'])
+            raw_lbl = str(n.get('label') or '').strip()
+            if raw_lbl and not raw_lbl.startswith('個人（'):
+                indiv_names_by_nid[nid] = raw_lbl
+            pref = str(n.get('prefecture') or '不明').strip() or '不明'
+            occ = str(n.get('occupation') or '').strip()
+            anon_lbl = f'個人（{pref}・{occ}）' if occ else f'個人（{pref}）'
+            nc = dict(n)
+            nc['label'] = anon_lbl
+            pub_nodes.append(nc)
+        else:
+            pub_nodes.append(n)
+
+    pub_edges: List[Dict[str, Any]] = []
+    for e in all_edges:
+        tgt_id = str(e.get('target_id') or '')
+        cat = str(e.get('category') or '')
+        if e.get('edge_type') == 'expense' and tgt_id in indiv_names_by_nid and '（' in cat:
+            m = _EXPENSE_PURPOSE_PAREN_RE.match(cat)
+            if m:
+                base_cat, raw_purp, suffix = m.group(1), m.group(2), m.group(3) or ''
+                scrubbed = _clean_expense_purpose(
+                    raw_purp,
+                    payee_names=[indiv_names_by_nid[tgt_id]],
+                    anonymize_person=True,
+                )
+                ec = dict(e)
+                ec['category'] = f'{base_cat}（{scrubbed}{suffix}）' if scrubbed else base_cat
+                pub_edges.append(ec)
+                continue
+        pub_edges.append(e)
+
+    return pub_nodes, pub_edges
+
+
 def main():
     parser = argparse.ArgumentParser(description='Giin公開DBからFundMesh D1用SQLバッチ・静的スナップショットを生成')
     parser.add_argument(
@@ -3506,6 +3553,11 @@ def main():
     parser.add_argument('--out-dir', default=None, help='SQLバッチ出力先ディレクトリ')
     parser.add_argument('--static-dir', default=None, help='静的JSONスナップショット出力先ディレクトリ（未指定時は public/data）')
     parser.add_argument('--static-only', action='store_true', help='SQLバッチを生成せず静的JSONスナップショットのみ出力する')
+    parser.add_argument(
+        '--verify-public-stage',
+        action='store_true',
+        help='--target local 実行時に同一レイアウトを再利用して一時ステージングへ公開匿名JSONを出力し verify_public_assets を実行する',
+    )
     parser.add_argument('--diff', action='store_true', help='d1_ledger.sqlite と比較して差分 SQL バッチのみ出力する')
     parser.add_argument('--ledger', default=None, help='D1 ハッシュ台帳 SQLite パス (既定: migrations/d1_ledger.sqlite)')
     parser.add_argument('--years', default='R7', help='対象年度カンマ区切り')
@@ -3652,6 +3704,44 @@ def main():
         f'静的JSON={len(static_files)}ファイル / {total_static_bytes / 1024 / 1024:.2f} MB ({static_dir}), '
         f'total_nodes={len(all_nodes)}, total_edges={len(all_edges)}'
     )
+
+    if args.verify_public_stage:
+        import verify_public_assets
+
+        if args.target == 'public':
+            v_res = verify_public_assets.verify_public_assets_dir(static_dir)
+            print(
+                f'[OK] Public asset check passed: files={v_res["checked_files"]}, '
+                f'individuals_verified={v_res["checked_individuals"]:,} ({v_res["data_dir"]})'
+            )
+        else:
+            stage_dir = os.path.join(BASE_DIR, '.tmp_public_data_stage')
+            _remove_tree_safe(stage_dir)
+            try:
+                pub_nodes, pub_edges = anonymize_graph_for_public_stage(all_nodes, all_edges)
+                pub_donor_analytics = {
+                    fy: {**payload, 'anonymize_individuals': True}
+                    for fy, payload in donor_analytics_by_fy.items()
+                }
+                write_static_snapshots(
+                    metas,
+                    pub_nodes,
+                    pub_edges,
+                    static_dir=stage_dir,
+                    target='public',
+                    anonymize_individuals=True,
+                    search_rows=None,
+                    donor_analytics_by_fy=pub_donor_analytics,
+                    data_quality_by_fy=data_quality_by_fy,
+                    dining_venues_by_fy=dining_venues_by_fy,
+                )
+                v_res = verify_public_assets.verify_public_assets_dir(stage_dir)
+                print(
+                    f'[OK] Public asset stage check passed: files={v_res["checked_files"]}, '
+                    f'individuals_verified={v_res["checked_individuals"]:,} ({v_res["data_dir"]})'
+                )
+            finally:
+                _remove_tree_safe(stage_dir)
 
 
 if __name__ == '__main__':

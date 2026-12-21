@@ -2133,6 +2133,184 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
         self.assertEqual(payload['venues'][0]['venue_name'], '新橋亭')
         self.assertEqual(payload['party_colors']['自民'], '#D32F2F')
 
+    def test_anonymize_graph_for_public_stage_passes_verify_public_assets(self):
+        local_nodes = [
+            {
+                'fiscal_year': 'R7',
+                'node_id': 'D000000000001',
+                'node_type': 'organization',
+                'label': 'テスト後援会',
+                'party_name': '自民',
+                'color': '#D32F2F',
+                'x': 10.0,
+                'y': 20.0,
+                'size': 8.0,
+                'total_in': 100000,
+                'total_out': 50000,
+                'total_volume': 150000,
+                'lod_tier': 1,
+                'org_category': 'その他の政治団体',
+                'is_fund_management_org': 0,
+                'is_diet_member_related_org': 1,
+                'law_clause': '1号',
+                'prefecture': '東京都',
+                'occupation': '',
+                'diet_member_id': '',
+                'house': '',
+                'source_pdf_name': 'test.pdf',
+                'source_pdf_url': 'https://example.com/test.pdf',
+                'report_uid': 1,
+                'has_report': 1,
+                'is_party_hq': 0,
+                'incumbency_status': '',
+            },
+            {
+                'fiscal_year': 'R7',
+                'node_id': 'P000000000001',
+                'node_type': 'individual',
+                'label': '山田 太郎',
+                'party_name': '',
+                'color': '#94A3B8',
+                'x': -50.0,
+                'y': 30.0,
+                'size': 4.0,
+                'total_in': 50000,
+                'total_out': 100000,
+                'total_volume': 150000,
+                'lod_tier': 2,
+                'org_category': '個人',
+                'is_fund_management_org': 0,
+                'is_diet_member_related_org': 0,
+                'law_clause': '',
+                'prefecture': '東京都',
+                'occupation': '会社員',
+                'diet_member_id': '',
+                'house': '',
+                'source_pdf_name': 'test.pdf',
+                'source_pdf_url': 'https://example.com/test.pdf',
+                'report_uid': 0,
+                'has_report': 0,
+                'is_party_hq': 0,
+                'incumbency_status': '',
+            },
+        ]
+        local_edges = [
+            {
+                'edge_id': 'E1',
+                'fiscal_year': 'R7',
+                'source_id': 'D000000000001',
+                'target_id': 'P000000000001',
+                'edge_type': 'expense',
+                'amount': 50000,
+                'tx_count': 2,
+                'lod_tier': 2,
+                'category': '人件費（山田 太郎様 給与 ほか1件）',
+                'source_pdf_name': 'test.pdf',
+                'source_pdf_url': 'https://example.com/test.pdf',
+                'report_uid': 1,
+            }
+        ]
+        pub_nodes, pub_edges = export_from_giin.anonymize_graph_for_public_stage(local_nodes, local_edges)
+        self.assertEqual(pub_nodes[1]['label'], '個人（東京都・会社員）')
+        self.assertEqual(local_nodes[1]['label'], '山田 太郎')  # Non-mutating
+        self.assertNotIn('山田', pub_edges[0]['category'])
+        self.assertIn('給与', pub_edges[0]['category'])
+
+        with tempfile.TemporaryDirectory() as stage_dir:
+            metas = [{
+                'fiscal_year': 'R7',
+                'label': '令和7年',
+                'org_count': 1,
+                'node_count': 2,
+                'edge_count': 1,
+                'total_income': 100000,
+                'total_expense': 50000,
+            }]
+            export_from_giin.write_static_snapshots(
+                metas,
+                pub_nodes,
+                pub_edges,
+                static_dir=stage_dir,
+                target='public',
+                anonymize_individuals=True,
+            )
+            res = verify_public_assets.verify_public_assets_dir(stage_dir)
+            self.assertEqual(res['checked_individuals'], 1)
+
+    def test_fast_local_diff_sqlite_and_prune_stale_local(self):
+        import d1_ledger
+        import seed_d1
+
+        with tempfile.TemporaryDirectory() as tmp:
+            d1_dir = os.path.join(tmp, '.wrangler', 'state', 'v3', 'd1', 'miniflare-D1DatabaseObject')
+            os.makedirs(d1_dir)
+            active_db = os.path.join(d1_dir, 'active.sqlite')
+            stale_db = os.path.join(d1_dir, 'stale_old.sqlite')
+            stale_wal = os.path.join(d1_dir, 'stale_old.sqlite-wal')
+            with open(stale_db, 'wb') as f:
+                f.write(b'x' * 2048)
+            with open(stale_wal, 'wb') as f:
+                f.write(b'y' * 512)
+
+            conn = sqlite3.connect(active_db)
+            init_sql = open(os.path.join(_BASE_DIR, 'migrations', '0001_init.sql'), encoding='utf-8').read()
+            fb_sql = open(os.path.join(_BASE_DIR, 'migrations', '0002_local_feedback.sql'), encoding='utf-8').read()
+            conn.executescript(init_sql)
+            conn.executescript(fb_sql)
+            conn.execute(
+                "INSERT INTO ocr_feedback (fiscal_year, node_id, label, node_type, issue_type, note) "
+                "VALUES ('R7', 'D1', 'テスト会', 'organization', 'typo', 'keep me')"
+            )
+            conn.commit()
+            conn.close()
+
+            # Prune must delete only stale files and preserve active.sqlite
+            prune_res = seed_d1.prune_stale_local_sqlite_files(base_dir=tmp)
+            self.assertEqual(prune_res['active'], 'active.sqlite')
+            self.assertEqual(sorted(prune_res['removed']), ['stale_old.sqlite', 'stale_old.sqlite-wal'])
+            self.assertTrue(os.path.isfile(active_db))
+            self.assertFalse(os.path.exists(stale_db))
+
+            # Build initial ledger snapshot & apply a diff batch directly without wrangler
+            ledger_path = os.path.join(tmp, 'd1_ledger_local.sqlite')
+            d1_ledger.write_full_ledger_snapshot(ledger_path, [], [], [], target='local')
+
+            diff_sql = os.path.join(tmp, 'seed_0001.sql')
+            with open(diff_sql, 'w', encoding='utf-8') as f:
+                f.write(
+                    "INSERT OR REPLACE INTO meta_years "
+                    "(fiscal_year, label, org_count, node_count, edge_count, total_income, total_expense) "
+                    "VALUES ('R7', '令和7年', 1, 1, 0, 100, 50);\n"
+                )
+            deltas = {
+                'seed_0001.sql': {
+                    'upsert_metas': [('R7', 'abc123')],
+                    'delete_years': [],
+                    'upsert_search': [],
+                    'delete_search': [],
+                    'upsert_bundles': [],
+                    'delete_bundles': [],
+                }
+            }
+            applied, rows = seed_d1._run_fast_local_diff_sqlite(
+                [diff_sql], deltas, ledger_path, base_dir=tmp
+            )
+            self.assertEqual(applied, 1)
+            self.assertEqual(rows, 1)
+
+            c_chk = sqlite3.connect(active_db)
+            try:
+                self.assertEqual(c_chk.execute("SELECT label, total_income FROM meta_years WHERE fiscal_year='R7'").fetchone(), ('令和7年', 100))
+                self.assertEqual(c_chk.execute("SELECT COUNT(*) FROM ocr_feedback").fetchone()[0], 1)
+            finally:
+                c_chk.close()
+
+            l_chk = sqlite3.connect(ledger_path)
+            try:
+                self.assertEqual(l_chk.execute("SELECT row_hash FROM ledger_years WHERE fiscal_year='R7'").fetchone(), ('abc123',))
+            finally:
+                l_chk.close()
+
 
 if __name__ == '__main__':
     unittest.main()
