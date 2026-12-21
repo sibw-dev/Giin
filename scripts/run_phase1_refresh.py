@@ -41,7 +41,7 @@ from pipeline.base_db import PREF_NAME_TO_CODE, _parse_pdf_metadata
 from pipeline.cleansing import AbrGeocoderResolver
 from pipeline.cleansing.loader import load_dictionary
 from pipeline.cleansing.name import clean_name
-from pipeline.core_etl import build_core
+from pipeline.core_etl import apply_overrides_fast, build_core
 from pipeline.db_guard import verify_sqlite_db_health, warn_if_inside_cloud_sync_dir
 from pipeline.diet_members_db import build_member_name_db_dict_from_db, count_diet_members
 from pipeline.domain import STD_7_ORG_CATEGORIES, strip_pdf_noise
@@ -647,6 +647,16 @@ def main() -> None:
         help="Skip Stage 1-3 and re-run Stage 4 SSoT Core ETL + public DB / summary.js / donors.js / data.js exports + audit from existing base.db",
     )
     parser.add_argument(
+        "--overrides-only",
+        action="store_true",
+        help="Fast-path Stage 4: differentially apply seijishikin_overrides to core_reports without rebuilding detail lines, then re-export & audit",
+    )
+    parser.add_argument(
+        "--full-base-sync",
+        action="store_true",
+        help="Force full base.db re-sync instead of differential sync during Stage 2/3 run_batch",
+    )
+    parser.add_argument(
         "--repair-occupation",
         action="store_true",
         help="Force repair_split_address_occupation() even when --stage4-only is specified",
@@ -657,6 +667,7 @@ def main() -> None:
         help="Run PRAGMA quick_check on batch.db and abr_geocode_cache.db even when --stage4-only is specified",
     )
     args = parser.parse_args()
+    is_stage4_like = bool(args.stage4_only or args.overrides_only)
 
     t_start = time.perf_counter()
     stage_timings: Dict[str, Any] = {}
@@ -678,8 +689,8 @@ def main() -> None:
     pass2_manifest = work_dir / "pass2_hop1_pdfs.json"
 
     # Stage 0: Fail-Fast preflight & backup
-    if args.stage4_only:
-        print("[STAGE 0] Checking base.db integrity, WAL freshness & core row counts (--stage4-only skips ABR/NTA preflight)...", flush=True)
+    if is_stage4_like:
+        print("[STAGE 0] Checking base.db integrity, WAL freshness & core row counts (--stage4-only/--overrides-only skips ABR/NTA preflight)...", flush=True)
     else:
         print("[STAGE 0] Running Fail-Fast preflight checks (ABR / NTA / base.db integrity & row counts)...", flush=True)
         abr_res = AbrGeocoderResolver(mode="rest")
@@ -713,7 +724,7 @@ def main() -> None:
             f"base_diet_members={health['table_counts'].get('base_diet_members', 0):,}",
             flush=True,
         )
-        if should_run_aux_db_health_check(args.stage4_only, args.full_health_check):
+        if should_run_aux_db_health_check(is_stage4_like, args.full_health_check):
             if Path(batch_db).exists():
                 b_health = verify_sqlite_db_health(batch_db, run_quick_check=True)
                 print(f"[STAGE 0] batch.db OK: size={b_health['size_bytes']:,}B", flush=True)
@@ -748,7 +759,7 @@ def main() -> None:
         data_js_out = args.data_js or pfdb.DEFAULT_DATA_JS
         member_db_out = args.member_name_db or pfdb.DEFAULT_MEMBER_NAME_DB_JSON
 
-    if args.stage4_only:
+    if is_stage4_like:
         pass1_list = json.loads(pass1_manifest.read_text(encoding="utf-8")) if pass1_manifest.exists() else []
         pass2_run_list = json.loads(pass2_manifest.read_text(encoding="utf-8")) if pass2_manifest.exists() else []
         records_cnt = 54946
@@ -809,6 +820,7 @@ def main() -> None:
             son2_zero_skip=True,
             base_db_path=base_db,
             install_signal_handlers=True,
+            full_base_sync=args.full_base_sync,
         )
         p1_elapsed = time.perf_counter() - t_p1
 
@@ -848,38 +860,43 @@ def main() -> None:
                 son2_zero_skip=True,
                 base_db_path=base_db,
                 install_signal_handlers=True,
+                full_base_sync=args.full_base_sync,
             )
         p2_elapsed = time.perf_counter() - t_p2
 
     # Stage 4: SSoT core build + public DB / summary.js / donors.js exports + audit (R7-only, no private.db)
-    print("[STAGE 4] Building SSoT core_* in base.db (R7-only) -> exporting public.db, summary.js & donors.js & auditing...", flush=True)
+    if args.overrides_only:
+        print("[STAGE 4][FAST] Applying seijishikin_overrides differentially to core_reports -> exporting & auditing...", flush=True)
+    else:
+        print("[STAGE 4] Building SSoT core_* in base.db (R7-only) -> exporting public.db, summary.js & donors.js & auditing...", flush=True)
     core_conn = sqlite3.connect(base_db, timeout=60.0)
     try:
         pre_entity_ids = {r[0] for r in core_conn.execute("SELECT entity_id FROM entities").fetchall()}
         t_rep = time.perf_counter()
-        if should_run_repair_occupation(args.stage4_only, args.repair_occupation):
+        if not args.overrides_only and should_run_repair_occupation(args.stage4_only, args.repair_occupation):
             from pipeline.base_db import repair_split_address_occupation
 
             repair_occ_stats = repair_split_address_occupation(core_conn)
             print(f"[STAGE 4] Split-address occupation repair: {repair_occ_stats}", flush=True)
         else:
-            print("[STAGE 4] Split-address occupation repair: skipped (--stage4-only default; pass --repair-occupation to run)", flush=True)
+            print("[STAGE 4] Split-address occupation repair: skipped (--stage4-only/--overrides-only default; pass --repair-occupation to run)", flush=True)
         stage_timings["repair_occupation"] = round(time.perf_counter() - t_rep, 2)
 
         t_core = time.perf_counter()
-        etl_stats = build_core(core_conn, fiscal_years=("R7",))
+        if args.overrides_only:
+            etl_stats = apply_overrides_fast(core_conn, fiscal_years=("R7",))
+        else:
+            etl_stats = build_core(core_conn, fiscal_years=("R7",))
         stage_timings["build_core"] = round(time.perf_counter() - t_core, 2)
     finally:
         core_conn.close()
 
     t_exp = time.perf_counter()
-    export_specs = {
+    stage1_export_specs = {
         "public_db": (export_public_db, (base_db, master_pub), {}),
         "data_js": (export_data_js, (base_db, data_js_out), {}),
         "member_name_db": (export_member_name_db_json, (base_db, member_db_out), {}),
         "party_colors_js": (export_party_colors_js, (party_colors_js,), {}),
-        "summary_js": (export_summary_js, (base_db, summary_js), {"fiscal_years": ("R7",)}),
-        "donors_js": (export_donors_js, (base_db, donors_js), {"fiscal_year": "R7"}),
     }
 
     def _run_export(fn, fn_args, fn_kwargs):
@@ -888,12 +905,27 @@ def main() -> None:
         return res, round(time.perf_counter() - t0_task, 2)
 
     export_task_timings: Dict[str, float] = {}
-    with ThreadPoolExecutor(max_workers=len(export_specs)) as executor:
+    with ThreadPoolExecutor(max_workers=len(stage1_export_specs)) as executor:
         fut_map = {
             name: executor.submit(_run_export, fn, fn_args, fn_kwargs)
-            for name, (fn, fn_args, fn_kwargs) in export_specs.items()
+            for name, (fn, fn_args, fn_kwargs) in stage1_export_specs.items()
         }
         for name, fut in fut_map.items():
+            res, task_sec = fut.result()
+            etl_stats[name] = res
+            export_task_timings[name] = task_sec
+
+    # Phase 2 exports read directly from materialized & indexed public.db instead of base.db v_public_* views
+    stage2_export_specs = {
+        "summary_js": (export_summary_js, (master_pub, summary_js), {"fiscal_years": ("R7",)}),
+        "donors_js": (export_donors_js, (master_pub, donors_js), {"fiscal_year": "R7"}),
+    }
+    with ThreadPoolExecutor(max_workers=len(stage2_export_specs)) as executor:
+        fut_map2 = {
+            name: executor.submit(_run_export, fn, fn_args, fn_kwargs)
+            for name, (fn, fn_args, fn_kwargs) in stage2_export_specs.items()
+        }
+        for name, fut in fut_map2.items():
             res, task_sec = fut.result()
             etl_stats[name] = res
             export_task_timings[name] = task_sec

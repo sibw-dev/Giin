@@ -6,12 +6,16 @@ Design.md（統合デザインハーネス）第3層 Design Quality Gate およ�
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import io
 import os
 import sys
 import re
 import json
 import py_compile
 import subprocess
+import time
+import unittest
 
 # Windows環境コンソール文字化け対策 (GLOBAL_RULES.md §2-2)
 if sys.platform == 'win32':
@@ -42,7 +46,36 @@ def print_gate_header(title):
     print(f"\n{'='*70}\n[Design Quality Gate] {title}\n{'='*70}")
 
 
-def run_gate1_static_checks():
+def _is_dist_up_to_date(root_dir=ROOT_DIR):
+    """dist/ 内の全公開ファイルがソースと同一 (size, mtime_ns) なら True を返す。"""
+    dist_dir = os.path.join(root_dir, 'dist')
+    if not os.path.isdir(dist_dir):
+        return False
+    try:
+        sys_path_added = False
+        if root_dir not in sys.path:
+            sys.path.insert(0, root_dir)
+            sys_path_added = True
+        try:
+            from scripts.build_pages_dist import PUBLIC_ASSETS
+        finally:
+            if sys_path_added:
+                sys.path.remove(root_dir)
+        for rel_path in PUBLIC_ASSETS:
+            src = os.path.join(root_dir, rel_path)
+            dst = os.path.join(dist_dir, rel_path)
+            if not (os.path.isfile(src) and os.path.isfile(dst)):
+                return False
+            s_st = os.stat(src)
+            d_st = os.stat(dst)
+            if s_st.st_size != d_st.st_size or int(s_st.st_mtime_ns) != int(d_st.st_mtime_ns):
+                return False
+        return True
+    except Exception:
+        return False
+
+
+def run_gate1_static_checks(force_dist=False):
     """Gate 1: 静的ルール・DOM構造・CSSトークン・セキュリティ検査 (Design.md §3 Gate 1)"""
     print_gate_header("Gate 1: 静的CSS / DOM構造 / セキュリティ検査")
     errors = []
@@ -149,13 +182,17 @@ def run_gate1_static_checks():
     if not os.path.exists(build_script):
         errors.append("scripts/build_pages_dist.py が存在しません")
     else:
-        build_res = subprocess.run(
-            [sys.executable, build_script],
-            capture_output=True, text=True, encoding='utf-8', errors='replace', cwd=ROOT_DIR
-        )
-        if build_res.returncode != 0:
-            errors.append(f"build_pages_dist.py 実行失敗: {build_res.stderr or build_res.stdout}")
-        else:
+        skipped_copy = (not force_dist) and _is_dist_up_to_date(ROOT_DIR)
+        build_ok = True
+        if not skipped_copy:
+            build_res = subprocess.run(
+                [sys.executable, build_script],
+                capture_output=True, text=True, encoding='utf-8', errors='replace', cwd=ROOT_DIR
+            )
+            if build_res.returncode != 0:
+                errors.append(f"build_pages_dist.py 実行失敗: {build_res.stderr or build_res.stdout}")
+                build_ok = False
+        if build_ok:
             dist_dir = os.path.join(ROOT_DIR, 'dist')
             max_limit = 25 * 1024 * 1024
             oversized = []
@@ -172,7 +209,8 @@ def run_gate1_static_checks():
             elif dist_count == 0:
                 errors.append("dist/ 内に公開ファイルが出力されていません")
             else:
-                print(f"  ✓ Cloudflare Pages dist/ ビルド検証 ({dist_count} ファイル全件 < 25 MiB) 合格")
+                suffix = " [差分なし・再コピースキップ]" if skipped_copy else ""
+                print(f"  ✓ Cloudflare Pages dist/ ビルド検証 ({dist_count} ファイル全件 < 25 MiB){suffix} 合格")
 
     # 2. style.css 検査
     css_path = os.path.join(ROOT_DIR, 'style.css')
@@ -324,48 +362,126 @@ def _run_unittest_file(python_exe, test_path):
     return True
 
 
-def run_gate2_backend_and_parser_tests(scope='all'):
-    """Gate 2: バックエンド構文コンパイル & 全単体・回帰テスト (Design.md §3 Gate 2)"""
+def _compile_one_file(path):
+    try:
+        py_compile.compile(path, doraise=True)
+        return None
+    except py_compile.PyCompileError as e:
+        return (os.path.relpath(path, ROOT_DIR), str(e))
+
+
+def _run_unittest_files_in_process(test_paths):
+    """単一プロセスで複数の test_*.py を順次読み込み・実行し、ファイル別結果を表示する。"""
+    if ROOT_DIR not in sys.path:
+        sys.path.insert(0, ROOT_DIR)
+    loader = unittest.TestLoader()
+    for test_path in test_paths:
+        rel_name = os.path.relpath(test_path, ROOT_DIR)
+        mod_rel = os.path.splitext(rel_name)[0].replace(os.sep, '.')
+        stream = io.StringIO()
+        try:
+            suite = loader.loadTestsFromName(mod_rel)
+        except Exception as exc:
+            print(f"  ✗ {rel_name} ロード失敗: {exc}", file=sys.stderr)
+            return False
+        runner = unittest.TextTestRunner(stream=stream, verbosity=1)
+        result = runner.run(suite)
+        if not result.wasSuccessful():
+            print(f"  ✗ {rel_name} 失敗:\n{stream.getvalue()}", file=sys.stderr)
+            return False
+        print(f"  ✓ {rel_name} ({result.testsRun}件): 合格 (OK)")
+    return True
+
+
+def _run_unittest_batch_subprocess(python_exe, test_paths, skip_live_abr=False):
+    """別 Python 環境 (.venv 等) 向け: 単一サブプロセスで全テストファイルを一括実行する。"""
+    env = dict(os.environ)
+    if skip_live_abr:
+        env['GIIN_SKIP_LIVE_ABR'] = '1'
+    rel_paths = [os.path.relpath(p, ROOT_DIR) for p in test_paths]
+    script = (
+        "import io, os, sys, unittest\n"
+        f"root = {ROOT_DIR!r}\n"
+        "sys.path.insert(0, root)\n"
+        "loader = unittest.TestLoader()\n"
+        "for rel in sys.argv[1:]:\n"
+        "    mod_rel = os.path.splitext(rel)[0].replace(os.sep, '.')\n"
+        "    buf = io.StringIO()\n"
+        "    suite = loader.loadTestsFromName(mod_rel)\n"
+        "    res = unittest.TextTestRunner(stream=buf, verbosity=1).run(suite)\n"
+        "    if not res.wasSuccessful():\n"
+        "        print(f'  ✗ {rel} 失敗:\\n{buf.getvalue()}', file=sys.stderr, flush=True)\n"
+        "        sys.exit(1)\n"
+        "    print(f'  ✓ {rel} ({res.testsRun}件): 合格 (OK)', flush=True)\n"
+    )
+    proc = subprocess.run(
+        [python_exe, '-c', script, *rel_paths],
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        errors='replace',
+        cwd=ROOT_DIR,
+        env=env,
+    )
+    if proc.stdout:
+        print(proc.stdout, end='')
+    if proc.returncode != 0:
+        if proc.stderr:
+            print(proc.stderr, end='', file=sys.stderr)
+        return False
+    return True
+
+
+def run_gate2_backend_and_parser_tests(scope='all', skip_live_abr=False):
+    """Gate 2: バックエンド並列構文コンパイル & 単一プロセス統合テスト (Design.md §3 Gate 2)"""
     print_gate_header(f"Gate 2: バックエンド構文コンパイル & 全単体・回帰テスト (scope={scope})")
 
-    # 1. スコープ対象 Python ファイルの構文コンパイル検査
+    # 1. スコープ対象 Python ファイルの並列構文コンパイル検査
     py_files = _collect_active_python_files(scope=scope)
-    for path in py_files:
-        rel_path = os.path.relpath(path, ROOT_DIR)
-        try:
-            py_compile.compile(path, doraise=True)
-        except py_compile.PyCompileError as e:
-            print(f"  ✗ py_compile 構文エラー ({rel_path}): {e}", file=sys.stderr)
-            return False
-    print(f"  ✓ py_compile: 全 {len(py_files)} 件の Python ファイル構文正常 (scope={scope})")
+    max_w = max(1, min(8, os.cpu_count() or 4))
+    with ThreadPoolExecutor(max_workers=max_w) as pool:
+        compile_errors = [err for err in pool.map(_compile_one_file, py_files) if err is not None]
+    if compile_errors:
+        for rel_path, err_msg in compile_errors:
+            print(f"  ✗ py_compile 構文エラー ({rel_path}): {err_msg}", file=sys.stderr)
+        return False
+    print(f"  ✓ py_compile (並列 {max_w} スレッド): 全 {len(py_files)} 件の Python ファイル構文正常 (scope={scope})")
 
     # 2. スコープに応じた単体・回帰テスト収集
-    test_paths = []
+    giin_tests = []
+    dp_tests = []
     if scope in ('all', 'giin') and os.path.isdir(GIIN_TEST_DIR):
-        test_paths.extend(
-            sorted(
-                os.path.join(GIIN_TEST_DIR, fn)
-                for fn in os.listdir(GIIN_TEST_DIR)
-                if fn.startswith('test_') and fn.endswith('.py')
-            )
+        giin_tests = sorted(
+            os.path.join(GIIN_TEST_DIR, fn)
+            for fn in os.listdir(GIIN_TEST_DIR)
+            if fn.startswith('test_') and fn.endswith('.py')
         )
     if scope in ('all', 'dp') and os.path.isdir(DP_TEST_DIR):
-        test_paths.extend(
-            sorted(
-                os.path.join(DP_TEST_DIR, fn)
-                for fn in os.listdir(DP_TEST_DIR)
-                if fn.startswith('test_') and fn.endswith('.py')
-            )
+        dp_tests = sorted(
+            os.path.join(DP_TEST_DIR, fn)
+            for fn in os.listdir(DP_TEST_DIR)
+            if fn.startswith('test_') and fn.endswith('.py')
         )
 
-    venv_python = _resolve_venv_python()
-    dp_runtime_python = venv_python or sys.executable
+    if skip_live_abr:
+        os.environ['GIIN_SKIP_LIVE_ABR'] = '1'
+        print("  ℹ --skip-live-abr 指定: ライブ ABR 依存テストをスキップします")
 
-    for test_path in test_paths:
-        is_dp_test = os.path.commonpath([os.path.abspath(test_path), os.path.abspath(DP_TEST_DIR)]) == os.path.abspath(DP_TEST_DIR)
-        py_exe = dp_runtime_python if is_dp_test else sys.executable
-        if not _run_unittest_file(py_exe, test_path):
+    venv_python = _resolve_venv_python()
+    cur_norm = os.path.normcase(os.path.abspath(sys.executable))
+    venv_norm = os.path.normcase(os.path.abspath(venv_python)) if venv_python else None
+    same_env = (venv_norm is None) or (cur_norm == venv_norm)
+
+    if giin_tests:
+        if not _run_unittest_files_in_process(giin_tests):
             return False
+    if dp_tests:
+        if same_env:
+            if not _run_unittest_files_in_process(dp_tests):
+                return False
+        else:
+            if not _run_unittest_batch_subprocess(venv_python, dp_tests, skip_live_abr=skip_live_abr):
+                return False
 
     print(">>> Gate 2 ALL CHECKS PASSED")
     return True
@@ -453,7 +569,18 @@ def main(argv=None):
         default='all',
         help='実行スコープ (all: Gate 1〜4 全件, giin: Giin のみ, dp: DataPipeline のみ)',
     )
+    parser.add_argument(
+        '--force-dist',
+        action='store_true',
+        help='dist/ が最新でも build_pages_dist.py を強制再実行する',
+    )
+    parser.add_argument(
+        '--skip-live-abr',
+        action='store_true',
+        help='ライブ ABR サーバー (Port 8013) を要するテストをスキップする',
+    )
     args = parser.parse_args(argv)
+    t_suite_start = time.perf_counter()
 
     print("\n======================================================================")
     print(f"  国会議員ダッシュボード (Giin) Design Quality Gate 統合テストスイート (scope={args.scope})")
@@ -461,19 +588,20 @@ def main(argv=None):
 
     results = []
     if args.scope in ('all', 'giin'):
-        results.append(run_gate1_static_checks())
-    results.append(run_gate2_backend_and_parser_tests(scope=args.scope))
+        results.append(run_gate1_static_checks(force_dist=args.force_dist))
+    results.append(run_gate2_backend_and_parser_tests(scope=args.scope, skip_live_abr=args.skip_live_abr))
     if args.scope in ('all', 'giin'):
         results.append(run_gate3_data_integrity())
         results.append(run_gate4_frontend_runtime_tests())
 
+    elapsed = time.perf_counter() - t_suite_start
     if all(results):
         print(f"\n{'#'*70}")
-        print(f"  [PASS] Design Quality Gate (scope={args.scope}) に合格しました。")
+        print(f"  [PASS] Design Quality Gate (scope={args.scope}) に合格しました。 ({elapsed:.2f}s)")
         print(f"{'#'*70}\n")
         return 0
     print(f"\n{'!'*70}")
-    print(f"  [FAIL] Design Quality Gate (scope={args.scope}) でエラーが検出されました。")
+    print(f"  [FAIL] Design Quality Gate (scope={args.scope}) でエラーが検出されました。 ({elapsed:.2f}s)")
     print(f"{'!'*70}\n", file=sys.stderr)
     return 1
 

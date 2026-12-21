@@ -382,8 +382,23 @@ def export_donors_js(
     conn = sqlite3.connect(f"file:{os.path.abspath(core_db_path)}?mode=ro", uri=True, timeout=60.0)
     conn.row_factory = sqlite3.Row
     try:
+        existing_tables = {
+            str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        }
+        use_pub_tables = {
+            "income_lines",
+            "reports",
+            "organizations",
+            "org_politician_links",
+            "politicians",
+        }.issubset(existing_tables)
+        t_inc = "income_lines" if use_pub_tables else "v_public_income_lines"
+        t_rep = "reports" if use_pub_tables else "v_public_reports"
+        t_org = "organizations" if use_pub_tables else "v_public_organizations"
+        t_opl = "org_politician_links" if use_pub_tables else "v_public_org_politician_links"
+        t_pol = "politicians" if use_pub_tables else "v_public_politicians"
         rows = conn.execute(
-            """
+            f"""
             SELECT
                 l.donor_unique_entity_id AS donor_uid,
                 l.donor_type,
@@ -395,13 +410,13 @@ def export_donors_js(
                 o.org_name,
                 SUM(l.amount) AS total_amount,
                 COUNT(*) AS gift_count
-            FROM v_public_income_lines l
-            JOIN v_public_reports r ON r.report_uid = l.report_uid
-            JOIN v_public_organizations o ON o.unique_entity_id = r.org_unique_entity_id
-            JOIN v_public_org_politician_links opl
+            FROM {t_inc} l
+            JOIN {t_rep} r ON r.report_uid = l.report_uid
+            JOIN {t_org} o ON o.unique_entity_id = r.org_unique_entity_id
+            JOIN {t_opl} opl
               ON opl.org_unique_entity_id = o.unique_entity_id
              AND (opl.fiscal_year = r.fiscal_year OR opl.fiscal_year = '')
-            JOIN v_public_politicians p ON p.unique_entity_id = opl.politician_unique_entity_id
+            JOIN {t_pol} p ON p.unique_entity_id = opl.politician_unique_entity_id
             WHERE r.fiscal_year = ?
               AND l.is_other_aggregate = 0
               AND l.donor_unique_entity_id != ''
@@ -497,8 +512,23 @@ def export_summary_js(
     conn = sqlite3.connect(f"file:{os.path.abspath(core_db_path)}?mode=ro", uri=True, timeout=60.0)
     conn.row_factory = sqlite3.Row
     try:
+        existing_tables = {
+            str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        }
+        use_pub_tables = {
+            "reports",
+            "organizations",
+            "org_politician_links",
+            "politicians",
+            "org_party_links",
+        }.issubset(existing_tables)
+        t_rep = "reports" if use_pub_tables else "v_public_reports"
+        t_org = "organizations" if use_pub_tables else "v_public_organizations"
+        t_opl = "org_politician_links" if use_pub_tables else "v_public_org_politician_links"
+        t_pol = "politicians" if use_pub_tables else "v_public_politicians"
+        t_pl = "org_party_links" if use_pub_tables else "v_public_org_party_links"
         rows = conn.execute(
-            """
+            f"""
             SELECT
                 r.report_uid,
                 r.fiscal_year,
@@ -513,17 +543,17 @@ def export_summary_js(
                 o.org_category,
                 o.pref_code,
                 p.diet_member_id
-            FROM v_public_reports r
-            JOIN v_public_organizations o ON o.unique_entity_id = r.org_unique_entity_id
-            JOIN v_public_org_politician_links opl
+            FROM {t_rep} r
+            JOIN {t_org} o ON o.unique_entity_id = r.org_unique_entity_id
+            JOIN {t_opl} opl
               ON opl.org_unique_entity_id = o.unique_entity_id
              AND (opl.fiscal_year = r.fiscal_year OR opl.fiscal_year = '')
-            JOIN v_public_politicians p ON p.unique_entity_id = opl.politician_unique_entity_id
+            JOIN {t_pol} p ON p.unique_entity_id = opl.politician_unique_entity_id
             WHERE COALESCE(p.diet_member_id, '') != ''
               AND o.org_category != '政党'
               AND NOT EXISTS (
                   SELECT 1
-                  FROM v_public_org_party_links pl
+                  FROM {t_pl} pl
                   WHERE pl.org_unique_entity_id = o.unique_entity_id
                     AND pl.is_headquarters = 1
               )
@@ -1068,11 +1098,12 @@ def _main(argv: Optional[Sequence[str]] = None) -> int:
     )
     if export_only_public:
         results["public_db"] = export_public_db(args.base_db, args.public_db)
+    js_db_source = args.public_db if (export_only_public and os.path.exists(args.public_db)) else args.base_db
     if args.donors_js:
         fy_donors = args.fiscal_years[0] if args.fiscal_years else "R7"
-        results["donors_js"] = export_donors_js(args.base_db, args.donors_js, fiscal_year=fy_donors)
+        results["donors_js"] = export_donors_js(js_db_source, args.donors_js, fiscal_year=fy_donors)
     if args.summary_js:
-        results["summary_js"] = export_summary_js(args.base_db, args.summary_js, fiscal_years=args.fiscal_years)
+        results["summary_js"] = export_summary_js(js_db_source, args.summary_js, fiscal_years=args.fiscal_years)
     if args.party_colors_js:
         results["party_colors_js"] = export_party_colors_js(args.party_colors_js)
     if args.data_js:

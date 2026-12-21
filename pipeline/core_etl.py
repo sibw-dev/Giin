@@ -2906,6 +2906,122 @@ def build_core(
             cache_resolver.close()
 
 
+_OVERRIDE_REPORT_COLS: Tuple[str, ...] = (
+    "carry_over_prev",
+    "income_current_year",
+    "total_income",
+    "total_expense",
+    "carry_over_next",
+    "dues_amount",
+    "donation_individual",
+    "donation_corp",
+    "donation_political_org",
+    "donation_anonymous",
+    "business_income_total",
+    "loan_income_total",
+    "grant_income_total",
+    "other_income_total",
+    "ordinary_expense_total",
+    "political_expense_total",
+)
+
+
+def apply_overrides_fast(
+    conn: sqlite3.Connection,
+    fiscal_years: Sequence[str] = ("R7",),
+    overrides_dir: Optional[str] = None,
+    commit_batch_size: int = 50,
+) -> Dict[str, Any]:
+    """Fast-path override updater: differentially update core_reports summary columns without rebuilding detail lines."""
+    t0 = time.perf_counter()
+    norm_fys = sorted({keys.fiscal_year_code(fy) for fy in fiscal_years if str(fy or "").strip()})
+    if not norm_fys:
+        norm_fys = ["R7"]
+
+    tables = {str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+    if "core_reports" not in tables:
+        raise RuntimeError("[FAIL-FAST] core_reports table does not exist in base.db; run full Stage 4 first.")
+
+    old_row_factory = conn.row_factory
+    conn.row_factory = sqlite3.Row
+    try:
+        ph = ",".join("?" for _ in norm_fys)
+        col_sql = ", ".join(_OVERRIDE_REPORT_COLS)
+        rows = conn.execute(
+            f"""
+            SELECT report_uid, org_entity_id, fiscal_year, source_pdf_name, org_source_pdf_name,
+                   verified_status, {col_sql}
+              FROM core_reports
+             WHERE fiscal_year IN ({ph})
+             ORDER BY report_uid
+            """,
+            norm_fys,
+        ).fetchall()
+        if not rows:
+            raise RuntimeError(f"[FAIL-FAST] core_reports has 0 rows for fiscal_years={norm_fys}; run full Stage 4 first.")
+
+        ov_map = load_seijishikin_overrides_map(overrides_dir)
+        updates: List[Tuple[Any, ...]] = []
+        overrides_matched = 0
+
+        for r in rows:
+            uid = int(r["report_uid"])
+            norm_fy = str(r["fiscal_year"] or "R7")
+            src_pdf = str(r["source_pdf_name"] or "")
+            org_src_pdf = str(r["org_source_pdf_name"] or "")
+            fn_a = strip_benchmark_suffix_filename(src_pdf)
+            fn_b = strip_benchmark_suffix_filename(org_src_pdf)
+            ov_match = (
+                ov_map.get((norm_fy, f"uid:{uid}"))
+                or ov_map.get((norm_fy, fn_a))
+                or ov_map.get((norm_fy, fn_b))
+                or ov_map.get(("", f"uid:{uid}"))
+                or ov_map.get(("", fn_a))
+                or ov_map.get(("", fn_b))
+            )
+            if ov_match is None:
+                continue
+            overrides_matched += 1
+
+            new_vals: List[Optional[int]] = []
+            changed = str(r["verified_status"] or "") != "manual_verified"
+            for idx_c, col in enumerate(_OVERRIDE_REPORT_COLS):
+                cur_raw = r[col]
+                cur_val = int(cur_raw) if cur_raw is not None else None
+                if col in ov_match:
+                    ov_v = ov_match[col]
+                    target_val = int(ov_v) if ov_v is not None else (0 if idx_c < 5 else None)
+                else:
+                    target_val = cur_val
+                if target_val != cur_val:
+                    changed = True
+                new_vals.append(target_val)
+
+            if changed:
+                updates.append((*new_vals, "manual_verified", uid))
+
+        set_clause = ", ".join(f"{c} = ?" for c in _OVERRIDE_REPORT_COLS) + ", verified_status = ?"
+        batch_sz = max(1, int(commit_batch_size))
+        for start in range(0, len(updates), batch_sz):
+            chunk = updates[start : start + batch_sz]
+            with conn:
+                conn.executemany(
+                    f"UPDATE core_reports SET {set_clause} WHERE report_uid = ?",
+                    chunk,
+                )
+
+        return {
+            "mode": "overrides_only",
+            "fiscal_years": norm_fys,
+            "reports_checked": len(rows),
+            "overrides_matched": overrides_matched,
+            "reports_updated": len(updates),
+            "elapsed_sec": round(time.perf_counter() - t0, 2),
+        }
+    finally:
+        conn.row_factory = old_row_factory
+
+
 def build_inter_org_reconciliation(
     conn: sqlite3.Connection,
     fiscal_year: str = "R7",

@@ -36,9 +36,51 @@ def is_openvino_gpu_available() -> bool:
         import openvino as ov
 
         core = ov.Core()
-        return "GPU.0" in core.available_devices or "GPU" in core.available_devices
+        for dev in ("GPU.0", "GPU"):
+            if dev in core.available_devices:
+                try:
+                    full_nm = str(core.get_property(dev, "FULL_DEVICE_NAME") or "")
+                    if "intel" in full_nm.lower() or dev == "GPU.0":
+                        return True
+                except Exception:
+                    return True
+        return False
     except Exception:
         return False
+
+
+def detect_dgpu_ort_provider() -> Optional[Tuple[str, Dict[str, Any]]]:
+    """Detect a discrete non-Intel GPU provider (CUDA or DirectML) for ONNXRuntime."""
+    try:
+        import onnxruntime as ort
+
+        avail = set(ort.get_available_providers())
+    except Exception:
+        return None
+
+    if "CUDAExecutionProvider" in avail:
+        return ("CUDAExecutionProvider", {"device_id": 0})
+
+    if "DmlExecutionProvider" in avail:
+        # Determine DirectML adapter index for discrete non-Intel GPU via OpenVINO device enumeration
+        try:
+            import openvino as ov
+
+            core = ov.Core()
+            gpu_devs = [d for d in core.available_devices if d == "GPU" or d.startswith("GPU.")]
+            for idx, dev in enumerate(gpu_devs):
+                full_nm = str(core.get_property(dev, "FULL_DEVICE_NAME") or "").lower()
+                if any(v in full_nm for v in ("nvidia", "geforce", "quadro", "rtx", "gtx", "radeon", "amd")):
+                    dev_idx = int(dev.split(".", 1)[1]) if "." in dev and dev.split(".", 1)[1].isdigit() else idx
+                    return ("DmlExecutionProvider", {"device_id": dev_idx})
+        except Exception:
+            pass
+    return None
+
+
+def is_dgpu_available() -> bool:
+    """Return True when a discrete GPU (NVIDIA/AMD via CUDA or DirectML) is available."""
+    return detect_dgpu_ort_provider() is not None
 
 
 class _OpenVinoSessionAdapter:

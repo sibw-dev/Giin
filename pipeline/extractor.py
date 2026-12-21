@@ -511,7 +511,7 @@ class NdlOcrEngine:
             rec_weights30=None,
             rec_weights50=None,
             rec_classes=str(base_dir / "config" / "NDLmoji.yaml"),
-            device="cpu" if self.device in ("auto", "npu", "gpu") else self.device,
+            device="cpu" if self.device in ("auto", "npu", "gpu", "dgpu", "cuda", "dml") else self.device,
             enable_tcy=False,
         )
         resolve_model_paths(ns, base_dir / "model")
@@ -557,6 +557,73 @@ class NdlOcrEngine:
                 )
             self.active_device = "cpu"
 
+        if self.device in ("dgpu", "cuda", "dml"):
+            from .ov_backend import detect_dgpu_ort_provider
+
+            dgpu_spec = detect_dgpu_ort_provider()
+            if self.device == "cuda" and (dgpu_spec is None or dgpu_spec[0] != "CUDAExecutionProvider"):
+                try:
+                    import onnxruntime as _ort_c
+                    dgpu_spec = ("CUDAExecutionProvider", {"device_id": 0}) if "CUDAExecutionProvider" in _ort_c.get_available_providers() else None
+                except Exception:
+                    dgpu_spec = None
+            elif self.device == "dml" and (dgpu_spec is None or dgpu_spec[0] != "DmlExecutionProvider"):
+                try:
+                    import onnxruntime as _ort_d
+                    if "DmlExecutionProvider" in _ort_d.get_available_providers():
+                        dgpu_spec = ("DmlExecutionProvider", {"device_id": 0})
+                except Exception:
+                    dgpu_spec = None
+
+            if dgpu_spec is not None:
+                try:
+                    import onnxruntime as _ort
+
+                    prov_name, prov_opts = dgpu_spec
+                    self._detector = ndl_ocr.get_detector(ns)
+                    self._rec30 = ndl_ocr.get_recognizer(ns, weights_path=ns.rec_weights30)
+                    self._rec50 = ndl_ocr.get_recognizer(ns, weights_path=ns.rec_weights50)
+                    self._rec100 = ndl_ocr.get_recognizer(ns, weights_path=ns.rec_weights)
+
+                    cpu_opts = _ort.SessionOptions()
+                    cpu_opts.graph_optimization_level = _ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+                    if self.intra_threads is not None and int(self.intra_threads) >= 1:
+                        cpu_opts.intra_op_num_threads = int(self.intra_threads)
+                    cpu_opts.inter_op_num_threads = 1
+                    self._detector.session = _ort.InferenceSession(
+                        ns.det_weights, cpu_opts, providers=["CPUExecutionProvider"]
+                    )
+
+                    dgpu_opts = _ort.SessionOptions()
+                    dgpu_opts.graph_optimization_level = _ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+                    if prov_name == "DmlExecutionProvider":
+                        dgpu_opts.enable_mem_pattern = False
+                        dgpu_opts.execution_mode = _ort.ExecutionMode.ORT_SEQUENTIAL
+                    dgpu_provs = [(prov_name, prov_opts), "CPUExecutionProvider"]
+                    for rec_obj, w_path in (
+                        (self._rec30, ns.rec_weights30),
+                        (self._rec50, ns.rec_weights50),
+                        (self._rec100, ns.rec_weights),
+                    ):
+                        rec_obj.session = _ort.InferenceSession(w_path, dgpu_opts, providers=dgpu_provs)
+
+                    self.active_device = "dgpu_hybrid"
+                    self._initialized = True
+                    return
+                except Exception as exc:
+                    print(
+                        f"[WARN] Discrete GPU initialization failed ({exc}); falling back to ORT CPU.",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+            else:
+                print(
+                    "[INFO] Discrete GPU provider unavailable; using ORT CPU backend.",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            self.active_device = "cpu"
+
         if self.device == "auto":
             from .ov_backend import build_hybrid_npu_models, is_openvino_npu_available
 
@@ -579,14 +646,14 @@ class NdlOcrEngine:
                     flush=True,
                 )
             self.active_device = "cpu"
-        elif self.device != "gpu":
+        elif self.device not in ("gpu", "dgpu", "cuda", "dml"):
             self.active_device = self.device
 
         self._detector = ndl_ocr.get_detector(ns)
         self._rec30 = ndl_ocr.get_recognizer(ns, weights_path=ns.rec_weights30)
         self._rec50 = ndl_ocr.get_recognizer(ns, weights_path=ns.rec_weights50)
         self._rec100 = ndl_ocr.get_recognizer(ns, weights_path=ns.rec_weights)
-        if self.intra_threads is not None and int(self.intra_threads) >= 1 and hasattr(self._detector, "session"):
+        if self.intra_threads is not None and int(self.intra_threads) >= 1:
             try:
                 import onnxruntime as _ort
 
@@ -594,9 +661,16 @@ class NdlOcrEngine:
                 opts.graph_optimization_level = _ort.GraphOptimizationLevel.ORT_ENABLE_ALL
                 opts.intra_op_num_threads = int(self.intra_threads)
                 opts.inter_op_num_threads = 1
-                self._detector.session = _ort.InferenceSession(
-                    ns.det_weights, opts, providers=["CPUExecutionProvider"]
-                )
+                for obj, w_path in (
+                    (self._detector, ns.det_weights),
+                    (self._rec30, ns.rec_weights30),
+                    (self._rec50, ns.rec_weights50),
+                    (self._rec100, ns.rec_weights),
+                ):
+                    if hasattr(obj, "session"):
+                        obj.session = _ort.InferenceSession(
+                            w_path, opts, providers=["CPUExecutionProvider"]
+                        )
             except Exception:
                 pass
         self._initialized = True

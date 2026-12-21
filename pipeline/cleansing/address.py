@@ -266,6 +266,24 @@ def _normalize_banchi(banchi: str, for_key: bool = False) -> str:
     return b
 
 
+def prepare_abr_input(raw_text: Optional[str]) -> Tuple[str, Optional[str], str, str]:
+    """Preprocess raw address text into (preprocessed, postal_code, compact_body, abr_input)."""
+    raw = "" if raw_text is None else str(raw_text)
+    preprocessed = preprocess_common(raw)
+    if not preprocessed:
+        return "", None, "", ""
+    postal_code: Optional[str] = None
+    m_postal = _POSTAL_RE.search(preprocessed)
+    body = preprocessed
+    if m_postal:
+        postal_code = f"{m_postal.group(1)}-{m_postal.group(2)}"
+        body = (preprocessed[: m_postal.start()] + " " + preprocessed[m_postal.end() :]).strip()
+    body = _POSTAL_ONLY_PREFIX_RE.sub("", body)
+    compact_body = re.sub(r"\s+", "", body)
+    abr_input = correct_address_ocr_errors(compact_body)
+    return preprocessed, postal_code, compact_body, abr_input
+
+
 def clean_address(
     raw_text: Optional[str],
     resolver: Optional[AddressResolverProtocol] = None,
@@ -274,7 +292,7 @@ def clean_address(
     """Cleanse an address OCR string via OCR pre-correction -> ABR geocoder -> banchi normalization."""
     _ = hint_prefecture  # Retained in signature for caller compatibility; resolution uses strict ABR
     raw = "" if raw_text is None else str(raw_text)
-    preprocessed = preprocess_common(raw)
+    preprocessed, postal_code, compact_body, abr_input = prepare_abr_input(raw)
     flags = []
 
     if not preprocessed:
@@ -293,19 +311,6 @@ def clean_address(
                 "ocr_corrected": False,
             },
         )
-
-    # 1. Separate postal code cleanly
-    postal_code: Optional[str] = None
-    m_postal = _POSTAL_RE.search(preprocessed)
-    body = preprocessed
-    if m_postal:
-        postal_code = f"{m_postal.group(1)}-{m_postal.group(2)}"
-        body = (preprocessed[: m_postal.start()] + " " + preprocessed[m_postal.end() :]).strip()
-    body = _POSTAL_ONLY_PREFIX_RE.sub("", body)
-
-    # 2. Collapse spaces and apply OCR-specific pre-ABR correction hook
-    compact_body = re.sub(r"\s+", "", body)
-    abr_input = correct_address_ocr_errors(compact_body)
 
     # 3. Resolve strictly via ABR (or explicitly injected unit-test stub); no rule-based fallback
     active_resolver = resolver if resolver is not None else _get_default_resolver()

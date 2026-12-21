@@ -52,7 +52,9 @@ def init_schema(conn: sqlite3.Connection) -> None:
                 file_path TEXT NOT NULL UNIQUE,
                 file_hash TEXT NOT NULL,
                 total_pages INTEGER NOT NULL,
-                registered_at TEXT NOT NULL
+                registered_at TEXT NOT NULL,
+                file_size INTEGER DEFAULT NULL,
+                mtime_ns INTEGER DEFAULT NULL
             );
 
             CREATE TABLE IF NOT EXISTS page_jobs (
@@ -114,6 +116,10 @@ def init_schema(conn: sqlite3.Connection) -> None:
             conn.execute("ALTER TABLE pdf_files ADD COLUMN is_zero_activity INTEGER NOT NULL DEFAULT 0")
         if "is_enriched" not in pf_cols:
             conn.execute("ALTER TABLE pdf_files ADD COLUMN is_enriched INTEGER NOT NULL DEFAULT 0")
+        if "file_size" not in pf_cols:
+            conn.execute("ALTER TABLE pdf_files ADD COLUMN file_size INTEGER DEFAULT NULL")
+        if "mtime_ns" not in pf_cols:
+            conn.execute("ALTER TABLE pdf_files ADD COLUMN mtime_ns INTEGER DEFAULT NULL")
 
         job_cols = {r[1] for r in conn.execute("PRAGMA table_info(page_jobs)").fetchall()}
         for col_name, col_def in (
@@ -237,72 +243,125 @@ def register_pdf_files(
     total_files = len(resolved_paths)
     t_scan = time.perf_counter()
 
-    existing_map: Dict[str, Tuple[int, str, int]] = {
-        str(r["file_path"]): (int(r["file_id"]), str(r["file_hash"]), int(r["total_pages"]))
-        for r in conn.execute("SELECT file_id, file_path, file_hash, total_pages FROM pdf_files").fetchall()
+    pf_cols = {r[1] for r in conn.execute("PRAGMA table_info(pdf_files)").fetchall()}
+    has_stat_cols = "file_size" in pf_cols and "mtime_ns" in pf_cols
+    if not has_stat_cols:
+        with conn:
+            if "file_size" not in pf_cols:
+                conn.execute("ALTER TABLE pdf_files ADD COLUMN file_size INTEGER DEFAULT NULL")
+            if "mtime_ns" not in pf_cols:
+                conn.execute("ALTER TABLE pdf_files ADD COLUMN mtime_ns INTEGER DEFAULT NULL")
+
+    existing_map: Dict[str, Tuple[int, str, int, Optional[int], Optional[int]]] = {
+        str(r["file_path"]): (
+            int(r["file_id"]),
+            str(r["file_hash"]),
+            int(r["total_pages"]),
+            int(r["file_size"]) if r["file_size"] is not None else None,
+            int(r["mtime_ns"]) if r["mtime_ns"] is not None else None,
+        )
+        for r in conn.execute(
+            "SELECT file_id, file_path, file_hash, total_pages, file_size, mtime_ns FROM pdf_files"
+        ).fetchall()
+    }
+    job_counts_by_fid: Dict[int, int] = {
+        int(r[0]): int(r[1])
+        for r in conn.execute("SELECT file_id, COUNT(*) FROM page_jobs GROUP BY file_id").fetchall()
     }
 
     for start in range(0, total_files, chunk_size):
         chunk_paths = resolved_paths[start : start + chunk_size]
-        prepared: List[Tuple[str, str, int, Optional[Tuple[int, str, int]]]] = []
+        # tuple: (abs_path, file_hash, total_pages, fsize, mtime_ns, ex, stat_backfill_only)
+        prepared: List[Tuple[str, str, int, int, int, Optional[Tuple[int, str, int, Optional[int], Optional[int]]], bool]] = []
         for pdf_path in chunk_paths:
             abs_path = str(pdf_path.resolve())
-            file_hash = _compute_sha256(abs_path)
+            st = os.stat(abs_path)
+            fsize = int(st.st_size)
+            mtime_ns = int(st.st_mtime_ns)
             ex = existing_map.get(abs_path)
+            if (
+                ex is not None
+                and ex[2] > 0
+                and ex[3] == fsize
+                and ex[4] == mtime_ns
+                and job_counts_by_fid.get(ex[0], 0) >= ex[2]
+            ):
+                # Fast path: unchanged size + mtime_ns and all page_jobs already exist -> zero hashing, zero PDF open, zero DB writes
+                continue
+
+            file_hash = _compute_sha256(abs_path)
             if ex is not None and ex[1] == file_hash and ex[2] > 0:
                 total_pages = ex[2]
+                stat_only = job_counts_by_fid.get(ex[0], 0) >= total_pages
             else:
                 doc = pdfium.PdfDocument(abs_path)
                 try:
                     total_pages = len(doc)
                 finally:
                     doc.close()
-            prepared.append((abs_path, file_hash, total_pages, ex))
+                stat_only = False
+            prepared.append((abs_path, file_hash, total_pages, fsize, mtime_ns, ex, stat_only))
 
-        with conn:
-            for abs_path, file_hash, total_pages, ex in prepared:
-                if ex is None:
-                    cur = conn.execute(
-                        """
-                        INSERT INTO pdf_files (file_path, file_hash, total_pages, registered_at)
-                        VALUES (?, ?, ?, ?)
-                        """,
-                        (abs_path, file_hash, total_pages, now),
-                    )
-                    file_id = int(cur.lastrowid)
-                    registered_files += 1
-                    existing_map[abs_path] = (file_id, file_hash, total_pages)
-                else:
-                    file_id = ex[0]
-                    if ex[1] != file_hash or ex[2] != total_pages:
-                        conn.execute(
+        if prepared:
+            with conn:
+                for abs_path, file_hash, total_pages, fsize, mtime_ns, ex, stat_only in prepared:
+                    if ex is None:
+                        cur = conn.execute(
                             """
-                            UPDATE pdf_files
-                               SET file_hash = ?, total_pages = ?, is_zero_activity = 0, is_enriched = 0, registered_at = ?
-                             WHERE file_id = ?
+                            INSERT INTO pdf_files (file_path, file_hash, total_pages, registered_at, file_size, mtime_ns)
+                            VALUES (?, ?, ?, ?, ?, ?)
                             """,
-                            (file_hash, total_pages, now, file_id),
+                            (abs_path, file_hash, total_pages, now, fsize, mtime_ns),
                         )
-                        conn.execute(
-                            """
-                            UPDATE page_jobs
-                               SET status = 'pending', is_skipped = 0, structured_json = NULL, error_message = NULL, updated_at = ?
-                             WHERE file_id = ?
-                            """,
-                            (now, file_id),
-                        )
+                        file_id = int(cur.lastrowid)
                         registered_files += 1
-                        existing_map[abs_path] = (file_id, file_hash, total_pages)
+                        existing_map[abs_path] = (file_id, file_hash, total_pages, fsize, mtime_ns)
+                    elif stat_only:
+                        file_id = ex[0]
+                        conn.execute(
+                            "UPDATE pdf_files SET file_size = ?, mtime_ns = ? WHERE file_id = ?",
+                            (fsize, mtime_ns, file_id),
+                        )
+                        existing_map[abs_path] = (file_id, file_hash, total_pages, fsize, mtime_ns)
+                        continue
+                    else:
+                        file_id = ex[0]
+                        if ex[1] != file_hash or ex[2] != total_pages:
+                            conn.execute(
+                                """
+                                UPDATE pdf_files
+                                   SET file_hash = ?, total_pages = ?, is_zero_activity = 0, is_enriched = 0,
+                                       registered_at = ?, file_size = ?, mtime_ns = ?
+                                 WHERE file_id = ?
+                                """,
+                                (file_hash, total_pages, now, fsize, mtime_ns, file_id),
+                            )
+                            conn.execute(
+                                """
+                                UPDATE page_jobs
+                                   SET status = 'pending', is_skipped = 0, structured_json = NULL, error_message = NULL, updated_at = ?
+                                 WHERE file_id = ?
+                                """,
+                                (now, file_id),
+                            )
+                            registered_files += 1
+                        else:
+                            conn.execute(
+                                "UPDATE pdf_files SET file_size = ?, mtime_ns = ? WHERE file_id = ?",
+                                (fsize, mtime_ns, file_id),
+                            )
+                        existing_map[abs_path] = (file_id, file_hash, total_pages, fsize, mtime_ns)
 
-                for page_no in range(1, total_pages + 1):
-                    cur = conn.execute(
-                        """
-                        INSERT OR IGNORE INTO page_jobs (file_id, page_no, status, updated_at)
-                        VALUES (?, ?, 'pending', ?)
-                        """,
-                        (file_id, page_no, now),
-                    )
-                    created_jobs += cur.rowcount
+                    for page_no in range(1, total_pages + 1):
+                        cur = conn.execute(
+                            """
+                            INSERT OR IGNORE INTO page_jobs (file_id, page_no, status, updated_at)
+                            VALUES (?, ?, 'pending', ?)
+                            """,
+                            (file_id, page_no, now),
+                        )
+                        created_jobs += cur.rowcount
+                    job_counts_by_fid[file_id] = max(job_counts_by_fid.get(file_id, 0), total_pages)
 
         scanned = min(start + len(chunk_paths), total_files)
         if total_files >= chunk_size:
@@ -593,7 +652,7 @@ def get_progress_summary(conn: sqlite3.Connection) -> Dict[str, int]:
     }
 
 
-def consolidate_cross_page_groups(conn: sqlite3.Connection, file_id: int) -> int:
+def consolidate_cross_page_groups(conn: sqlite3.Connection, file_id: int, *, auto_commit: bool = True) -> int:
     """Merge and unify consecutive same-entity subtotal blocks split across adjacent PDF pages."""
     from .forms import _same_entity_hint, consolidate_subtotal_group
 
@@ -699,23 +758,28 @@ def consolidate_cross_page_groups(conn: sqlite3.Connection, file_id: int) -> int
     if not pending_updates:
         return 0
 
-    with conn:
-        conn.executemany(
-            """
-            UPDATE extracted_rows
-               SET payer_or_payee = ?,
-                   address = ?,
-                   occupation = ?
-             WHERE row_id = ?
-            """,
-            [(vals[0], vals[1], vals[2], rid) for rid, vals in pending_updates.items()],
-        )
+    update_rows = [(vals[0], vals[1], vals[2], rid) for rid, vals in pending_updates.items()]
+    update_sql = """
+        UPDATE extracted_rows
+           SET payer_or_payee = ?,
+               address = ?,
+               occupation = ?
+         WHERE row_id = ?
+    """
+    if auto_commit:
+        with conn:
+            conn.executemany(update_sql, update_rows)
+    else:
+        conn.executemany(update_sql, update_rows)
     return len(pending_updates)
 
 
-def mark_file_enriched(conn: sqlite3.Connection, file_id: int) -> None:
+def mark_file_enriched(conn: sqlite3.Connection, file_id: int, *, auto_commit: bool = True) -> None:
     """Mark a completed PDF file as enriched (postprocessed with ABR/NTA) so resumes skip it."""
-    with conn:
+    if auto_commit:
+        with conn:
+            conn.execute("UPDATE pdf_files SET is_enriched = 1 WHERE file_id = ?", (file_id,))
+    else:
         conn.execute("UPDATE pdf_files SET is_enriched = 1 WHERE file_id = ?", (file_id,))
 
 
