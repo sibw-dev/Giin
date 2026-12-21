@@ -168,7 +168,7 @@ export interface FilterState {
   expenseCategoryFilter: ExpenseCategoryFilter;
 }
 
-export type AppRoute = 'flow' | 'donors' | 'quality';
+export type AppRoute = 'flow' | 'donors' | 'venues' | 'quality';
 
 export interface DonorGiftRecord {
   mid: string;
@@ -342,4 +342,49 @@ export interface DataQualityPayload {
   coverage_by_category?: QualityOrgCoverageRow[];
   coverage_by_attribute?: QualityOrgCoverageRow[];
   coverage_by_prefecture?: QualityOrgCoverageRow[];
+}
+
+export interface DiningVenueParty {
+  party: string;
+  amount: number;
+}
+
+export interface DiningVenueOrg {
+  org_id: string;
+  org_name: string;
+  party: string;
+  amount: number;
+  tx_count: number;
+  pdf_url: string;
+}
+
+export interface DiningVenueItem {
+  venue_id: string;
+  venue_name: string;
+  prefecture: string;
+  address: string;
+  lat: number | null;
+  lng: number | null;
+  org_count: number;
+  tx_count: number;
+  total_amount: number;
+  avg_amount: number;
+  top_parties: DiningVenueParty[];
+  top_orgs: DiningVenueOrg[];
+}
+
+export interface DiningVenuesPayload {
+  fiscal_year: string;
+  fiscal_year_label: string;
+  generated_at: string;
+  summary: {
+    venue_count: number;
+    geocoded_count: number;
+    total_amount: number;
+    total_tx_count: number;
+  };
+  prefectures: string[];
+  parties: string[];
+  party_colors: Record<string, string>;
+  venues: DiningVenueItem[];
 }

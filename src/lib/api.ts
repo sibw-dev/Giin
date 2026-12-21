@@ -1,5 +1,6 @@
 import type {
   DataQualityPayload,
+  DiningVenuesPayload,
   DonorAnalyticsPayload,
   FeedbackIssueType,
   FeedbackStatus,
@@ -992,4 +993,21 @@ export function checkOrganizationBalance(
     expenseMatches,
     isConsistent: incomeMatches && expenseMatches,
   };
+}
+
+const diningVenuesCache = new Map<string, DiningVenuesPayload>();
+
+export async function fetchDiningVenues(
+  year: string,
+  signal?: AbortSignal
+): Promise<DiningVenuesPayload> {
+  const cached = diningVenuesCache.get(year);
+  if (cached) return cached;
+  const url = `/data/venues_${encodeURIComponent(year)}.json`;
+  const payload = await fetchStaticJson<DiningVenuesPayload>(url, signal);
+  if (!payload || !Array.isArray(payload.venues)) {
+    throw new Error(`会合・飲食店データ (${year}) の読み込みに失敗しました`);
+  }
+  diningVenuesCache.set(year, payload);
+  return payload;
 }

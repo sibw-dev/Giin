@@ -1,5 +1,5 @@
 import React from 'react';
-import { BarChart3, Network, ShieldCheck } from 'lucide-react';
+import { BarChart3, Network, ShieldCheck, UtensilsCrossed } from 'lucide-react';
 import type { AppRoute } from '../types/graph';
 
 interface RouteNavProps {
@@ -10,6 +10,7 @@ interface RouteNavProps {
 const NAV_ITEMS: Array<{ route: AppRoute; href: string; label: string; icon: React.FC<{ className?: string }> }> = [
   { route: 'flow', href: '/', label: '資金フロー', icon: Network },
   { route: 'donors', href: '/donors', label: '寄附者分析', icon: BarChart3 },
+  { route: 'venues', href: '/venues', label: '会合・飲食店', icon: UtensilsCrossed },
   { route: 'quality', href: '/quality', label: 'データ品質', icon: ShieldCheck },
 ];
 

@@ -2096,6 +2096,43 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify_public_assets.verify_public_assets_dir(tmp)
 
+    def test_build_dining_venues_for_year_reads_table(self):
+        conn = sqlite3.connect(':memory:')
+        conn.row_factory = sqlite3.Row
+        conn.executescript(
+            '''
+            CREATE TABLE dining_venues (
+                fiscal_year TEXT NOT NULL,
+                venue_id TEXT NOT NULL,
+                venue_name TEXT NOT NULL,
+                prefecture TEXT NOT NULL,
+                address TEXT NOT NULL,
+                lat REAL,
+                lng REAL,
+                org_count INTEGER NOT NULL,
+                tx_count INTEGER NOT NULL,
+                total_amount INTEGER NOT NULL,
+                avg_amount INTEGER NOT NULL,
+                top_parties_json TEXT NOT NULL,
+                top_orgs_json TEXT NOT NULL
+            );
+            INSERT INTO dining_venues VALUES (
+                'R7', 'V001', '新橋亭', '東京都', '東京都港区新橋2丁目4-2',
+                35.667, 139.757, 13, 17, 1640523, 96501,
+                '[{"party":"自民","amount":1200000}]',
+                '[{"org_id":"D1","org_name":"団体A","party":"自民","amount":1200000,"tx_count":10,"pdf_url":"https://example.com/a.pdf"}]'
+            );
+            '''
+        )
+        try:
+            payload = export_from_giin.build_dining_venues_for_year(conn, 'R7', palette_colors={'自民': '#D32F2F'})
+        finally:
+            conn.close()
+        self.assertEqual(payload['summary']['venue_count'], 1)
+        self.assertEqual(payload['summary']['geocoded_count'], 1)
+        self.assertEqual(payload['venues'][0]['venue_name'], '新橋亭')
+        self.assertEqual(payload['party_colors']['自民'], '#D32F2F')
+
 
 if __name__ == '__main__':
     unittest.main()

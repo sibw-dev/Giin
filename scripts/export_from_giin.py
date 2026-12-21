@@ -2726,6 +2726,94 @@ def _bucket_label_for_diff(diff_amount: int) -> str:
     return DIFF_BUCKET_SPECS[-1][0]
 
 
+def build_dining_venues_for_year(
+    conn: sqlite3.Connection,
+    fiscal_year: str,
+    palette_colors: Optional[Dict[str, str]] = None,
+) -> Dict[str, Any]:
+    """Read pure restaurant meeting/dining venues from public.db dining_venues table."""
+    fy = fm_keys.fiscal_year_code(fiscal_year)
+    fy_label = f'令和{int(fy[1:])}年' if fy.startswith('R') and fy[1:].isdigit() else fy
+    venues: List[Dict[str, Any]] = []
+    pref_set: set[str] = set()
+    party_set: set[str] = set()
+    geocoded_count = 0
+    total_amount = 0
+    total_tx_count = 0
+
+    if _table_columns(conn, 'dining_venues'):
+        rows = conn.execute(
+            """
+            SELECT venue_id, venue_name, prefecture, address, lat, lng,
+                   org_count, tx_count, total_amount, avg_amount,
+                   top_parties_json, top_orgs_json
+            FROM dining_venues
+            WHERE fiscal_year = ?
+            ORDER BY org_count DESC, total_amount DESC, venue_id ASC
+            """,
+            (fy,),
+        ).fetchall()
+        for r in rows:
+            pref = str(r['prefecture'] or '')
+            if pref:
+                pref_set.add(pref)
+            try:
+                top_parties = json.loads(r['top_parties_json'] or '[]')
+            except Exception:
+                top_parties = []
+            try:
+                top_orgs = json.loads(r['top_orgs_json'] or '[]')
+            except Exception:
+                top_orgs = []
+            for tp in top_parties:
+                pn = str((tp or {}).get('party') or '')
+                if pn:
+                    party_set.add(pn)
+            lat = float(r['lat']) if r['lat'] is not None else None
+            lng = float(r['lng']) if r['lng'] is not None else None
+            if lat is not None and lng is not None:
+                geocoded_count += 1
+            amt = int(r['total_amount'] or 0)
+            txc = int(r['tx_count'] or 0)
+            total_amount += amt
+            total_tx_count += txc
+            venues.append({
+                'venue_id': str(r['venue_id']),
+                'venue_name': str(r['venue_name']),
+                'prefecture': pref,
+                'address': str(r['address'] or ''),
+                'lat': lat,
+                'lng': lng,
+                'org_count': int(r['org_count'] or 0),
+                'tx_count': txc,
+                'total_amount': amt,
+                'avg_amount': int(r['avg_amount'] or 0),
+                'top_parties': top_parties,
+                'top_orgs': top_orgs,
+            })
+
+    party_colors: Dict[str, str] = {}
+    if palette_colors:
+        for p in party_set:
+            party_colors[p] = palette_colors.get(p, '#64748B')
+
+    return {
+        'fiscal_year': fy,
+        'fiscal_year_label': fy_label,
+        'generated_at': datetime.now(timezone.utc).astimezone().strftime('%Y/%m/%d %H:%M JST'),
+        'summary': {
+            'venue_count': len(venues),
+            'geocoded_count': geocoded_count,
+            'total_amount': total_amount,
+            'total_tx_count': total_tx_count,
+        },
+        'prefectures': sorted(pref_set),
+        'parties': sorted(party_set),
+        'party_colors': party_colors,
+        'venues': venues,
+    }
+
+
 def build_data_quality_for_year(
     conn: sqlite3.Connection,
     fiscal_year: str,
@@ -3041,6 +3129,7 @@ def write_static_snapshots(
     search_rows: Optional[List[Dict[str, Any]]] = None,
     donor_analytics_by_fy: Optional[Dict[str, Dict[str, Any]]] = None,
     data_quality_by_fy: Optional[Dict[str, Dict[str, Any]]] = None,
+    dining_venues_by_fy: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> List[str]:
     """Workers Static Assets 配信用の overview + 空間タイル JSON 群を出力する。"""
     os.makedirs(static_dir, exist_ok=True)
@@ -3388,6 +3477,8 @@ def write_static_snapshots(
             emit_json(f'donor_analytics_{fy}.json', donor_analytics_by_fy[fy])
         if data_quality_by_fy and fy in data_quality_by_fy:
             emit_json(f'data_quality_{fy}.json', data_quality_by_fy[fy])
+        if dining_venues_by_fy and fy in dining_venues_by_fy:
+            emit_json(f'venues_{fy}.json', dining_venues_by_fy[fy])
 
     # 4. manifest.json
     emit_json(
@@ -3439,6 +3530,7 @@ def main():
     metas, all_nodes, all_edges = [], [], []
     donor_analytics_by_fy: Dict[str, Dict[str, Any]] = {}
     data_quality_by_fy: Dict[str, Dict[str, Any]] = {}
+    dining_venues_by_fy: Dict[str, Dict[str, Any]] = {}
     redirects: Dict[str, str] = {}
     try:
         palette_colors = load_party_colors_from_db(conn)
@@ -3459,6 +3551,7 @@ def main():
                 anonymize_individuals=anonymize_individuals,
             )
             data_quality_by_fy[fy] = build_data_quality_for_year(conn, fy)
+            dining_venues_by_fy[fy] = build_dining_venues_for_year(conn, fy, palette_colors=palette_colors)
             print(f'[{fy}][{args.target}] orgs={meta["org_count"]}, nodes={meta["node_count"]}, edges={meta["edge_count"]}, inc={meta["total_income"]:,}, exp={meta["total_expense"]:,}')
         if args.diff:
             redirects, _ = _load_entity_resolution_maps(conn)
@@ -3545,6 +3638,7 @@ def main():
         search_rows=search_rows,
         donor_analytics_by_fy=donor_analytics_by_fy,
         data_quality_by_fy=data_quality_by_fy,
+        dining_venues_by_fy=dining_venues_by_fy,
     )
     total_static_bytes = sum(os.path.getsize(p) for p in static_files)
 

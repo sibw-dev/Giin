@@ -30,16 +30,19 @@ import { DetailPopup } from './components/DetailPopup';
 import { DonorAnalyticsView } from './components/DonorAnalyticsView';
 import { isPartyHqNode } from './lib/format';
 import { DataQualityView } from './components/DataQualityView';
+import { VenuesView } from './components/VenuesView';
 
 function parseAppRoute(pathname: string): AppRoute {
   const clean = (pathname || '/').replace(/\/+$/, '') || '/';
   if (clean === '/donors') return 'donors';
+  if (clean === '/venues') return 'venues';
   if (clean === '/quality') return 'quality';
   return 'flow';
 }
 
 function routeToPath(route: AppRoute): string {
   if (route === 'donors') return '/donors';
+  if (route === 'venues') return '/venues';
   if (route === 'quality') return '/quality';
   return '/';
 }
@@ -598,6 +601,19 @@ export const App: React.FC = () => {
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         onNavigate={navigate}
         onOpenNodeInFlow={handleOpenNodeInFlow}
+      />
+    );
+  }
+
+  if (route === 'venues') {
+    return (
+      <VenuesView
+        years={years}
+        fiscalYear={filters.fiscalYear}
+        theme={theme}
+        onChangeYear={(fy) => setFilters((f) => ({ ...f, fiscalYear: fy }))}
+        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        onNavigate={navigate}
       />
     );
   }

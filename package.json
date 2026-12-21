@@ -32,6 +32,7 @@
     "sync:giin:public:diff": "python -u scripts/export_from_giin.py --target public --diff"
   },
   "dependencies": {
+    "@vis.gl/react-google-maps": "^1.10.2",
     "graphology": "^0.26.0",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
