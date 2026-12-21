@@ -127,9 +127,13 @@ class ExportFromGiinTest(unittest.TestCase):
         self.assertEqual(cats, {'政治活動費/寄附・交付金', '経常経費/事務所費'})
 
     def test_resolve_giin_dir_priority(self):
-        expected_sibling = os.path.abspath(os.path.join(os.path.dirname(export_from_giin.BASE_DIR), 'Giin'))
+        parent_dir = os.path.dirname(export_from_giin.BASE_DIR)
+        if os.path.isdir(os.path.join(parent_dir, 'pipeline')):
+            expected_default = os.path.abspath(parent_dir)
+        else:
+            expected_default = os.path.abspath(os.path.join(parent_dir, 'Giin'))
         with mock.patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(export_from_giin.resolve_giin_dir(), expected_sibling)
+            self.assertEqual(export_from_giin.resolve_giin_dir(), expected_default)
 
         with tempfile.TemporaryDirectory() as env_dir, tempfile.TemporaryDirectory() as arg_dir:
             with mock.patch.dict(os.environ, {'GIIN_DIR': env_dir}, clear=False):

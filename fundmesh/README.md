@@ -1,6 +1,6 @@
 # FundMesh — 政治資金フロー ネットワーク可視化
 
-総務省公表の政治資金収支報告書データ（`D:\dev\Giin\data\political_funds_public.db` 由来）をもとに、各政治団体の**収入（IN）と支出（OUT）の両方**を可視化するスタンドアロン Web アプリケーションです。
+総務省公表の政治資金収支報告書データ（`../data/political_funds_public.db` 由来）をもとに、各政治団体の**収入（IN）と支出（OUT）の両方**を可視化するスタンドアロン Web アプリケーションです。
 
 ## アーキテクチャ（空間タイル静的配信 ＋ 1日完結 Compact D1 ＋ ローカル目視レビュー）
 
@@ -54,6 +54,6 @@ npm run build
 
 ## ライセンス
 
-- 本リポジトリのソースコードは [MIT License](LICENSE)（Copyright (c) 2026 Kozzy (sibw.dev)）の下で公開しています。
+- 本アプリケーションのソースコードは [MIT License](../LICENSE)（Copyright (c) 2026 Kozzy (sibw.dev)）の下で公開しています。
 - 使用している主要サードパーティ OSS のライセンス一覧は [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) を参照してください。
 - 収録・表示する政治資金データは、総務省および47都道府県選挙管理委員会公表資料を加工・匿名化したものであり、各出典元の利用規約（公共データ利用規約（第1.0版）等）に従います。

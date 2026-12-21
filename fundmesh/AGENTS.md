@@ -1,6 +1,6 @@
 # FundMesh プロジェクト固有開発ルール (AGENTS.md)
 
-本ドキュメントは、政治資金フローネットワーク可視化アプリ（`d:\dev\FundMesh`）において作業を行うすべての AI Agent に対する、**本プロジェクト固有の責務境界・外部連携契約および運用ルール**を定めたものです。
+本ドキュメントは、`Giin` モノレポ内の政治資金フローネットワーク可視化アプリ（`fundmesh/`）において作業を行うすべての AI Agent に対する、**本サブプロジェクト固有の責務境界・外部連携契約および運用ルール**を定めたものです。
 
 > [!IMPORTANT]
 > **共通行動規範・開発運用ルールの遵守**:
@@ -10,24 +10,24 @@
 
 ## 1. リポジトリの役割と親マスタードキュメント契約
 
-1. **リポジトリ責務（`[FM]` 専用）**
-   - 本リポジトリは **FundMesh**（React 19 + TypeScript + Sigma.js v3 + Cloudflare Workers / D1 による政治資金フロー可視化 Web アプリケーション）のみを管理します。
-   - 政治資金データ収集・OCR・名寄せパイプライン（`[DP]`）や国会議員属性ダッシュボード（`[GI]`）のコード・DB 生成ロジックは本リポジトリに含めません。
+1. **ディレクトリ責務（`[FM]` 専用）**
+   - 本ディレクトリは **FundMesh**（React 19 + TypeScript + Sigma.js v3 + Cloudflare Workers / D1 による政治資金フロー可視化 Web アプリケーション）のみを管理します。
+   - 政治資金データ収集・OCR・名寄せパイプライン（`[DP]`）や国会議員属性ダッシュボード（`[GI]`）のコード・DB 生成ロジックは本ディレクトリに含めません。
 
-2. **親マスタードキュメント（`Drops.md`）および全体設計書の参照**
-   - `[DP]`・`[GI]`・`[FM]` の 3 領域を横断する Track / Drop ロードマップおよび開発履歴の親マスターは [`D:\dev\Giin\Drops.md`](file:///d:/dev/Giin/Drops.md) で一元管理し、全体データフロー・ER 設計の正本は [`D:\dev\Giin\docs\ssot_architecture_and_er.md`](file:///d:/dev/Giin/docs/ssot_architecture_and_er.md) を参照します。
-   - `[FM]` 領域で機能追加・仕様変更・計画着手または完了を行った際は、[`D:\dev\Giin\Drops.md`](file:///d:/dev/Giin/Drops.md) の該当 Track / Drop をあわせて更新してください。
+2. **親マスタードキュメント（`../Drops.md`）および全体設計書の参照**
+   - `[DP]`・`[GI]`・`[FM]` の 3 領域を横断する Track / Drop ロードマップおよび開発履歴の親マスターは [`../Drops.md`](../Drops.md) で一元管理し、全体データフロー・ER 設計の正本は [`../docs/ssot_architecture_and_er.md`](../docs/ssot_architecture_and_er.md) を参照します。
+   - `[FM]` 領域で機能追加・仕様変更・計画着手または完了を行った際は、[`../Drops.md`](../Drops.md) の該当 Track / Drop をあわせて更新してください。
 
 ---
 
 ## 2. Data Platform とのインターフェース契約（片方向 SSoT）
 
 1. **参照対象（1 ファイル限定）**
-   - `FundMesh` が Data Platform（`GIIN_DIR` または将来の独立データ基盤リポジトリ）から直接参照するファイルは、以下の **1 ファイルのみ** に限定します（`Giin` ダッシュボード側の JS ファイル `party_colors.js` 等は参照しない）：
+   - `FundMesh` が Data Platform（モノレポルート `..` または `GIIN_DIR`）から直接参照するファイルは、以下の **1 ファイルのみ** に限定します（`Giin` ダッシュボード側の JS ファイル `party_colors.js` 等は参照しない）：
      1. `data/political_funds_public.db`（公開用 SQLite DB：詳細住所カラム物理除外済み、政党カラー定義 `parties.color_hex` を内包）
 
-2. **参照パスの疎結合指定（`GIIN_DIR` 環境変数）**
-   - [`scripts/export_from_giin.py`](file:///d:/dev/FundMesh/scripts/export_from_giin.py) は、環境変数 `GIIN_DIR`（または CLI 引数 `--giin-dir`）でデータ基盤ディレクトリを指定できます。未設定時は兄弟ディレクトリ `../Giin` をデフォルト解決します（将来の 3 リポジトリ分離 `Track [Repo-Three-Way-Split]` に備えた疎結合契約）。
+2. **参照パスの解決（モノレポ親ディレクトリ / `GIIN_DIR` 環境変数）**
+   - [`scripts/export_from_giin.py`](scripts/export_from_giin.py) および [`scripts/ensure_abr_server.py`](scripts/ensure_abr_server.py) は、引数 `--giin-dir` → 環境変数 `GIIN_DIR` → モノレポ親ディレクトリ（`../pipeline/` または `../scripts/start_abr_server.py` 存在時）→ 兄弟ディレクトリ `../Giin` の順でデータ基盤ディレクトリを解決します。
    - 政党カラーを `FundMesh` 側に重複ハードコードしたり、`Giin` の `party_colors.js` を参照してはならず、常に公開 DB `parties.color_hex` から取得します。
 
 3. **ローカル起動時の `AbrGeocoder` 同時起動と Fail-Fast 原則（`CR-OQ-08` / Drop 63）**
@@ -55,7 +55,7 @@
 
 | 変更領域 | 必須検証コマンド | 合格基準 |
 |:---|:---|:---|
-| **エクスポータ / D1 台帳 (`scripts/*.py`)** | `python -m unittest scripts/test_export_from_giin.py -v` | 契約・匿名化・空間タイル検証全合格 |
+| **エクスポータ / D1 台帳 (`scripts/*.py`)** | `python -m unittest discover -s scripts -p "test_*.py" -v` | 契約・匿名化・空間タイル検証全合格 |
 | **公開静的資産の匿名化・サイズ検証** | `python scripts/verify_public_assets.py` | `individual` 実名漏洩 0 件・単一 JSON `< 25 MiB` |
 | **フロントエンド / Worker (`src/`, `worker/`)** | `npm test` および `npm run build` | Vitest 全合格・`tsc -b && vite build` エラー 0 件 |
 

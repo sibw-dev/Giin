@@ -15,13 +15,13 @@
 
 ## 1. リポジトリ責務と単一 SSoT 境界（完全片方向契約）
 
-`d:\dev\Giin` 内の `[DP]`（Data Platform）がすべての原票・辞書を一元管理し、`[GI]`（Giin）および外部 `[FM]`（`D:\dev\FundMesh`）へ **片方向でのみ** エクスポートする（`[DP]` から `[GI]` 側出力ファイルへの逆参照、および `[GI]` 側からの PDF/OCR 直接参照は禁止）。
+`d:\dev\Giin` 内の `[DP]`（Data Platform）がすべての原票・辞書を一元管理し、`[GI]`（Giin）およびモノレポ配下の `[FM]`（`fundmesh/`）へ **片方向でのみ** エクスポートする（`[DP]` から `[GI]` / `[FM]` 側出力ファイルへの逆参照、および `[GI]` 側からの PDF/OCR 直接参照は禁止）。
 
 | 領域 | コード・入力正本 | 主な生成成果物 | 配信境界・制約 |
 |:---|:---|:---|:---|
 | **`[DP]` Data Platform** | `pipeline/`, `scraper.py`, `run_batch.py`, `scripts/`<br>正本: [`pipeline/paths.py`](file:///d:/dev/Giin/pipeline/paths.py)（`GIIN_PRIVATE_DATA_DIR` / `.local_paths.json` 経由、`D:\local_data\Giin\private\phase1_r7_refresh\base.db` 等・未設定時は `data/private/`）＋ [`party_colors.json`](file:///d:/dev/Giin/pipeline/cleansing/dictionaries/party_colors.json) | `data/political_funds_public.db`（12テーブル）<br>[`data.js`](file:///d:/dev/Giin/data.js)・[`member_name_db.json`](file:///d:/dev/Giin/data/giin/member_name_db.json)<br>[`party_colors.js`](file:///d:/dev/Giin/party_colors.js)・[`seijishikin_summary.js`](file:///d:/dev/Giin/seijishikin_summary.js) | `base.db`（外部配置推奨）および `public.db`（`> 100 MB`）は Git 管理外（`seijishikin_reports/` も同様） |
-| **`[GI]` Giin UI** | `giin/`, `index.html`, `app.js`, `style.css`, `functions/`, `testing/giin/` | `dist/`（Cloudflare Pages `https://giin.sibw.dev/` 用 9 ファイル） | `file://` 直接閲覧と Cloudflare Pages 両立のため `data.js`（`window.DIET_DATA`・`data.json` 廃止）等すべて **単一ファイル `< 25 MiB`** を維持 |
-| **`[FM]` FundMesh** | `D:\dev\FundMesh`（別リポジトリ） | 空間タイル JSON＋Compact D1 | `GIIN_DIR/data/political_funds_public.db` **1 ファイルのみ**を片方向読取（`parties.color_hex` 内包・`party_colors.js` 参照禁止） |
+| **`[GI]` Giin UI** | `giin/`, `index.html`, `app.js`, `style.css`, `functions/`, `testing/giin/` | `dist/`（Cloudflare Pages `https://giin.sibw.dev/` 用 8 ファイル） | `file://` 直接閲覧と Cloudflare Pages 両立のため `data.js`（`window.DIET_DATA`・`data.json` 廃止）等すべて **単一ファイル `< 25 MiB`** を維持 |
+| **`[FM]` FundMesh** | `fundmesh/`（同一リポジトリ配下・モノレポ統合済、`fundmesh/AGENTS.md` 参照） | 空間タイル JSON＋Compact D1 | `data/political_funds_public.db` **1 ファイルのみ**を片方向読取（`parties.color_hex` 内包・`party_colors.js` 参照禁止） |
 
 ---
 
@@ -90,6 +90,7 @@ AI による推測補完・暗黙フォールバックによるデータ汚染�
 |:---|:---|:---|
 | **`[GI]` UI・パーサー・静的資産のみ** | `.venv\Scripts\python.exe testing/run_test_suite.py --scope giin` | Gate 1・Gate 2 (`testing/giin/*`)・Gate 3・Gate 4 全合格（ABR 不要・数秒） |
 | **`[DP]` SSoT・エクスポータ単体変更** | `.venv\Scripts\python.exe -m unittest testing/dp/test_core_ssot.py testing/dp/test_abr_and_nta_api.py -v` | 変更領域関連の単体テスト全合格 |
+| **`[FM]` FundMesh (`fundmesh/`) 変更** | `fundmesh/` にて `python -m unittest discover -s scripts -p "test_*.py" -v`、`npm test`、`npm run build` | Python・Vitest・TS/Vite ビルド全合格 |
 | **全体統合・マージ前最終検証** | `.venv\Scripts\python.exe scripts/start_abr_server.py` 後に `.venv\Scripts\python.exe testing/run_test_suite.py` | Gate 1〜4（`scope=all`）および `py_compile` 全項目 Exit `0` |
 
 ### 4.2 並列エージェント・Worktree 安全規約

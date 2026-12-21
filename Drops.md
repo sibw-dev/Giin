@@ -20,7 +20,7 @@
 | **Track [DP-Expense-And-Prefecture]** | **`[DP]` 全支出明細データ化（経常経費＋政治活動費）& 47都道府県データ拡充** | **47都道府県 全団体（Phase 2）の寄附・全支出データ拡充**<br>- 47都道府県全団体（約5.2万件 PDF）への寄附・全支出抽出および名寄せ段階拡充 | 政治資金データ基盤の「収入＋全支出」および「総務省＋都道府県」の網羅化、FundMesh・Giin双方への高品質データ供給 | **構想（Phase 2）** |
 | **Track [Search-Filter-UX]** | **`[GI]` フリーワード検索（漢字・ふりがな）& 出身地フィルタ連動拡張** | **氏名/ふりがなインクリメンタル検索 & 棒グラフクリック連動フィルタ**<br>- 氏名・ふりがなによるリアルタイムインクリメンタル検索ボックスの実装<br>- 出身地別棒グラフの地域バークリック時のテーブル連動絞り込み | 特定議員の即時検索、出身地軸での議員探索UXの大幅向上 | **低優先（保留）** |
 | **Track [Analytics-Expansion]** | **`[GI]` 属性分析チャートの拡充（学歴・当選回数）** | **出身校上位ランキング・当選回数分布構成比チャート**<br>- 出身校別（トップ20等）の棒グラフ可視化<br>- 当選回数別の構成比チャート（新人・中堅・ベテラン比率） | 多角的な議会デモグラフィックス分析ダッシュボードへの進化 | **低優先（保留）** |
-| **Track [Repo-Monorepo-Consolidation]** | **`[DP]` / `[GI]` / `[FM]` モノレポ統合（パターン A：`Giin` へ `fundmesh/` 取り込み） & 公開DB 配布基盤** | **物理 3 分割を不採用とし、`Giin` + `FundMesh` の 1 リポジトリ統合（パターン A）へ方針転換**<br>- 実測（`[DP]` 4.14 MiB・`DP+GI` 同時変更 40%・`[DP]+[FM]` 高頻度同時変更）および Drop 112 での共通 MIT License / `seijishikin_donors.js` 撤去完了を踏まえ、`FundMesh` を `fundmesh/` へ履歴付き統合する計画<br>- 公開 DB 外部配布基盤（GitHub Releases / R2）は単一ローカル PC 運用が前提の間は保留 | 1 ブランチ・1 worktree・1 アトミックコミットでの横断改修、CI 一括検証、`GIIN_DIR` 依存解消 | **計画待ち（前提 CR-CP-01〜03 完了済）** |
+| **Track [Repo-Monorepo-Consolidation]** | **`[DP]` / `[GI]` / `[FM]` モノレポ統合 & 公開DB 配布基盤** | **残タスク（`CR-RS-03`）: 公開 DB 外部配布基盤（保留）**<br>- `CR-MC-01`（`FundMesh` を `fundmesh/` へ履歴付き統合・CI 統合・パス解決整理）は **Drop 113** でアーカイブ済<br>- 公開 DB 外部配布基盤（GitHub Releases / R2）は単一ローカル PC 運用が前提の間は保留 | 将来のクラウド完結 CI/外部配布対応 | **保留（`CR-MC-01` 完了済）** |
 | **Track [DP-Source-URL-And-Correction-Sync]** | **`[DP]` 自治体公開 PDF リンク切れ検知・差し替え URL 再同期 & 訂正報告書差分再 OCR 基盤** | **公開後差し替えに伴うファイル名変更・404 化の自動定期検知と差分再取得・再 OCR 同期**<br>- 全国 47 都道府県＋総務省の定期一括リンク切れ検査<br>- 差し替え検知 PDF の自動再ダウンロード・ハッシュ比較・差分再 OCR・`base.db` 反映 | 一次出典 PDF リンク切れの迅速解消、訂正報告書・差し替え分のデータ鮮度維持と OCR 誤読の事後補完 | **構想（未着手）** |
 | **Track [DP-FM-Party-Consolidated-Finance]** | **`[DP]`/`[FM]` 政党本部・支部間 内部資金移動の相殺（連結収支化）& 政党全体収支可視化** | **本部↔支部・支部↔支部間の内部取引相殺と政党単位の純額収支可視化**<br>- 同一政党内の本部↔支部間・支部↔支部間の交付金・寄附（内部資金移動）を特定・相殺消去し、二重計上を排除した連結収支（グロス／内部相殺額／ネット純額）を算出<br>- 政党全体としての外部収入源・外部支出構成および内部フロー展開/相殺切替を可視化 | 政党内部の資金循環による二重計上を排除し、各政党の実際の資金調達規模・外部支出構造を客観的に把握可能にする | **構想（未着手）** |
 | **Track [Compliance-OSS-And-Privacy]** | **`[GI]`/`[DP]` コンプライアンス・OSSライセンス・プライバシー保護是正** | **残タスク（中・低優先 `CR-CP-04〜06`）の是正**<br>- 高優先 3 件（`CR-CP-01〜03`：`seijishikin_donors.js` 廃止・MIT `LICENSE`・`THIRD_PARTY_LICENSES.md`/`NOTICE`・`requirements.txt` 追記）は **Drop 112** でアーカイブ済<br>- **残（中・低優先）**: Wikipedia CC BY-SA 4.0・公共データ利用規約第1.0版の UI 表記、`wiki_client.py` `User-Agent` 修正、プライバシーポリシー整備、`.gitignore` 強化、ID/絶対パス外出し、OFL フォントでの `ogp.png` 再生成 | 公開Webアプリおよび公開リポジトリとしての法令・プライバシー保護・OSSライセンス・外部データ規約の完全遵守 | **進行中（残: 中・低優先3件）** |
@@ -72,11 +72,10 @@
 
 ### 【Track: Repo-Monorepo-Consolidation】`[DP]` / `[GI]` / `[FM]` モノレポ統合（パターン A）& 公開DB 配布基盤整備
 
-実測（`[DP]` `4.14 MiB`・`DP+GI` 同時変更 `40%`・Drop 101〜108 の大半が `Giin`/`FundMesh` 同時変更）に基づき、旧 `Track [Repo-Three-Way-Split]` の物理 3 分割（`CR-RS-02`）は不採用とし、**パターン A（既存 `Giin` リポジトリへ `FundMesh` を `fundmesh/` サブディレクトリとして履歴付き統合）** へ方針転換する（全領域 Public・MIT License 共通の前提条件は **Drop 112** で確定済）。
+> `CR-MC-01`（`FundMesh` を `fundmesh/` サブディレクトリへ履歴付き統合・CI 統合・パス解決整理）は **Drop 113** としてアーカイブ済みです。残工程は外部配布基盤（`CR-RS-03`・保留）のみです。
 
 | CR ID | 分類 | 内容 | 対象ファイル | 状態 |
 |:---:|:---:|:---|:---|:---:|
-| **CR-MC-01** | モノレポ統合（パターン A） | **`FundMesh`（60ファイル・0.99 MiB）を `Giin/fundmesh/` へ履歴付き統合**<br>既存の `Giin` 構成（`muse-sync.yml`・Cloudflare Pages 設定・`pipeline/paths.py`）を維持したまま `FundMesh` を `fundmesh/` 配下へ取り込み、CI（`paths:` フィルタ統合）・`AGENTS.md`・ローカルパス参照を整理し、旧 `sibw-dev/FundMesh` をアーカイブ化する（旧 `CR-RS-02` 物理 3 分割は不採用） | `fundmesh/`（新規）<br>`.github/workflows/ci-tests.yml`<br>`AGENTS.md` | **計画待ち（前提完了済）** |
 | **CR-RS-03** | 公開 DB 配布基盤化 | **公開 DB の外部配布基盤（GitHub Releases / R2）と同期コマンド統一（残工程）**<br>CI 自動化または外部 DB 配布を行う際の前提タスク（単一ローカル PC 運用が前提の間は保留。現行は `.gitignore` 除外＋ローカル参照で完結済み） | `pipeline/exporters.py`<br>`fundmesh/scripts/export_from_giin.py` | **保留（CI/外部配布時）** |
 
 ---
@@ -217,10 +216,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 112）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 113）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 113** | 2026-12-21 | **`[DP]`/`[GI]`/`[FM]` モノレポ統合 パターン A（`FundMesh` を `fundmesh/` へ `git subtree` 履歴付き統合・CI 統合・パス解決整理）(`CR-MC-01`)** |
 | **Drop 112** | 2026-12-21 | **`[DP]`/`[GI]`/`[FM]` コンプライアンス高優先 3 件是正（`seijishikin_donors.js` 完全廃止・MIT `LICENSE`・`THIRD_PARTY_LICENSES.md` / `NOTICE`・`requirements.txt` 追記）& モノレポ統合方針反映 (`CR-CP-01`〜`03`)** |
 | **Drop 111** | 2026-12-20 | **`[DP]`/`[FM]` 「データ調整中」Priority 1 完全ゼロ化 & Phase A 横断 L2 修復 (`CR-BA-01` / `CR-BA-04`)** |
 | **Drop 110** | 2026-12-19 | **`[DP]`/`[FM]` 政治団体区分 MECE 4区分化 & 総務省 `2025/12/31` 公式名簿 8 PDF 突合 (`CR-OC-01` / `CR-OC-02`)** |
@@ -337,12 +337,20 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
 
+### 【Drop 113】`[DP]`/`[GI]`/`[FM]` モノレポ統合 パターン A (`CR-MC-01`)（2026-12-21）
+- **主な変更対象**: `fundmesh/`（`git subtree add` 履歴付き取り込み、`fundmesh/LICENSE`・`fundmesh/.github/workflows/ci-tests.yml` 重複削除）、`fundmesh/scripts/export_from_giin.py`, `fundmesh/scripts/ensure_abr_server.py`, `fundmesh/scripts/test_export_from_giin.py`, `fundmesh/AGENTS.md`, `fundmesh/README.md`, `fundmesh/THIRD_PARTY_LICENSES.md`, `testing/run_test_suite.py`, `.github/workflows/ci-tests.yml`, `.gitignore`, `AGENTS.md`, `README.md`, `Drops.md`
+- **到達成果**:
+  1. `sibw-dev/FundMesh`（`780bbf5`）のコミット履歴を保持したまま `fundmesh/` へ統合（`git subtree add`、`--squash` なし）。
+  2. `resolve_giin_dir()`（`export_from_giin.py` / `ensure_abr_server.py`）を「引数 → `GIIN_DIR` → モノレポ親ディレクトリ → 兄弟 `../Giin`」の互換解決へ更新し、単体テストも更新。
+  3. GitHub Actions CI（`.github/workflows/ci-tests.yml`）に `fundmesh` ジョブを統合し、`testing/run_test_suite.py` の `excluded_dirs` に `node_modules` / `.wrangler` を追加。
+  4. ルート `LICENSE` へ一本化し、ドキュメント・規約（`AGENTS.md` / `fundmesh/AGENTS.md` / `README.md` / `fundmesh/README.md`）をモノレポ構成へ更新。
+
 ### 【Drop 112】`[DP]`/`[GI]`/`[FM]` コンプライアンス高優先 3 件是正 & モノレポ統合方針反映 (`CR-CP-01`〜`03`)（2026-12-21）
 - **主な変更対象**:
   - `Giin`: `seijishikin_donors.js`（削除）、`pipeline/domain.py`, `pipeline/exporters.py`, `scripts/run_phase1_refresh.py`, `.github/workflows/muse-sync.yml`, `AGENTS.md`, `testing/dp/test_core_ssot.py`, `LICENSE`（新規）, `README.md`, `requirements.txt`, `THIRD_PARTY_LICENSES.md`（新規）, `NOTICE`（新規）, `Drops.md`
   - `FundMesh`: `LICENSE`（新規）, `THIRD_PARTY_LICENSES.md`（新規）, `README.md`
 - **到達成果・定量数値**:
-  1. **`CR-CP-01`（`seijishikin_donors.js` 完全廃止）**: UI 廃止済（Drop 98）かつ個人寄附者実名を含んでいた `seijishikin_donors.js`（`9.40 MiB`）を HEAD から `git rm` し、`DEFAULT_DONORS_JS_PATH`・`export_donors_js()`・`--donors-js`・`muse-sync.yml` 対象配列・`run_phase1_refresh.py` 出力ステップを撤去。再混入防止テスト（`test_retired_donors_js_is_absent_from_repo_root`）を追加（Git 履歴改変なし）。
+  1. **`CR-CP-01`（`seijishikin_donors.js` 完全廃止）**: UI 廃止済（Drop 98）かつ個人寄附者実名を含んでいた `seijishikin_donors.js`（`9.40 MiB`）を HEAD から `git rm` し、`DEFAULT_DONORS_JS_PATH`・`export_donors_js()`・`--donors-js`・`muse-sync.yml` 対象配列・`run_phase1_refresh.py` 出力ステップを撤去。再混入防止テスト（`test_retired_donors_js_is_absent_from_repo_root`）を追加（Drop 113 と併せて `git-filter-repo` により全ブランチの履歴から `seijishikin_donors.js` および旧 `data/csv/` を完全パージ済）。
   2. **`CR-CP-02`（MIT License 統一）**: `Giin`・`FundMesh` 両リポジトリに `LICENSE`（MIT License、`Copyright (c) 2026 Kozzy (sibw.dev)`）を新設し、`README.md` にライセンスおよび出典規約セクションを追記。全領域 Public / MIT 方針を確定し、モノレポ統合の前提条件を解消。
   3. **`CR-CP-03`（依存・サードパーティ通知整備）**: `requirements.txt` に `ndlocr-lite`, `cryptography`, `openpyxl`, `PyYAML`, `onnxruntime`（DirectML 注記付）, `tokenizers` を追記。`Giin` に `THIRD_PARTY_LICENSES.md`（`pypdfium2` `LicenseRef-PdfiumThirdParty`・`ndlocr-lite` CC BY 4.0 無改変利用等）と `NOTICE`、`FundMesh` に `THIRD_PARTY_LICENSES.md` を作成。
   4. **ロードマップ更新**: 旧 `Track [Repo-Three-Way-Split]`（`CR-RS-02` 物理 3 分割不採用）を `Track [Repo-Monorepo-Consolidation]`（パターン A：`Giin` へ `fundmesh/` 取り込み）へ差し替え。

@@ -10,6 +10,7 @@
 - `giin/`: `[GI]` Giin ドメインモジュール群（`parsers.py`, `storage.py`, `wiki_client.py`, `member_name_db.py`）。PDF ファイルへの直接参照は行いません。
 - `data/giin/`: `[GI]` 国会議員名寄せ辞書（`member_name_db.json`）。
 - `pipeline/`・`run_batch.py`: `[DP]` 政治資金収支報告書 PDF 収集・OpenVINO 2-Pass OCR・クレンジング・ABR/NTA 名寄せ・Single-SSoT (`base.db` `core_*` + `v_public_*`) 構築・公開 DB/JS 出力モジュール群。
+- `fundmesh/`: `[FM]` 政治資金フロー ネットワーク可視化 Web アプリケーション（React 19 + TypeScript + Sigma.js + Cloudflare Workers / D1）。モノレポ統合済（詳細は `fundmesh/README.md`）。
 - `testing/giin/`・`testing/dp/`・`testing/run_test_suite.py`: 領域別回帰テストスイートおよび Design Quality Gate（`--scope {all,giin,dp}`）。
 - `docs/ssot_architecture_and_er.md`: 3リポジトリ責務分離・Single-SSoT データフロー図・ER図。
 - `requirements.txt`: 実行に必要なPython依存パッケージです。

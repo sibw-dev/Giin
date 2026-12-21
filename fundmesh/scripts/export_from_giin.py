@@ -38,16 +38,19 @@ CENTER_CONTOUR_BIN_H = 80.0
 
 
 def resolve_giin_dir(giin_dir: Optional[str] = None) -> str:
-    """Giin（または将来の独立データ基盤）参照元ディレクトリを解決する。
+    """Giin（データ基盤）参照元ディレクトリを解決する。
 
-    優先順: 引数 giin_dir -> 環境変数 GIIN_DIR -> 兄弟フォルダ ../Giin
+    優先順: 引数 giin_dir -> 環境変数 GIIN_DIR -> モノレポ親ディレクトリ (pipeline/ 存在時) -> 兄弟フォルダ ../Giin
     """
     if giin_dir and str(giin_dir).strip():
         return os.path.abspath(os.path.expanduser(str(giin_dir).strip()))
     env_dir = os.environ.get('GIIN_DIR', '').strip()
     if env_dir:
         return os.path.abspath(os.path.expanduser(env_dir))
-    return os.path.abspath(os.path.join(os.path.dirname(BASE_DIR), 'Giin'))
+    parent_dir = os.path.dirname(BASE_DIR)
+    if os.path.isdir(os.path.join(parent_dir, 'pipeline')):
+        return os.path.abspath(parent_dir)
+    return os.path.abspath(os.path.join(parent_dir, 'Giin'))
 
 
 def resolve_public_db_path(
@@ -3546,7 +3549,7 @@ def main():
     parser.add_argument(
         '--giin-dir',
         default=None,
-        help='Giin（データ基盤）ディレクトリパス（未指定時は環境変数 GIIN_DIR または兄弟フォルダ ../Giin）',
+        help='Giin（データ基盤）ディレクトリパス（未指定時は環境変数 GIIN_DIR、モノレポ親ディレクトリ、または兄弟フォルダ ../Giin）',
     )
     parser.add_argument('--db', default=None, help='Data Platform 公開SQLite DBパス（未指定時は <giin-dir>/data/political_funds_public.db）')
     parser.add_argument('--target', choices=['local', 'public'], default='public', help='出力ターゲット (local=実名, public=全個人匿名)')

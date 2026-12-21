@@ -27,7 +27,10 @@ def resolve_giin_dir(giin_dir: str | None = None) -> Path:
     env_dir = os.environ.get("GIIN_DIR", "").strip()
     if env_dir:
         return Path(os.path.expanduser(env_dir)).resolve()
-    return (FUNDMESH_ROOT.parent / "Giin").resolve()
+    parent_dir = FUNDMESH_ROOT.parent.resolve()
+    if (parent_dir / "scripts" / "start_abr_server.py").exists():
+        return parent_dir
+    return (parent_dir / "Giin").resolve()
 
 
 def ensure_abr_running(giin_dir: Path, build_if_missing: bool = False) -> None:
