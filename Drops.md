@@ -216,10 +216,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 118）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 119）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 119** | 2026-12-21 | **`[DP]` 軽量 CI 依存パッケージに `openpyxl` を追加（`test_template_form_specs.py` 合格化）** |
 | **Drop 118** | 2026-12-21 | **`[DP]`/`[FM]` CI 修正（`test_pipeline_batch.py` の `ndlocr-lite` モック化、CI Node.js 24 移行）** |
 | **Drop 117** | 2026-12-21 | **`[DP]`/`[FM]` CI 修正（`consolidate_pdf_storage.py` Windows 8.3 短縮パス正規化、CI Node.js 22 移行）** |
 | **Drop 116** | 2026-12-21 | **`[DP]` 軽量 CI 環境での `test_abr_and_nta_api.py` `ModuleNotFoundError: No module named 'ocr'` 修正（NPU Fail-Fast テスト内の `ndlocr-lite` モジュールモック化）** |
@@ -341,6 +342,10 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 119】`[DP]` 軽量 CI 依存パッケージへの `openpyxl` 追加（2026-12-21）
+- **主な変更対象**: `.github/workflows/ci-tests.yml`, `Drops.md`
+- **背景・内容**: GitHub Actions Run `50751443884` で `fundmesh` ジョブは全工程合格（Node.js 24 / `28s`）、`test` ジョブも `test_pipeline_batch.py`（24件）まで合格したが、`testing/dp/test_template_form_specs.py` のみ `pipeline/build_form_specs.py` の `import openpyxl` で `ModuleNotFoundError` となっていたため、`.github/workflows/ci-tests.yml` の軽量テスト依存 `pip install` へ `openpyxl` を追加。
 
 ### 【Drop 118】`[DP]`/`[FM]` CI 修正（`test_pipeline_batch.py` `ndlocr-lite` モック化・Node.js 24 移行）（2026-12-21）
 - **主な変更対象**: `testing/dp/test_pipeline_batch.py`, `.github/workflows/ci-tests.yml`, `Drops.md`
