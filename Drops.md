@@ -24,9 +24,8 @@
 | **Track [DP-Source-URL-And-Correction-Sync]** | **`[DP]` 自治体公開 PDF リンク切れ検知・差し替え URL 再同期 & 訂正報告書差分再 OCR 基盤** | **公開後差し替えに伴うファイル名変更・404 化の自動定期検知と差分再取得・再 OCR 同期**<br>- 全国 47 都道府県＋総務省の定期一括リンク切れ検査<br>- 差し替え検知 PDF の自動再ダウンロード・ハッシュ比較・差分再 OCR・`base.db` 反映 | 一次出典 PDF リンク切れの迅速解消、訂正報告書・差し替え分のデータ鮮度維持と OCR 誤読の事後補完 | **構想（未着手）** |
 | **Track [DP-FM-Party-Consolidated-Finance]** | **`[DP]`/`[FM]` 政党本部・支部間 内部資金移動の相殺（連結収支化）& 政党全体収支可視化** | **本部↔支部・支部↔支部間の内部取引相殺と政党単位の純額収支可視化**<br>- 同一政党内の本部↔支部間・支部↔支部間の交付金・寄附（内部資金移動）を特定・相殺消去し、二重計上を排除した連結収支（グロス／内部相殺額／ネット純額）を算出<br>- 政党全体としての外部収入源・外部支出構成および内部フロー展開/相殺切替を可視化 | 政党内部の資金循環による二重計上を排除し、各政党の実際の資金調達規模・外部支出構造を客観的に把握可能にする | **構想（未着手）** |
 | **Track [Compliance-OSS-And-Privacy]** | **`[GI]`/`[DP]` コンプライアンス・OSSライセンス・プライバシー保護是正** | **2026-12-19 監査検出課題（高3件・中5件・低3件＋一次情報確認8項目）の是正**<br>- **高優先**: `seijishikin_donors.js` 個人寄附者 `31,389` 名の実名除去、ルート `LICENSE`・`README.md` ライセンス整備、`requirements.txt` 依存追記＆`THIRD_PARTY_LICENSES.md`/`NOTICE`（`ndlocr-lite` CC BY 4.0 等）作成<br>- **中・低優先**: Wikipedia CC BY-SA 4.0・公共データ利用規約第1.0版の UI 表記、`wiki_client.py` `User-Agent` 修正、プライバシーポリシー整備、`.gitignore` 強化、ID/絶対パス外出し、OFL フォントでの `ogp.png` 再生成 | 公開Webアプリおよび公開リポジトリとしての法令・プライバシー保護・OSSライセンス・外部データ規約の完全遵守 | **未着手（高優先3件あり）** |
-| **Track [DP-FM-MECE-Org-Category]** | **`[DP]`/`[FM]` 政治団体区分の MECE 4区分化 & 直交2属性フラグ管理** | **現行 `org_category`（7区分・非MECE）の再設計と総務省公式名簿突合**<br>- `CR-OC-01/02`（ローカル完了）: 総務省 `2025/12/31` 公式名簿 8 PDF 突合＋MECE 4区分・直交2属性フラグ・号数判定・FundMesh `DetailPopup` バッジ実装<br>- `CR-OC-03`（残）: FundMesh/Giin 検索・フィルタ UI（4区分＋2属性トグル）・本番反映 | 重複・排他漏れのない統計集計、誤分類の解消、資金管理団体・国会議員関係政治団体の横断フィルタ分析の実現 | **進行中（ローカル完了・フィルタUI/本番残）** |
-| **Track [DP-Balance-Adjustment-Elimination]** | **`[DP]`/`[FM]` 「データ調整中」段階的解消（属性優先順）** | **本年収支 ≠ カテゴリ内訳計の解消を重要度順に推進**<br>- Priority 1: `資金管理=1 ／ 国会議員関係=1`（初期 `293/921` → **`0/921 (0.0%)` 完了**）<br>- Priority 2: 残りの `国会議員関係=1`（`791/1,994`）・`資金管理=1`（`699/1,526`）<br>- Priority 3: `資金管理=0 ／ 国会議員関係=0`（`4,284/8,992`）<br>- 報告形式は 4 表（MECE 4区分・属性フラグ・クロス・号数別）を標準化 | 政治資金透明化の中核となる国会議員・資金管理団体のデータ信頼度 100% 化、全体の調整中率低減 | **進行中（Priority 1 完了・Priority 2 次着手）** |
-| **Track [FM-UI-UX]** | **`[FM]` 政治資金フロー可視化ツール UI/UX 改善** | **視認性・探索性・モバイル対応の段階的改善（`CR-FMUX-01`〜`11`）**<br>- 全 11 項目完了: ヘッダー/ポップアップ/ズーム/凡例/クイックジャンプ非重なり・タイトル整理（`政治資金フロー可視化ツール`）・「データ調整中」重複整理（ワーニングバナーのみ維持）・25件打ち切り解消＋インライン絞り込み・戻る/進む履歴＆URL同期・政党クイックジャンプ・リストホバー連動強調・キーボードショートカット＆フィルタリセット・選択時ラベル抑制・コンパクト億円表記＆構成比バー＆0円折りたたみ・凡例網羅化・モバイルボトムシート対応 | グラフ描画領域と操作性の向上、全件閲覧・共有・探索体験の改善 | **完了（CR-FMUX-01〜11 全完了）** |
+| **Track [DP-FM-MECE-Org-Category]** | **`[DP]`/`[FM]` 政治団体区分の MECE 4区分化 & 直交2属性フラグ管理** | **残タスク（`CR-OC-03`）: 検索・フィルタ UI 連携 & 本番反映**<br>- `CR-OC-01/02` はアーカイブ済（**Drop 110**）<br>- 残: FundMesh/Giin 検索・フィルタ UI（4区分＋2属性トグル）・本番反映 | 重複・排他漏れのない統計集計、資金管理団体・国会議員関係政治団体の横断フィルタ分析の実現 | **進行中（残: `CR-OC-03`）** |
+| **Track [DP-Balance-Adjustment-Elimination]** | **`[DP]`/`[FM]` 「データ調整中」段階的解消（属性優先順）** | **本年収支 ≠ カテゴリ内訳計の解消を重要度順に推進**<br>- `CR-BA-01`（Priority 1）・`CR-BA-04`（Phase A L2）はアーカイブ済（**Drop 111**）<br>- 残: `CR-BA-02`（Priority 2）・`CR-BA-03`（Priority 3）・`CR-BA-05`（Phase B L0） | 政治資金透明化の中核となる国会議員・資金管理団体のデータ信頼度 100% 化、全体の調整中率低減 | **進行中（残: Priority 2/3 & Phase B）** |
 | **Track [Support-Funding-Links]** | **`[GI]`/`[FM]` プロジェクト支援リンク追加（GitHub Sponsors / Buy Me a Coffee）** | **継続開発・運用費支援のための外部スポンサーリンク整備**<br>- GitHub Sponsors: `https://github.com/sponsors/m03k0103`<br>- Buy Me a Coffee: `https://buymeacoffee.com/<BMC_USERNAME>` | 継続的なデータ収集・インフラ運用・機能改善の支援導線確保 | **未着手** |
 
 ---
@@ -132,12 +131,10 @@
 
 ### 【Track: DP-FM-MECE-Org-Category】`[DP]`/`[FM]` 政治団体区分の MECE 4区分化 & 直交2属性フラグ管理
 
-現行の `org_category` は「政治資金規正法第18条の2第1項の規定による政治団体」「資金管理団体」「国会議員関係政治団体」が「政党」「政党の支部」「政治資金団体」「その他の政治団体」と同一列に混在しており MECE ではない（また表紙 `その1` のチェックボックス誤読により、支部・後援会が `政党`・`政治資金団体` へ誤分類されている事例がある）。これを **MECE な 4 区分** と **独立した 2 属性フラグ** へ分離・再設計する。
+> 完了済みの `CR-OC-01`（スキーマ再設計）および `CR-OC-02`（総務省 `2025/12/31` 公式名簿 8 PDF 突合）は **Drop 110** としてアーカイブ済みです。
 
 | CR ID | 分類 | 内容 | 対象ファイル | 状態 |
 |:---:|:---:|:---|:---|:---:|
-| **CR-OC-01** | スキーマ再設計 | **MECE 4区分＋直交2属性フラグの DB/公開スキーマ拡張**<br>- `org_category`（MECE 4区分）: `政党` ／ `政党の支部` ／ `政治資金団体` ／ `その他の政治団体`<br>- 属性フラグ（`1`/`0`）: `is_fund_management_org`（資金管理団体）・`is_diet_member_related_org`（国会議員関係政治団体）＋ `law_clause`（1号/2号/3号/みなし1号） | `pipeline/domain.py`<br>`pipeline/core_schema.py`<br>`pipeline/core_etl.py`<br>`pipeline/exporters.py` | **ローカル完了（2026-12-19）** |
-| **CR-OC-02** | 公式名簿突合・是正 | **総務省 `2025/12/31` 公式政治団体名簿（8 PDF・都道府県分含む）パーサ＋突合判定**<br>`Reports/List/20251231` の全 8 種（`政党=14`, `政治資金団体=3`, `政党の支部=157`, `その他の政治団体=2,925`, `資金管理団体=522`, `国会議員関係_資金管理団体=597`, `国会議員関係_政治団体（総務省）=816`, `国会議員関係_政治団体（都道府県）=総務539＋都道府県1,370`）を 100% 抽出し、`mic_org_registry_20251231.json` へキャッシュ化。括弧付き別団体（`日本保守党(石濱 哲信)`等）の誤マッチガード込みで `政党=13`, `政治資金団体=3`, `政党の支部=7,869`, `その他の政治団体=5,548`、`law_clause` 付与 `2,060 / 2,915` 団体（`1号=1,005`, `1号・2号=722`, `2号=263`, `3号=50` 等） | `pipeline/mic_registry.py`<br>`pipeline/org_matching.py`<br>`testing/dp/test_mece_org_category.py` | **ローカル完了（2026-12-19）** |
 | **CR-OC-03** | UI・フィルタ連携 | **FundMesh / Giin 側での 4区分・2属性フィルタおよび表示対応**<br>- 済（ローカル）: `DetailPopup` バッジ表示（`資金管理団体`・`国会議員関係政治団体（号数）`）、D1/静的JSON連携<br>- 残: 検索・フィルタ UI の 4区分＋2属性トグル、本番反映 | `FundMesh/scripts/export_from_giin.py`<br>`FundMesh/src/components/DetailPopup.tsx`<br>`FundMesh/src/` | **進行中（バッジ済・フィルタ残）** |
 
 ---
@@ -146,12 +143,12 @@
 
 FundMesh 上で「データ調整中」（`本年の収入 ≠ 収入内訳計` または `本年の支出 ≠ 支出内訳計`）となる報告書を、政治資金の透明性・注目度が高い属性の組み合わせから優先的に解消する。
 
+> 完了済みの `CR-BA-01`（Priority 1 完全ゼロ化）および `CR-BA-04`（Phase A L2 横断修復）は **Drop 111** としてアーカイブ済みです。
+
 | CR ID | 優先度 | 対象・内容 | 対象ファイル | 状態 |
 |:---:|:---:|:---|:---|:---:|
-| **CR-BA-01** | Priority 1 | **`資金管理=1 ／ 国会議員関係=1` の完全解消**<br>初期 `293 / 921 (31.8%)` 団体・`306 / 970 (31.5%)` 報告書 → NPU 再 OCR＋目視 30 件＋Muse 259 件（Issue #2）反映により **`0 / 921 (0.0%)` 団体・`0 / 970 (0.0%)` 報告書** 達成 | `scripts/recover_missing_form13.py`<br>`scripts/reocr_100m_targets.py`<br>`scripts/sync_muse_sheet_overrides.py`<br>`seijishikin_overrides/R7_verified.json` | **完了（0.0%）** |
-| **CR-BA-02** | Priority 2 | **残りの `国会議員関係=1` および `資金管理=1` の段階解消**<br>`資金管理=0 ／ 国会議員関係=1`（残 `536 / 1,543` 団体）および `資金管理=1 ／ 国会議員関係=0`（残 `280 / 862` 団体） | 同上 | **進行中（Wave 1＋Phase A 完了）** |
+| **CR-BA-02** | Priority 2 | **残りの `国会議員関係=1` および `資金管理=1` の段階解消**<br>`資金管理=0 ／ 国会議員関係=1`（残 `536 / 1,543` 団体）および `資金管理=1 ／ 国会議員関係=0`（残 `280 / 862` 団体） | `scripts/recover_missing_form13.py`<br>`scripts/reocr_100m_targets.py`<br>`scripts/sync_muse_sheet_overrides.py`<br>`seijishikin_overrides/R7_verified.json` | **進行中（Wave 1＋Phase A 反映済）** |
 | **CR-BA-03** | Priority 3 | **`資金管理=0 ／ 国会議員関係=0` の L2 横展開＋再 OCR 削減**<br>`政党の支部`・`その他の政治団体` の一般残差（残 `4,842 / 10,286` 団体） | `pipeline/base_db.py`<br>`scripts/reocr_100m_targets.py` | 未着手 |
-| **CR-BA-04** | 横断 L2（Phase A） | **サンプル監査由来の L2 ゼロOCR パーサ・`その13` 誤混入救済・恒等式ソルバー横展開**<br>①単位ヘッダ誤読（`自力 2`/`白力 6`/`白万`/`Bor`）結合による百万桁脱落修復、②`その13` 1桁枠小計の末尾備考数値（`33,189,504`）優先バグ修正、③3桁枠ゼロ欠落（`20 \| 000 \| 0 0`）・空白混じり4ゼロ（`18, 820,0000`）・大阪府4枠行コード（`8\|1\|0\|0`）正規化と過小抽出明細の再パース、④党費見出し行 `1`／`員数` による `金額` 上書き防止、⑤寄附 `(ア)` ラベル欠損補完＆`小計` 2-of-3 逆算、⑥`form_03..07` 誤混入 `その13` 頁の自動救済・明細除去、⑦`その13` 10細目計一致＆繰越差額一致（Pattern L）ソルバー＋`reparse_summary_from_raw.py` 5列部分オーバーライド保護修正<br>→ `base.db` L2 更新 **`1,402` 件**（`either_mismatch: 6,608 → 5,725 [-883]`）＋オーバーライド保護再修復 **`28` 件**、`public.db` `0円完全一致: 8,016 → 8,125 (+109)`、団体調整中 **`5,766 → 5,658 / 13,433 (-108)`** | `pipeline/forms/amount_cells.py`<br>`pipeline/forms/summary.py`<br>`pipeline/forms/legacy.py`<br>`pipeline/forms/details.py`<br>`pipeline/validator.py`<br>`pipeline/base_db/reconcile_summary.py`<br>`scripts/oneoff/reparse_summary_from_raw.py` | **完了** |
 | **CR-BA-05** | 横断 L0（Phase B） | **不一致頁限定 L0 画像前処理強化＋OpenVINO NPU 対象頁再 OCR**<br>①3セグメント短縦破線（長崎県様式 `4┆0┆2┆0┆0┆0` 等）の縦連結モルフォロジー除去（`remove_dashed_vertical_lines` 強化）、②2〜4行結合セル内の点線横罫線分割（`detect_table_cells` `tall_gap` 引き下げ）、③金額列 `column_profile="amount"` PARSeq ロジットマスク有効化、④`その2`/`その13` 1桁枠の単数字専用認識 | `pipeline/extractor.py`<br>`pipeline/column_constraints.py`<br>`scripts/reocr_100m_targets.py` | 未着手 |
 
 #### 標準進捗報告フォーマット（本 Track 共通・更新時は必ず 4 表すべてを**団体ベースのみ**で報告／報告書ベース不要）
@@ -205,25 +202,6 @@ FundMesh 上で「データ調整中」（`本年の収入 ≠ 収入内訳計` 
 > *(参考: 初期基準 2026-12-19 Drop 95 + MECE 8 PDF 時点は `合計 6,067 / 13,433 (45.2%)`、`資金管理=1 ／ 国会議員関係=1: 293 / 921 (31.8%)`)*
 
 ---
-### 【Track: FM-UI-UX】`[FM]` 政治資金フロー可視化ツール UI/UX 改善
-
-UI の視認性・レイアウト整合・探索性を段階的に改善する。
-
-| CR ID | 分類 | 内容 | 対象ファイル | 状態 |
-|:---:|:---:|:---|:---|:---:|
-| **CR-FMUX-01** | レイアウト整合 | **上部ヘッダー・DetailPopup・右下ズームボタン・左下凡例の重なり解消**<br>ヘッダーを「タイトル＋検索＋主要アクション」1行に整理（詳細フィルタ折りたたみ）、`ResizeObserver` で `DetailPopup` 開始位置をヘッダー実高さ連動化、ポップアップ展開時はズームボタンを左へオフセット | `src/components/HeaderBar.tsx`<br>`src/components/DetailPopup.tsx`<br>`src/components/GraphStage.tsx`<br>`src/App.tsx` | 完了 |
-| **CR-FMUX-02** | 表示整理 | **タイトル統一と「データ調整中」重複整理・凡例折りたたみ化**<br>ヘッダー・`<title>` を「政治資金フロー可視化ツール」へ統一（プロジェクト名 `FundMesh` は非表示）。上部バッジと下部「データ調整中」文言を削除して黄色ワーニングバナーのみ維持し、左下凡例を折りたたみ可能化 | `index.html`<br>`src/components/HeaderBar.tsx`<br>`src/App.tsx` | 完了 |
-| **CR-FMUX-03** | 全件閲覧 | **DetailPopup「主な収入元・主な支出先・関係・所属」25件打ち切り解消**<br>各セクションに「さらに表示（+25件）」「すべて表示」ボタンとインライン絞り込み入力欄を追加 | `src/components/DetailPopup.tsx` | 完了 |
-| **CR-FMUX-04** | ナビゲーション | **ノード遷移の「戻る／進む」履歴と URL 同期**<br>`DetailPopup` ヘッダーへの戻る・進むボタン追加、`?year=&node=&party=&flow=&min=` クエリ同期 | `src/App.tsx`<br>`src/components/DetailPopup.tsx` | 完了 |
-| **CR-FMUX-05** | 空間移動 | **政党クイックジャンプバー**<br>他政党を非表示にせず各政党ハブへカメラ移動できるカラーピルナビ（`#party-jump-rail`） | `src/App.tsx`<br>`src/components/GraphStage.tsx` | 完了 |
-| **CR-FMUX-06** | 連動強調 | **DetailPopup リスト項目ホバー ↔ キャンバス強調連動**<br>収入元・支出先・関係/所属ホバー時に対象相手ノード・接続エッジをハイライト | `src/components/DetailPopup.tsx`<br>`src/components/GraphStage.tsx` | 完了 |
-| **CR-FMUX-07** | 操作性 | **キーボードショートカット & フィルタ一括リセット**<br>`Esc` で閉じる、`/`・`Ctrl+K` で検索フォーカス、検索候補の `↑`/`↓`＋`Enter` 選択、適用中フィルタ一括リセット | `src/App.tsx`<br>`src/components/HeaderBar.tsx` | 完了 |
-| **CR-FMUX-08** | 視認性 | **選択中ノード周辺のラベル重なり抑制**<br>選択ノード＋金額上位 8 件の隣接ノードのみ常時ラベル表示（ホバー・リスト連動時は強制表示） | `src/components/GraphStage.tsx` | 完了 |
-| **CR-FMUX-09** | 情報デザイン | **収支内訳のミニ構成比バー & 億円補助表記**<br>KPI カードへのコンパクト表記併記、内訳割合バー（3px）、`0円` 項目の折りたたみ切替 | `src/components/DetailPopup.tsx` | 完了 |
-| **CR-FMUX-10** | 凡例改善 | **凡例の網羅化（政党・議員・政治団体の区別）**<br>政党（各党色・大円）・議員・政党系団体（各党色）・その他の政治団体（グレー）を凡例に追加 | `src/App.tsx` | 完了 |
-| **CR-FMUX-11** | レスポンシブ | **モバイル・狭幅ウィンドウ対応**<br>`sm` 未満での `DetailPopup` ボトムシート化（`.detail-popup-sheet`）と凡例自動退避 | `src/index.css`<br>`src/components/DetailPopup.tsx`<br>`src/App.tsx` | 完了 |
-
----
 
 ### 【Track: Support-Funding-Links】`[GI]`/`[FM]` プロジェクト支援リンク追加（GitHub Sponsors / Buy Me a Coffee）
 
@@ -240,10 +218,13 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 108）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 111）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 111** | 2026-12-20 | **`[DP]`/`[FM]` 「データ調整中」Priority 1 完全ゼロ化 & Phase A 横断 L2 修復 (`CR-BA-01` / `CR-BA-04`)** |
+| **Drop 110** | 2026-12-19 | **`[DP]`/`[FM]` 政治団体区分 MECE 4区分化 & 総務省 `2025/12/31` 公式名簿 8 PDF 突合 (`CR-OC-01` / `CR-OC-02`)** |
+| **Drop 109** | 2026-12-21 | **`[FM]` 政治資金フロー可視化ツール UI/UX 改善 (`CR-FMUX-01`〜`11`・Track 完了)** |
 | **Drop 108** | 2026-12-21 | **`[DP]`/`[GI]`/`[FM]` テスト保守性リファクタリング & UI スモークテスト導入 (`CR-TA-01..03`・Track 完了)** |
 | **Drop 107** | 2026-12-21 | **`[DP]`/`[GI]`/`[FM]` テスト品質・高速化・カバレッジ補完・GitHub Actions CI 整備（優先度 S＋A 全 7 項目完了）** |
 | **Drop 106** | 2026-12-21 | **`[DP]`/`[GI]`/`[FM]` PDF読み取り〜FundMesh反映 パイプライン＆テスト全体高速化（全9項目・3-Wave 完了）** |
@@ -355,6 +336,36 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 111】`[DP]`/`[FM]` 「データ調整中」Priority 1 完全ゼロ化 & Phase A 横断 L2 修復 (`CR-BA-01` / `CR-BA-04`)（2026-12-20）
+- **主な変更対象**: `scripts/recover_missing_form13.py`, `scripts/reocr_100m_targets.py`, `scripts/sync_muse_sheet_overrides.py`, `seijishikin_overrides/R7_verified.json`, `pipeline/forms/amount_cells.py`, `pipeline/forms/summary.py`, `pipeline/forms/legacy.py`, `pipeline/forms/details.py`, `pipeline/validator.py`, `pipeline/base_db/reconcile_summary.py`, `scripts/oneoff/reparse_summary_from_raw.py`, `pipeline/org_matching.py`, `Drops.md`
+- **到達成果・定量数値**:
+  1. **`CR-BA-01`（Priority 1 完全ゼロ化）**: `資金管理=1 ／ 国会議員関係=1` について、初期 `293 / 921 (31.8%)` 団体・`306 / 970 (31.5%)` 報告書 → NPU 再 OCR＋目視 30 件＋Muse 259 件（Issue #2）反映により **`0 / 921 (0.0%)` 団体・`0 / 970 (0.0%)` 報告書** を達成。
+  2. **`CR-BA-04`（横断 L2 Phase A 修復）**: ①単位ヘッダ誤読結合による百万桁脱落修復、②`その13` 1桁枠小計の末尾備考数値優先バグ修正、③3桁枠ゼロ欠落・空白混じり4ゼロ・大阪府4枠行コード正規化と過小抽出明細再パース、④党費見出し行 `1`／`員数` 上書き防止、⑤寄附 `(ア)` ラベル欠損補完＆`小計` 2-of-3 逆算、⑥`form_03..07` 誤混入 `その13` 頁の自動救済・明細除去、⑦`その13` 10細目計一致＆繰越差額一致（Pattern L）ソルバー＋`reparse_summary_from_raw.py` 5列部分オーバーライド保護修正を実施。
+  3. **全体改善**: `base.db` L2 更新 **`1,402` 件**（`either_mismatch: 6,608 → 5,725 [-883]`）＋オーバーライド保護再修復 **`28` 件**、`public.db` `0円完全一致: 8,016 → 8,125 (+109)`、団体調整中 **`5,766 → 5,658 / 13,433 (-108)`**。
+  4. **付随是正（同スナップショット反映）**: `is_fund_management_org` 法令／ノイズ修正（`資金管理=1`: `2,447 → 1,604`、調整中 `679 → 280`）、`gemini-decision-2` 表紙判定 `241` 件（`0 errors`・計 `\$0.06533`、`form_01_cover` 昇格 `114` 件・誤検出クリア `3` 件、`号数空: 39 → 1`）。
+
+### 【Drop 110】`[DP]`/`[FM]` 政治団体区分 MECE 4区分化 & 総務省 `2025/12/31` 公式名簿 8 PDF 突合 (`CR-OC-01` / `CR-OC-02`)（2026-12-19）
+- **主な変更対象**: `pipeline/domain.py`, `pipeline/core_schema.py`, `pipeline/core_etl.py`, `pipeline/exporters.py`, `pipeline/mic_registry.py`, `pipeline/org_matching.py`, `testing/dp/test_mece_org_category.py`, `Drops.md`
+- **到達成果・定量数値**:
+  1. **`CR-OC-01`（スキーマ再設計）**: `org_category` を MECE 4 区分（`政党` ／ `政党の支部` ／ `政治資金団体` ／ `その他の政治団体`）へ再編し、直交 2 属性フラグ（`is_fund_management_org`・`is_diet_member_related_org`）および `law_clause`（1号/2号/3号/みなし1号）へ分離・拡張。
+  2. **`CR-OC-02`（総務省 `2025/12/31` 公式名簿 8 PDF 突合）**: `Reports/List/20251231` 全 8 種（`政党=14`, `政治資金団体=3`, `政党の支部=157`, `その他の政治団体=2,925`, `資金管理団体=522`, `国会議員関係_資金管理団体=597`, `国会議員関係_政治団体（総務省）=816`, `国会議員関係_政治団体（都道府県）=総務539＋都道府県1,370`）を 100% 抽出し `mic_org_registry_20251231.json` へキャッシュ化。括弧付き別団体の誤マッチガード込みで `政党=13`, `政治資金団体=3`, `政党の支部=7,869`, `その他の政治団体=5,548`、`law_clause` 付与 `2,060 / 2,915` 団体（`1号=1,005`, `1号・2号=722`, `2号=263`, `3号=50` 等）。
+  3. 残工程 `CR-OC-03`（検索・フィルタ UI の 4区分＋2属性トグル・本番反映）は `Track [DP-FM-MECE-Org-Category]` にて継続管理。
+
+### 【Drop 109】`[FM]` 政治資金フロー可視化ツール UI/UX 改善 (`CR-FMUX-01`〜`11`・Track 完了)（2026-12-21 アーカイブ）
+- **主な変更対象**: `FundMesh/index.html`, `FundMesh/src/index.css`, `FundMesh/src/App.tsx`, `FundMesh/src/components/HeaderBar.tsx`, `FundMesh/src/components/DetailPopup.tsx`, `FundMesh/src/components/GraphStage.tsx`, `Drops.md`
+- **到達成果（全 11 項目完了）**:
+  - `CR-FMUX-01`: ヘッダー・`DetailPopup`・ズームボタン・凡例の重なり解消（`ResizeObserver` 連動）。
+  - `CR-FMUX-02`: タイトル統一（「政治資金フロー可視化ツール」）、「データ調整中」重複整理（黄色バナーのみ維持）、凡例折りたたみ化。
+  - `CR-FMUX-03`: 25件打ち切り解消（`+25件`／`すべて表示`・インライン絞り込み）。
+  - `CR-FMUX-04`: ノード遷移の「戻る／進む」履歴と URL クエリ同期（`?year=&node=&party=&flow=&min=`）。
+  - `CR-FMUX-05`: 政党クイックジャンプバー（`#party-jump-rail`）。
+  - `CR-FMUX-06`: `DetailPopup` リスト項目ホバー ↔ キャンバス強調連動。
+  - `CR-FMUX-07`: キーボードショートカット（`Esc`, `/`, `Ctrl+K`, `↑`/`↓`＋`Enter`）とフィルタ一括リセット。
+  - `CR-FMUX-08`: 選択中ノード周辺のラベル重なり抑制（上位 8 件のみ常時表示）。
+  - `CR-FMUX-09`: 収支内訳のミニ構成比バー（3px）・コンパクト億円表記・`0円` 項目折りたたみ。
+  - `CR-FMUX-10`: 凡例の網羅化（政党・議員・政党系団体・その他の政治団体）。
+  - `CR-FMUX-11`: モバイル・狭幅ウィンドウ対応（`.detail-popup-sheet` ボトムシート化・凡例自動退避）。
 
 ### 【Drop 108】`[DP]`/`[GI]`/`[FM]` テスト保守性リファクタリング & UI スモークテスト導入（`CR-TA-01..03`・Track 完了）（2026-12-21）
 - **主な変更対象**: [`FundMesh/scripts/_test_export_fixtures.py`](file:///D:/dev/FundMesh/scripts/_test_export_fixtures.py), [`FundMesh/scripts/test_export_from_giin.py`](file:///D:/dev/FundMesh/scripts/test_export_from_giin.py), [`FundMesh/scripts/test_d1_diff_and_seed.py`](file:///D:/dev/FundMesh/scripts/test_d1_diff_and_seed.py), [`FundMesh/scripts/test_public_safety_and_feedback.py`](file:///D:/dev/FundMesh/scripts/test_public_safety_and_feedback.py), [`FundMesh/scripts/test_analytics_and_quality.py`](file:///D:/dev/FundMesh/scripts/test_analytics_and_quality.py), [`FundMesh/.github/workflows/ci-tests.yml`](file:///D:/dev/FundMesh/.github/workflows/ci-tests.yml), [`FundMesh/src/components/__tests__/DetailPopup.test.tsx`](file:///D:/dev/FundMesh/src/components/__tests__/DetailPopup.test.tsx), [`FundMesh/src/components/__tests__/DataQualityView.test.tsx`](file:///D:/dev/FundMesh/src/components/__tests__/DataQualityView.test.tsx), [`FundMesh/package.json`](file:///D:/dev/FundMesh/package.json), [`testing/dp/_fixtures.py`](file:///d:/dev/Giin/testing/dp/_fixtures.py), [`testing/dp/test_public_db_contract.py`](file:///d:/dev/Giin/testing/dp/test_public_db_contract.py), [`testing/dp/test_core_ssot.py`](file:///d:/dev/Giin/testing/dp/test_core_ssot.py), [`testing/dp/test_summary_top10_fixes.py`](file:///d:/dev/Giin/testing/dp/test_summary_top10_fixes.py), [`testing/run_test_suite.py`](file:///d:/dev/Giin/testing/run_test_suite.py), [`testing/giin/test_gate1_html_inspector.py`](file:///d:/dev/Giin/testing/giin/test_gate1_html_inspector.py), `Drops.md`
