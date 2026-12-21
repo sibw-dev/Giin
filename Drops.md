@@ -344,6 +344,8 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
   2. `resolve_giin_dir()`（`export_from_giin.py` / `ensure_abr_server.py`）を「引数 → `GIIN_DIR` → モノレポ親ディレクトリ → 兄弟 `../Giin`」の互換解決へ更新し、単体テストも更新。
   3. GitHub Actions CI（`.github/workflows/ci-tests.yml`）に `fundmesh` ジョブを統合し、`testing/run_test_suite.py` の `excluded_dirs` に `node_modules` / `.wrangler` を追加。
   4. ルート `LICENSE` へ一本化し、ドキュメント・規約（`AGENTS.md` / `fundmesh/AGENTS.md` / `README.md` / `fundmesh/README.md`）をモノレポ構成へ更新。
+  5. **`git-filter-repo` による履歴パージ & 統合後実測**: 全 `40` リモートブランチから `seijishikin_donors.js` および旧 `data/csv/` を完全パージ（ミラー `42.64 → 33.62 MiB`・該当コミット `41 → 0` 件、独立クリーン検証 `0` 件）。パージ・統合後の `sibw-dev/Giin` HEAD 追跡規模は **`260` ファイル・`9.58 MiB`**（`10,046,693 bytes`）。なお過去履歴上の `data/political_funds_public.db`（`84.71 MB`）はパージ不要判断により保持。
+  6. **旧 `sibw-dev/FundMesh` アーカイブ化**: `README.md` 先頭へモノレポ移行案内を追記・Push（`14f43f7`）し、Read-Only Archive 化（`isArchived: true`, `archivedAt: 2026-12-21T06:15:25Z`）を完了。
 
 ### 【Drop 112】`[DP]`/`[GI]`/`[FM]` コンプライアンス高優先 3 件是正 & モノレポ統合方針反映 (`CR-CP-01`〜`03`)（2026-12-21）
 - **主な変更対象**:
