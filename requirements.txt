@@ -13,6 +13,15 @@ pdfplumber
 opencv-python-headless
 rapidocr-onnxruntime
 reportlab
+ndlocr-lite
+cryptography
+openpyxl
+PyYAML
+# Windows DirectML GPU 環境では onnxruntime の代わりに onnxruntime-directml を利用
+onnxruntime
 
 # オプション: Intel NPU ハイブリッド OCR 加速用（--device auto / npu）
 openvino
+
+# オプション: Embedding 名寄せ候補提示 (pipeline/entity_resolution/) 用
+tokenizers

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Exporters and security/integrity auditors from SSoT base.db -> political_funds_public.db & seijishikin_donors.js."""
+"""Exporters and security/integrity auditors from SSoT base.db -> political_funds_public.db & seijishikin_summary.js."""
 
 import argparse
 from datetime import datetime, timedelta, timezone
@@ -365,129 +365,6 @@ def export_public_db(core_db_path: str, out_db_path: str) -> Dict[str, Any]:
         "out_db_path": out_db_path,
         "bytes": os.path.getsize(out_db_path),
         "counts": counts,
-    }
-
-
-def export_donors_js(
-    core_db_path: str,
-    out_js_path: str,
-    fiscal_year: str = "R7",
-) -> Dict[str, Any]:
-    """Export R7-only window.SEIJISHIKIN_DONORS JS from SSoT v_public_* views atomically."""
-    if not os.path.exists(core_db_path):
-        raise FileNotFoundError(f"SSoT core DB not found: {core_db_path}")
-
-    fy = keys.fiscal_year_code(fiscal_year)
-    fy_label = keys.fiscal_year_label(fy)
-    conn = sqlite3.connect(f"file:{os.path.abspath(core_db_path)}?mode=ro", uri=True, timeout=60.0)
-    conn.row_factory = sqlite3.Row
-    try:
-        existing_tables = {
-            str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
-        }
-        use_pub_tables = {
-            "income_lines",
-            "reports",
-            "organizations",
-            "org_politician_links",
-            "politicians",
-        }.issubset(existing_tables)
-        t_inc = "income_lines" if use_pub_tables else "v_public_income_lines"
-        t_rep = "reports" if use_pub_tables else "v_public_reports"
-        t_org = "organizations" if use_pub_tables else "v_public_organizations"
-        t_opl = "org_politician_links" if use_pub_tables else "v_public_org_politician_links"
-        t_pol = "politicians" if use_pub_tables else "v_public_politicians"
-        rows = conn.execute(
-            f"""
-            SELECT
-                l.donor_unique_entity_id AS donor_uid,
-                l.donor_type,
-                MAX(l.payer_name) AS donor_name,
-                MAX(l.payer_prefecture) AS prefecture,
-                MAX(l.occupation_category) AS occupation_category,
-                p.diet_member_id,
-                p.party,
-                o.org_name,
-                SUM(l.amount) AS total_amount,
-                COUNT(*) AS gift_count
-            FROM {t_inc} l
-            JOIN {t_rep} r ON r.report_uid = l.report_uid
-            JOIN {t_org} o ON o.unique_entity_id = r.org_unique_entity_id
-            JOIN {t_opl} opl
-              ON opl.org_unique_entity_id = o.unique_entity_id
-             AND (opl.fiscal_year = r.fiscal_year OR opl.fiscal_year = '')
-            JOIN {t_pol} p ON p.unique_entity_id = opl.politician_unique_entity_id
-            WHERE r.fiscal_year = ?
-              AND l.is_other_aggregate = 0
-              AND l.donor_unique_entity_id != ''
-              AND COALESCE(p.diet_member_id, '') != ''
-            GROUP BY l.donor_unique_entity_id, l.donor_type, p.diet_member_id, p.party, o.unique_entity_id, o.org_name
-            ORDER BY total_amount DESC, donor_name ASC
-            """,
-            (fy,),
-        ).fetchall()
-    finally:
-        conn.close()
-
-    by_donor: Dict[str, Dict[str, Any]] = {}
-    for r in rows:
-        duid = str(r["donor_uid"])
-        entry = by_donor.get(duid)
-        if entry is None:
-            entry = {
-                "k": duid,
-                "t": str(r["donor_type"]),
-                "n": str(r["donor_name"] or ""),
-                "p": str(r["prefecture"] or ""),
-                "o": str(r["occupation_category"] or ""),
-                "total": 0,
-                "gifts": [],
-            }
-            by_donor[duid] = entry
-        amt = int(r["total_amount"] or 0)
-        entry["total"] += amt
-        entry["gifts"].append(
-            {
-                "mid": str(r["diet_member_id"]),
-                "party": str(r["party"] or ""),
-                "org": str(r["org_name"] or ""),
-                "amt": amt,
-                "cnt": int(r["gift_count"] or 1),
-            }
-        )
-
-    donors_list = sorted(by_donor.values(), key=lambda x: (-x["total"], x["n"]))
-    payload = {
-        "fiscal_year": fy,
-        "default_year": fy_label,
-        "available_years": [fy_label],
-        "donor_count": len(donors_list),
-        "gift_row_count": len(rows),
-        "privacy_note": "詳細住所は非公開用正本DBのみに保持し、公開データでは都道府県のみ掲載しています。",
-        "donors": donors_list,
-        "years": {
-            fy_label: {
-                "fiscal_year": fy,
-                "fiscal_year_label": fy_label,
-                "donor_count": len(donors_list),
-                "gift_row_count": len(rows),
-            }
-        },
-    }
-
-    js_body = "window.SEIJISHIKIN_DONORS = " + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ";\n"
-    tmp_path = f"{out_js_path}.tmp"
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        f.write(js_body)
-    _safe_replace(tmp_path, out_js_path)
-
-    return {
-        "fiscal_year": fy,
-        "available_years": [fy_label],
-        "donor_count": len(donors_list),
-        "gift_row_count": len(rows),
-        "out_js_path": out_js_path,
-        "bytes": os.path.getsize(out_js_path),
     }
 
 
@@ -1066,7 +943,6 @@ def _main(argv: Optional[Sequence[str]] = None) -> int:
         help="Path to SSoT base.db",
     )
     parser.add_argument("--summary-js", default="", help="Output path for seijishikin_summary.js")
-    parser.add_argument("--donors-js", default="", help="Output path for seijishikin_donors.js")
     parser.add_argument("--party-colors-js", default="", help="Output path for party_colors.js")
     parser.add_argument("--data-js", default="", help="Output path for data.js (window.DIET_DATA)")
     parser.add_argument("--member-name-db", default="", help="Output path for data/giin/member_name_db.json")
@@ -1085,23 +961,20 @@ def _main(argv: Optional[Sequence[str]] = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    if not any((args.summary_js, args.donors_js, args.party_colors_js, args.data_js, args.member_name_db, args.public_db, args.audit_discrepancy)):
+    if not any((args.summary_js, args.party_colors_js, args.data_js, args.member_name_db, args.public_db, args.audit_discrepancy)):
         parser.error(
-            "Specify at least one output or action: --summary-js, --donors-js, --party-colors-js, --data-js, --member-name-db, --public-db, or --audit-discrepancy"
+            "Specify at least one output or action: --summary-js, --party-colors-js, --data-js, --member-name-db, --public-db, or --audit-discrepancy"
         )
 
     results: Dict[str, Any] = {}
     export_only_public = args.public_db and (
         not args.audit_discrepancy
         or not os.path.exists(args.public_db)
-        or any((args.summary_js, args.donors_js, args.party_colors_js, args.data_js, args.member_name_db))
+        or any((args.summary_js, args.party_colors_js, args.data_js, args.member_name_db))
     )
     if export_only_public:
         results["public_db"] = export_public_db(args.base_db, args.public_db)
     js_db_source = args.public_db if (export_only_public and os.path.exists(args.public_db)) else args.base_db
-    if args.donors_js:
-        fy_donors = args.fiscal_years[0] if args.fiscal_years else "R7"
-        results["donors_js"] = export_donors_js(js_db_source, args.donors_js, fiscal_year=fy_donors)
     if args.summary_js:
         results["summary_js"] = export_summary_js(js_db_source, args.summary_js, fiscal_years=args.fiscal_years)
     if args.party_colors_js:

@@ -13,7 +13,7 @@
 - `testing/giin/`・`testing/dp/`・`testing/run_test_suite.py`: 領域別回帰テストスイートおよび Design Quality Gate（`--scope {all,giin,dp}`）。
 - `docs/ssot_architecture_and_er.md`: 3リポジトリ責務分離・Single-SSoT データフロー図・ER図。
 - `requirements.txt`: 実行に必要なPython依存パッケージです。
-- `index.html`, `app.js`, `style.css`, `data.js`, `party_colors.js`, `seijishikin_summary.js`, `seijishikin_donors.js`: `[GI]` フロントエンド公開アセット群。
+- `index.html`, `app.js`, `style.css`, `data.js`, `party_colors.js`, `seijishikin_summary.js`: `[GI]` フロントエンド公開アセット群。
 - `Drops.md`: 継続的改善ロードマップおよび実施記録を一元管理するマスタードキュメントです。
 - `AGENTS.md`: プロジェクト固有のドメイン規約および運用ルールです。
 - `README.md`: 本ドキュメントです。
@@ -116,17 +116,17 @@ python -m http.server 8007
   - 国立社会保障・人口問題研究所「人口統計資料集(2024)」表12-8「都道府県別人口の平均年齢，中位数年齢および年齢構造指数：2022年」（https://www.ipss.go.jp/syoushika/tohkei/Popular/P_Detail2024.asp?fname=T12-08.htm）に基づく
 - **政治資金収支報告書データ（総務省・47都道府県選挙管理委員会公表資料）**:
   - 出典：総務省ホームページ（令和7年分：https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/reports/SS20261127/index.html ）および47都道府県選挙管理委員会公表資料
-  - 公共データ利用規約（第1.0版）に基づき出典を記載のうえ、`[DP]` 基本DB（`base.db` `v_public_*`）から匿名化エクスポートされた議員別団体収支集計（`seijishikin_summary.js`、政党本部除外）および寄附集計（`seijishikin_donors.js`）を収録しています。
+  - 公共データ利用規約（第1.0版）に基づき出典を記載のうえ、`[DP]` 基本DB（`base.db` `v_public_*`）から匿名化エクスポートされた議員別団体収支集計（`seijishikin_summary.js`、政党本部除外）を収録しています。
 
 ## 政治資金収支報告書データの更新・再エクスポート（`[DP]` Single-SSoT 経由）
 
-Giin の表示用政治資金データ（`seijishikin_summary.js`・`seijishikin_donors.js`）は、すべて `[DP]` の基本DB（`base.db`）を唯一の正本として `pipeline/exporters.py` から生成します（詳細アーキテクチャは [docs/ssot_architecture_and_er.md](docs/ssot_architecture_and_er.md) を参照）。
+Giin の表示用政治資金データ（`seijishikin_summary.js`）は、すべて `[DP]` の基本DB（`base.db`）を唯一の正本として `pipeline/exporters.py` から生成します（詳細アーキテクチャは [docs/ssot_architecture_and_er.md](docs/ssot_architecture_and_er.md) を参照）。
 
 ```bash
 # 国会議員名寄せマスター DB (data/giin/member_name_db.json) の更新
 python -m giin.member_name_db
 
-# base.db から公開DB・seijishikin_summary.js・seijishikin_donors.js を一括更新 (Stage 4)
+# base.db から公開DB・seijishikin_summary.js を一括更新 (Stage 4)
 python scripts/run_phase1_refresh.py --production --stage4-only
 
 # 既存 base.db から seijishikin_summary.js のみを単体再生成する場合
@@ -136,3 +136,9 @@ python -m pipeline.exporters --base-db data/private/phase1_r7_refresh/base.db --
 ## セキュリティスキャン (OWASP ZAP DAST)
 
 GitHub Actions (`.github/workflows/zap-dast.yml`) により、PR / `main` プッシュ時のベースラインスキャンおよび定期フルスキャンを実施します。ローカル再現手順・`.zap/rules.tsv` の調整方法は [docs/security-scan.md](docs/security-scan.md) を参照してください。
+
+## ライセンス
+
+- 本リポジトリのソースコードは [MIT License](LICENSE)（Copyright (c) 2026 Kozzy (sibw.dev)）の下で公開しています。
+- 使用しているサードパーティ OSS のライセンスおよび帰属表示は [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) および [NOTICE](NOTICE) を参照してください。
+- 収録・参照する公的データおよび二次情報源（衆議院・参議院・総務省・47都道府県選挙管理委員会・国立社会保障・人口問題研究所・デジタル庁 ABR・国税庁法人番号公表サイト・Wikipedia / Wikidata）は、それぞれの出典元の利用規約・ライセンス（公共データ利用規約（第1.0版）、CC BY-SA 4.0 等）に従います。

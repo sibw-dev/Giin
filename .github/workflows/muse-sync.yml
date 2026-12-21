@@ -105,8 +105,7 @@ jobs:
             'data.js',
             'data/giin/member_name_db.json',
             'party_colors.js',
-            'seijishikin_summary.js',
-            'seijishikin_donors.js'
+            'seijishikin_summary.js'
           )
           git add -- $targets
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

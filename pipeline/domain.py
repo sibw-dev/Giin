@@ -21,7 +21,6 @@ from pipeline.paths import get_default_base_db, get_default_public_db
 DEFAULT_BASE_DB_PATH = str(get_default_base_db())
 DEFAULT_DATA_JS = str(REPO_ROOT / "data.js")
 DEFAULT_MEMBER_NAME_DB_JSON = str(REPO_ROOT / "data" / "giin" / "member_name_db.json")
-DEFAULT_DONORS_JS_PATH = str(REPO_ROOT / "seijishikin_donors.js")
 DEFAULT_SUMMARY_JS_PATH = str(REPO_ROOT / "seijishikin_summary.js")
 DEFAULT_PAGES_CSV = str(REPO_ROOT / "data" / "r7_pages.csv")
 DEFAULT_PARTY_COLORS_JSON = str(REPO_ROOT / "pipeline" / "cleansing" / "dictionaries" / "party_colors.json")

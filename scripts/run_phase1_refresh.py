@@ -49,7 +49,6 @@ from pipeline.entity_id import LocalNtaCorporateResolver
 from pipeline.exporters import (
     audit_ssot_and_public_db,
     export_data_js,
-    export_donors_js,
     export_member_name_db_json,
     export_party_colors_js,
     export_public_db,
@@ -740,7 +739,6 @@ def main() -> None:
     backup_dir = get_private_data_dir() / "backup_pre_ssot"
     if is_pilot:
         master_pub = str(work_dir / "political_funds_public.db")
-        donors_js = str(work_dir / "seijishikin_donors.js")
         summary_js = args.summary_js or str(work_dir / "seijishikin_summary.js")
         party_colors_js = args.party_colors_js or str(work_dir / "party_colors.js")
         data_js_out = args.data_js or str(work_dir / "data.js")
@@ -753,7 +751,6 @@ def main() -> None:
                 if not dst.exists():
                     shutil.copy2(src, dst)
         master_pub = str(prod_pub)
-        donors_js = pfdb.DEFAULT_DONORS_JS_PATH
         summary_js = args.summary_js or pfdb.DEFAULT_SUMMARY_JS_PATH
         party_colors_js = args.party_colors_js or pfdb.DEFAULT_PARTY_COLORS_JS
         data_js_out = args.data_js or pfdb.DEFAULT_DATA_JS
@@ -864,11 +861,11 @@ def main() -> None:
             )
         p2_elapsed = time.perf_counter() - t_p2
 
-    # Stage 4: SSoT core build + public DB / summary.js / donors.js exports + audit (R7-only, no private.db)
+    # Stage 4: SSoT core build + public DB / summary.js exports + audit (R7-only, no private.db)
     if args.overrides_only:
         print("[STAGE 4][FAST] Applying seijishikin_overrides differentially to core_reports -> exporting & auditing...", flush=True)
     else:
-        print("[STAGE 4] Building SSoT core_* in base.db (R7-only) -> exporting public.db, summary.js & donors.js & auditing...", flush=True)
+        print("[STAGE 4] Building SSoT core_* in base.db (R7-only) -> exporting public.db & summary.js & auditing...", flush=True)
     core_conn = sqlite3.connect(base_db, timeout=60.0)
     try:
         pre_entity_ids = {r[0] for r in core_conn.execute("SELECT entity_id FROM entities").fetchall()}
@@ -918,7 +915,6 @@ def main() -> None:
     # Phase 2 exports read directly from materialized & indexed public.db instead of base.db v_public_* views
     stage2_export_specs = {
         "summary_js": (export_summary_js, (master_pub, summary_js), {"fiscal_years": ("R7",)}),
-        "donors_js": (export_donors_js, (master_pub, donors_js), {"fiscal_year": "R7"}),
     }
     with ThreadPoolExecutor(max_workers=len(stage2_export_specs)) as executor:
         fut_map2 = {

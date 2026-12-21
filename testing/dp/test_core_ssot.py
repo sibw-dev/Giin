@@ -31,7 +31,6 @@ from pipeline.exporters import (
     audit_ssot_and_public_db,
     compute_summary_discrepancy_metrics,
     export_data_js,
-    export_donors_js,
     export_member_name_db_json,
     export_party_colors_js,
     export_public_db,
@@ -117,7 +116,6 @@ class TestCoreSsot(unittest.TestCase):
             tdir = Path(td)
             base_db = str(tdir / "base.db")
             pub_db = str(tdir / "public.db")
-            donors_js = str(tdir / "donors.js")
             data_js = str(tdir / "data.js")
             member_db_js = str(tdir / "member_name_db.json")
             pages_csv = str(tdir / "pages.csv")
@@ -293,10 +291,6 @@ class TestCoreSsot(unittest.TestCase):
             self.assertEqual(summary_payload["by_member_id"]["001"]["total_income"], 200000)
             self.assertEqual(summary_payload["by_member_id"]["001"]["total_expenditure"], 120000)
             self.assertEqual(summary_payload["by_member_id"]["001"]["orgs"][0]["source_url"], "https://example.com/hayashi.pdf")
-
-            donors_info = export_donors_js(base_db, donors_js, fiscal_year="R7")
-            self.assertEqual(donors_info["available_years"], ["令和7年"])
-            self.assertEqual(donors_info["donor_count"], 2)
 
             audit = audit_ssot_and_public_db(base_db, pub_db, pre_entity_ids=pre_eids)
             self.assertEqual(audit["public_reports"], 2)
@@ -893,7 +887,7 @@ class TestCoreSsot(unittest.TestCase):
 
     def test_core_politicians_partial_unique_migration_and_giin_isolation(self) -> None:
         from pipeline.core_schema import ensure_core_politicians_schema, init_core_schema
-        from pipeline.exporters import export_donors_js, export_summary_js
+        from pipeline.exporters import export_summary_js
 
         with tempfile.TemporaryDirectory() as tmpd:
             db_path = str(Path(tmpd) / "legacy.db")
@@ -981,15 +975,15 @@ class TestCoreSsot(unittest.TestCase):
                 conn.close()
 
             sum_js = str(Path(tmpd) / "summary.js")
-            don_js = str(Path(tmpd) / "donors.js")
             export_summary_js(db_path, sum_js)
-            export_donors_js(db_path, don_js, fiscal_year="R7")
             sum_txt = Path(sum_js).read_text(encoding="utf-8")
-            don_txt = Path(don_js).read_text(encoding="utf-8")
             # Giin JS exports include ONLY diet_member_id != ''
             self.assertIn("現職後援会", sum_txt)
             self.assertNotIn("ネオ幕府アキノリ党", sum_txt)
-            self.assertNotIn("相川 絹二郎", don_txt)
+
+    def test_retired_donors_js_is_absent_from_repo_root(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        self.assertFalse((repo_root / "seijishikin_donors.js").exists())
 
     def test_occupation_16_categories_and_same_page_ditto_inheritance(self) -> None:
         from pipeline.domain import OCCUPATION_CATEGORIES, normalize_occupation
@@ -1113,8 +1107,6 @@ class TestCoreSsot(unittest.TestCase):
             tdir = Path(td)
             base_db = str(tdir / "base.db")
             pub_db = str(tdir / "public.db")
-            donors_from_base = str(tdir / "donors_base.js")
-            donors_from_pub = str(tdir / "donors_pub.js")
             sum_from_base = str(tdir / "sum_base.js")
             sum_from_pub = str(tdir / "sum_pub.js")
             ov_dir = tdir / "overrides"
@@ -1178,10 +1170,6 @@ class TestCoreSsot(unittest.TestCase):
                 conn.close()
 
             export_public_db(base_db, pub_db)
-            r_b = export_donors_js(base_db, donors_from_base, fiscal_year="R7")
-            r_p = export_donors_js(pub_db, donors_from_pub, fiscal_year="R7")
-            self.assertEqual(r_b["donor_count"], r_p["donor_count"])
-            self.assertEqual(Path(donors_from_base).read_text(encoding="utf-8"), Path(donors_from_pub).read_text(encoding="utf-8"))
 
             export_summary_js(base_db, sum_from_base, fiscal_years=("R7",))
             export_summary_js(pub_db, sum_from_pub, fiscal_years=("R7",))

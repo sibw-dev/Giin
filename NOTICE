@@ -1,0 +1,29 @@
+Giin (Japanese Diet Members Dashboard & Political Funds Data Platform)
+Copyright (c) 2026 Kozzy (sibw.dev)
+
+Licensed under the MIT License. See LICENSE for the full license text.
+
+------------------------------------------------------------------------
+Third-Party Notices and Attributions
+------------------------------------------------------------------------
+
+This project uses the following notable third-party open-source packages
+as external dependencies (not vendored or modified within this repository).
+See THIRD_PARTY_LICENSES.md for the full dependency list.
+
+1. ndlocr-lite (NDL Lab / National Diet Library of Japan)
+   - License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+     https://creativecommons.org/licenses/by/4.0/
+   - Source: https://github.com/ndl-lab/ndlocr-lite
+   - Usage: Used unmodified at runtime as an external Python dependency.
+     Refer to the package's bundled LICENCE and LICENCE_DEPENDENCEIES
+     files for model and transitive dependency attributions.
+
+2. Apache-2.0 Licensed Dependencies
+   - requests (Apache-2.0)
+   - opencv-python-headless (Apache-2.0)
+   - rapidocr-onnxruntime (Apache-2.0)
+   - openvino (Apache-2.0, optional)
+   - tokenizers (Apache-2.0, optional)
+   - cryptography (Apache-2.0 OR BSD-3-Clause)
+   - pypdfium2 ((Apache-2.0 OR BSD-3-Clause) AND LicenseRef-PdfiumThirdParty)
