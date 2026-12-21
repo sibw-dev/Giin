@@ -8,7 +8,7 @@
 
 > [!NOTE]
 > **現在の開発優先度・進行方針（2026-12-21 改定：Plan C → Plan D & 夜間 Plan E-1）**:
-> - **Phase C（最優先・進行中）**: ① Drop 120 新規追加分を含む `資金管理=1 × 国会議員関係=1` 調整中（`51 → 48 → 0` 件）は **Drop 123 で再ゼロ化完了**（Muse `48` 件反映）、② 高額乖離（`1,000万円以上` `167 → 162 → 153` 件）の決定的 L2 是正を完了し残 `153` 件の扱いを判断、③ ここまでの成果（Drop 104〜123）の本番環境（`fundmesh.sibw.dev` / `giin.sibw.dev`）反映判断。
+> - **Phase C（最優先・進行中）**: ① Drop 120 新規追加分を含む `資金管理=1 × 国会議員関係=1` 調整中（`51 → 48 → 0` 件）は **Drop 123 で再ゼロ化完了**（Muse `48` 件反映）、② 高額乖離（`1,000万円以上` `167 → 162 → 153` 件）は決定的 L2 是正を完了し残 **`153` 件全件を Muse 追記済（Drop 125・目視待ち）**、③ ここまでの成果（Drop 104〜124）の **本番環境（`fundmesh.sibw.dev` / `giin.sibw.dev`）反映完了（Drop 125・`--no-db` / 本番 D1 操作ゼロ）**。
 > - **Phase D（次期・機能＆公開品質）**: `CR-OC-03`（MECE 4区分＋2属性検索/フィルタ UI）、`Track [DP-FM-Party-Consolidated-Finance]`（政党本部↔支部 連結収支相殺）、`CR-CP-04〜06`（コンプライアンス・OSS・プライバシー残 3 件）を順次実装。
 > - **Phase E-1（夜間バッチ・段階的データ拡充）**: L2 パーサ改善の恩恵を反映しつつ、未データ化 `資金管理団体`（`9,334` 団体）をローカル OCR 夜間バッチで段階データ化する（`[GI]` Giin は保守運用・データ更新時のみ同期）。
 
@@ -217,10 +217,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 124）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 125）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 125** | 2026-12-21 | **`[DP]`/`[FM]`/`[GI]` `C2 (>= 1,000万円)` 全 `153` 件の Muse 追記（`705〜857` 行）& 本番反映（`fundmesh.sibw.dev` `--no-db` / `giin.sibw.dev` Pages 直接反映・本番 D1 操作ゼロ）** |
 | **Drop 124** | 2026-12-21 | **`[DP]`/`[FM]` `dining_venues` の `main` 統合 & `/venues` UI 改善（初期未選択・再クリック解除・縦スクロール対応）・本番反映** |
 | **Drop 123** | 2026-12-21 | **`[DP]`/`[FM]` Plan C 第2弾：Muse Priority 1 全 `48` 件反映（`資金管理=1 × 国会議員関係=1` 再ゼロ化達成）・決定的 L2 修復 4 パターン（`0円完全一致 +128`・`C2 >=1,000万円 -9`）・`py_compile` `.venv_npu` 除外高速化** |
 | **Drop 122** | 2026-12-21 | **`[FM]` Google Maps API キー管理一元化（`vite.config.ts` `envDir: '..'`）・GCP キー制限設定（HTTP リファラー＆Maps JS API 限定）・CI シークレット連携** |
@@ -348,6 +349,13 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 125】`[DP]`/`[FM]`/`[GI]` `C2 (>= 1,000万円)` 全 `153` 件の Muse 追記 & 本番環境 `--no-db` 反映（2026-12-21）
+- **主な変更対象**: `Drops.md`（運用反映のみ、外部有料 API 不使用・コスト \$0、**本番 D1 操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **Muse 追記（`[PlanC-C2]`）**: `sync_muse_sheet_overrides.py --append-top 153 --min-diff 10000000 --sort-by diff --note-prefix "[PlanC-C2]" --execute` により、残 `C2 (>= 1,000万円)` **全 `153` 件**を Muse シート **`705`〜`857` 行**へ追記完了（`max_diff=¥189,476,103` / `min_diff=¥10,030,372`）。
+  2. **`fundmesh.sibw.dev` 本番デプロイ（`--no-db`）**: `fundmesh/scripts/deploy_prod.py --no-db` により、匿名化公開静的 JSON（`166` ファイル / `128.28 MB`・`orgs=12,697` / `nodes=210,882` / `edges=286,905`・`individuals_verified=122,072`・`SQLバッチ=0`）＋フロント＋Worker のみ反映（Version ID: `d8f45539-d6cf-4f0e-8a3e-452890fbe827`）。本番疎通確認 `https://fundmesh.sibw.dev/data/data_quality_R7.json` HTTP `200`（`org_adjusting=5,699 / 14,017 (40.7%)`, `report_exact_match=8,703 / 14,473 (60.1%)`, `資金管理=1 × 国会議員関係=1: 0 / 899`, `国会議員関係政治団体 undigitized=0 / 2,751 (100.0%)`）。
+  3. **`giin.sibw.dev` Cloudflare Pages 反映**: `giin-sibw` の Git 自動デプロイが `5e9e426`（1 日前）で停止していたことを検知したため、`scripts/build_pages_dist.py`（`8` ファイル / `2.75 MiB`）後に `wrangler pages deploy dist --project-name giin-sibw --branch main` で直接反映完了（Deployment: `https://6022f80f.giin-sibw.pages.dev`）。本番疎通確認（`seijishikin_summary.js` = `2,266,000` bytes 完全一致）。
 
 ### 【Drop 124】`[DP]`/`[FM]` `dining_venues` の `main` 統合 & `/venues` UI 改善・本番反映（2026-12-21）
 - **主な変更対象**: `pipeline/dining_venues.py`, `pipeline/exporters.py`, `testing/dp/test_dining_venues.py`, `fundmesh/src/components/VenuesView.tsx`, `Drops.md`
