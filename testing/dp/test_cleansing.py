@@ -23,6 +23,7 @@ from pipeline.cleansing import (
     strip_ocr_edge_symbols,
     validate_records,
 )
+from testing.dp._test_env import skip_if_live_abr_disabled
 
 
 class CleansingModuleTest(unittest.TestCase):
@@ -35,6 +36,7 @@ class CleansingModuleTest(unittest.TestCase):
         self.assertEqual(preprocess_common("E403"), "E403")
         self.assertEqual(preprocess_common("コンサルタント株式会社"), "コンサルタント株式会社")
 
+    @skip_if_live_abr_disabled()
     def test_clean_address_postal_pref_completion_and_banchi_only_normalization(self):
         # Tested against live Digital Agency ABR server (mt_town_all.csv.zip)
         res = clean_address("〒150-0043 渋谷区道玄坂二丁目八―一")
@@ -78,29 +80,38 @@ class CleansingModuleTest(unittest.TestCase):
                     return ParsedAddressParts("", "", "", compact_addr)
                 return ParsedAddressParts("東京都", "千代田区", "霞が関", "1-1-1")
 
-        stub_res = clean_address("ダミー文字列", resolver=CustomStubResolver())
+        stub = CustomStubResolver()
+        stub_res = clean_address("ダミー文字列", resolver=stub)
         self.assertEqual(stub_res.cleaned_text, "東京都千代田区霞が関1-1-1")
         self.assertFalse(stub_res.extra["ocr_corrected"])
 
-        ocr_res = clean_address("東京部千代田区永田町", resolver=CustomStubResolver())
+        ocr_res = clean_address("東京部千代田区永田町", resolver=stub)
         self.assertEqual(seen_inputs[-1], "東京都千代田区永田町")
         self.assertTrue(ocr_res.extra["ocr_corrected"])
         self.assertEqual(ocr_res.confidence_flags, ["ADDR_NO_NUMBER"])
 
-        no_muni = clean_address("ビル3F")
+        class _NoMuniStub:
+            def resolve(self, compact_addr: str) -> ParsedAddressParts:
+                if "永田町" in compact_addr:
+                    return ParsedAddressParts("東京都", "千代田区", "永田町", "")
+                return ParsedAddressParts("", "", "", compact_addr)
+
+        offline_stub = _NoMuniStub()
+        no_muni = clean_address("ビル3F", resolver=offline_stub)
         self.assertIn("ADDR_NO_MUNICIPALITY", no_muni.confidence_flags)
 
-        bare_town = clean_address("中央通り")
+        bare_town = clean_address("中央通り", resolver=offline_stub)
         self.assertEqual(bare_town.extra["prefecture"], "")
         self.assertIn("ADDR_NO_MUNICIPALITY", bare_town.confidence_flags)
 
-        bare_hanazono = clean_address("花園町1-1")
+        bare_hanazono = clean_address("花園町1-1", resolver=offline_stub)
         self.assertEqual(bare_hanazono.extra["prefecture"], "")
         self.assertIn("ADDR_NO_MUNICIPALITY", bare_hanazono.confidence_flags)
 
-        no_num = clean_address("東京都千代田区永田町")
+        no_num = clean_address("東京都千代田区永田町", resolver=offline_stub)
         self.assertEqual(no_num.confidence_flags, ["ADDR_NO_NUMBER"])
 
+    @skip_if_live_abr_disabled()
     def test_drop64_pre_abr_ocr_error_corrections_and_false_positive_guards(self):
         # Category 1: Leading label / adjacent amount+date / punctuation / single stray kanji before valid prefecture
         c1 = clean_address("847,567R7/l1/10球磨郡あさぎり町上北427-1")
@@ -338,7 +349,17 @@ class CleansingModuleTest(unittest.TestCase):
             },
         ]
 
-        results = validate_records(records)
+        class _ValidateStubResolver:
+            def resolve(self, compact_addr: str) -> ParsedAddressParts:
+                if "西京区" in compact_addr:
+                    return ParsedAddressParts("京都府", "京都市西京区", "松室追上ゲ町", "9-13")
+                if "八街市" in compact_addr:
+                    return ParsedAddressParts("千葉県", "八街市", "根古谷", "36")
+                if "永田町" in compact_addr:
+                    return ParsedAddressParts("東京都", "千代田区", "永田町", "1-1-1")
+                return ParsedAddressParts("", "", "", compact_addr)
+
+        results = validate_records(records, address_resolver=_ValidateStubResolver())
         self.assertEqual(len(results), 5)
         self.assertEqual(levenshtein_distance(results[0].name.entity_key, results[1].name.entity_key), 1)
         self.assertIn("CROSS_SAME_ADDR_NEAR_NAME", results[0].confidence_flags)
@@ -349,6 +370,7 @@ class CleansingModuleTest(unittest.TestCase):
         self.assertEqual(results[4].occupation.cleaned_text, "")
         self.assertIn("OCC_REPEAT_AT_BOUNDARY", results[4].confidence_flags)
 
+    @skip_if_live_abr_disabled()
     def test_drop62_nationwide_municipality_prefecture_and_corp_detection(self):
         # Nationwide municipalities & county+towns resolved via live Digital Agency ABR
         for raw_addr, expected_pref in (

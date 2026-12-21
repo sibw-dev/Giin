@@ -393,11 +393,13 @@ def _run_unittest_files_in_process(test_paths):
     return True
 
 
-def _run_unittest_batch_subprocess(python_exe, test_paths, skip_live_abr=False):
+def _run_unittest_batch_subprocess(python_exe, test_paths, skip_live_abr=False, include_slow_ocr=False):
     """別 Python 環境 (.venv 等) 向け: 単一サブプロセスで全テストファイルを一括実行する。"""
     env = dict(os.environ)
     if skip_live_abr:
         env['GIIN_SKIP_LIVE_ABR'] = '1'
+    if include_slow_ocr:
+        env['GIIN_RUN_SLOW_OCR'] = '1'
     rel_paths = [os.path.relpath(p, ROOT_DIR) for p in test_paths]
     script = (
         "import io, os, sys, unittest\n"
@@ -432,7 +434,7 @@ def _run_unittest_batch_subprocess(python_exe, test_paths, skip_live_abr=False):
     return True
 
 
-def run_gate2_backend_and_parser_tests(scope='all', skip_live_abr=False):
+def run_gate2_backend_and_parser_tests(scope='all', skip_live_abr=False, include_slow_ocr=False):
     """Gate 2: バックエンド並列構文コンパイル & 単一プロセス統合テスト (Design.md §3 Gate 2)"""
     print_gate_header(f"Gate 2: バックエンド構文コンパイル & 全単体・回帰テスト (scope={scope})")
 
@@ -466,6 +468,11 @@ def run_gate2_backend_and_parser_tests(scope='all', skip_live_abr=False):
     if skip_live_abr:
         os.environ['GIIN_SKIP_LIVE_ABR'] = '1'
         print("  ℹ --skip-live-abr 指定: ライブ ABR 依存テストをスキップします")
+    if include_slow_ocr:
+        os.environ['GIIN_RUN_SLOW_OCR'] = '1'
+        print("  ℹ --include-slow-ocr 指定: 実 OCR モデル / NPU 推論テストを含めて実行します")
+    elif os.environ.get('GIIN_RUN_SLOW_OCR') != '1' and dp_tests:
+        print("  ℹ 低速な実 OCR / NPU 推論テストは既定でスキップします (--include-slow-ocr で実行)")
 
     venv_python = _resolve_venv_python()
     cur_norm = os.path.normcase(os.path.abspath(sys.executable))
@@ -480,7 +487,9 @@ def run_gate2_backend_and_parser_tests(scope='all', skip_live_abr=False):
             if not _run_unittest_files_in_process(dp_tests):
                 return False
         else:
-            if not _run_unittest_batch_subprocess(venv_python, dp_tests, skip_live_abr=skip_live_abr):
+            if not _run_unittest_batch_subprocess(
+                venv_python, dp_tests, skip_live_abr=skip_live_abr, include_slow_ocr=include_slow_ocr
+            ):
                 return False
 
     print(">>> Gate 2 ALL CHECKS PASSED")
@@ -579,6 +588,11 @@ def main(argv=None):
         action='store_true',
         help='ライブ ABR サーバー (Port 8013) を要するテストをスキップする',
     )
+    parser.add_argument(
+        '--include-slow-ocr',
+        action='store_true',
+        help='実 OCR モデル / NPU 推論を伴う低速テストも含めて実行する',
+    )
     args = parser.parse_args(argv)
     t_suite_start = time.perf_counter()
 
@@ -589,7 +603,13 @@ def main(argv=None):
     results = []
     if args.scope in ('all', 'giin'):
         results.append(run_gate1_static_checks(force_dist=args.force_dist))
-    results.append(run_gate2_backend_and_parser_tests(scope=args.scope, skip_live_abr=args.skip_live_abr))
+    results.append(
+        run_gate2_backend_and_parser_tests(
+            scope=args.scope,
+            skip_live_abr=args.skip_live_abr,
+            include_slow_ocr=args.include_slow_ocr,
+        )
+    )
     if args.scope in ('all', 'giin'):
         results.append(run_gate3_data_integrity())
         results.append(run_gate4_frontend_runtime_tests())

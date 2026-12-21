@@ -28,6 +28,7 @@
 | **Track [DP-Balance-Adjustment-Elimination]** | **`[DP]`/`[FM]` 「データ調整中」段階的解消（属性優先順）** | **本年収支 ≠ カテゴリ内訳計の解消を重要度順に推進**<br>- Priority 1: `資金管理=1 ／ 国会議員関係=1`（初期 `293/921` → **`0/921 (0.0%)` 完了**）<br>- Priority 2: 残りの `国会議員関係=1`（`791/1,994`）・`資金管理=1`（`699/1,526`）<br>- Priority 3: `資金管理=0 ／ 国会議員関係=0`（`4,284/8,992`）<br>- 報告形式は 4 表（MECE 4区分・属性フラグ・クロス・号数別）を標準化 | 政治資金透明化の中核となる国会議員・資金管理団体のデータ信頼度 100% 化、全体の調整中率低減 | **進行中（Priority 1 完了・Priority 2 次着手）** |
 | **Track [FM-UI-UX]** | **`[FM]` 政治資金フロー可視化ツール UI/UX 改善** | **視認性・探索性・モバイル対応の段階的改善（`CR-FMUX-01`〜`11`）**<br>- 全 11 項目完了: ヘッダー/ポップアップ/ズーム/凡例/クイックジャンプ非重なり・タイトル整理（`政治資金フロー可視化ツール`）・「データ調整中」重複整理（ワーニングバナーのみ維持）・25件打ち切り解消＋インライン絞り込み・戻る/進む履歴＆URL同期・政党クイックジャンプ・リストホバー連動強調・キーボードショートカット＆フィルタリセット・選択時ラベル抑制・コンパクト億円表記＆構成比バー＆0円折りたたみ・凡例網羅化・モバイルボトムシート対応 | グラフ描画領域と操作性の向上、全件閲覧・共有・探索体験の改善 | **完了（CR-FMUX-01〜11 全完了）** |
 | **Track [Support-Funding-Links]** | **`[GI]`/`[FM]` プロジェクト支援リンク追加（GitHub Sponsors / Buy Me a Coffee）** | **継続開発・運用費支援のための外部スポンサーリンク整備**<br>- GitHub Sponsors: `https://github.com/sponsors/m03k0103`<br>- Buy Me a Coffee: `https://buymeacoffee.com/<BMC_USERNAME>` | 継続的なデータ収集・インフラ運用・機能改善の支援導線確保 | **未着手** |
+| **Track [Test-Architecture-And-UI-Smoke]** | **`[DP]`/`[GI]`/`[FM]` テスト保守性リファクタリング & UI スモークテスト導入（優先度 B 残作業）** | **肥大テスト分割・共通フィクスチャ化・React 選択的スモークテスト・Gate 1 構造化検証**<br>- `CR-TA-01`: `FundMesh/scripts/test_export_from_giin.py`・`test_summary_top10_fixes.py` 分割 & `testing/dp/_fixtures.py` 集約<br>- `CR-TA-02`: `DetailPopup.tsx`・`DataQualityView.tsx` への最小 React スモークテスト導入<br>- `CR-TA-03`: Gate 1 の HTML 文字列完全一致チェックを `html.parser` 構造検証へ置換 | テストコードの可読性・保守性向上、主要 UI 回帰の自動検知、マークアップ変更時の誤検知防止 | **未着手（優先度 B）** |
 
 ---
 
@@ -240,10 +241,23 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 106）
+### 【Track: Test-Architecture-And-UI-Smoke】`[DP]`/`[GI]`/`[FM]` テスト保守性リファクタリング & UI スモークテスト導入
+
+Drop 107（優先度 S＋A）の完了後に残した中長期・保守性改善（優先度 B）を管理する。
+
+| CR ID | 分類 | 内容 | 対象ファイル | 状態 |
+|:---:|:---:|:---|:---|:---:|
+| **CR-TA-01** | 分割・共通化 | **肥大テストファイル分割と共通フィクスチャ集約**<br>`FundMesh/scripts/test_export_from_giin.py`（約 2,400 行）を関心領域別 3〜4 ファイルへ分割、`testing/dp/test_summary_top10_fixes.py`（約 1,500 行）をパターン別へ整理。`testing/dp/` に重複する `base.db` / `data.js` / `_StubAddrResolver` 構築処理を `testing/dp/_fixtures.py` へ集約 | `FundMesh/scripts/test_export_from_giin.py`<br>`testing/dp/test_summary_top10_fixes.py`<br>`testing/dp/_fixtures.py`（新規） | 未着手 |
+| **CR-TA-02** | UI スモーク | **FundMesh 主要 React コンポーネントの選択的スモークテスト導入**<br>回帰影響の大きい `DetailPopup.tsx`（調整中バナー・PDF リンク・相互照合・本番でのフィードバック UI 非表示）および `DataQualityView.tsx`（MECE 4区分・クロス表）へ `@testing-library/react` + `jsdom` で最小スモークテストを追加 | `FundMesh/src/components/DetailPopup.tsx`<br>`FundMesh/src/components/DataQualityView.tsx`<br>`FundMesh/package.json` | 未着手 |
+| **CR-TA-03** | 静的検査改善 | **`run_test_suite.py` Gate 1 の HTML 文字列完全一致チェック構造化**<br>`id="sort-id">ID ▲</th>` 等の脆い文字列完全一致検証を `html.parser` ベースの要素 ID・属性検証へ置き換え、空白・属性追加時の誤検知を防止 | `testing/run_test_suite.py` | 未着手 |
+
+---
+
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 107）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 107** | 2026-12-21 | **`[DP]`/`[GI]`/`[FM]` テスト品質・高速化・カバレッジ補完・GitHub Actions CI 整備（優先度 S＋A 全 7 項目完了）** |
 | **Drop 106** | 2026-12-21 | **`[DP]`/`[GI]`/`[FM]` PDF読み取り〜FundMesh反映 パイプライン＆テスト全体高速化（全9項目・3-Wave 完了）** |
 | **Drop 105** | 2026-12-21 | **`[DP]`/`[FM]` 未データ化 `政党の支部` 146件・`未判定` 465件 全件データ化・非報告書 `non_report` 分母除外・`base.db` 差分同期基盤 (`only_file_ids`)** |
 | **Drop 104** | 2026-12-21 | **`[DP]`/`[FM]` 既存 13,849 団体 経常経費・政治活動費明細 補完（L2 費目 NULL 解消・マルチデバイス L0 再 OCR・異常行サニタイズ・15/16 号様式格納）** |
@@ -353,6 +367,30 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 107】`[DP]`/`[GI]`/`[FM]` テスト品質・高速化・カバレッジ補完・GitHub Actions CI 整備（優先度 S＋A 全 7 項目完了）（2026-12-21）
+- **主な変更対象**: [`testing/run_test_suite.py`](file:///d:/dev/Giin/testing/run_test_suite.py), [`testing/dp/_test_env.py`](file:///d:/dev/Giin/testing/dp/_test_env.py), [`testing/dp/test_pipeline_batch.py`](file:///d:/dev/Giin/testing/dp/test_pipeline_batch.py), [`testing/dp/test_abr_and_nta_api.py`](file:///d:/dev/Giin/testing/dp/test_abr_and_nta_api.py), [`testing/dp/test_cleansing.py`](file:///d:/dev/Giin/testing/dp/test_cleansing.py), [`testing/dp/test_pipeline_integration.py`](file:///d:/dev/Giin/testing/dp/test_pipeline_integration.py), [`testing/dp/test_r7_org_catalog.py`](file:///d:/dev/Giin/testing/dp/test_r7_org_catalog.py), [`testing/dp/test_ov_backend.py`](file:///d:/dev/Giin/testing/dp/test_ov_backend.py), [`testing/dp/test_digitize_catalog_targets.py`](file:///d:/dev/Giin/testing/dp/test_digitize_catalog_targets.py), [`testing/dp/test_public_db_contract.py`](file:///d:/dev/Giin/testing/dp/test_public_db_contract.py), [`testing/dp/test_core_ssot.py`](file:///d:/dev/Giin/testing/dp/test_core_ssot.py), [`testing/giin/test_render_runtime.js`](file:///d:/dev/Giin/testing/giin/test_render_runtime.js), [`testing/giin/test_build_pages_dist.py`](file:///d:/dev/Giin/testing/giin/test_build_pages_dist.py), [`pipeline/ov_backend.py`](file:///d:/dev/Giin/pipeline/ov_backend.py), [`.github/workflows/ci-tests.yml`](file:///d:/dev/Giin/.github/workflows/ci-tests.yml), [`FundMesh/src/lib/__tests__/workerRoutes.test.ts`](file:///D:/dev/FundMesh/src/lib/__tests__/workerRoutes.test.ts), [`FundMesh/scripts/seed_d1.py`](file:///D:/dev/FundMesh/scripts/seed_d1.py), [`FundMesh/scripts/test_export_from_giin.py`](file:///D:/dev/FundMesh/scripts/test_export_from_giin.py), [`FundMesh/.github/workflows/ci-tests.yml`](file:///D:/dev/FundMesh/.github/workflows/ci-tests.yml), `Drops.md`
+- **到達成果・定量 Before / After**:
+  1. **S-1（低速実 OCR/NPU 分離 & ABR 拒否ポート待ち解消）**:
+     - `testing/run_test_suite.py --scope all`: **`93.08s → 17.53s`（ライブ ABR 込み・`5.3倍`高速化）**、**`--skip-live-abr`: `17.58s`**（145 Python ファイル `py_compile` + Giin 5 ファイル + DP 36 ファイル + Node.js 3 本）。
+     - `--include-slow-ocr`（`GIIN_RUN_SLOW_OCR=1`）で実 OCR/NPU 推論テストをオプトイン分離（`test_rapidocr_engine_cell_and_batch` 個別実行 `2.605s` 合格）。
+     - `test_abr_and_nta_api.py` の `127.0.0.1:59999` 待機を即時 `ConnectionRefusedError` モックへ置換。`test_pipeline_batch.py` に `_load_test_font()` 導入・未使用変数 `sum_grid` 削除・`--skip-postprocess` による完全オフライン化。
+  2. **S-2（`GIIN_SKIP_LIVE_ABR=1` 結線 & オフラインスタブ化）**:
+     - `testing/dp/_test_env.py`（`skip_if_live_abr_disabled()`）を新設し、`test_cleansing.py` のライブ ABR 照合 3 テストへ適用・境界系と `validate_records` はスタブ化。`test_pipeline_integration.py` も `_fake_abr_http` + `_StubCorpForBatch` で完全オフライン化。
+  3. **S-3（本番生データ・ローカル絶対パス依存の除去）**:
+     - `test_render_runtime.js` のハードコード値（`712`名・`66,703,860円`・`61,913,127円`・`合計 (5団体)`・`102430_0022.pdf`）を `window.DIET_DATA` / `window.SEIJISHIKIN_DATA` 由来の動的検証へ置換（PDF リンクは `app.js` 実装に合わせ `source_url` で照合）。
+     - `test_r7_org_catalog.py` の `D:\dev\Giin\Reports\err\...` 参照を `tempfile` 最小 HTML フィクスチャへ置換。
+  4. **S-4（未テスト重要モジュール・Worker ルート・契約検証補完）**:
+     - `FundMesh/src/lib/__tests__/workerRoutes.test.ts`（6 件）を新設: `/api/feedback` の `cf-ray` / `host` / `x-forwarded-host` / `origin` 403 拒否・CRUD/405、`/api/search` の `全国→総務省` / `limit` 上限 / レガシー列フォールバック、`/api/node/:id/neighbors`・`/api/meta`・404・ASSETS 委譲を検証（Vitest **8 ファイル / 44 件 `455ms`** 合格）。
+     - `testing/dp/test_ov_backend.py`（4 件・`DEIM`/`PARSEQ` 任意依存ガード併用）、`testing/dp/test_digitize_catalog_targets.py`（2 件）、`testing/giin/test_build_pages_dist.py`（3 件）を新設。
+     - `testing/dp/test_public_db_contract.py` に `color_hex`・個人 `office_address` 空文字（`income_lines`/`expense_lines`）・`non_report` 分母除外・合計恒等式アサーションを追加。
+  5. **A-1（GitHub Actions 軽量 CI ワークフロー新設）**:
+     - `Giin/.github/workflows/ci-tests.yml`（Windows / `python testing/run_test_suite.py --skip-live-abr`）と `FundMesh/.github/workflows/ci-tests.yml`（Ubuntu / `npm ci` + `npm test` + `npm run build` + Python unittest）を新設し `yaml.safe_load` 検証済み。
+  6. **A-2 / A-3（エッジケース補強 & `ResourceWarning` 解消）**:
+     - `apply_overrides_fast()` の部分内訳上書き・ファイル名マッチ・`core_reports` 不在/空 Fail-Fast 検証を追加。
+     - `FundMesh/scripts/seed_d1.py` `_run_fast_local_diff_sqlite()` に `sqlite3.Error` 時 `rollback()` を追加し、バッチ失敗時ロールバック・台帳未更新・`metadata.sqlite*` 保護・個人名リーク拒否テストを追加（FundMesh Python **`50/50 OK` / `0.672s`**、`npm run build` 合格）。
+     - `test_core_ssot.py`（2 箇所）および `test_export_from_giin.py`（4 箇所）の `ResourceWarning` を **`6 → 0`** へ解消。
+  7. **残作業（優先度 B）**: Track `[Test-Architecture-And-UI-Smoke]`（`CR-TA-01..03`）として `Drops.md` へ記録。
 
 ### 【Drop 106】`[DP]`/`[GI]`/`[FM]` PDF読み取り〜FundMesh反映 パイプライン＆テスト全体高速化（全9項目・3-Wave 完了）（2026-12-21）
 - **主な変更対象**: [`run_batch.py`](file:///d:/dev/Giin/run_batch.py), [`scripts/run_phase1_refresh.py`](file:///d:/dev/Giin/scripts/run_phase1_refresh.py), [`pipeline/exporters.py`](file:///d:/dev/Giin/pipeline/exporters.py), [`pipeline/core_etl.py`](file:///d:/dev/Giin/pipeline/core_etl.py), [`pipeline/ov_backend.py`](file:///d:/dev/Giin/pipeline/ov_backend.py), [`pipeline/extractor.py`](file:///d:/dev/Giin/pipeline/extractor.py), [`pipeline/db.py`](file:///d:/dev/Giin/pipeline/db.py), [`pipeline/postprocess.py`](file:///d:/dev/Giin/pipeline/postprocess.py), [`pipeline/cleansing/address.py`](file:///d:/dev/Giin/pipeline/cleansing/address.py), [`pipeline/cleansing/abr_geocoder.py`](file:///d:/dev/Giin/pipeline/cleansing/abr_geocoder.py), [`testing/run_test_suite.py`](file:///d:/dev/Giin/testing/run_test_suite.py), [`testing/dp/test_public_db_contract.py`](file:///d:/dev/Giin/testing/dp/test_public_db_contract.py), [`FundMesh/scripts/export_from_giin.py`](file:///D:/dev/FundMesh/scripts/export_from_giin.py), [`FundMesh/scripts/seed_d1.py`](file:///D:/dev/FundMesh/scripts/seed_d1.py), `Drops.md`

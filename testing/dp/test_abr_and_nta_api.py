@@ -139,11 +139,15 @@ class AbrAndNtaWebApiTest(unittest.TestCase):
                 resolver.close()
 
         # Fail-Fast: When ABR server is unreachable, MUST NOT fall back to rule-based resolver
+        def _refuse_http(_url: str, _timeout: float) -> str:
+            raise ConnectionRefusedError("simulated refused port")
+
         offline_resolver = AbrGeocoderResolver(
             endpoint_url="http://127.0.0.1:59999/geocode",
             mode="rest",
             cache_db_path=None,
             timeout_sec=0.1,
+            http_getter=_refuse_http,
         )
         with self.assertRaises(AbrGeocoderUnavailableError):
             offline_resolver.preflight_check()

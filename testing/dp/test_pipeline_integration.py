@@ -13,10 +13,29 @@ PROJECT_ROOT = str(Path(__file__).resolve().parents[2])
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
+import urllib.parse
+
 from pipeline.cleansing import AbrGeocoderResolver, AbrGeocoderUnavailableError
 from pipeline.db import connect_db, init_schema, register_pdf_files
 from pipeline.entity_id import classify_entity_id, register_or_get_entity
 from pipeline.postprocess import enrich_file_rows
+
+
+def _fake_abr_http(url: str, _timeout: float) -> str:
+    parsed = urllib.parse.urlparse(url)
+    q = urllib.parse.parse_qs(parsed.query).get("address", [""])[0]
+    entries = [
+        ("道玄坂", {"pref": "東京都", "city": "渋谷区", "town": "道玄坂", "block": "2", "addr1": "8", "addr2": "1", "match_level": 7}),
+        ("豊田", {"pref": "愛知県", "city": "豊田市", "town": "", "block": "1", "addr1": "1", "match_level": 5}),
+        ("奈良", {"pref": "奈良県", "city": "奈良市", "town": "", "block": "1", "addr1": "1", "match_level": 5}),
+        ("永田町", {"pref": "東京都", "city": "千代田区", "town": "永田町", "block": "1", "addr1": "11", "addr2": "23", "match_level": 7}),
+        ("千代田区", {"pref": "東京都", "city": "千代田区", "town": "", "match_level": 2}),
+        ("加古川", {"pref": "兵庫県", "city": "加古川市", "town": "山手", "block": "3", "addr1": "9", "addr2": "6", "match_level": 7}),
+    ]
+    for key, res in entries:
+        if key in q:
+            return json.dumps([{"query": {"input": q}, "result": res}], ensure_ascii=False)
+    return json.dumps([{"query": {"input": q}, "result": {"pref": "", "city": "", "town": "", "match_level": 0}}], ensure_ascii=False)
 
 
 class PipelineIntegrationTest(unittest.TestCase):
@@ -172,7 +191,12 @@ class PipelineIntegrationTest(unittest.TestCase):
                         return "4010005002276"
                     return None
 
-            abr = AbrGeocoderResolver(cache_db_path=None)
+            abr = AbrGeocoderResolver(
+                endpoint_url="http://localhost:8013/geocode",
+                mode="rest",
+                cache_db_path=None,
+                http_getter=_fake_abr_http,
+            )
             try:
                 stats = enrich_file_rows(conn, fid, address_resolver=abr, corp_resolver=StubCorpResolver(), is_private=True)
                 self.assertEqual(stats["enriched_rows"], 6)
@@ -266,14 +290,32 @@ class PipelineIntegrationTest(unittest.TestCase):
                 def recognize_region(self, img_bgr):
                     return "(その7) 寄附の内訳", 0.98
 
-            ocr_stub = StubGridOcr()
-            summary = run_batch(
-                pdf_dir=pdf_dir,
-                db_path=db_path,
-                ocr_engine=ocr_stub,
-                abr_mode="rest",
-                install_signal_handlers=False,
+            class _StubCorpForBatch:
+                def preflight_check(self):
+                    return None
+
+                def resolve_corporate_number(self, name: str, prefecture: str = "", address: str = ""):
+                    return None
+
+            ok_abr = AbrGeocoderResolver(
+                endpoint_url="http://localhost:8013/geocode",
+                mode="rest",
+                cache_db_path=None,
+                http_getter=_fake_abr_http,
             )
+            ocr_stub = StubGridOcr()
+            try:
+                summary = run_batch(
+                    pdf_dir=pdf_dir,
+                    db_path=db_path,
+                    ocr_engine=ocr_stub,
+                    abr_mode="rest",
+                    address_resolver=ok_abr,
+                    corp_resolver=_StubCorpForBatch(),
+                    install_signal_handlers=False,
+                )
+            finally:
+                ok_abr.close()
             self.assertEqual(summary["done"], 1)
             # Row 3 (last 6 calls) must receive inferred column profiles!
             self.assertEqual(ocr_stub.profiles_seen[-6:], ["free", "free", "amount", "date", "free", "occupation"])
@@ -288,11 +330,15 @@ class PipelineIntegrationTest(unittest.TestCase):
             finally:
                 conn.close()
 
-            # Fail-Fast check: closed ABR endpoint stops run_batch immediately before any page OCR
+            # Fail-Fast check: unreachable ABR endpoint stops run_batch immediately before any page OCR
+            def _refuse_abr(_url: str, _timeout: float) -> str:
+                raise ConnectionRefusedError("simulated refused port")
+
             bad_abr = AbrGeocoderResolver(
                 endpoint_url="http://127.0.0.1:59998/geocode",
                 cache_db_path=None,
                 timeout_sec=0.1,
+                http_getter=_refuse_abr,
             )
             with self.assertRaises(AbrGeocoderUnavailableError):
                 run_batch(

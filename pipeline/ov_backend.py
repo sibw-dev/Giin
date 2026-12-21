@@ -12,8 +12,15 @@ import cv2
 import numpy as np
 import yaml
 
-from deim import DEIM
-from parseq import PARSEQ
+try:
+    from deim import DEIM
+    from parseq import PARSEQ
+
+    _HAS_NDLOCR_DEPS = True
+except ImportError:  # pragma: no cover - optional runtime deps in minimal CI
+    DEIM = object  # type: ignore[assignment,misc]
+    PARSEQ = object  # type: ignore[assignment,misc]
+    _HAS_NDLOCR_DEPS = False
 
 DEFAULT_OV_CACHE_DIR = Path(__file__).resolve().parent.parent / ".ov_cache" / "ndlocr_npu"
 DEFAULT_OV_GPU_CACHE_DIR = Path(__file__).resolve().parent.parent / ".ov_cache" / "ndlocr_gpu"
@@ -112,6 +119,8 @@ class OpenVinoDeimDetector(DEIM):
         overlap_threshold: float = 0.9,
         ov_device: str = "CPU",
     ) -> None:
+        if not _HAS_NDLOCR_DEPS:
+            raise ImportError("ndlocr-lite (deim/parseq) is required to instantiate OpenVinoDeimDetector.")
         self._ov_core = ov_core
         self._ov_device = ov_device
         super().__init__(
@@ -155,6 +164,8 @@ class OpenVinoParseqRecognizer(PARSEQ):
         charlist: List[str],
         ov_device: str = "NPU",
     ) -> None:
+        if not _HAS_NDLOCR_DEPS:
+            raise ImportError("ndlocr-lite (deim/parseq) is required to instantiate OpenVinoParseqRecognizer.")
         self._ov_core = ov_core
         self._ov_device = ov_device
         super().__init__(model_path=model_path, charlist=charlist, device=ov_device)
