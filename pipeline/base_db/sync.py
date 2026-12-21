@@ -67,6 +67,7 @@ def sync_batch_db_to_base_db(
     skip_zero_activity: bool = False,
     commit_batch_size: int = 50,
     only_forms: Optional[Sequence[int]] = None,
+    only_file_ids: Optional[Sequence[int]] = None,
     allow_pdf_fallback: bool = True,
 ) -> Dict[str, Any]:
     """Populate/update normalized Base DB (all 22 form tables + v_base_report_summary) from batch DB."""
@@ -76,6 +77,7 @@ def sync_batch_db_to_base_db(
 
     is_fundmesh_mode = (forms_mode or "all").strip().lower() == "fundmesh"
     only_forms_set: Optional[Set[int]] = {int(x) for x in only_forms} if only_forms is not None else None
+    only_file_ids_set: Optional[Set[int]] = {int(x) for x in only_file_ids} if only_file_ids is not None else None
     target_tables: Tuple[str, ...] = (
         tuple(FORM_NO_TO_TABLE[fn] for fn in sorted(only_forms_set) if fn in FORM_NO_TO_TABLE)
         if only_forms_set is not None
@@ -106,12 +108,18 @@ def sync_batch_db_to_base_db(
         _commit_batch()
         pdf_rows_all = [dict(r) for r in b_conn.execute("SELECT * FROM pdf_files ORDER BY file_id").fetchall()]
         pdf_rows = []
+        non_zero_stems: List[str] = []
         for pf in pdf_rows_all:
-            if skip_zero_activity and int(pf.get("is_zero_activity") or 0) == 1:
+            is_z = skip_zero_activity and int(pf.get("is_zero_activity") or 0) == 1
+            if not is_z:
+                non_zero_stems.append(Path(pf["file_path"]).stem)
+            if only_file_ids_set is not None and int(pf["file_id"]) not in only_file_ids_set:
+                continue
+            if is_z:
                 stats["skipped_zero_files"] += 1
                 continue
             pdf_rows.append(pf)
-        sibling_stems = [Path(pf["file_path"]).stem for pf in pdf_rows]
+        sibling_stems = non_zero_stems
 
         # Group batch files by logical report_uid (supporting multi-part PDFs ordered by part_no, file_id)
         existing_reports_by_key = {

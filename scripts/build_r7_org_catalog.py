@@ -110,6 +110,37 @@ _TRAILING_META_RE = re.compile(
 _GENERIC_LINK_LABELS = frozenset(
     {"pdf", "ダウンロード", "download", "報告書", "収支報告書", "ファイル", "こちら", "全文", "一括"}
 )
+_NON_REPORT_FILENAME_TOKENS = (
+    "2honcho.pdf",
+    "3nohubasyo.pdf",
+)
+_NON_REPORT_KEYWORDS = (
+    "こちら",
+    "閲覧場所",
+    "記載例",
+    "手引き",
+    "作成要領",
+)
+_CATALOG_STATUS_RANK = {
+    "non_report": 0,
+    "zero_excluded": 1,
+    "undigitized": 2,
+    "digitized": 3,
+}
+
+
+def is_non_report_pdf(fn: str, title: str = "", url: str = "") -> bool:
+    """Return True for explicit non-report guidance/location PDFs."""
+    fn_low = (fn or "").lower()
+    url_low = (url or "").lower()
+    for tok in _NON_REPORT_FILENAME_TOKENS:
+        if tok in fn_low or tok in url_low:
+            return True
+    combined = f"{fn or ''} {title or ''}"
+    for kw in _NON_REPORT_KEYWORDS:
+        if kw in combined:
+            return True
+    return False
 
 R7_ORG_CATALOG_DDL = """
 CREATE TABLE IF NOT EXISTS r7_org_catalog (
@@ -121,7 +152,7 @@ CREATE TABLE IF NOT EXISTS r7_org_catalog (
     is_fund_management_org INTEGER NOT NULL DEFAULT 0,
     is_diet_member_related_org INTEGER NOT NULL DEFAULT 0,
     category_source TEXT NOT NULL DEFAULT '',
-    status TEXT NOT NULL,               -- 'digitized' | 'zero_excluded' | 'undigitized'
+    status TEXT NOT NULL,               -- 'digitized' | 'zero_excluded' | 'undigitized' | 'non_report'
     report_uid INTEGER,
     pdf_count INTEGER NOT NULL DEFAULT 0,
     sample_pdf_name TEXT NOT NULL DEFAULT '',
@@ -846,15 +877,33 @@ def build_and_save_catalog(
     # Load official list PDFs (text-only)
     official_sets = load_official_list_sets(DEFAULT_LIST_PDF_DIR)
 
-    # Load batch.db pdf_files (basename -> is_zero_activity)
+    # Load batch.db pdf_files (basename -> is_zero_activity) and page_jobs form coverage stats
     batch_db = pf_paths.get_default_batch_db()
     batch_zero_by_fn: Dict[str, int] = {}
+    batch_form_stats_by_fn: Dict[str, Tuple[bool, bool]] = {}
     cb = sqlite3.connect(f"file:{batch_db}?mode=ro", uri=True, timeout=30.0)
     try:
         for fp, is_z in cb.execute("SELECT file_path, is_zero_activity FROM pdf_files").fetchall():
             fn = os.path.basename(str(fp or ""))
             if fn:
                 batch_zero_by_fn[fn] = int(is_z or 0)
+        for fp, form_cnt, total_cnt, not_done_cnt in cb.execute(
+            """
+            SELECT
+                pf.file_path,
+                SUM(CASE WHEN pj.detected_form_no BETWEEN 1 AND 20 THEN 1 ELSE 0 END) AS form_cnt,
+                COUNT(pj.job_id) AS total_cnt,
+                SUM(CASE WHEN pj.status != 'done' THEN 1 ELSE 0 END) AS not_done_cnt
+            FROM pdf_files pf
+            JOIN page_jobs pj ON pj.file_id = pf.file_id
+            GROUP BY pf.file_id, pf.file_path
+            """
+        ).fetchall():
+            fn = os.path.basename(str(fp or ""))
+            if fn:
+                has_report_form = int(form_cnt or 0) > 0
+                all_done = int(total_cnt or 0) > 0 and int(not_done_cnt or 0) == 0
+                batch_form_stats_by_fn[fn] = (has_report_form, all_done)
     finally:
         cb.close()
 
@@ -1010,8 +1059,12 @@ def build_and_save_catalog(
                     report_name_updates.append((clean_name, base_info["report_uid"]))
             else:
                 group_key = (pref_code, f"U:{norm_k or normalize_org_key(fn)}")
-                if batch_zero_by_fn.get(fn) == 1:
+                if is_non_report_pdf(fn, raw_html_title, pdf_url):
+                    st_flag = "non_report"
+                elif batch_zero_by_fn.get(fn) == 1 and batch_form_stats_by_fn.get(fn, (True, False))[0]:
                     st_flag = "zero_excluded"
+                elif batch_form_stats_by_fn.get(fn, (False, False)) == (False, True):
+                    st_flag = "non_report"
                 else:
                     st_flag = "undigitized"
 
@@ -1053,8 +1106,8 @@ def build_and_save_catalog(
                         grp["category_source"] = html_reason
                     grp["is_fund"] = max(grp["is_fund"], html_fund)
                     grp["is_diet"] = max(grp["is_diet"], html_diet)
-                    if grp["status"] == "zero_excluded" and st_flag == "undigitized":
-                        grp["status"] = "undigitized"
+                    if _CATALOG_STATUS_RANK.get(st_flag, 2) > _CATALOG_STATUS_RANK.get(grp["status"], 2):
+                        grp["status"] = st_flag
                 if html_entry and not grp["sample_page_url"]:
                     grp["sample_page_url"] = html_entry.get("page_url") or ""
 
@@ -1125,11 +1178,17 @@ def build_and_save_catalog(
         tot = sum(cnt.values())
         if tot == 0:
             continue
-        print(f"  {cat:12s}: total={tot:6d}  dig={cnt['digitized']:5d}  zero={cnt['zero_excluded']:4d}  undig={cnt['undigitized']:6d}")
+        print(
+            f"  {cat:12s}: total={tot:6d}  dig={cnt['digitized']:5d}  zero={cnt['zero_excluded']:4d}  "
+            f"undig={cnt['undigitized']:6d}  non={cnt['non_report']:4d}"
+        )
     for fl in ("資金管理団体", "国会議員関係政治団体"):
         cnt = flag_status[fl]
         tot = sum(cnt.values())
-        print(f"  {fl:12s}: total={tot:6d}  dig={cnt['digitized']:5d}  zero={cnt['zero_excluded']:4d}  undig={cnt['undigitized']:6d}")
+        print(
+            f"  {fl:12s}: total={tot:6d}  dig={cnt['digitized']:5d}  zero={cnt['zero_excluded']:4d}  "
+            f"undig={cnt['undigitized']:6d}  non={cnt['non_report']:4d}"
+        )
     print("\nTop classification reasons:", reason_stats.most_common(12))
     return {
         "total_orgs": len(groups),
