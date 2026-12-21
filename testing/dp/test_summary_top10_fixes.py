@@ -32,8 +32,9 @@ def _grid(lines: List[str]) -> List[List[Tuple[str, float]]]:
     return [[(cell.strip(), 0.9) for cell in ln.split(" | ")] for ln in lines if ln.strip()]
 
 
-class TestSummaryTop10Fixes(unittest.TestCase):
-    """Regression coverage for TOP 10 mismatch patterns & non-regression checks."""
+
+class TestSummaryDuesAndMultiNumberCells(unittest.TestCase):
+    """Dues/member-count separation, multi-number cell splitting, and dual-column layouts."""
 
     def test_uid11049_kochi_dues_and_member_count_and_damaged_individual(self) -> None:
         lines = [
@@ -85,6 +86,44 @@ class TestSummaryTop10Fixes(unittest.TestCase):
         res = parse_son2_summary_structured(_grid(lines))
         self.assertEqual(res["income_current_year"], 268000)
         self.assertEqual(res["total_expense"], 1447179)
+
+    def test_uid10892_member_count_not_dues_and_combined_subtotal_f13(self) -> None:
+        f2_lines = [
+            "収 | 総額 | 34,931,861",
+            "(前年からの繰越額) | 16,549,804",
+            "(本年の収入額) | 18,382,057",
+            "支 | 出 総 額 | 14,910,348",
+            "翌年への繰越額 | 20,021,513",
+            "金額 | 3,235,015",
+            "員数(党費又は会費を納入した人の | 数) | 3,945",
+        ]
+        s2 = parse_son2_summary_structured(_grid(f2_lines), fallback_text="\n".join(f2_lines))
+        self.assertEqual(s2["dues_amount"], 3235015)
+        self.assertEqual(s2["dues_member_count"], 3945)
+
+        f13_lines = [
+            "1 経 費 (1) 人件費 | 2 8 3 4 3",
+            "(2) 水 費 | 2 1 4 6",
+            "(3) 備品消耗品費 | 0",
+            "(4) 事務所費 小 計 | 5 8 0 4 3 7 0 0 3",
+            "2 政治活動費 (1) 組織活動費 | 3 3 6 4 7 4 6",
+            "(2)選挙関係費 | 1 9 0 0",
+            "(4)調査研究費 | 9 2 2 5 7",
+            "(5)寄附交付金 | 4 9 2 6 3 7 3",
+            "(6)その他の経費 小 計 | 5 1 2 8 11210055",
+            "合 計 | 1 4 9 1 0 3 4 8",
+        ]
+        s13 = parse_son13_expense_summary_structured(_grid(f13_lines))
+        # Even if ordinary_expense_total had 580437003 (> grand total), reconciliation recovers exact subtotal!
+        reconcile_son13_with_summary2(s13, 14910348, s13.get("_cands"))
+        self.assertEqual(s13["political_expense_total"], 11210055)
+        self.assertEqual(s13["ordinary_expense_total"], 3700293)
+        self.assertEqual(s13["expense_grand_total"], 14910348)
+
+
+
+class TestSummaryPrefectureCodeAndLayout(unittest.TestCase):
+    """Kanagawa/Chiba code columns, 3-digit box preservation, and Osaka/Kumamoto PARSeq layouts."""
 
     def test_uid8559_and_8636_kanagawa_code_columns_and_f13_recovery(self) -> None:
         f2_lines = [
@@ -165,39 +204,6 @@ class TestSummaryTop10Fixes(unittest.TestCase):
         self.assertEqual(s2["carry_over_next"], 205379)
         self.assertEqual(s2["income_current_year"], 1601200)
 
-    def test_uid10892_member_count_not_dues_and_combined_subtotal_f13(self) -> None:
-        f2_lines = [
-            "収 | 総額 | 34,931,861",
-            "(前年からの繰越額) | 16,549,804",
-            "(本年の収入額) | 18,382,057",
-            "支 | 出 総 額 | 14,910,348",
-            "翌年への繰越額 | 20,021,513",
-            "金額 | 3,235,015",
-            "員数(党費又は会費を納入した人の | 数) | 3,945",
-        ]
-        s2 = parse_son2_summary_structured(_grid(f2_lines), fallback_text="\n".join(f2_lines))
-        self.assertEqual(s2["dues_amount"], 3235015)
-        self.assertEqual(s2["dues_member_count"], 3945)
-
-        f13_lines = [
-            "1 経 費 (1) 人件費 | 2 8 3 4 3",
-            "(2) 水 費 | 2 1 4 6",
-            "(3) 備品消耗品費 | 0",
-            "(4) 事務所費 小 計 | 5 8 0 4 3 7 0 0 3",
-            "2 政治活動費 (1) 組織活動費 | 3 3 6 4 7 4 6",
-            "(2)選挙関係費 | 1 9 0 0",
-            "(4)調査研究費 | 9 2 2 5 7",
-            "(5)寄附交付金 | 4 9 2 6 3 7 3",
-            "(6)その他の経費 小 計 | 5 1 2 8 11210055",
-            "合 計 | 1 4 9 1 0 3 4 8",
-        ]
-        s13 = parse_son13_expense_summary_structured(_grid(f13_lines))
-        # Even if ordinary_expense_total had 580437003 (> grand total), reconciliation recovers exact subtotal!
-        reconcile_son13_with_summary2(s13, 14910348, s13.get("_cands"))
-        self.assertEqual(s13["political_expense_total"], 11210055)
-        self.assertEqual(s13["ordinary_expense_total"], 3700293)
-        self.assertEqual(s13["expense_grand_total"], 14910348)
-
     def test_normal_3digit_box_16_427_283_not_stripped(self) -> None:
         # Normal page without 4+ Kanagawa 01..09 codes must keep '16 | 4 2 7 | 2 8 3' as 16,427,283
         lines = [
@@ -208,76 +214,6 @@ class TestSummaryTop10Fixes(unittest.TestCase):
         s13 = parse_son13_expense_summary_structured(_grid(lines))
         self.assertEqual(s13["political_expense_total"], 16427283)
         self.assertEqual(s13["expense_grand_total"], 17627283)
-
-    def test_base_db_outlier_backfill_and_sanitizer_guards(self) -> None:
-        conn = sqlite3.connect(":memory:")
-        conn.row_factory = sqlite3.Row
-        init_base_db_schema(conn)
-        conn.execute("PRAGMA foreign_keys = OFF")
-        conn.execute(
-            """
-            INSERT INTO form_02_summary(
-                report_uid, file_id, job_id, page_no, row_index, extracted_at,
-                income_current_year, total_expense, dues_amount
-            ) VALUES (1, 1, 1, 2, 0, '2026-01-01T00:00:00Z', 1000000, 500000, 998000000000)
-            """
-        )
-        # Insert corrupted 163B row into form_05_grant_income
-        conn.execute(
-            """
-            INSERT INTO form_05_grant_income(
-                report_uid, file_id, job_id, page_no, row_index, extracted_at, row_kind, amount
-            ) VALUES (1, 1, 1, 5, 0, '2026-01-01T00:00:00Z', 'detail', 163100000198)
-            """
-        )
-        validate_income_breakdown_consistency(conn, 1)
-        sanitize_form02_impossible_amounts(conn, 1)
-        row = conn.execute("SELECT grant_income_total, dues_amount FROM form_02_summary WHERE report_uid = 1").fetchone()
-        self.assertIsNone(row["grant_income_total"])
-        self.assertIsNone(row["dues_amount"])
-
-    def test_pass2_dot_trailing_100b_hallucinations_and_form13_sanitizer(self) -> None:
-        # Pattern G (UID 9771): dot-grouped trailing digits never concatenate
-        self.assertEqual(join_split_amount_cells(["5.130.456 15 156"]), 5130456)
-        # Pattern H (UID 8704): trailing '1,00'/'0,00'/'10,00' breaks and leading/trailing '100' trims pair cleanly with 285,908
-        self.assertEqual(join_split_amount_cells(["120", "428", "1,00"]), 120428)
-        self.assertIn(165480, extract_row_amount_candidates(["100", "165", "480", "100"]))
-        # Pattern I (UID 9659 & 2170 & 2299): 5-box border '1' & leading '100'/'197' empty-box hallucinations
-        self.assertEqual(join_split_amount_cells(["1", "1 0", "4 0 2", "9 8 7", "543"]), 10402987543)
-        self.assertEqual(join_split_amount_cells(["100", "100", "4 2 4", "7 9 2"]), 424792)
-        self.assertEqual(join_split_amount_cells(["197", "100", "1/2/8", "665"]), 128665)
-
-        # Pattern J: core5 >= 100B and form_13 >= 100B / >= 1B (when tot_exp < 1B) cleared safely
-        conn = sqlite3.connect(":memory:")
-        conn.row_factory = sqlite3.Row
-        init_base_db_schema(conn)
-        conn.execute("PRAGMA foreign_keys = OFF")
-        conn.execute(
-            """
-            INSERT INTO form_02_summary(
-                report_uid, file_id, job_id, page_no, row_index, extracted_at,
-                income_current_year, total_expense
-            ) VALUES (2, 2, 2, 2, 0, '2026-01-01T00:00:00Z', 120019621000, 285908)
-            """
-        )
-        conn.execute(
-            """
-            INSERT INTO form_13_expense_summary(
-                report_uid, file_id, job_id, page_no, row_index, extracted_at,
-                ordinary_expense_total, political_expense_total, expense_grand_total
-            ) VALUES (2, 2, 2, 13, 0, '2026-01-01T00:00:00Z', 100165480100, 1120428100, 197100128665)
-            """
-        )
-        sanitize_form02_impossible_amounts(conn, 2)
-        r2 = conn.execute("SELECT income_current_year, total_expense FROM form_02_summary WHERE report_uid = 2").fetchone()
-        r13 = conn.execute(
-            "SELECT ordinary_expense_total, political_expense_total, expense_grand_total FROM form_13_expense_summary WHERE report_uid = 2"
-        ).fetchone()
-        self.assertIsNone(r2["income_current_year"])
-        self.assertEqual(r2["total_expense"], 285908)
-        self.assertIsNone(r13["ordinary_expense_total"])
-        self.assertIsNone(r13["political_expense_total"])
-        self.assertIsNone(r13["expense_grand_total"])
 
     def test_cycle2_osaka4_jammed_parseq_formulas_and_noise_fixes(self) -> None:
         from pipeline.forms import parse_form_detail_grid
@@ -330,67 +266,6 @@ class TestSummaryTop10Fixes(unittest.TestCase):
         self.assertEqual(join_split_amount_cells(["1 4", "5 5 9", "3/6/9", "619 1"]), 14559369619)
         if r3:
             self.assertIsNone(r3[0].get("date_str"))
-
-    def test_cycle2_base_db_form03_05_repair_and_f2_prefix(self) -> None:
-        from pipeline.base_db import (
-            _compute_income_form_total,
-            repair_form02_summary_identities,
-            repair_income_detail_forms_from_raw,
-        )
-        conn = sqlite3.connect(":memory:")
-        conn.row_factory = sqlite3.Row
-        init_base_db_schema(conn)
-        conn.execute("PRAGMA foreign_keys = OFF")
-        # UID 9532 pattern: form_03 '合計' leaked as detail + form_05 NULL detail amount
-        conn.execute(
-            """
-            INSERT INTO form_02_summary(
-                report_uid, file_id, job_id, page_no, row_index, extracted_at,
-                income_current_year, total_expense, dues_amount, donation_individual, donation_total
-            ) VALUES (9532, 1, 1, 2, 0, '2026-01-01T00:00:00Z', 18234092125, 18473276903, 468519919, 1565852374, 1565852374)
-            """
-        )
-        conn.execute(
-            """
-            INSERT INTO form_03_business_income(
-                report_uid, file_id, job_id, page_no, row_index, raw_text, extracted_at, row_kind, business_type, amount
-            ) VALUES
-                (9532, 1, 1, 3, 2, '2 | 籍書籍 | 9 | 4 4 1 | 6 4 9', '2026-01-01T00:00:00Z', 'detail', '籍書籍', 9441649),
-                (9532, 1, 1, 3, 4, '合 計 | 1 4 | 5 5 9 | 3/6/9 | 619 1', '2026-01-01T00:00:00Z', 'detail', '合 計', 14559)
-            """
-        )
-        conn.execute(
-            """
-            INSERT INTO form_05_grant_income(
-                report_uid, file_id, job_id, page_no, row_index, raw_text, extracted_at, row_kind, grantor_name_raw, amount
-            ) VALUES (9532, 1, 1, 10, 0, '38 | 日本共産党岩手県委員会 | 1 | 8 7 1 | 5 7 2 | R7/2/28 | 盛岡市', '2026-01-01T00:00:00Z', 'detail', '岩手県委', NULL)
-            """
-        )
-        repair_income_detail_forms_from_raw(conn, 9532)
-        biz_tot, _ = _compute_income_form_total(conn, "form_03_business_income", 9532)
-        grant_tot, _ = _compute_income_form_total(conn, "form_05_grant_income", 9532)
-        self.assertEqual(biz_tot, 14559369619)
-        self.assertEqual(grant_tot, 1871572)
-
-        # UID 11528 pattern: F2 total_expense has '13' prefix while F13 ord+pol=174486025 is consistent
-        conn.execute(
-            """
-            INSERT INTO form_02_summary(
-                report_uid, file_id, job_id, page_no, row_index, extracted_at, total_expense
-            ) VALUES (11528, 2, 2, 2, 0, '2026-01-01T00:00:00Z', 13174486025)
-            """
-        )
-        conn.execute(
-            """
-            INSERT INTO form_13_expense_summary(
-                report_uid, file_id, job_id, page_no, row_index, extracted_at,
-                ordinary_expense_total, political_expense_total, expense_grand_total
-            ) VALUES (11528, 2, 2, 13, 0, '2026-01-01T00:00:00Z', 96125764, 78360261, 174486025)
-            """
-        )
-        repair_form02_summary_identities(conn, 11528)
-        row_11528 = conn.execute("SELECT total_expense FROM form_02_summary WHERE report_uid = 11528").fetchone()
-        self.assertEqual(row_11528["total_expense"], 174486025)
 
     def test_cycle2_pass2_parseq_4group_trailing_0000_kumamoto_and_f13_sanitization(self) -> None:
         from pipeline.base_db import (
@@ -483,6 +358,142 @@ class TestSummaryTop10Fixes(unittest.TestCase):
         f13_7616 = conn.execute("SELECT expense_grand_total FROM form_13_expense_summary WHERE report_uid = 7616").fetchone()
         self.assertIsNone(f13_7616["expense_grand_total"])
 
+
+
+class TestSummaryOutlierAndCrossFormRepairs(unittest.TestCase):
+    """Outlier backfill, impossible-amount sanitizers, and cross-form Form 03/05/13 repairs."""
+
+    def test_base_db_outlier_backfill_and_sanitizer_guards(self) -> None:
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        init_base_db_schema(conn)
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute(
+            """
+            INSERT INTO form_02_summary(
+                report_uid, file_id, job_id, page_no, row_index, extracted_at,
+                income_current_year, total_expense, dues_amount
+            ) VALUES (1, 1, 1, 2, 0, '2026-01-01T00:00:00Z', 1000000, 500000, 998000000000)
+            """
+        )
+        # Insert corrupted 163B row into form_05_grant_income
+        conn.execute(
+            """
+            INSERT INTO form_05_grant_income(
+                report_uid, file_id, job_id, page_no, row_index, extracted_at, row_kind, amount
+            ) VALUES (1, 1, 1, 5, 0, '2026-01-01T00:00:00Z', 'detail', 163100000198)
+            """
+        )
+        validate_income_breakdown_consistency(conn, 1)
+        sanitize_form02_impossible_amounts(conn, 1)
+        row = conn.execute("SELECT grant_income_total, dues_amount FROM form_02_summary WHERE report_uid = 1").fetchone()
+        self.assertIsNone(row["grant_income_total"])
+        self.assertIsNone(row["dues_amount"])
+
+    def test_pass2_dot_trailing_100b_hallucinations_and_form13_sanitizer(self) -> None:
+        # Pattern G (UID 9771): dot-grouped trailing digits never concatenate
+        self.assertEqual(join_split_amount_cells(["5.130.456 15 156"]), 5130456)
+        # Pattern H (UID 8704): trailing '1,00'/'0,00'/'10,00' breaks and leading/trailing '100' trims pair cleanly with 285,908
+        self.assertEqual(join_split_amount_cells(["120", "428", "1,00"]), 120428)
+        self.assertIn(165480, extract_row_amount_candidates(["100", "165", "480", "100"]))
+        # Pattern I (UID 9659 & 2170 & 2299): 5-box border '1' & leading '100'/'197' empty-box hallucinations
+        self.assertEqual(join_split_amount_cells(["1", "1 0", "4 0 2", "9 8 7", "543"]), 10402987543)
+        self.assertEqual(join_split_amount_cells(["100", "100", "4 2 4", "7 9 2"]), 424792)
+        self.assertEqual(join_split_amount_cells(["197", "100", "1/2/8", "665"]), 128665)
+
+        # Pattern J: core5 >= 100B and form_13 >= 100B / >= 1B (when tot_exp < 1B) cleared safely
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        init_base_db_schema(conn)
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute(
+            """
+            INSERT INTO form_02_summary(
+                report_uid, file_id, job_id, page_no, row_index, extracted_at,
+                income_current_year, total_expense
+            ) VALUES (2, 2, 2, 2, 0, '2026-01-01T00:00:00Z', 120019621000, 285908)
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO form_13_expense_summary(
+                report_uid, file_id, job_id, page_no, row_index, extracted_at,
+                ordinary_expense_total, political_expense_total, expense_grand_total
+            ) VALUES (2, 2, 2, 13, 0, '2026-01-01T00:00:00Z', 100165480100, 1120428100, 197100128665)
+            """
+        )
+        sanitize_form02_impossible_amounts(conn, 2)
+        r2 = conn.execute("SELECT income_current_year, total_expense FROM form_02_summary WHERE report_uid = 2").fetchone()
+        r13 = conn.execute(
+            "SELECT ordinary_expense_total, political_expense_total, expense_grand_total FROM form_13_expense_summary WHERE report_uid = 2"
+        ).fetchone()
+        self.assertIsNone(r2["income_current_year"])
+        self.assertEqual(r2["total_expense"], 285908)
+        self.assertIsNone(r13["ordinary_expense_total"])
+        self.assertIsNone(r13["political_expense_total"])
+        self.assertIsNone(r13["expense_grand_total"])
+
+    def test_cycle2_base_db_form03_05_repair_and_f2_prefix(self) -> None:
+        from pipeline.base_db import (
+            _compute_income_form_total,
+            repair_form02_summary_identities,
+            repair_income_detail_forms_from_raw,
+        )
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        init_base_db_schema(conn)
+        conn.execute("PRAGMA foreign_keys = OFF")
+        # UID 9532 pattern: form_03 '合計' leaked as detail + form_05 NULL detail amount
+        conn.execute(
+            """
+            INSERT INTO form_02_summary(
+                report_uid, file_id, job_id, page_no, row_index, extracted_at,
+                income_current_year, total_expense, dues_amount, donation_individual, donation_total
+            ) VALUES (9532, 1, 1, 2, 0, '2026-01-01T00:00:00Z', 18234092125, 18473276903, 468519919, 1565852374, 1565852374)
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO form_03_business_income(
+                report_uid, file_id, job_id, page_no, row_index, raw_text, extracted_at, row_kind, business_type, amount
+            ) VALUES
+                (9532, 1, 1, 3, 2, '2 | 籍書籍 | 9 | 4 4 1 | 6 4 9', '2026-01-01T00:00:00Z', 'detail', '籍書籍', 9441649),
+                (9532, 1, 1, 3, 4, '合 計 | 1 4 | 5 5 9 | 3/6/9 | 619 1', '2026-01-01T00:00:00Z', 'detail', '合 計', 14559)
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO form_05_grant_income(
+                report_uid, file_id, job_id, page_no, row_index, raw_text, extracted_at, row_kind, grantor_name_raw, amount
+            ) VALUES (9532, 1, 1, 10, 0, '38 | 日本共産党岩手県委員会 | 1 | 8 7 1 | 5 7 2 | R7/2/28 | 盛岡市', '2026-01-01T00:00:00Z', 'detail', '岩手県委', NULL)
+            """
+        )
+        repair_income_detail_forms_from_raw(conn, 9532)
+        biz_tot, _ = _compute_income_form_total(conn, "form_03_business_income", 9532)
+        grant_tot, _ = _compute_income_form_total(conn, "form_05_grant_income", 9532)
+        self.assertEqual(biz_tot, 14559369619)
+        self.assertEqual(grant_tot, 1871572)
+
+        # UID 11528 pattern: F2 total_expense has '13' prefix while F13 ord+pol=174486025 is consistent
+        conn.execute(
+            """
+            INSERT INTO form_02_summary(
+                report_uid, file_id, job_id, page_no, row_index, extracted_at, total_expense
+            ) VALUES (11528, 2, 2, 2, 0, '2026-01-01T00:00:00Z', 13174486025)
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO form_13_expense_summary(
+                report_uid, file_id, job_id, page_no, row_index, extracted_at,
+                ordinary_expense_total, political_expense_total, expense_grand_total
+            ) VALUES (11528, 2, 2, 13, 0, '2026-01-01T00:00:00Z', 96125764, 78360261, 174486025)
+            """
+        )
+        repair_form02_summary_identities(conn, 11528)
+        row_11528 = conn.execute("SELECT total_expense FROM form_02_summary WHERE report_uid = 11528").fetchone()
+        self.assertEqual(row_11528["total_expense"], 174486025)
+
     def test_cycle3_step_ab_hq_split_dues_stutter_and_form05_dates(self) -> None:
         from pipeline.base_db import (
             _compute_income_form_total,
@@ -550,6 +561,11 @@ class TestSummaryTop10Fixes(unittest.TestCase):
         validate_income_breakdown_consistency(conn, 10788)
         f2_10788 = conn.execute("SELECT other_income_total FROM form_02_summary WHERE report_uid = 10788").fetchone()
         self.assertEqual(f2_10788["other_income_total"], 768586)
+
+
+
+class TestSummaryDropPatternGuards(unittest.TestCase):
+    """Drop 87/89/90/91/92/95 regression pattern guards and re-OCR helper checks."""
 
     def test_drop87_dues_lookback_ind_fu_dual_eq_and_guards(self) -> None:
         from pipeline.base_db import (
