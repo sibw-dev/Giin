@@ -216,10 +216,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 117）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 118）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 118** | 2026-12-21 | **`[DP]`/`[FM]` CI 修正（`test_pipeline_batch.py` の `ndlocr-lite` モック化、CI Node.js 24 移行）** |
 | **Drop 117** | 2026-12-21 | **`[DP]`/`[FM]` CI 修正（`consolidate_pdf_storage.py` Windows 8.3 短縮パス正規化、CI Node.js 22 移行）** |
 | **Drop 116** | 2026-12-21 | **`[DP]` 軽量 CI 環境での `test_abr_and_nta_api.py` `ModuleNotFoundError: No module named 'ocr'` 修正（NPU Fail-Fast テスト内の `ndlocr-lite` モジュールモック化）** |
 | **Drop 115** | 2026-12-21 | **`[DP]`/`[FM]` Muse worksheet 追記・確認結果反映（Stage 4＋FundMesh ローカル自動更新）ワークスペース Skill 新設（`.agents/skills/muse-worksheet/SKILL.md`）** |
@@ -340,6 +341,12 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 118】`[DP]`/`[FM]` CI 修正（`test_pipeline_batch.py` `ndlocr-lite` モック化・Node.js 24 移行）（2026-12-21）
+- **主な変更対象**: `testing/dp/test_pipeline_batch.py`, `.github/workflows/ci-tests.yml`, `Drops.md`
+- **背景・内容**:
+  1. GitHub Actions Run `50750886672` で `test_consolidate_pdf_storage.py`（Drop 117）および `test_abr_and_nta_api.py`（Drop 116）の合格を確認した一方、`test_pipeline_batch.py` の `test_ndlocr_device_selection_and_auto_fallback` が `ModuleNotFoundError: No module named 'ocr'` で失敗していたため、一時ダミーファイルと `patch.dict(sys.modules, {"ocr": ..., "model_download": ...})` でモック化。
+  2. `fundmesh` ジョブは Node.js 22（npm 10.9.x）でも `@cloudflare/workers-utils` の任意 peerDependency（`vitest@^4.1.0 || ^5.0.0`）解決に起因する `npm ci` `EUSAGE` で失敗していたため、`.github/workflows/ci-tests.yml` の `node-version` をローカル検証環境と揃えた `'24'`（npm 11）へ更新。
 
 ### 【Drop 117】`[DP]`/`[FM]` CI 修正（Windows 8.3 パス正規化・Node.js 22 移行）（2026-12-21）
 - **主な変更対象**: `scripts/consolidate_pdf_storage.py`, `.github/workflows/ci-tests.yml`, `Drops.md`

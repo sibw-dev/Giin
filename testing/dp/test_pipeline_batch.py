@@ -7,8 +7,9 @@ import subprocess
 import sys
 import tempfile
 import threading
+import types
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import cv2
 import numpy as np
@@ -716,22 +717,52 @@ class PipelineBatchTest(unittest.TestCase):
     def test_ndlocr_device_selection_and_auto_fallback(self):
         fake_det = object()
         fake_rec = object()
-        with (
-            patch("pipeline.ov_backend.is_openvino_npu_available", return_value=False),
-            patch("ocr.get_detector", return_value=fake_det) as mock_det,
-            patch("ocr.get_recognizer", return_value=fake_rec) as mock_rec,
-        ):
-            eng_npu = NdlOcrEngine(device="npu")
-            with self.assertRaises(RuntimeError):
-                eng_npu._ensure_loaded()
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_dir = os.path.join(tmp, "config")
+            model_dir = os.path.join(tmp, "model")
+            os.makedirs(cfg_dir, exist_ok=True)
+            os.makedirs(model_dir, exist_ok=True)
+            for rel in (
+                os.path.join("config", "ndl.yaml"),
+                os.path.join("config", "NDLmoji.yaml"),
+                os.path.join("model", "det.onnx"),
+                os.path.join("model", "rec30.onnx"),
+                os.path.join("model", "rec50.onnx"),
+                os.path.join("model", "rec100.onnx"),
+            ):
+                with open(os.path.join(tmp, rel), "wb") as f:
+                    f.write(b"")
 
-            eng_auto = NdlOcrEngine(device="auto")
-            eng_auto._ensure_loaded()
-            self.assertEqual(eng_auto.active_device, "cpu")
-            self.assertIs(eng_auto._detector, fake_det)
-            self.assertIs(eng_auto._rec30, fake_rec)
-            self.assertEqual(mock_det.call_count, 1)
-            self.assertEqual(mock_rec.call_count, 3)
+            fake_ocr = types.ModuleType("ocr")
+            fake_ocr.__file__ = os.path.join(tmp, "ocr.py")
+            fake_ocr.get_detector = MagicMock(return_value=fake_det)
+            fake_ocr.get_recognizer = MagicMock(return_value=fake_rec)
+
+            fake_md = types.ModuleType("model_download")
+
+            def _resolve_model_paths(ns, m_dir):
+                ns.det_weights = os.path.join(str(m_dir), "det.onnx")
+                ns.rec_weights30 = os.path.join(str(m_dir), "rec30.onnx")
+                ns.rec_weights50 = os.path.join(str(m_dir), "rec50.onnx")
+                ns.rec_weights = os.path.join(str(m_dir), "rec100.onnx")
+
+            fake_md.resolve_model_paths = _resolve_model_paths
+
+            with (
+                patch.dict(sys.modules, {"ocr": fake_ocr, "model_download": fake_md}),
+                patch("pipeline.ov_backend.is_openvino_npu_available", return_value=False),
+            ):
+                eng_npu = NdlOcrEngine(device="npu")
+                with self.assertRaises(RuntimeError):
+                    eng_npu._ensure_loaded()
+
+                eng_auto = NdlOcrEngine(device="auto")
+                eng_auto._ensure_loaded()
+                self.assertEqual(eng_auto.active_device, "cpu")
+                self.assertIs(eng_auto._detector, fake_det)
+                self.assertIs(eng_auto._rec30, fake_rec)
+                self.assertEqual(fake_ocr.get_detector.call_count, 1)
+                self.assertEqual(fake_ocr.get_recognizer.call_count, 3)
 
     @_SKIP_SLOW_OCR
     def test_ndlocr_hybrid_npu_matches_cpu_on_scanned_pdf(self):
