@@ -1334,7 +1334,7 @@ def repair_income_detail_forms_from_raw(
             )
             if rk in ("detail", "other_aggregate") and cur_r_amt is None:
                 if (
-                    not nm_comp
+                    (not nm_comp and raw_t.count(" | ") < 1)
                     or re.fullmatch(r"\(\d+\)[^0-9]*", nm_comp)
                     or nm_comp in ("該当なし", "該当無し")
                 ):
@@ -1365,9 +1365,13 @@ def repair_income_detail_forms_from_raw(
                     )
                     if c_row_u:
                         cand_u = int(c_row_u[0])
+                has_trailing_4plus_zero = bool(re.search(r"\d{1,3}\s*,\s*(?:\d{3}\s*,\s*)*0{4,5}(?!\d)", norm_rt_row))
+                is_exact_10x_over = bool(
+                    has_trailing_4plus_zero and cand_u is not None and cand_u > 0 and cur_r_amt == cand_u * 10
+                )
                 if (
                     cand_u is not None
-                    and cand_u > cur_r_amt
+                    and (cand_u > cur_r_amt or is_exact_10x_over)
                     and cand_u < 10_000_000_000
                     and (cur_inc_val is None or cur_inc_val <= 0 or cand_u <= cur_inc_val)
                 ):

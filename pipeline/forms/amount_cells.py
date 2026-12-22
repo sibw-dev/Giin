@@ -91,6 +91,7 @@ def _split_multi_number_cell_candidates(raw: str) -> List[int]:
         norm = re.sub(r"(\d{1,3},\s*)0{4}(?!\d)", r"\g<1>000", norm)
         norm = re.sub(r"(\d{1,3}(?:,\s*\d{3})+)\.00(?!\d)", r"\1", norm)
         norm = re.sub(r"(\d{1,3}(?:,\s*\d{3}){2,}),\s*00(?!\d)", r"\1", norm)
+        norm = re.sub(r"(\d{1,3}(?:,\s*\d{3})+),\s*00,\s*00(?!\d)", r"\g<1>,000", norm)
         norm_no_unit = _UNIT_HDR_STRIP_RE.sub(" ", norm)
         for jv in _split_jammed_or_noisy_two_numbers(norm_no_unit):
             if jv not in out:
@@ -155,6 +156,7 @@ def _extract_digits_from_cell(raw: str, strip_units: bool = True) -> Optional[st
         norm = re.sub(r"(\d,\s*)(\d)\2{3}(?=\s*,\s*\d{3})", r"\g<1>\2\2\2", norm)
         norm = re.sub(r"(\d{1,3}(?:,\s*\d{3})+)\.00(?!\d)", r"\1", norm)
         norm = re.sub(r"(\d{1,3}(?:,\s*\d{3}){2,}),\s*00(?!\d)", r"\1", norm)
+        norm = re.sub(r"(\d{1,3}(?:,\s*\d{3})+),\s*00,\s*00(?!\d)", r"\g<1>,000", norm)
         norm = re.sub(r"^\s*(?:\$?[01][,\.]00|\d{1,3},\s*00)\s+(?=\d{1,3}[,\.]\d{3}|\d{4,})", "", norm)
         norm_clean = _CELL_HEADER_NOISE_RE.sub(" ", norm) if strip_units else norm
         norm_clean = _UNIT_HDR_STRIP_RE.sub(" ", norm_clean) if strip_units else norm_clean
@@ -187,6 +189,7 @@ def _extract_digits_from_cell(raw: str, strip_units: bool = True) -> Optional[st
             norm = _CELL_HEADER_NOISE_RE.sub(" ", norm)
             norm = _UNIT_HDR_STRIP_RE.sub("", norm)
             norm = re.sub(r"^(?:[HTf日白])\s+(?=\d)", "", norm.strip())
+            norm = re.sub(r"^\(\d\)\s+(?=\d)", "", norm.strip())
         # Only map box-line OCR I/l -> 1 when real digits exist on the same line
         cleaned = norm.replace("I", "1").replace("l", "1") if re.search(r"\d", norm) else norm
         cleaned = re.sub(r"[\s\.,\-ー―_¥￥円/|｜\[\]\(\)\{\}'’\"`]+", "", cleaned)

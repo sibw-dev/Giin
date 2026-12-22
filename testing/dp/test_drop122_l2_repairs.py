@@ -9,6 +9,7 @@ import unittest
 from pipeline.base_db import (
     init_base_db_schema,
     repair_form02_summary_identities,
+    repair_income_detail_forms_from_raw,
     validate_income_breakdown_consistency,
 )
 from pipeline.forms import (
@@ -16,6 +17,7 @@ from pipeline.forms import (
     parse_son2_summary_structured,
     reconcile_son13_with_summary2,
 )
+from pipeline.forms.amount_cells import _extract_digits_from_cell
 
 
 def _seed_report(conn: sqlite3.Connection, uid: int, pref: str = "00") -> None:
@@ -324,6 +326,35 @@ class TestDrop122L2Repairs(unittest.TestCase):
         repair_form02_summary_identities(conn, 2101)
         row_neg = conn.execute("SELECT total_expense FROM form_02_summary WHERE report_uid=2101").fetchone()
         self.assertEqual(row_neg["total_expense"], 40)
+        conn.close()
+
+    def test_step2_amount_cells_and_form05_fixes(self) -> None:
+        self.assertEqual(_extract_digits_from_cell("2,000,00,00"), "2000000")
+        self.assertEqual(_extract_digits_from_cell("(1) 9", strip_units=True), "9")
+
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        init_base_db_schema(conn)
+        _seed_report(conn, 595)
+        _seed_f2(conn, 595, income_current_year=18462439)
+        now = "2026-12-22T00:00:00Z"
+        conn.execute(
+            "INSERT INTO form_05_grant_income (report_uid, file_id, job_id, page_no, row_index, extracted_at, row_kind, grantor_name_raw, amount, raw_text) "
+            "VALUES (595, 595, 595, 3, 4, ?, 'detail', '自由民主党本部', 10000000, '5 | 自由民主党本部 | 1,000,0000 | R7/12/10 | 東京都千代田区永田町1-11-23')",
+            (now,),
+        )
+        conn.execute(
+            "INSERT INTO form_05_grant_income (report_uid, file_id, job_id, page_no, row_index, extracted_at, row_kind, grantor_name_raw, amount, raw_text) "
+            "VALUES (595, 595, 595, 3, 5, ?, 'detail', '', NULL, '6 | 自由民主党本部 | 2,000,000 | R7/12/24 | 東京都千代田区永田町1-11-23')",
+            (now,),
+        )
+        repaired = repair_income_detail_forms_from_raw(conn, 595)
+        self.assertGreaterEqual(repaired, 2)
+        rows = conn.execute(
+            "SELECT row_index, amount FROM form_05_grant_income WHERE report_uid=595 ORDER BY row_index"
+        ).fetchall()
+        self.assertEqual(rows[0]["amount"], 1000000)
+        self.assertEqual(rows[1]["amount"], 2000000)
         conn.close()
 
 
