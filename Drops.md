@@ -49,7 +49,7 @@
 | **CR-IU-01** | 団体間アンマッチ | **`core_inter_org_reconciliation` アンマッチの最新定量監査と原因別パレート分析**<br>片側未データ化・名寄せ漏れ（`unique_entity_id` 分裂）・明細 OCR 誤読・金額不一致・様式/年度ズレの構成比を最新 R7 データで集計し、優先解消対象を特定 | `pipeline/core_etl.py`<br>`scripts/reconcile_inter_org_flows.py` | 未着手 |
 | **CR-IU-02** | 団体間アンマッチ | **名寄せ漏れ・表記ゆれ・決定的 L2 パーサ起因アンマッチの一括解消**<br>支部表記ゆれ・略称等による `unique_entity_id` 分裂の統合、および `その5/7/11/15/16` の決定的パーサ修正による金額不一致・欠落の横展開解消 | `pipeline/entity_resolution/`<br>`pipeline/forms/`<br>`pipeline/core_etl.py` | 未着手 |
 | **CR-IU-03** | 団体間アンマッチ | **高額アンマッチおよび主要政党・国会議員関係団体の段階的解消（再 OCR・原本確認）**<br>金額上位のアンマッチ案件に対する対象限定再 OCR・原本確認（Muse 連携含む）による確定値反映と、FundMesh 上での資金フロー整合性検証 | `scripts/sync_muse_sheet_overrides.py`<br>`seijishikin_overrides/R7_verified.json`<br>`fundmesh/` | 未着手 |
-| **CR-GV-02** | Gemini 検証基盤（Phase 2） | **残存未分類ページ限定 `gemini-decision-2` 様式分類 & `page_jobs.form_no` 恒久キャッシュ基盤**<br>Phase 1（Drop 135: `batch.db` バックフィル `4,504` 頁修復）後も残る `page_jobs.form_no IS NULL / 0`（全体 `4,273` 頁、うち P3 調整中 `292` 頁）のみを `gemini-decision-2`（入力 `\$0.10/1M`・出力 0 tok）で様式判定し `page_jobs.form_no` へ永続化（既定 `--estimate-only`・`--max-cost-usd`・Resumable JSONL・2 行ヘッダ CSV） | `scripts/classify_unclassified_pages_gemini_decision2.py`（予定）<br>`pipeline/gemini_summary_verifier.py` | 未着手 |
+| **CR-GV-02** | Gemini 検証基盤（Phase 2） | **残存未分類ページ限定 `gemini-decision-2` 様式分類 & `page_jobs.form_no` 恒久キャッシュ基盤**<br>Phase 1（Drop 135: `batch.db` バックフィル `4,504` 頁修復）後も残る `page_jobs.form_no IS NULL / 0`（全体 `4,273` 頁 / `3,104` 報告書、うち P3 調整中 `292` 頁 / `200` 報告書）のみを `gemini-decision-2`（入力 `\$0.10/1M`・出力 0 tok）で様式判定し `page_jobs.form_no` へ永続化（既定 `--estimate-only`・`--max-cost-usd`・Resumable JSONL・2 行ヘッダ CSV） | `scripts/classify_unclassified_pages_gemini_decision2.py`<br>`testing/dp/test_classify_unclassified_pages.py` | **基盤実装済（Drop 137・実行承認待ち）** |
 
 #### 属性別・優先順位別 データ整備状況 Matrix（2026-12-22 時点・最新 DB 実測）
 
@@ -224,10 +224,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 136）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 137）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 137** | 2026-12-23 | **`[DP]` Gemini 検証基盤 Phase 2（`CR-GV-02`）：`gemini-decision-2` 残存未分類ページ様式分類スクリプト & オフライン単体テスト実装（P3 `292` 頁 `~\$0.029` / 全量 `4,273` 頁 `~\$0.419`）** |
 | **Drop 136** | 2026-12-23 | **`[DP]`/`[CI]` GitHub Actions `ci-tests.yml` 失敗修正（`httpx` 依存追加・遅延 import 化）& `AGENTS.md` Push 後 CI 確認必須化** |
 | **Drop 135** | 2026-12-23 | **`[DP]` Gemini 検証基盤 Phase 1 完了：`page_jobs.form_no` 非破壊同期ガード・`batch.db` バックフィル `4,504` 頁修復・`select_summary_pages` `page_jobs` 一次参照化・分冊判定/並列予算予約ガード（Pilot C Run 2 有効 `22/22=100.0%` 記録）** |
 | **Drop 134** | 2026-12-22 | **`[DP]` Gemini API 検証ルートへ Muse 実務 SOP 15 条＋誤読 6 例＋`Description` タブ都道府県様式辞書（`89` 件 / 46 都道府県＋総務省）統合 & `select_summary_pages` 連鎖修正・分冊判定・`source_error_note` 対応** |
@@ -367,6 +368,18 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 137】`[DP]` Gemini 検証基盤 Phase 2（`CR-GV-02`）：`gemini-decision-2` 残存未分類ページ様式分類基盤（2026-12-23）
+- **主な変更対象**: `scripts/classify_unclassified_pages_gemini_decision2.py`（新規）, `testing/dp/test_classify_unclassified_pages.py`（新規）, `Drops.md`（**基盤実装・オフライン検証完了：実 API 呼び出しゼロ・コスト \$0**）
+- **到達成果・定量数値**:
+  1. **様式分類スクリプト（`scripts/classify_unclassified_pages_gemini_decision2.py`）**:
+     - `gemini-decision-2`（`choice` 12 区分＋`is_struck_through` `noul`、`dpi=120`）で `page_jobs.form_no IS NULL / 0` のみを分類。
+     - 安全設計: 既定 `--estimate-only`、`--execute` 必須、`--max-cost-usd`＋並列事前予約 `reserved_usd`、Resumable JSONL（`job_id` キー）、2 行ヘッダ UTF-8-BOM CSV、`httpx` 遅延 import。
+     - `--apply-base-db` は `confidence >= 0.75` かつ `is_struck_through < 0.50` かつ `mapped_form_no > 0` のみ、既存正値を上書きせず 50 件分割コミット。
+  2. **検証・事前費用見積り（オフライン `\$0`）**:
+     - ローカル `testing/run_test_suite.py --skip-live-abr`: **`scope=all` 全 PASS**（`18.84s`、新規単体テスト `3/3` PASS）。
+     - `--p3-adjusting-only --estimate-only`: **`292` 頁 / `200` 報告書 / `286,160` 入力 tok / 推定 `\$0.02862`**
+     - `--all-unclassified --estimate-only`: **`4,273` 頁 / `3,104` 報告書 / `4,187,540` 入力 tok / 推定 `\$0.41875`**
 
 ### 【Drop 136】`[DP]`/`[CI]` GitHub Actions `ci-tests.yml` 失敗修正（`httpx` 追加・遅延 import 化）& Push 後 CI 確認必須化（2026-12-23）
 - **主な変更対象**: `.github/workflows/ci-tests.yml`, `pipeline/gemini_summary_verifier.py`, `AGENTS.md`, `Drops.md`
