@@ -157,18 +157,22 @@ def resolve_gemini_api_key(env_file: str = "") -> Tuple[str, str]:
     return "", "missing"
 
 
+_PDFIUM_LOCK = threading.Lock()
+
+
 def render_page_jpeg_b64(pdf_path: str, page_no: int, *, dpi: int = 120, quality: int = 80) -> str:
-    doc = pdfium.PdfDocument(pdf_path)
-    try:
-        idx = int(page_no) - 1
-        if idx < 0 or idx >= len(doc):
-            raise ValueError(f"page_no {page_no} out of range (1..{len(doc)})")
-        pil = doc[idx].render(scale=dpi / 72.0).to_pil().convert("RGB")
-        buf = io.BytesIO()
-        pil.save(buf, format="JPEG", quality=quality)
-        return base64.b64encode(buf.getvalue()).decode("ascii")
-    finally:
-        doc.close()
+    with _PDFIUM_LOCK:
+        doc = pdfium.PdfDocument(pdf_path)
+        try:
+            idx = int(page_no) - 1
+            if idx < 0 or idx >= len(doc):
+                raise ValueError(f"page_no {page_no} out of range (1..{len(doc)})")
+            pil = doc[idx].render(scale=dpi / 72.0).to_pil().convert("RGB")
+            buf = io.BytesIO()
+            pil.save(buf, format="JPEG", quality=quality)
+            return base64.b64encode(buf.getvalue()).decode("ascii")
+        finally:
+            doc.close()
 
 
 def build_decision_payload(target: Dict[str, Any], image_b64: str, *, model: str = DEFAULT_MODEL) -> Dict[str, Any]:

@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 138）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 139）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 139** | 2026-12-23 | **`[DP]` Gemini 検証基盤 Phase 2 実行完了（`CR-GV-02`）：残存未分類 `4,273` 頁の `gemini-decision-2` 様式分類＆`page_jobs.form_no` 恒久キャッシュ反映（`3,768` 頁更新・実費 `\$0.510559`）& `TRACKS.md` 属性別・優先順位別 Matrix 最新化・冒頭移設** |
 | **Drop 138** | 2026-12-23 | **[DP]/[GI]/[FM] Drops.md を TRACKS.md（1・2節）と DROPS.md（3・4節）へ分離 & リポジトリ内参照リンク更新** |
 | **Drop 137** | 2026-12-23 | **`[DP]` Gemini 検証基盤 Phase 2（`CR-GV-02`）：`gemini-decision-2` 残存未分類ページ様式分類スクリプト & オフライン単体テスト実装（P3 `292` 頁 `~\$0.029` / 全量 `4,273` 頁 `~\$0.419`）** |
 | **Drop 136** | 2026-12-23 | **`[DP]`/`[CI]` GitHub Actions `ci-tests.yml` 失敗修正（`httpx` 依存追加・遅延 import 化）& `AGENTS.md` Push 後 CI 確認必須化** |
@@ -153,6 +154,21 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 139】`[DP]` Gemini 検証基盤 Phase 2 実行完了（`CR-GV-02`）：残存未分類 `4,273` 頁の `gemini-decision-2` 様式分類 & `TRACKS.md` Matrix 最新化・冒頭移設（2026-12-23）
+- **主な変更対象**: `scripts/classify_unclassified_pages_gemini_decision2.py`（`_PDFIUM_LOCK` スレッドセーフ修正）, `TRACKS.md`, `DROPS.md`（**`base.db` `page_jobs.form_no` 反映済・実費 `\$0.510559`**）
+- **到達成果・定量数値**:
+  1. **スレッドセーフ修正（`scripts/classify_unclassified_pages_gemini_decision2.py`）**:
+     - 初回並列実行時に `pypdfium2` 同時呼出で発生した `PdfiumError: Data format error`（全 `3,121` PDF は順次読込で `bad target pages: 0`）に対し、`render_page_jpeg_b64` に `_PDFIUM_LOCK`（`threading.Lock`）を追加し、`--resume-jsonl` で既処理 `10` 件（`\$0.001191`）を再利用して完走。
+  2. **`gemini-decision-2` 全量様式分類・`base.db` 恒久キャッシュ反映（`--all-unclassified --execute --apply-base-db --max-cost-usd 0.60`）**:
+     - 対象 **`4,273` 頁 / `4,273` 頁処理完了**（API エラー **`0` 件**、`5,105,469` 入力 tok、実費 **`\$0.510559`**、`budget_stopped=false`）。
+     - `base.db` 更新: **`updated_rows = 3,768`（`88.2%`）** / `skipped_low_conf = 235` / `skipped_struck = 0` / `skipped_zero_or_err = 270`（うち JSONL 全体で `confidence < 0.75`: `366`、`is_struck_prob >= 0.5`: `9`）。
+     - 分類内訳（全体 → `base.db` 反映済）: `form_17_20_assets_oath (17)`: `3,604 → 3,445`、`non_form_or_blank (0)`: `248 → 0`、`form_14_16_expense_detail (15)`: `196 → 132`、`form_07_12_income_detail (7)`: `74 → 65`、`form_05_grants (5)`: `61 → 60`、`form_03_business (3)`: `29 → 29`、`correction_or_struck (0)`: `22 → 0`、`form_06_other_income (6)`: `15 → 15`、`form_13_expense_summary (13)`: `10 → 8`、`form_01_cover (1)`: `10 → 10`、`form_02_summary (2)`: `4 → 4`。
+     - 残存未分類（`page_jobs.form_no IS NULL / 0`）: 全体 `8,469 → 4,273`（Phase 1）→ **`505` 頁 / `429` 報告書（全 `263,424` 頁中、分類率 `99.81%`）**。P3 調整中内残存 **`292 → 27` 頁 / `25` 報告書（`-90.8%`）**。
+     - 出力ログ: `D:\local_data\Giin\private\gemini_page_classify\pages_all_unclassified_20261223_080856.{jsonl,csv}`（2 行ヘッダ UTF-8-BOM）。
+  3. **`TRACKS.md` 属性別・優先順位別 データ整備状況 Matrix 最新化・移設**:
+     - `public.db` `quality_priority_matrix`（`non_report` `81` 件除外）の最新実測値（2026-12-23 時点、P6 資金管理団体カバー率 `17.8% → 100.0%`、P3 調整中率 `21.9% → 13.7%`、P4 `47.3% → 43.6%`、P8 カバー率 `14.2% → 35.8%`）へ更新し、冒頭 `> [!NOTE]` と `## 1. 今後の改善・開発構想` の間へ移設。完了した `CR-GV-02` 行を `TRACKS.md` から削除。
+  4. **検証結果**: `testing/dp/test_classify_unclassified_pages.py` **`3/3` PASS**（`0.003s`）。
 
 ### 【Drop 138】[DP]/[GI]/[FM] Drops.md の TRACKS.md / DROPS.md 分離 & 参照更新（2026-12-23）
 - **主な変更対象**: TRACKS.md（新規）, DROPS.md（旧 Drops.md からリネーム・再編成）, AGENTS.md, undmesh/AGENTS.md, README.md, docs/ssot_architecture_and_er.md, .agents/skills/muse-worksheet/SKILL.md
