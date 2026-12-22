@@ -223,10 +223,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 133）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 134）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 134** | 2026-12-22 | **`[DP]` Gemini API 検証ルートへ Muse 実務 SOP 15 条＋誤読 6 例＋`Description` タブ都道府県様式辞書（`89` 件 / 46 都道府県＋総務省）統合 & `select_summary_pages` 連鎖修正・分冊判定・`source_error_note` 対応** |
 | **Drop 133** | 2026-12-22 | **`[DP]` Gemini API（`gemini-3.5-flash-lite` → `gemini-helium`）による Muse チェック自動化ルート基盤実装 & オフライン検証（課金ガード・思考トークン課金・6恒等式＋全ゼロ/極端桁乖離ガード・パイロット3設定比較）** |
 | **Drop 132** | 2026-12-22 | **`[DP]`/`[FM]` Muse `[Step2-P3-1M]` 全 `149` 件反映（全報告書 `>=1,000万円 0` 件・P3 `>=100万円 0` 件・`0円完全一致 +149`・国会議員関係団体 `532→385`）** |
 | **Drop 131** | 2026-12-22 | **`[DP]`/`[FM]` Step 1 完了 & Step 2 推進：Muse `184` 件反映（`C1` 再ゼロ化・`>=1,000万円 134→1`）・決定的 L2 修復（`-195` 件 / `-¥7.80億`）・P3 Dual-Pass 再 OCR（`137/566` 改善 / `-¥6.51億`）・残余 P3 `>=100万円` `149` 件 Muse 追記** |
@@ -363,6 +364,23 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 134】`[DP]` Gemini API 検証ルートへ Muse 実務 SOP＋`Description` 都道府県様式辞書統合 & ページ選定強化（2026-12-22）
+- **主な変更対象**: `pipeline/cleansing/dictionaries/prefecture_format_notes.json`（新規）, `pipeline/gemini_summary_verifier.py`, `scripts/verify_reports_gemini.py`, `testing/dp/test_gemini_summary_verifier.py`, `Drops.md`（**Step A 完了：実 API 呼び出しゼロ・コスト \$0**）
+- **到達成果・定量数値**:
+  1. **Muse `Description` タブ都道府県様式辞書のローカル取込（`--sync-pref-notes` 対応）**:
+     - `Description!A31:H200` から **`89` 件（46 都道府県＋総務省、共通注記 `5` 件、`静岡県` のみ固有様式なし）** を [prefecture_format_notes.json](file:///d:/dev/Giin/pipeline/cleansing/dictionaries/prefecture_format_notes.json) へ保存。API 実行時は対象自治体ヒントのみ動的注入。
+  2. **Muse 実務 SOP（`fundmesh_api_system_prompt.md`）統合**:
+     - `SYSTEM_INSTRUCTION` / `FIELD_DESCRIPTIONS` へ厳守 15 条・誤読／原本誤り 6 実例（訂正願・全面取消線不採用・累計型/合算型判別・`都団体用`/`県団体用` 2 欄・`P=小計(ア+イ)`・内数非加算・原本小計誤記/空欄時の記録付き採用）を反映。
+     - `responseSchema`・`verify_single_report`・`R7_verified.json`・2 行ヘッダ CSV へ `source_error_note`（Muse 列 `AG` 相当）を追加。
+  3. **`select_summary_pages` 改修**:
+     - `before_form14` / `before_form15` が空のとき `after_last_income` → `mid_window` へ連鎖修正（`UID=9394`: `[2]→[2,7,8,9,10]`, `UID=9400`: `[2]→[2,5,6,7,8]`, `UID=9411`: `[2]→[2,13,14,15,16]`）。
+     - `form_03..06` は `<=3` 頁で全頁送信（合算型対応）、`>3` 頁で `[min, max]`。
+     - 分冊 PDF 判定（`total_parts > 1` または分割ファイル名かつ `form_13` 欠損時は API 送信せず Muse 送り）と、隙間ゼロ証明時のみの `[省略確認]` 注記注入を実装。
+  4. **検証結果（オフライン `\$0`）**:
+     - 単体テスト: `test_gemini_summary_verifier.py` + `test_core_ssot.py` **`25/25` PASS**（`4.229s`）。
+     - パイロット C 案再計測見積り（`30` 件 / `132` 頁 / 平均 `4.4` 頁）: **`\$0.25938`**。
+  5. *(参考: Drop 133 後に実施した初回パイロット `30` 件 × A/B/C 実費 `\$0.350821`: A `14/30` サイレント `0` / B `13/30` サイレント `1` (`UID=23 ±2円`) / **C `gemini-helium` `21/30` (`91.3%` on valid 23) サイレント `0`・`\$0.008496/件`**)*
 
 ### 【Drop 133】`[DP]` Gemini API（`gemini-3.5-flash-lite` → `gemini-helium`）Muse チェック自動化ルート基盤実装 & オフライン検証（2026-12-22）
 - **主な変更対象**: `pipeline/gemini_summary_verifier.py`（新規）, `scripts/verify_reports_gemini.py`（新規）, `testing/dp/test_gemini_summary_verifier.py`（新規）, `Drops.md`（**Step 1 完了：実 API 呼び出しゼロ・コスト \$0**）

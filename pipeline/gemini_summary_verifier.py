@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Gemini API (v1beta) structured summary verifier replacing/automating Muse checks.
 
-Design invariants (v2, 2026-12-22):
+Design invariants (v2 + Drop 134 Muse SOP & Description sheet integration):
 - Current models only: Tier 1 `gemini-3.5-flash-lite` -> Tier 2 `gemini-helium`.
   Never references shut-down `gemini-2.5-*` models.
 - Explicit `thinkingConfig.thinkingLevel` and `mediaResolution`; omits `temperature`
@@ -11,6 +11,9 @@ Design invariants (v2, 2026-12-22):
   escalates directly to Tier 2 (`MEDIA_RESOLUTION_HIGH`) without yen-shortfall hints.
 - Deterministic 6-accounting-identity gate plus `all_zero_guard` and
   `order_of_magnitude_guard`; any unresolved or guard-rejected row routes to Muse.
+- Incorporates Muse's 15 strict rules + 6 concrete misread/original-error patterns
+  and dynamically injects ONLY the target prefecture's format notes loaded from
+  `pipeline/cleansing/dictionaries/prefecture_format_notes.json`.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ import io
 import json
 from pathlib import Path
 import random
+import re
 import sqlite3
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
@@ -28,13 +32,21 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import httpx
 import pypdfium2 as pdfium
 
+from .domain import PREF_NAME_TO_CODE
 from .io_utils import safe_replace, utc_now_iso
 from scripts.sync_muse_sheet_overrides import (
+    DEFAULT_SPREADSHEET_ID,
     NUMERIC_COL_KEYS,
+    read_muse_rows,
     validate_accounting_identities,
 )
 
 JST = timezone(timedelta(hours=9))
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_PREF_NOTES_PATH = (
+    _REPO_ROOT / "pipeline" / "cleansing" / "dictionaries" / "prefecture_format_notes.json"
+)
 
 GEMINI_GENERATE_ENDPOINT_TMPL = (
     "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -81,63 +93,195 @@ PILOT_CONFIGS: Dict[str, Dict[str, str]] = {
 
 ALL_18_KEYS: Tuple[str, ...] = tuple(k for _, k in NUMERIC_COL_KEYS)
 
+_MULTI_PART_NAME_RE = re.compile(
+    r"(?:\(その\s*\d+\)|（その\s*\d+）|\(\s*\d+\s*_\s*\d+\s*\)|（\s*[PpＰ]\s*\d+\s*[〜~\-ー]|\(\s*[PpＰ]\s*\d+\s*[〜~\-ー]|[（\(]\s*[0-9０-９]+\s*[／/]\s*[0-9０-９]+\s*[）\)])"
+)
+
+_PREF_NAMES_SORTED: Tuple[str, ...] = tuple(
+    sorted(list(PREF_NAME_TO_CODE.keys()) + ["総務省"], key=len, reverse=True)
+)
+
 SYSTEM_INSTRUCTION = """\
-あなたは日本の政治資金収支報告書（総務省・各都道府県選管様式）の監査員です。
-添付されたページ画像から、以下の 18 金額項目（単位：円、非負整数）を厳密に読み取り JSON のみ返してください。
+あなたは日本の政治資金収支報告書PDF（スキャン画像）から18項目（E〜V）を抽出する厳密な監査員です。
+添付されたページ画像から、以下の18金額項目（単位：円、非負整数）を厳密に読み取り JSON のみ返してください。
 
-必須ルール:
-1. 金額欄が空欄・「ー」・「該当なし」の場合は 0 を返してください。ただし汚れ・潰れ等で本当に判読不能な場合のみ null を返してください（無理に推測・帳尻合わせしないこと）。
-2. コンマやドット区切りの誤認、罫線（|）を「1」と誤読することに厳重注意してください。
-3. 「個人の負担する党費又は会費 (dues_amount)」は必ず「金額」欄を読み取り、右隣の「員数（人数）」欄と絶対に混同しないでください。
-4. 様式その3〜その6が複数ページある場合は、ページ途中の小計ではなく最終ページの「合計」欄のみを採用してください。
-5. その6「その他の収入 (other_income_total)」は「1件10万円未満のもの」行および預金利子等を含んだ合計欄を採用してください。
-6. 東京都の「都団体用」様式（その2・都団体用）では、左列に「2. 寄附 (1)〜(2)の計」「3〜6.」、右列に「II 支出総額」「1. 経常経費 合計」「2. 政治活動費 合計」が配置されている点に注意してください。
-7. その13（支出の総括表）の「経常経費合計 (ordinary_expense_total)」と「政治活動費合計 (political_expense_total)」を取り違えないでください。
-8. 寄附の内訳「個人 (donation_individual)」「法人その他の団体 (donation_corp)」「政治団体 (donation_political_org)」の行位置を厳密に確認し、入れ替わらないようにしてください。
+厳守ルール（Muse 1,188 団体実務 SOP 準拠）:
+1. ページ位置を前提にしない。訂正願・差し替えページの有無を最初に確認し、全面斜線・取消線の旧ページは不採用とし、同名様式が複数あれば取消線のない後出ページ（差し替え）を採用する。取消線＋訂正印や手書き書き換えは訂正後の値のみ採用する。
+2. その2（収支の状況）からE〜P、その3〜その6の合計からQ〜T、その13（支出項目別金額の内訳）の小計からU・Vを読む。島根県・奈良県などその2に党費・寄附までしかない様式ではQ〜Tをその3・その5・その6の各合計から読む。
+3. 東京都「都団体用」・鳥取県「県団体用」はその2の左右2欄で読み（右列=支出総額H・経常経費合計U・政治活動費合計V、右下C=翌年繰越I）、その13を探さない。都道府県名ではなくその2の表題で判別する（東京都にも通常様式がある）。
+4. 様式番号（第7号／第14号）でレイアウトを決めつけない。同一県内に混在するため、実際の配置（左右2欄・行コード・符号・横向き90度回転）で確認する。回転ページは向きを補正して読む。
+5. その3〜その6が複数ページの場合、「この頁の小計」「本頁上記の小計」は最終合計ではない。「累計型」なら最終ページの「合計」のみ採用し、「合算型」（各ページに合計があり累計になっていない）なら各ページの「合計」を合算し検算式5で裏を取る。その5の供与元ごとの「計」を二重に足さない。
+6. 様式の省略は「次に来る様式番号」またはプロンプトの `[省略確認]` 注記で確定する。単に見つからないだけで0にしない。根拠のない未添付様式は推測せず null を返す。
+7. party_dues (J: dues_amount) は「金額」欄のみ。右隣または下の「員数（人）」欄を読まない（広島県は同一行左が金額・右が員数）。
+8. 「うち特定寄附」は K の内数、「寄附のうち寄附のあっせんによるもの」は N の内数であり加算しない。
+9. K個人・L法人・M政治団体は行見出し((ア)/(イ)/(ウ))を1行ずつ追い、空欄行は0として飛ばさない。寄附合計 P は「小計（ア＋イ）」「合計（小計＋イ）」表記でも位置（政党匿名寄附の次の合計行）で P と判定し N と混同しない。
+10. Uは経常経費小計、Vは政治活動費小計。政治活動費(3)機関紙誌等の内訳ア〜エ、および備考欄の交付金内訳小欄は内数・再掲であり V に加算しない。
+11. 桁マス目（十億｜百万｜千｜円）は数字が書かれたマスの位置で桁を確定し、空きマスを詰めない。縦罫線(|)を「1」と誤読せず、「円」「人」「算式符号（①②、A/B、(A)/(B)、⑤⑯、05/16、8000/8010 等）」を数字に含めない。カンマなし印字は桁数を数える。
+12. その6の T（その他の収入）は「1件10万円未満のもの」行および数十円〜数百円の預金利子を含めた最終合計。年月日欄・備考欄の年月日の数字を金額と誤認しない。
+13. 抽出後、必ず6式を検算する:
+    - E+F=G (carried_over_prev + income_current_year == income_total)
+    - G-H=I (income_total - expenditure_total == carried_over_next)
+    - K+L+M=N (donation_individual + donation_corp + donation_political_org == donation_subtotal)
+    - N+O=P (donation_subtotal + donation_anonymous == donation_total)
+    - F=J+P+Q+R+S+T (income_current_year == dues + donation_total + business + loan + grant + other)
+    - U+V=H (ordinary_expense_total + political_expense_total == expenditure_total)
+14. 検算を合わせるための推測・帳尻合わせは絶対禁止。再読しても不一致な場合で、かつ原本自体の誤記・空欄（記載漏れ）と確定でき「内訳合計が他の総額と一致する」場合のみ内訳合計を採用し（例外: 小計記載値が他合計と一致し内訳側が合わない場合は他合計一致の記載値を採用）、誤り箇所・記載値・内訳合計・採用値を必ず `source_error_note` に記録する。
+15. 空欄・「ー」・斜線は原則0（ただし小計欄・合計欄の空欄は記載漏れとして内訳で裏取りする）。全項目0の報告書はその2全行0・その3〜6省略または0・その13省略を確認できた場合のみ0を返す。
 
-会計恒等式（確認用定義・原本と矛盾する場合は原本の数字をそのまま返してください）:
-- carried_over_prev + income_current_year == income_total
-- income_current_year == dues_amount + donation_total + business_income_total + loan_income_total + grant_income_total + other_income_total
-- expenditure_total == ordinary_expense_total + political_expense_total
-- income_total - expenditure_total == carried_over_next
-- donation_individual + donation_corp + donation_political_org == donation_subtotal
-- donation_subtotal + donation_anonymous == donation_total
+過去に実際に起きた誤読・原本誤りパターン（必読）:
+- その13政治活動費小計欄に合計と同額が誤記 → 内訳(1)〜(6)合計を V とし `source_error_note` に記録。
+- その2寄附合計欄に党費込みの本年収入額が誤記 → 寄附小計＋匿名寄附を P とし `source_error_note` に記録。
+- その1下部と その2 で前年繰越額が不一致 → E はその2の値を採用し `source_error_note` に記録。
+- その2寄附欄が全て空欄 → 添付にその7等があれば明細合計を K〜P に裏取りして記録（未添付なら推測しない）。
+- その5明細の1桁右ずれ印字 → 合計欄で検算式5が一致すれば合計欄を S とし桁ずれを `source_error_note` に記録。
+- その13合計欄の桁誤り → 小計合計が その2 支出総額 H と一致すれば小計記載値を U/V とし `source_error_note` に記録。
 """
 
 FIELD_DESCRIPTIONS: Dict[str, str] = {
-    "carried_over_prev": "その2 前年からの繰越額",
+    "carried_over_prev": "その2 前年からの繰越額（その1下部と不一致ならその2を採用）",
     "income_current_year": "その2 本年の収入額",
     "income_total": "その2 収入総額 (A)",
-    "expenditure_total": "その2 支出総額 (B)（都団体用は右列 II 支出総額）",
-    "carried_over_next": "その2 翌年への繰越額 (A-B)",
+    "expenditure_total": "その2 支出総額 (B)（都団体用・県団体用は右列 II 支出総額）",
+    "carried_over_next": "その2 翌年への繰越額 (A-B)（都団体用・県団体用は右下 C）",
     "dues_amount": "その2 (1) 個人の負担する党費又は会費「金額」欄（員数と混同禁止）",
-    "donation_individual": "その2 (2) ア(ア) 個人からの寄附",
+    "donation_individual": "その2 (2) ア(ア) 個人からの寄附（うち特定寄附は内数）",
     "donation_corp": "その2 (2) ア(イ) 法人その他の団体からの寄附",
     "donation_political_org": "その2 (2) ア(ウ) 政治団体からの寄附",
-    "donation_subtotal": "その2 (2) 寄附 小計 (ア)",
+    "donation_subtotal": "その2 (2) 寄附 小計 (ア)（あっせんは内数）",
     "donation_anonymous": "その2 (2) イ 政党匿名寄附",
-    "donation_total": "その2 (2) 寄附 合計 (ア+イ)",
-    "business_income_total": "その2/その3 機関紙誌の発行その他の事業による収入 合計",
-    "loan_income_total": "その2/その4 借入金 合計",
-    "grant_income_total": "その2/その5 本部又は支部から供与された交付金に係る収入 合計",
-    "other_income_total": "その2/その6 その他の収入 合計（1件10万円未満を含む）",
-    "ordinary_expense_total": "その13 1. 経常経費 小計/合計",
-    "political_expense_total": "その13 2. 政治活動費 小計/合計",
+    "donation_total": "その2 (2) 寄附 合計 (ア+イ)（「小計(ア+イ)」「合計(小計+イ)」表記も P）",
+    "business_income_total": "その2/その3 機関紙誌の発行その他の事業による収入 合計（省略時0）",
+    "loan_income_total": "その2/その4 借入金 合計（省略時0）",
+    "grant_income_total": "その2/その5 本部又は支部から供与された交付金に係る収入 最終合計（省略時0）",
+    "other_income_total": "その2/その6 その他の収入 最終合計（1件10万円未満・預金利子を含む、省略時0）",
+    "ordinary_expense_total": "その13 1. 経常経費 小計/合計（都団体用・県団体用は右列）",
+    "political_expense_total": "その13 2. 政治活動費 小計/合計（(3)ア〜エや備考欄交付金内訳を加算しない）",
 }
 
 
+def load_prefecture_format_notes(
+    path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Load local prefecture format notes dictionary synced from Muse Description sheet."""
+    target = Path(path) if path else DEFAULT_PREF_NOTES_PATH
+    if not target.is_file():
+        return {"by_prefecture": {}, "general_notes": [], "total_entries": 0}
+    return json.loads(target.read_text(encoding="utf-8"))
+
+
+def sync_prefecture_format_notes_from_sheet(
+    *,
+    spreadsheet_id: str = DEFAULT_SPREADSHEET_ID,
+    output_path: Optional[Path] = None,
+    service_account_json: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Refresh `prefecture_format_notes.json` from Muse `Description!A31:H200`."""
+    rows = read_muse_rows(
+        spreadsheet_id,
+        "Description",
+        "A31:H200",
+        service_account_json=service_account_json,
+    )
+    by_pref: Dict[str, List[Dict[str, str]]] = {}
+    general_notes: List[Dict[str, str]] = []
+    in_notes = False
+    total_entries = 0
+    for r in rows:
+        if not r or len(r) < 4:
+            continue
+        col_a = str(r[0] or "").strip()
+        title = str(r[1] or "").strip()
+        key = str(r[2] or "").strip()
+        desc = str(r[3] or "").strip()
+        ex = str(r[4] or "").strip() if len(r) > 4 else ""
+        if key == "prefecture_format_notes":
+            in_notes = True
+            continue
+        if not in_notes:
+            continue
+        if not (col_a == "—" or key.endswith("_format") or any(p in title for p in _PREF_NAMES_SORTED)):
+            continue
+        matched_pref: Optional[str] = None
+        for p in _PREF_NAMES_SORTED:
+            if p in title:
+                matched_pref = p
+                break
+        if matched_pref is None and "全国" in title:
+            matched_pref = "総務省"
+        entry = {"key": key, "title": title, "description": desc, "examples": ex}
+        if matched_pref:
+            by_pref.setdefault(matched_pref, []).append(entry)
+        else:
+            general_notes.append(entry)
+        total_entries += 1
+
+    out = {
+        "synced_at": utc_now_iso(),
+        "source_sheet": f"{spreadsheet_id} / Description!A31:H200",
+        "total_entries": total_entries,
+        "prefecture_count": len(by_pref),
+        "general_notes": general_notes,
+        "by_prefecture": dict(sorted(by_pref.items())),
+    }
+    dst = Path(output_path) if output_path else DEFAULT_PREF_NOTES_PATH
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    safe_replace(tmp, dst)
+    return out
+
+
+def extract_prefecture_from_report(source_pdf_name: str, entity_prefecture: str = "") -> str:
+    """Resolve filing authority ('総務省' or canonical prefecture name) from filename first."""
+    name = str(source_pdf_name or "")
+    for p in _PREF_NAMES_SORTED:
+        if f"_{p}_" in name or name.startswith(p):
+            return p
+    for p in _PREF_NAMES_SORTED:
+        if p in name:
+            return p
+    ep = str(entity_prefecture or "").strip()
+    if ep in PREF_NAME_TO_CODE or ep == "総務省":
+        return ep
+    return ""
+
+
+def format_prefecture_hint_block(
+    prefecture: str,
+    notes_dict: Optional[Dict[str, Any]],
+) -> str:
+    """Format ONLY the matching prefecture's layout hints (never dumps all 47)."""
+    if not prefecture or not notes_dict:
+        return ""
+    entries = (notes_dict.get("by_prefecture") or {}).get(prefecture) or []
+    if not entries:
+        return ""
+    lines = [f"[自治体様式ヒント: {prefecture}]"]
+    for e in entries:
+        title = str(e.get("title") or "").strip()
+        desc = str(e.get("description") or "").strip()
+        if desc:
+            lines.append(f"- {title}: {desc}")
+    return "\n".join(lines)
+
+
 def build_response_schema() -> Dict[str, Any]:
-    """Strict Gemini JSON schema mirroring Muse 18 numeric columns + metadata."""
+    """Strict Gemini JSON schema mirroring Muse 18 numeric columns + column AG note."""
     props: Dict[str, Any] = {
         "org_name_detected": {"type": "STRING", "description": "画像から読み取れた政治団体名"},
         "form_layout": {
             "type": "STRING",
-            "enum": ["national", "tokyo_org", "other"],
+            "enum": ["national", "tokyo_org", "tottori_org", "other"],
             "description": "様式種別",
+        },
+        "source_error_note": {
+            "type": "STRING",
+            "nullable": True,
+            "description": "原本（公表PDF）自体に記載誤り・空欄（記載漏れ）がある場合のみ、誤り箇所・記載値・内訳合計・採用値を記入（なければ空文字またはnull）",
         },
         "confidence_notes": {
             "type": "STRING",
-            "description": "判読困難箇所・複数頁合計選択・修正注意点の簡潔なメモ",
+            "description": "判読困難箇所・複数頁合計型判別（累計型/合算型）・訂正印反映の簡潔なメモ",
         },
     }
     for key in ALL_18_KEYS:
@@ -164,79 +308,121 @@ def _distinct_pages(conn: sqlite3.Connection, table_name: str, report_uid: int) 
         return []
 
 
+def _is_multi_part_pdf(file_path: str, total_parts: int) -> bool:
+    if int(total_parts or 1) > 1:
+        return True
+    name = Path(file_path).name if file_path else ""
+    return bool(_MULTI_PART_NAME_RE.search(name))
+
+
 def select_summary_pages(
     base_conn: sqlite3.Connection,
     report_uid: int,
     *,
     max_pages: int = 10,
 ) -> Dict[str, Any]:
-    """Select compact summary pages (avg ~3.5 pages) with empirical form_13 fallback.
+    """Select compact summary pages with Muse SOP rules & empirical form_13 fallback.
 
-    Empirical `form_13` position (`base.db`, n=15,082):
-    - `min(form_14) - 1`: 95.8%
-    - `min(form_15) - 1`: 69.5%
-    - after `max(form_07)`: 99.6%
-    - median relative position: 0.50 (p25=0.42, p75=0.57)
+    Upgrades (Drop 134):
+    - Multi-page `form_03..06`: include ALL pages when `<= 3` (handles both 累計型 & 合算型);
+      when `> 3`, include first and last page (`[min, max]`).
+    - Multi-part PDF detection (`total_parts > 1` or split filename): flags `multi_part_pdf=True`
+      when `form_13` is missing so API billing is skipped and routed to Muse.
+    - Fixed fallback chaining: if `before_form14` or `before_form15` yields empty pages
+      (e.g. `min(p15) - 1 <= max_p2`), cleanly chains to `after_last_income` -> `mid_window`.
+    - Gap-free `omitted_forms` proof: only marks `その3〜6` as omitted when `form_02` and a
+      later form are immediately adjacent (or zero intermediate pages exist).
     """
-    pf_row = base_conn.execute(
-        "SELECT file_id, file_path, total_pages FROM pdf_files "
-        "WHERE report_uid = ? ORDER BY part_no ASC, file_id ASC LIMIT 1",
+    pf_rows = base_conn.execute(
+        "SELECT file_id, file_path, total_pages, total_parts FROM pdf_files "
+        "WHERE report_uid = ? ORDER BY part_no ASC, file_id ASC",
         (int(report_uid),),
-    ).fetchone()
-    if pf_row is None:
+    ).fetchall()
+    if not pf_rows:
         return {
             "report_uid": int(report_uid),
             "file_path": "",
             "total_pages": 0,
+            "total_parts": 0,
             "page_nos": [],
             "form13_missing": True,
+            "multi_part_pdf": False,
             "fallback_used": "no_pdf_file",
+            "omitted_forms": [],
             "exceeded_max_pages": False,
         }
 
-    file_path = str(pf_row[1] or "")
-    total_pages = int(pf_row[2] or 0)
+    file_path = str(pf_rows[0][1] or "")
+    total_pages = int(pf_rows[0][2] or 0)
+    total_parts = max(len(pf_rows), int(pf_rows[0][3] or 1))
 
     p2 = _distinct_pages(base_conn, "form_02_summary", report_uid)
     p3 = _distinct_pages(base_conn, "form_03_business_income", report_uid)
     p4 = _distinct_pages(base_conn, "form_04_loans", report_uid)
     p5 = _distinct_pages(base_conn, "form_05_grant_income", report_uid)
     p6 = _distinct_pages(base_conn, "form_06_other_income", report_uid)
+    p7 = _distinct_pages(base_conn, "form_07_donations", report_uid)
     p13 = _distinct_pages(base_conn, "form_13_expense_summary", report_uid)
+    p14 = _distinct_pages(base_conn, "form_14_ordinary_expenses", report_uid)
+    p15 = _distinct_pages(base_conn, "form_15_political_expenses", report_uid)
 
     chosen: set[int] = set()
     chosen.update(p2)
-    # Multi-page forms 3..6 carry the authoritative total on their last page.
+    # Include all pages of form_03..06 when <= 3 (supports both 累計型 and 合算型).
     for plist in (p3, p4, p5, p6):
-        if plist:
+        if not plist:
+            continue
+        if len(plist) <= 3:
+            chosen.update(plist)
+        else:
+            chosen.add(min(plist))
             chosen.add(max(plist))
     chosen.update(p13)
 
-    # Always include page 2 if no form_02 row exists and PDF has at least 2 pages.
     if not p2 and total_pages >= 2:
         chosen.add(2)
 
     max_p2 = max(p2) if p2 else (2 if total_pages >= 2 else 1)
     form13_missing = len(p13) == 0
+    is_multipart = _is_multi_part_pdf(file_path, total_parts)
     fallback_used = ""
 
-    if form13_missing and total_pages >= 2:
+    # Determine gap-free omitted forms among その3..その6.
+    omitted_forms: List[str] = []
+    if p2:
+        form_page_map: List[Tuple[str, List[int]]] = [
+            ("その3", p3),
+            ("その4", p4),
+            ("その5", p5),
+            ("その6", p6),
+        ]
+        # Earliest subsequent form strictly after max_p2
+        later_pages = sorted(p for p in (p3 + p4 + p5 + p6 + p7 + p13 + p14 + p15) if p > max_p2)
+        first_after = later_pages[0] if later_pages else None
+        if first_after is not None and first_after == max_p2 + 1:
+            # Zero gap pages between form_02 and next form: any absent form before first_after is proven omitted.
+            for label, plist in form_page_map:
+                if not plist:
+                    omitted_forms.append(label)
+
+    if form13_missing and total_pages >= 2 and not is_multipart:
         fb_pages: List[int] = []
-        p14 = _distinct_pages(base_conn, "form_14_ordinary_expenses", report_uid)
-        p15 = _distinct_pages(base_conn, "form_15_political_expenses", report_uid)
+        # Priority 1: before form_14 (95.8% hit in base.db n=15,082)
         if p14:
-            fallback_used = "before_form14"
             m14 = min(p14)
-            fb_pages = [p for p in (m14 - 1, m14 - 2) if max_p2 < p <= total_pages]
-            if not fb_pages and 1 <= m14 - 1 <= total_pages:
-                fb_pages = [m14 - 1]
-        elif p15:
-            fallback_used = "before_form15"
+            cand14 = [p for p in (m14 - 1, m14 - 2) if max_p2 < p <= total_pages]
+            if cand14:
+                fb_pages = cand14
+                fallback_used = "before_form14"
+        # Priority 2: before form_15 (69.5% hit in base.db n=15,082)
+        if not fb_pages and p15:
             m15 = min(p15)
-            fb_pages = [p for p in (m15 - 1, m15 - 2) if max_p2 < p <= total_pages]
-            if not fb_pages and 1 <= m15 - 1 <= total_pages:
-                fb_pages = [m15 - 1]
-        else:
+            cand15 = [p for p in (m15 - 1, m15 - 2) if max_p2 < p <= total_pages]
+            if cand15:
+                fb_pages = cand15
+                fallback_used = "before_form15"
+        # Priority 3: immediately after last income detail page
+        if not fb_pages:
             inc_all: List[int] = []
             for t in (
                 "form_03_business_income",
@@ -252,14 +438,18 @@ def select_summary_pages(
             ):
                 inc_all.extend(_distinct_pages(base_conn, t, report_uid))
             if inc_all:
-                fallback_used = "after_last_income"
                 last_inc = max(inc_all)
-                fb_pages = [p for p in (last_inc + 1, last_inc + 2, last_inc + 3) if p <= total_pages]
-            else:
+                cand_inc = [p for p in (last_inc + 1, last_inc + 2, last_inc + 3) if max_p2 < p <= total_pages]
+                if cand_inc:
+                    fb_pages = cand_inc
+                    fallback_used = "after_last_income"
+        # Priority 4: empirical mid-to-late window around 50% of total_pages
+        if not fb_pages:
+            center = max(max_p2 + 1, round(total_pages * 0.50))
+            cand_mid = [p for p in (center - 1, center, center + 1, center + 2) if max_p2 < p <= total_pages][:4]
+            if cand_mid:
+                fb_pages = cand_mid
                 fallback_used = "mid_window"
-                center = max(max_p2 + 1, round(total_pages * 0.50))
-                cand = [center - 1, center, center + 1, center + 2]
-                fb_pages = [p for p in cand if max_p2 < p <= total_pages][:4]
         chosen.update(fb_pages[:4])
 
     valid_pages = sorted(p for p in chosen if 1 <= p <= max(total_pages, p))
@@ -270,9 +460,12 @@ def select_summary_pages(
         "report_uid": int(report_uid),
         "file_path": file_path,
         "total_pages": total_pages,
+        "total_parts": total_parts,
         "page_nos": valid_pages,
         "form13_missing": form13_missing,
-        "fallback_used": fallback_used,
+        "multi_part_pdf": bool(is_multipart and form13_missing),
+        "fallback_used": ("multi_part_pdf" if (is_multipart and form13_missing) else fallback_used),
+        "omitted_forms": omitted_forms,
         "exceeded_max_pages": exceeded,
     }
 
@@ -309,20 +502,26 @@ def build_gemini_request_payload(
     thinking_level: str,
     media_resolution: str,
     temperature: Optional[float] = None,
+    prefecture_hint: str = "",
+    omitted_forms: Sequence[str] = (),
 ) -> Dict[str, Any]:
-    """Build Gemini 3/4 REST `generateContent` payload.
-
-    Omits `temperature` by default per Gemini 3/4 control semantics.
-    """
+    """Build Gemini 3/4 REST `generateContent` payload with optional scoped hints."""
     page_label = ", ".join(f"p.{pno}" for pno, _ in images_b64)
-    parts: List[Dict[str, Any]] = [
-        {
-            "text": (
-                f"以下の政治資金収支報告書ページ画像（{page_label}）から "
-                "18 項目を厳密に読み取り JSON で返してください。"
-            )
-        }
+    header_lines = [
+        f"以下の政治資金収支報告書ページ画像（{page_label}）から 18 項目を厳密に読み取り JSON で返してください。"
     ]
+    if prefecture_hint:
+        header_lines.append("")
+        header_lines.append(prefecture_hint)
+    if omitted_forms:
+        header_lines.append("")
+        header_lines.append(
+            f"[省略確認] DB上の様式配列（その2の直後に次様式が連続）より、"
+            f"「{'・'.join(omitted_forms)}」は該当なし省略（= 0）と確認されています。"
+            "ただし添付画像上に記載があれば必ず画像値を優先してください。"
+        )
+
+    parts: List[Dict[str, Any]] = [{"text": "\n".join(header_lines)}]
     for pno, b64 in images_b64:
         parts.append({"text": f"[ページ p.{pno}]"})
         parts.append({"inlineData": {"mimeType": "image/jpeg", "data": b64}})
@@ -386,8 +585,8 @@ def estimate_run_cost(
     escalation_rate: float = 0.15,
     tokens_per_page_medium: int = 560,
     tokens_per_page_high: int = 1120,
-    system_tokens: int = 1000,
-    output_tokens: int = 320,
+    system_tokens: int = 1500,
+    output_tokens: int = 360,
     thought_tokens_by_level: Optional[Dict[str, int]] = None,
     max_pages: int = 10,
 ) -> Dict[str, Any]:
@@ -405,28 +604,38 @@ def estimate_run_cost(
     total_pages = 0
     exceeded_count = 0
     missing_f13_count = 0
+    multi_part_skipped = 0
+    billable_n = 0
     for t in targets:
         info = select_summary_pages(base_conn, int(t["report_uid"]), max_pages=max_pages)
-        total_pages += min(len(info["page_nos"]), max_pages)
-        if info["exceeded_max_pages"]:
-            exceeded_count += 1
         if info["form13_missing"]:
             missing_f13_count += 1
+        if info["multi_part_pdf"]:
+            multi_part_skipped += 1
+            continue
+        if info["exceeded_max_pages"]:
+            exceeded_count += 1
+            continue
+        billable_n += 1
+        total_pages += len(info["page_nos"])
 
-    n = len(targets)
-    avg_pages = (total_pages / n) if n else 0.0
-    in_tok1 = total_pages * tpp1 + n * system_tokens
-    out_tok1 = n * (output_tokens + t_map.get(tier1_thinking, 500))
+    avg_pages = (total_pages / billable_n) if billable_n else 0.0
+    in_tok1 = total_pages * tpp1 + billable_n * system_tokens
+    out_tok1 = billable_n * (output_tokens + t_map.get(tier1_thinking, 500))
     c1 = compute_usage_cost_usd(
         tier1_model,
-        {"promptTokenCount": in_tok1, "candidatesTokenCount": n * output_tokens, "thoughtsTokenCount": n * t_map.get(tier1_thinking, 500)},
+        {
+            "promptTokenCount": in_tok1,
+            "candidatesTokenCount": billable_n * output_tokens,
+            "thoughtsTokenCount": billable_n * t_map.get(tier1_thinking, 500),
+        },
     )["cost_usd"]
 
     c2 = 0.0
     in_tok2 = 0
     out_tok2 = 0
     if tier2_model:
-        eff_n2 = n * escalation_rate
+        eff_n2 = billable_n * escalation_rate
         eff_p2 = total_pages * escalation_rate
         in_tok2 = int(round(eff_p2 * tpp2 + eff_n2 * system_tokens))
         th2 = int(round(eff_n2 * t_map.get(tier2_thinking, 1000)))
@@ -438,7 +647,9 @@ def estimate_run_cost(
         )["cost_usd"]
 
     return {
-        "target_count": n,
+        "target_count": len(targets),
+        "billable_target_count": billable_n,
+        "multi_part_skipped_count": multi_part_skipped,
         "total_pages": total_pages,
         "avg_pages": round(avg_pages, 2),
         "form13_missing_count": missing_f13_count,
@@ -528,11 +739,9 @@ def evaluate_safety_guards(
         }
 
     guard_errors: List[str] = []
-    # 1) All-zero guard: 0/0 trivially satisfies all 6 identities.
     if parsed_nums["income_total"] == 0 and parsed_nums["expenditure_total"] == 0:
         guard_errors.append("all_zero_guard:income_total==0_and_expenditure_total==0")
 
-    # 2) Order-of-magnitude guard vs existing public.db summary values.
     if db_context:
         checks = (
             ("income_current_year", int(db_context.get("income_current_year") or 0)),
@@ -618,6 +827,8 @@ def verify_single_report(
     tier1_cfg: Dict[str, Any],
     tier2_cfg: Optional[Dict[str, Any]] = None,
     temperature: Optional[float] = None,
+    prefecture_hint: str = "",
+    omitted_forms: Sequence[str] = (),
     client: Optional[httpx.Client] = None,
     call_fn: Callable[..., Dict[str, Any]] = call_gemini_generate_content,
 ) -> Dict[str, Any]:
@@ -648,6 +859,8 @@ def verify_single_report(
             thinking_level=thinking,
             media_resolution=resolution,
             temperature=temperature,
+            prefecture_hint=prefecture_hint,
+            omitted_forms=omitted_forms,
         )
         resp = call_fn(api_key, model, payload, client=client)
         usage_cost = compute_usage_cost_usd(model, resp.get("usageMetadata"))
@@ -673,7 +886,8 @@ def verify_single_report(
             "guard_errors": verdict["guard_errors"],
             "latency_sec": resp.get("_latency_sec", 0.0),
             "form_layout": (parsed_obj or {}).get("form_layout", ""),
-            "confidence_notes": (parsed_obj or {}).get("confidence_notes", ""),
+            "source_error_note": str((parsed_obj or {}).get("source_error_note") or ""),
+            "confidence_notes": str((parsed_obj or {}).get("confidence_notes") or ""),
             **usage_cost,
         })
         final_verdict = verdict
@@ -696,9 +910,10 @@ def verify_single_report(
         "parsed_nums": final_verdict["parsed_nums"],
         "identity_errors": final_verdict["identity_errors"],
         "guard_errors": final_verdict["guard_errors"],
-        "form_layout": (final_obj or {}).get("form_layout", ""),
-        "org_name_detected": (final_obj or {}).get("org_name_detected", ""),
-        "confidence_notes": (final_obj or {}).get("confidence_notes", ""),
+        "form_layout": str((final_obj or {}).get("form_layout") or ""),
+        "org_name_detected": str((final_obj or {}).get("org_name_detected") or ""),
+        "source_error_note": str((final_obj or {}).get("source_error_note") or ""),
+        "confidence_notes": str((final_obj or {}).get("confidence_notes") or ""),
         "total_cost_usd": round(total_cost, 6),
         "attempts": attempts,
         "verified_at": utc_now_iso(),
@@ -731,7 +946,11 @@ def apply_passed_to_verified_json(
         }
         for key in ALL_18_KEYS:
             entry[key] = int(nums[key])
-        entry["note"] = f"Gemini API ({rec.get('final_model')}) 読取確定・1円完全一致 ({today_str})"
+        note = f"Gemini API ({rec.get('final_model')}) 読取確定・1円完全一致 ({today_str})"
+        src_err = str(rec.get("source_error_note") or "").strip()
+        if src_err:
+            note = f"{note} / 原本注記: {src_err}"
+        entry["note"] = note
         verified_data[pdf_name] = entry
         applied += 1
 
@@ -793,7 +1012,6 @@ def stratified_select_pilot_targets(
             "truth": truth,
         }
 
-    # Stratified buckets: Tokyo, national (総務省), multi-page 5/6, missing form_13, other prefectures.
     all_items = sorted(by_uid.values(), key=lambda x: x["report_uid"])
     buckets: List[List[Dict[str, Any]]] = [
         [x for x in all_items if "東京都" in x["source_pdf_name"] or x["prefecture"] == "東京都"],

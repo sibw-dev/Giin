@@ -30,6 +30,7 @@ import httpx  # noqa: E402
 
 from pipeline.gemini_summary_verifier import (  # noqa: E402
     ALL_18_KEYS,
+    DEFAULT_PREF_NOTES_PATH,
     DEFAULT_TIER1_MODEL,
     DEFAULT_TIER1_RESOLUTION,
     DEFAULT_TIER1_THINKING,
@@ -40,10 +41,14 @@ from pipeline.gemini_summary_verifier import (  # noqa: E402
     apply_passed_to_verified_json,
     compare_record_against_truth,
     estimate_run_cost,
+    extract_prefecture_from_report,
+    format_prefecture_hint_block,
+    load_prefecture_format_notes,
     render_pages_jpeg_b64,
     select_summary_pages,
     stratified_select_pilot_targets,
     summarize_pilot_results,
+    sync_prefecture_format_notes_from_sheet,
     verify_single_report,
 )
 from pipeline.io_utils import configure_utf8_stdio  # noqa: E402
@@ -82,6 +87,7 @@ CSV_COLUMNS = (
     ("total_cost_usd", "実費USD"),
     ("identity_errors", "恒等式エラー"),
     ("guard_errors", "ガードエラー"),
+    ("source_error_note", "原本の誤りに関する注記"),
     ("confidence_notes", "判読メモ"),
     ("verified_at", "検証時刻UTC"),
 )
@@ -113,6 +119,7 @@ def _write_two_row_csv(path: Path, records: Sequence[Dict[str, Any]]) -> None:
                 f"{float(r.get('total_cost_usd') or 0.0):.6f}",
                 "; ".join(r.get("identity_errors") or []),
                 "; ".join(r.get("guard_errors") or []),
+                r.get("source_error_note", ""),
                 r.get("confidence_notes", ""),
                 r.get("verified_at", ""),
             ])
@@ -165,7 +172,7 @@ def _select_targets(
 
     sql = f"""
         SELECT r.report_uid, r.org_unique_entity_id, r.source_pdf_name, r.pdf_url,
-               e.canonical_name,
+               e.canonical_name, e.prefecture,
                COALESCE(r.income_current_year, 0) AS inc_cy,
                (
                    COALESCE(r.dues_amount,0)+COALESCE(r.donation_individual,0)+COALESCE(r.donation_corp,0)
@@ -187,8 +194,8 @@ def _select_targets(
         uid = int(row[0])
         if uid in verified_uids and not explicit_uids:
             continue
-        inc_diff = abs(int(row[5] or 0) - int(row[6] or 0))
-        exp_diff = abs(int(row[7] or 0) - int(row[8] or 0))
+        inc_diff = abs(int(row[6] or 0) - int(row[7] or 0))
+        exp_diff = abs(int(row[8] or 0) - int(row[9] or 0))
         total_diff = inc_diff + exp_diff
         if not explicit_uids:
             if total_diff < int(args.min_diff):
@@ -203,10 +210,11 @@ def _select_targets(
                 "source_pdf_name": str(row[2] or ""),
                 "pdf_url": str(row[3] or ""),
                 "canonical_name": str(row[4] or ""),
+                "prefecture": str(row[5] or ""),
                 "total_diff": total_diff,
                 "db_context": {
-                    "income_current_year": int(row[5] or 0),
-                    "total_expense": int(row[7] or 0),
+                    "income_current_year": int(row[6] or 0),
+                    "total_expense": int(row[8] or 0),
                 },
             },
         ))
@@ -282,6 +290,7 @@ def _execute_batch(
     dpi: int,
     max_pages: int,
     temperature: Optional[float],
+    pref_notes: Optional[Dict[str, Any]] = None,
 ) -> Tuple[List[Dict[str, Any]], float, bool]:
     """Run batch with Resumable JSONL cache and hard USD budget stop."""
     resume_jsonl.parent.mkdir(parents=True, exist_ok=True)
@@ -322,6 +331,24 @@ def _execute_batch(
                 "total_cost_usd": 0.0,
                 "attempts": [],
             }
+        if pinfo["multi_part_pdf"]:
+            return {
+                "report_uid": uid,
+                "org_unique_entity_id": t.get("org_unique_entity_id", ""),
+                "source_pdf_name": t.get("source_pdf_name", ""),
+                "canonical_name": t.get("canonical_name", ""),
+                "page_nos": pinfo["page_nos"],
+                "final_status": "guard_reject",
+                "final_tier": "",
+                "final_model": "",
+                "parsed_nums": None,
+                "identity_errors": [],
+                "guard_errors": ["multi_part_pdf_missing_form13"],
+                "source_error_note": "",
+                "confidence_notes": "分冊PDF・その13欠損のためAPI送信スキップ（Muse後半参照要）",
+                "total_cost_usd": 0.0,
+                "attempts": [],
+            }
         if pinfo["exceeded_max_pages"]:
             return {
                 "report_uid": uid,
@@ -335,9 +362,12 @@ def _execute_batch(
                 "parsed_nums": None,
                 "identity_errors": [],
                 "guard_errors": [f"exceeded_max_pages:{len(pinfo['page_nos'])}>{max_pages}"],
+                "source_error_note": "",
                 "total_cost_usd": 0.0,
                 "attempts": [],
             }
+        pref = extract_prefecture_from_report(t.get("source_pdf_name", ""), t.get("prefecture", ""))
+        pref_hint = format_prefecture_hint_block(pref, pref_notes)
         imgs = render_pages_jpeg_b64(pinfo["file_path"], pinfo["page_nos"], dpi=dpi)
         with httpx.Client(timeout=120.0) as client:
             return verify_single_report(
@@ -347,6 +377,8 @@ def _execute_batch(
                 tier1_cfg=tier1_cfg,
                 tier2_cfg=tier2_cfg,
                 temperature=temperature,
+                prefecture_hint=pref_hint,
+                omitted_forms=pinfo.get("omitted_forms") or (),
                 client=client,
             )
 
@@ -412,8 +444,25 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--spreadsheet-id", default=DEFAULT_SPREADSHEET_ID)
     parser.add_argument("--sheet", default=DEFAULT_SHEET_NAME)
     parser.add_argument("--service-account-json", default=None)
+    parser.add_argument("--pref-notes-path", default=str(DEFAULT_PREF_NOTES_PATH))
+    parser.add_argument("--sync-pref-notes", action="store_true", help="Refresh prefecture_format_notes.json from Muse Description tab")
     args = parser.parse_args(argv)
 
+    if args.sync_pref_notes:
+        synced = sync_prefecture_format_notes_from_sheet(
+            spreadsheet_id=args.spreadsheet_id,
+            output_path=Path(args.pref_notes_path),
+            service_account_json=args.service_account_json,
+        )
+        print(json.dumps({
+            "mode": "sync_pref_notes",
+            "output_path": str(args.pref_notes_path),
+            "total_entries": synced["total_entries"],
+            "prefecture_count": synced["prefecture_count"],
+        }, ensure_ascii=False, indent=2))
+        return 0
+
+    pref_notes = load_prefecture_format_notes(Path(args.pref_notes_path))
     run_dir = get_private_data_dir() / "gemini_verify"
     tag = datetime.now(JST).strftime("%Y%m%d_%H%M%S")
     pconn = sqlite3.connect(f"file:{args.public_db}?mode=ro", uri=True, timeout=30.0)
@@ -472,6 +521,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     dpi=args.dpi,
                     max_pages=args.max_pages,
                     temperature=args.temperature,
+                    pref_notes=pref_notes,
                 )
                 combined_spent += spent
                 _write_two_row_csv(jsonl_p.with_suffix(".csv"), recs)
@@ -537,6 +587,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             dpi=args.dpi,
             max_pages=args.max_pages,
             temperature=args.temperature,
+            pref_notes=pref_notes,
         )
         csv_p = jsonl_p.with_suffix(".csv")
         _write_two_row_csv(csv_p, recs)

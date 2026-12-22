@@ -19,6 +19,9 @@ from pipeline.gemini_summary_verifier import (
     compute_usage_cost_usd,
     estimate_run_cost,
     evaluate_safety_guards,
+    extract_prefecture_from_report,
+    format_prefecture_hint_block,
+    load_prefecture_format_notes,
     select_summary_pages,
     summarize_pilot_results,
     verify_single_report,
@@ -82,7 +85,7 @@ class TestGeminiSummaryVerifier(unittest.TestCase):
         init_base_db_schema(conn)
         now = "2026-12-22T00:00:00Z"
 
-        # Case 1: standard with multi-page form_05 (p.3, p.4 -> pick last p.4 only) and form_13 (p.6)
+        # Case 1: standard with multi-page form_05 (p.3, p.4 -> <=3 includes ALL pages) and form_13 (p.6)
         _seed_pdf(conn, 1, total_pages=10)
         conn.execute(
             "INSERT INTO form_02_summary (report_uid, file_id, job_id, page_no, row_index, extracted_at, layout_variant) VALUES (1,1,1,2,0,?,'prefecture')",
@@ -98,8 +101,26 @@ class TestGeminiSummaryVerifier(unittest.TestCase):
             (now,),
         )
         info1 = select_summary_pages(conn, 1)
-        self.assertEqual(info1["page_nos"], [2, 4, 6])
+        self.assertEqual(info1["page_nos"], [2, 3, 4, 6])
         self.assertFalse(info1["form13_missing"])
+        self.assertEqual(info1["omitted_forms"], ["その3", "その4", "その6"])
+
+        # Case 1b: >3 pages form_05 -> include [min, max]
+        _seed_pdf(conn, 10, total_pages=15)
+        conn.execute(
+            "INSERT INTO form_02_summary (report_uid, file_id, job_id, page_no, row_index, extracted_at, layout_variant) VALUES (10,10,10,2,0,?,'prefecture')",
+            (now,),
+        )
+        for pno in (3, 4, 5, 6):
+            conn.execute(
+                "INSERT INTO form_05_grant_income (report_uid, file_id, job_id, page_no, row_index, extracted_at, row_kind) VALUES (10,10,?, ?,0,?,'detail')",
+                (100 + pno, pno, now),
+            )
+        conn.execute(
+            "INSERT INTO form_13_expense_summary (report_uid, file_id, job_id, page_no, row_index, extracted_at) VALUES (10,10,120,8,0,?)",
+            (now,),
+        )
+        self.assertEqual(select_summary_pages(conn, 10)["page_nos"], [2, 3, 6, 8])
 
         # Case 2: missing form_13 with form_14 starting at p.7 -> fallback before_form14 [5, 6]
         _seed_pdf(conn, 2, total_pages=12)
@@ -157,7 +178,101 @@ class TestGeminiSummaryVerifier(unittest.TestCase):
         # Case 6: max_pages guard
         info6 = select_summary_pages(conn, 5, max_pages=3)
         self.assertTrue(info6["exceeded_max_pages"])
+
+        # Case 7: before_form15 yields empty (form_15 misclassified at p.2) -> chains to mid_window!
+        _seed_pdf(conn, 7, total_pages=16)
+        conn.execute(
+            "INSERT INTO form_02_summary (report_uid, file_id, job_id, page_no, row_index, extracted_at, layout_variant) VALUES (7,7,7,2,0,?,'national')",
+            (now,),
+        )
+        conn.execute(
+            "INSERT INTO form_15_political_expenses (report_uid, file_id, job_id, page_no, row_index, extracted_at, row_kind) VALUES (7,7,71,2,0,?,'detail')",
+            (now,),
+        )
+        info7 = select_summary_pages(conn, 7)
+        self.assertEqual(info7["fallback_used"], "mid_window")
+        self.assertGreater(len(info7["page_nos"]), 1)
+
+        # Case 8: multi-part PDF with missing form_13 -> multi_part_pdf=True (skips API billing)
+        conn.execute(
+            "INSERT INTO base_reports (report_uid, fiscal_year, pref_code, jurisdiction_type, report_group_key, filing_type, revision_no, is_active, created_at, updated_at) "
+            "VALUES (8, 'R7', '00', 'national', 'G|00|8', 'regular', 0, 1, ?, ?)",
+            (now, now),
+        )
+        conn.execute(
+            "INSERT INTO pdf_files (file_id, report_uid, part_no, total_parts, file_path, file_hash, total_pages, registered_at) "
+            "VALUES (8, 8, 1, 4, '2025_総務省_テスト（１／４）.pdf', 'hash_8', 50, ?)",
+            (now,),
+        )
+        conn.execute(
+            "INSERT INTO form_02_summary (report_uid, file_id, job_id, page_no, row_index, extracted_at, layout_variant) VALUES (8,8,8,2,0,?,'national')",
+            (now,),
+        )
+        info8 = select_summary_pages(conn, 8)
+        self.assertTrue(info8["multi_part_pdf"])
+        self.assertEqual(info8["fallback_used"], "multi_part_pdf")
+
+        # Case 9: gap-free omitted_forms proof when form_02 (p.2) -> form_07 (p.3)
+        _seed_pdf(conn, 9, total_pages=6)
+        conn.execute(
+            "INSERT INTO form_02_summary (report_uid, file_id, job_id, page_no, row_index, extracted_at, layout_variant) VALUES (9,9,9,2,0,?,'prefecture')",
+            (now,),
+        )
+        conn.execute(
+            "INSERT INTO form_07_donations (report_uid, file_id, job_id, page_no, row_index, extracted_at, row_kind, donor_category) VALUES (9,9,91,3,0,?,'detail','individual')",
+            (now,),
+        )
+        self.assertEqual(select_summary_pages(conn, 9)["omitted_forms"], ["その3", "その4", "その5", "その6"])
         conn.close()
+
+    def test_prefecture_format_notes_dictionary_and_scoped_hint(self) -> None:
+        notes = load_prefecture_format_notes()
+        by_pref = notes.get("by_prefecture") or {}
+        for req in ("東京都", "神奈川県", "千葉県", "大阪府", "福岡県", "総務省"):
+            self.assertIn(req, by_pref)
+            self.assertGreaterEqual(len(by_pref[req]), 1)
+
+        self.assertEqual(extract_prefecture_from_report("2025_東京都_テスト.pdf"), "東京都")
+        self.assertEqual(extract_prefecture_from_report("2025_総務省_テスト.pdf"), "総務省")
+
+        hint = format_prefecture_hint_block("東京都", notes)
+        self.assertIn("[自治体様式ヒント: 東京都]", hint)
+        self.assertNotIn("神奈川県様式", hint)
+        self.assertNotIn("千葉県様式", hint)
+
+        payload = build_gemini_request_payload(
+            [(2, "AAAA")],
+            thinking_level="minimal",
+            media_resolution="MEDIA_RESOLUTION_MEDIUM",
+            prefecture_hint=hint,
+            omitted_forms=["その3", "その4"],
+        )
+        user_txt = payload["contents"][0]["parts"][0]["text"]
+        self.assertIn("[自治体様式ヒント: 東京都]", user_txt)
+        self.assertIn("[省略確認]", user_txt)
+        self.assertIn("その3・その4", user_txt)
+        self.assertIn("source_error_note", payload["generationConfig"]["responseSchema"]["properties"])
+
+    def test_source_error_note_propagates_to_verified_json(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            vpath = Path(td) / "R7_verified.json"
+            applied = apply_passed_to_verified_json(
+                [
+                    {
+                        "report_uid": 77,
+                        "source_pdf_name": "err.pdf",
+                        "canonical_name": "誤記会",
+                        "final_status": "pass",
+                        "final_model": "gemini-helium",
+                        "source_error_note": "その13小計誤記のため内訳合計を採用",
+                        "parsed_nums": _valid_18(),
+                    }
+                ],
+                vpath,
+            )
+            self.assertEqual(applied, 1)
+            data = json.loads(vpath.read_text(encoding="utf-8"))
+            self.assertIn("原本注記: その13小計誤記のため内訳合計を採用", data["err.pdf"]["note"])
 
     def test_build_payload_omits_temperature_and_sets_thinking_and_resolution(self) -> None:
         payload = build_gemini_request_payload(
@@ -289,9 +404,10 @@ class TestGeminiSummaryVerifier(unittest.TestCase):
         self.assertEqual(calls[1][0], "gemini-helium")
         self.assertEqual(calls[1][1]["generationConfig"]["mediaResolution"], "MEDIA_RESOLUTION_HIGH")
         serialized_t2 = json.dumps(calls[1][1], ensure_ascii=False)
+        user_t2 = json.dumps(calls[1][1]["contents"], ensure_ascii=False)
         self.assertNotIn("249,001", serialized_t2)
         self.assertNotIn("249001", serialized_t2)
-        self.assertNotIn("不一致", serialized_t2)
+        self.assertNotIn("不一致", user_t2)
 
     def test_pilot_detects_uv_and_klm_swaps(self) -> None:
         truth = _valid_18()
