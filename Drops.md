@@ -9,7 +9,7 @@
 > [!NOTE]
 > **現在の開発優先度・進行方針（2026-12-22 改定：優先度 H / M / L 体系へ統合）**:
 > - **優先度 H（最優先・進行中）**:
->   - `Track [DP-Balance-Adjustment-Elimination]`（属性優先順のデータ整備・3 軸統合）：① 未データ化団体の段階データ化（`CR-DP-04` / **夜間 Phase E-1 完了・Drop 129**: `資金管理団体` `9,334` 団体 / `9,352` PDF / `61,156` ページのローカル OCR 全件データ化完了、`政党`・`政治資金団体`・`政党の支部`・`国会議員関係政治団体`・`資金管理団体` の**全 5 区分・属性で `undigitized = 0`（`100.0%` 処理完了）** → 以降、残余 `その他の政治団体` `29,263` 団体へ拡大）、② 「データ調整中」解消（`CR-BA-02/03/05`：Drop 129 新規流入により `資金管理=1 × 国会議員関係=1` `48 / 998` 団体・`C2 >= 1,000万円` `276` 件、既既存 `C2` `153` 件は Muse 追記済）、③ 団体間資金移動アンマッチ解消（`CR-IU-01〜03`：`core_inter_org_reconciliation` による片側欠落・金額不一致の原因別是正）。
+>   - `Track [DP-Balance-Adjustment-Elimination]`（属性優先順のデータ整備・3 軸統合）：① 未データ化団体の段階データ化（`CR-DP-04` / **夜間 Phase E-1 完了・Drop 129**: `資金管理団体` `9,334` 団体全件データ化完了、`政党`・`政治資金団体`・`政党の支部`・`国会議員関係政治団体`・`資金管理団体` の**全 5 区分・属性で `undigitized = 0`（`100.0%` 処理完了）** → 以降、残余 `その他の政治団体` `29,263` 団体へ拡大）、② 「データ調整中」解消（`CR-BA-02/03/05`：**Drop 130** で既追記 `C2` `153` 件反映完了、`0円完全一致 12,650 / 21,262 (59.5%)`・`C2 >=1,000万円 276 → 134`。新規 Plan E-1 分 `P1` `49` 件・`C2` `135` 件を Muse 追記済・目視待ち、**本番 `--no-db` 反映済**）、③ 団体間資金移動アンマッチ解消（`CR-IU-01〜03`：`core_inter_org_reconciliation` による片側欠落・金額不一致の原因別是正）。
 >   - `Track [DP-FM-Party-Consolidated-Finance]`（次期主要機能）：政党本部↔支部・支部↔支部間の内部資金移動相殺（連結収支化）と政党全体収支可視化（`CR-PC-01〜02`）。
 > - **優先度 M（機能拡充・公開品質・運用保守）**: `Track [DP-FM-MECE-Org-Category]`（`CR-OC-03`：4区分・2属性 検索・フィルタ UI 連携＆本番反映）、`Track [Compliance-OSS-And-Privacy]`（残 `CR-CP-04〜06`）、`Track [DP-Source-URL-And-Correction-Sync]`（リンク切れ検知・差し替え再同期）、`Track [Support-Funding-Links]`（支援リンク追加）を順次推進。
 > - **優先度 L（保留・低優先）**: `Track [Repo-Monorepo-Consolidation]`（残 `CR-RS-03` 公開 DB 外部配布基盤）、`Track [Search-Filter-UX]` / `Track [Analytics-Expansion]`（`[GI]` Giin は保守運用・データ更新時のみ同期）。
@@ -225,10 +225,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 129）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 130）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 130** | 2026-12-22 | **`[DP]`/`[FM]`/`[GI]` Muse `C2` 全 `153` 件反映（`0円完全一致 +153`・`C2 276→134`）・Plan E-1 新規 `P1` `49` 件 & `C2` `135` 件 Muse 追記・本番 `--no-db` 反映（`fundmesh.sibw.dev` / `giin.sibw.dev`）** |
 | **Drop 129** | 2026-12-22 | **`[DP]`/`[FM]` Plan E-1 完了：`--fund-only` 追加 & 未データ化 `資金管理団体` `9,334` 団体（`9,352` PDF / `61,156` ページ）ローカル OCR 全件データ化（`undigitized=0` / コスト \$0・報告書 `+6,789` / `0円完全一致 +3,725`）** |
 | **Drop 128** | 2026-12-21 | **`[DP]`/`[FM]` 片側 0 円政治団体 `1,189` 件の Dual-Pass 再 OCR＋Pattern B2 修復（片側 0 円 **`-106` 団体**・`0円完全一致 +69`・乖離削減 **`¥3.37 億`**）** |
 | **Drop 127** | 2026-12-21 | **`[FM]` ローカル更新パイプライン高速化（`sync_local_fast.py` 自動差分 & `dist/data` 同期、二重 `json.dumps` 排除・並列集計・差分書込・`seed_d1.py` 直接初期化・TS 増分ビルド）** |
@@ -361,6 +362,19 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 130】`[DP]`/`[FM]`/`[GI]` Muse `C2` `153` 件反映・Plan E-1 新規 `P1`/`C2` Muse 追記 & 本番 `--no-db` 反映（2026-12-22）
+- **主な変更対象**: `seijishikin_overrides/R7_verified.json`, `seijishikin_summary.js`, `data/giin/member_name_db.json`, `fundmesh/src/data/meta_summary.json`, `Drops.md`（**外部有料 API 不使用・コスト \$0、本番 D1 操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **Step 1（Plan E-1 新規 Priority 1 追記）**: `sync_muse_sheet_overrides.py --append-top 60 --fund-management-only --diet-related-only --min-diff 1 --sort-by diff --note-prefix "[PlanE1-P1]" --execute` により **`49` 件**を Muse シート **`858〜906` 行**へ追記（`max_diff=¥27,989,136` / `min_diff=¥1`）。
+  2. **Step 2（既追記 `C2` `153` 件反映 & 新規 Plan E-1 `C2` 追記）**:
+     - `backup_private_dbs.py`（`20261222_085508`, `1,058,750,464` bytes）取得後、`--sync-overrides --execute` により **`applied_count=153` / `identity_failed=0` / `already_synced=699` / `incomplete_skipped=49` / `unresolved_rows=3`** を反映（`overrides_applied=1,150`）。
+     - Stage 4（`137.93s`）＋ FundMesh ローカル更新（`seed_d1.py --fast-local`: `9.9s`, `808.02 MiB`）: **`0円完全一致: 12,497 → 12,650 / 21,262`（`+153`, `59.5%`）**、**`C2 (>=1,000万円): 276 → 134`**、`fund=0×diet=1: 644 → 586 (-58)`、`fund=0×diet=0: 6,917 → 6,832 (-85)`、`fund=1×diet=0: 1,078 → 1,074 (-4)`。
+     - 新規 Plan E-1 `C2 (>=1,000万円)` **`135` 件**を Muse シート **`907〜1,041` 行**へ追記（`[PlanE1-C2]`, `max_diff=¥675,001,000` / `min_diff=¥10,000,000`）。
+  3. **Step 3（本番 `--no-db` 反映 & ライブ疎通確認）**:
+     - `fundmesh.sibw.dev`: `deploy_prod.py --no-db` Exit `0`（Version ID: `46a5ff39-a3f9-4ee6-a36c-0bfd66f99429`、匿名化静的 JSON `172` / `137.91 MB`・`individuals_verified=132,407`・`SQLバッチ=0`）。`GET /data/data_quality_R7.json` HTTP `200`（`org_total=20,714`, `org_adjusting=8,540 (41.2%)`, `report_total=21,262`, `report_exact_match=12,650 (59.5%)`, `資金管理団体 undigitized=0 / 6,638 (100.0%)`, `国会議員関係政治団体 undigitized=0 / 2,969 (100.0%)`）。
+     - `giin.sibw.dev`: `build_pages_dist.py`（`8` / `2.78 MiB`）→ `wrangler pages deploy dist --project-name giin-sibw --branch main` Exit `0`（[`985c9e1f.giin-sibw.pages.dev`](https://985c9e1f.giin-sibw.pages.dev)）。`seijishikin_summary.js` = **`2,303,156` bytes**（ローカル完全一致）。
+     - テスト: FundMesh Vitest **`49/49` PASS**（`1.32s`）。
 
 ### 【Drop 129】`[DP]`/`[FM]` Plan E-1：`--fund-only` 追加 & 未データ化 `資金管理団体` 全件ローカル OCR データ化（2026-12-22）
 - **主な変更対象**: `scripts/digitize_catalog_targets.py`, `testing/dp/test_digitize_catalog_targets.py`, `Drops.md`（外部有料 API 不使用・コスト \$0、ローカル反映まで）
