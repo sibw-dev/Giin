@@ -372,7 +372,12 @@ def sync_batch_db_to_base_db(
                     INSERT INTO page_jobs(file_id, page_no, form_no, layout_variant, status, retry_count, needs_review, error_message, updated_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(file_id, page_no) DO UPDATE SET
-                        form_no=excluded.form_no,
+                        form_no=CASE
+                            WHEN excluded.form_no IS NOT NULL AND excluded.form_no > 0
+                                 AND NOT (page_jobs.page_no = 1 AND page_jobs.form_no = 1 AND excluded.form_no = 15)
+                            THEN excluded.form_no
+                            ELSE COALESCE(NULLIF(page_jobs.form_no, 0), excluded.form_no)
+                        END,
                         layout_variant=excluded.layout_variant,
                         status=excluded.status,
                         retry_count=excluded.retry_count,

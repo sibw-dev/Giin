@@ -96,6 +96,7 @@ ALL_18_KEYS: Tuple[str, ...] = tuple(k for _, k in NUMERIC_COL_KEYS)
 _MULTI_PART_NAME_RE = re.compile(
     r"(?:\(その\s*\d+\)|（その\s*\d+）|\(\s*\d+\s*_\s*\d+\s*\)|（\s*[PpＰ]\s*\d+\s*[〜~\-ー]|\(\s*[PpＰ]\s*\d+\s*[〜~\-ー]|[（\(]\s*[0-9０-９]+\s*[／/]\s*[0-9０-９]+\s*[）\)])"
 )
+_INCOME_ONLY_PART_RE = re.compile(r"収入\s*[（\(]\s*[0-9０-９]+")
 
 _PREF_NAMES_SORTED: Tuple[str, ...] = tuple(
     sorted(list(PREF_NAME_TO_CODE.keys()) + ["総務省"], key=len, reverse=True)
@@ -315,23 +316,46 @@ def _is_multi_part_pdf(file_path: str, total_parts: int) -> bool:
     return bool(_MULTI_PART_NAME_RE.search(name))
 
 
+def _is_income_only_part_name(file_path: str) -> bool:
+    name = Path(file_path).name if file_path else ""
+    return bool(_INCOME_ONLY_PART_RE.search(name) and "支出" not in name)
+
+
+def _page_jobs_by_form(conn: sqlite3.Connection, file_id: int) -> Tuple[Dict[int, List[int]], List[int]]:
+    """Read `(form_no -> sorted page_nos, unclassified_page_nos)` from `page_jobs`."""
+    by_form: Dict[int, List[int]] = {}
+    unclassified: List[int] = []
+    try:
+        rows = conn.execute(
+            "SELECT page_no, form_no FROM page_jobs WHERE file_id = ? ORDER BY page_no ASC",
+            (int(file_id),),
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return by_form, unclassified
+    for pno, fno in rows:
+        pno_i = int(pno)
+        if fno is None or int(fno) == 0:
+            unclassified.append(pno_i)
+        else:
+            by_form.setdefault(int(fno), []).append(pno_i)
+    return by_form, unclassified
+
+
 def select_summary_pages(
     base_conn: sqlite3.Connection,
     report_uid: int,
     *,
     max_pages: int = 10,
 ) -> Dict[str, Any]:
-    """Select compact summary pages with Muse SOP rules & empirical form_13 fallback.
+    """Select compact summary pages using `page_jobs.form_no` + `form_*` tables.
 
-    Upgrades (Drop 134):
-    - Multi-page `form_03..06`: include ALL pages when `<= 3` (handles both 累計型 & 合算型);
-      when `> 3`, include first and last page (`[min, max]`).
-    - Multi-part PDF detection (`total_parts > 1` or split filename): flags `multi_part_pdf=True`
-      when `form_13` is missing so API billing is skipped and routed to Muse.
-    - Fixed fallback chaining: if `before_form14` or `before_form15` yields empty pages
-      (e.g. `min(p15) - 1 <= max_p2`), cleanly chains to `after_last_income` -> `mid_window`.
-    - Gap-free `omitted_forms` proof: only marks `その3〜6` as omitted when `form_02` and a
-      later form are immediately adjacent (or zero intermediate pages exist).
+    Upgrades (Drop 135 / Phase 1):
+    - Uses `page_jobs.form_no` merged with `form_*` row tables so zero-row `form_03..06`
+      or `form_13` pages (e.g. `UID=9408`) are NEVER skipped.
+    - Tracks `unclassified_pages` (`form_no IS NULL OR 0`) for gap-free omission proof
+      and future Phase 2 `gemini-decision-2` classification.
+    - Detects income-only split parts (`total_parts > 1` with `収入(` and no `支出` in name,
+      e.g. `UID=9404` `（１／４）〔表紙、収支の総括表、収入(1)〕`) as `multi_part_pdf=True`.
     """
     pf_rows = base_conn.execute(
         "SELECT file_id, file_path, total_pages, total_parts FROM pdf_files "
@@ -345,6 +369,7 @@ def select_summary_pages(
             "total_pages": 0,
             "total_parts": 0,
             "page_nos": [],
+            "unclassified_pages": [],
             "form13_missing": True,
             "multi_part_pdf": False,
             "fallback_used": "no_pdf_file",
@@ -352,19 +377,26 @@ def select_summary_pages(
             "exceeded_max_pages": False,
         }
 
+    primary_file_id = int(pf_rows[0][0])
     file_path = str(pf_rows[0][1] or "")
     total_pages = int(pf_rows[0][2] or 0)
     total_parts = max(len(pf_rows), int(pf_rows[0][3] or 1))
 
-    p2 = _distinct_pages(base_conn, "form_02_summary", report_uid)
-    p3 = _distinct_pages(base_conn, "form_03_business_income", report_uid)
-    p4 = _distinct_pages(base_conn, "form_04_loans", report_uid)
-    p5 = _distinct_pages(base_conn, "form_05_grant_income", report_uid)
-    p6 = _distinct_pages(base_conn, "form_06_other_income", report_uid)
-    p7 = _distinct_pages(base_conn, "form_07_donations", report_uid)
-    p13 = _distinct_pages(base_conn, "form_13_expense_summary", report_uid)
-    p14 = _distinct_pages(base_conn, "form_14_ordinary_expenses", report_uid)
-    p15 = _distinct_pages(base_conn, "form_15_political_expenses", report_uid)
+    pj_by_form, unclassified_pages = _page_jobs_by_form(base_conn, primary_file_id)
+
+    def _merged(fno: int, table_name: str) -> List[int]:
+        tbl_pages = _distinct_pages(base_conn, table_name, report_uid)
+        return sorted(set(pj_by_form.get(fno, ())) | set(tbl_pages))
+
+    p2 = _merged(2, "form_02_summary")
+    p3 = _merged(3, "form_03_business_income")
+    p4 = _merged(4, "form_04_loans")
+    p5 = _merged(5, "form_05_grant_income")
+    p6 = _merged(6, "form_06_other_income")
+    p7 = _merged(7, "form_07_donations")
+    p13 = _merged(13, "form_13_expense_summary")
+    p14 = _merged(14, "form_14_ordinary_expenses")
+    p15 = _merged(15, "form_15_political_expenses")
 
     chosen: set[int] = set()
     chosen.update(p2)
@@ -385,9 +417,12 @@ def select_summary_pages(
     max_p2 = max(p2) if p2 else (2 if total_pages >= 2 else 1)
     form13_missing = len(p13) == 0
     is_multipart = _is_multi_part_pdf(file_path, total_parts)
+    multipart_incomplete = bool(
+        is_multipart and (form13_missing or _is_income_only_part_name(file_path))
+    )
     fallback_used = ""
 
-    # Determine gap-free omitted forms among その3..その6.
+    # Determine omitted forms among その3..その6 using full page_jobs map.
     omitted_forms: List[str] = []
     if p2:
         form_page_map: List[Tuple[str, List[int]]] = [
@@ -396,32 +431,38 @@ def select_summary_pages(
             ("その5", p5),
             ("その6", p6),
         ]
-        # Earliest subsequent form strictly after max_p2
-        later_pages = sorted(p for p in (p3 + p4 + p5 + p6 + p7 + p13 + p14 + p15) if p > max_p2)
-        first_after = later_pages[0] if later_pages else None
-        if first_after is not None and first_after == max_p2 + 1:
-            # Zero gap pages between form_02 and next form: any absent form before first_after is proven omitted.
-            for label, plist in form_page_map:
-                if not plist:
-                    omitted_forms.append(label)
+        all_known_later: List[int] = []
+        for fno_k, plist_k in pj_by_form.items():
+            if fno_k >= 3:
+                all_known_later.extend(plist_k)
+        all_known_later.extend(p3 + p4 + p5 + p6 + p7 + p13 + p14 + p15)
+        later_pages = sorted(p for p in set(all_known_later) if p > max_p2)
+        first_major_after = sorted(p for p in set(p7 + p13 + p14 + p15) if p > max_p2)
+        if later_pages:
+            # Check that every page strictly between max_p2 and first_major_after (or first later page)
+            # is already classified in page_jobs (zero unclassified gap pages).
+            bound = first_major_after[0] if first_major_after else later_pages[0]
+            unclass_set = set(unclassified_pages)
+            has_unclass_in_gap = any(p in unclass_set for p in range(max_p2 + 1, bound))
+            if not has_unclass_in_gap and bound >= max_p2 + 1:
+                for label, plist in form_page_map:
+                    if not plist:
+                        omitted_forms.append(label)
 
-    if form13_missing and total_pages >= 2 and not is_multipart:
+    if form13_missing and total_pages >= 2 and not multipart_incomplete:
         fb_pages: List[int] = []
-        # Priority 1: before form_14 (95.8% hit in base.db n=15,082)
         if p14:
             m14 = min(p14)
             cand14 = [p for p in (m14 - 1, m14 - 2) if max_p2 < p <= total_pages]
             if cand14:
                 fb_pages = cand14
                 fallback_used = "before_form14"
-        # Priority 2: before form_15 (69.5% hit in base.db n=15,082)
         if not fb_pages and p15:
             m15 = min(p15)
             cand15 = [p for p in (m15 - 1, m15 - 2) if max_p2 < p <= total_pages]
             if cand15:
                 fb_pages = cand15
                 fallback_used = "before_form15"
-        # Priority 3: immediately after last income detail page
         if not fb_pages:
             inc_all: List[int] = []
             for t in (
@@ -437,13 +478,14 @@ def select_summary_pages(
                 "form_12_party_mediation",
             ):
                 inc_all.extend(_distinct_pages(base_conn, t, report_uid))
+            for fno_inc in range(3, 13):
+                inc_all.extend(pj_by_form.get(fno_inc, ()))
             if inc_all:
                 last_inc = max(inc_all)
                 cand_inc = [p for p in (last_inc + 1, last_inc + 2, last_inc + 3) if max_p2 < p <= total_pages]
                 if cand_inc:
                     fb_pages = cand_inc
                     fallback_used = "after_last_income"
-        # Priority 4: empirical mid-to-late window around 50% of total_pages
         if not fb_pages:
             center = max(max_p2 + 1, round(total_pages * 0.50))
             cand_mid = [p for p in (center - 1, center, center + 1, center + 2) if max_p2 < p <= total_pages][:4]
@@ -462,9 +504,10 @@ def select_summary_pages(
         "total_pages": total_pages,
         "total_parts": total_parts,
         "page_nos": valid_pages,
+        "unclassified_pages": unclassified_pages,
         "form13_missing": form13_missing,
-        "multi_part_pdf": bool(is_multipart and form13_missing),
-        "fallback_used": ("multi_part_pdf" if (is_multipart and form13_missing) else fallback_used),
+        "multi_part_pdf": multipart_incomplete,
+        "fallback_used": ("multi_part_pdf" if multipart_incomplete else fallback_used),
         "omitted_forms": omitted_forms,
         "exceeded_max_pages": exceeded,
     }

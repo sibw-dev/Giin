@@ -223,6 +223,58 @@ class TestGeminiSummaryVerifier(unittest.TestCase):
             (now,),
         )
         self.assertEqual(select_summary_pages(conn, 9)["omitted_forms"], ["その3", "その4", "その5", "その6"])
+
+        # Case 10: zero-row form_03/form_06 present only in page_jobs (UID=9408 pattern)
+        _seed_pdf(conn, 11, total_pages=10)
+        for pno, fno in [(1, 1), (2, 2), (3, 3), (4, 6), (5, 7), (8, 13)]:
+            conn.execute(
+                "INSERT INTO page_jobs (file_id, page_no, form_no, layout_variant, status, retry_count, needs_review, updated_at) "
+                "VALUES (11, ?, ?, 'standard', 'done', 0, 0, ?)",
+                (pno, fno, now),
+            )
+        info11 = select_summary_pages(conn, 11)
+        self.assertEqual(info11["page_nos"], [2, 3, 4, 8])
+        self.assertEqual(info11["unclassified_pages"], [])
+        self.assertEqual(info11["omitted_forms"], ["その4", "その5"])
+
+        # Case 11: multi-part income-only part-1 filename even when misclassified form_13 exists
+        conn.execute(
+            "INSERT INTO base_reports (report_uid, fiscal_year, pref_code, jurisdiction_type, report_group_key, filing_type, revision_no, is_active, created_at, updated_at) "
+            "VALUES (12, 'R7', '00', 'national', 'G|00|12', 'regular', 0, 1, ?, ?)",
+            (now, now),
+        )
+        conn.execute(
+            "INSERT INTO pdf_files (file_id, report_uid, part_no, total_parts, file_path, file_hash, total_pages, registered_at) "
+            "VALUES (12, 12, 1, 4, '2025_総務省_テスト（１／４）〔表紙、収支の総括表、収入(1)〕.pdf', 'hash_12', 100, ?)",
+            (now,),
+        )
+        conn.execute(
+            "INSERT INTO form_13_expense_summary (report_uid, file_id, job_id, page_no, row_index, extracted_at) VALUES (12,12,120,4,0,?)",
+            (now,),
+        )
+        info12 = select_summary_pages(conn, 12)
+        self.assertTrue(info12["multi_part_pdf"])
+        self.assertEqual(info12["fallback_used"], "multi_part_pdf")
+
+        # Case 12: page_jobs ON CONFLICT sync guard protects positive form_no & p.1=1
+        guard_sql = """
+            INSERT INTO page_jobs(file_id, page_no, form_no, layout_variant, status, retry_count, needs_review, error_message, updated_at)
+            VALUES (?, ?, ?, 'standard', 'done', 0, 0, NULL, ?)
+            ON CONFLICT(file_id, page_no) DO UPDATE SET
+                form_no=CASE
+                    WHEN excluded.form_no IS NOT NULL AND excluded.form_no > 0
+                         AND NOT (page_jobs.page_no = 1 AND page_jobs.form_no = 1 AND excluded.form_no = 15)
+                    THEN excluded.form_no
+                    ELSE COALESCE(NULLIF(page_jobs.form_no, 0), excluded.form_no)
+                END
+        """
+        conn.execute(guard_sql, (11, 1, 15, now))  # p.1=1 must NOT be overwritten by 15
+        conn.execute(guard_sql, (11, 3, None, now))  # form_no=3 must NOT be overwritten by NULL
+        conn.execute(guard_sql, (11, 4, 0, now))  # form_no=6 must NOT be overwritten by 0
+        got = dict(conn.execute("SELECT page_no, form_no FROM page_jobs WHERE file_id = 11").fetchall())
+        self.assertEqual(got[1], 1)
+        self.assertEqual(got[3], 3)
+        self.assertEqual(got[4], 6)
         conn.close()
 
     def test_prefecture_format_notes_dictionary_and_scoped_hint(self) -> None:

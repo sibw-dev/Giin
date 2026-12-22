@@ -302,85 +302,100 @@ def _execute_batch(
     }
     pending = [t for t in targets if int(t["report_uid"]) not in results]
     spent_usd = sum(float(r.get("total_cost_usd") or 0.0) for r in results.values())
+    reserved_usd = 0.0
+    # Conservative per-report reservation so concurrent workers respect --max-cost-usd tightly.
+    reserve_per_report = 0.025 if (tier2_cfg is not None or tier1_cfg.get("model") == "gemini-helium") else 0.004
     budget_stopped = False
     lock = threading.Lock()
     stop_event = threading.Event()
 
     def _worker(t: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        nonlocal reserved_usd, budget_stopped
         if stop_event.is_set():
             return None
-        uid = int(t["report_uid"])
-        bconn = sqlite3.connect(f"file:{base_db_path}?mode=ro", uri=True, timeout=30.0)
+        with lock:
+            if spent_usd + reserved_usd + reserve_per_report > max_cost_usd and (spent_usd > 0.0 or reserved_usd > 0.0):
+                budget_stopped = True
+                stop_event.set()
+                return None
+            reserved_usd += reserve_per_report
         try:
-            pinfo = select_summary_pages(bconn, uid, max_pages=max_pages)
+            uid = int(t["report_uid"])
+            bconn = sqlite3.connect(f"file:{base_db_path}?mode=ro", uri=True, timeout=30.0)
+            try:
+                pinfo = select_summary_pages(bconn, uid, max_pages=max_pages)
+            finally:
+                bconn.close()
+            if not pinfo["file_path"] or not Path(pinfo["file_path"]).is_file():
+                return {
+                    "report_uid": uid,
+                    "org_unique_entity_id": t.get("org_unique_entity_id", ""),
+                    "source_pdf_name": t.get("source_pdf_name", ""),
+                    "canonical_name": t.get("canonical_name", ""),
+                    "page_nos": [],
+                    "final_status": "parse_fail",
+                    "final_tier": "",
+                    "final_model": "",
+                    "parsed_nums": None,
+                    "identity_errors": [],
+                    "guard_errors": ["missing_local_pdf"],
+                    "source_error_note": "",
+                    "total_cost_usd": 0.0,
+                    "attempts": [],
+                }
+            if pinfo["multi_part_pdf"]:
+                return {
+                    "report_uid": uid,
+                    "org_unique_entity_id": t.get("org_unique_entity_id", ""),
+                    "source_pdf_name": t.get("source_pdf_name", ""),
+                    "canonical_name": t.get("canonical_name", ""),
+                    "page_nos": pinfo["page_nos"],
+                    "final_status": "guard_reject",
+                    "final_tier": "",
+                    "final_model": "",
+                    "parsed_nums": None,
+                    "identity_errors": [],
+                    "guard_errors": ["multi_part_pdf_missing_form13"],
+                    "source_error_note": "",
+                    "confidence_notes": "分冊PDF・その13欠損のためAPI送信スキップ（Muse後半参照要）",
+                    "total_cost_usd": 0.0,
+                    "attempts": [],
+                }
+            if pinfo["exceeded_max_pages"]:
+                return {
+                    "report_uid": uid,
+                    "org_unique_entity_id": t.get("org_unique_entity_id", ""),
+                    "source_pdf_name": t.get("source_pdf_name", ""),
+                    "canonical_name": t.get("canonical_name", ""),
+                    "page_nos": pinfo["page_nos"],
+                    "final_status": "guard_reject",
+                    "final_tier": "",
+                    "final_model": "",
+                    "parsed_nums": None,
+                    "identity_errors": [],
+                    "guard_errors": [f"exceeded_max_pages:{len(pinfo['page_nos'])}>{max_pages}"],
+                    "source_error_note": "",
+                    "total_cost_usd": 0.0,
+                    "attempts": [],
+                }
+            pref = extract_prefecture_from_report(t.get("source_pdf_name", ""), t.get("prefecture", ""))
+            pref_hint = format_prefecture_hint_block(pref, pref_notes)
+            imgs = render_pages_jpeg_b64(pinfo["file_path"], pinfo["page_nos"], dpi=dpi)
+            with httpx.Client(timeout=120.0) as client:
+                return verify_single_report(
+                    report_meta=t,
+                    images_b64=imgs,
+                    api_key=api_key,
+                    tier1_cfg=tier1_cfg,
+                    tier2_cfg=tier2_cfg,
+                    temperature=temperature,
+                    prefecture_hint=pref_hint,
+                    omitted_forms=pinfo.get("omitted_forms") or (),
+                    client=client,
+                )
         finally:
-            bconn.close()
-        if not pinfo["file_path"] or not Path(pinfo["file_path"]).is_file():
-            return {
-                "report_uid": uid,
-                "org_unique_entity_id": t.get("org_unique_entity_id", ""),
-                "source_pdf_name": t.get("source_pdf_name", ""),
-                "canonical_name": t.get("canonical_name", ""),
-                "page_nos": [],
-                "final_status": "parse_fail",
-                "final_tier": "",
-                "final_model": "",
-                "parsed_nums": None,
-                "identity_errors": [],
-                "guard_errors": ["missing_local_pdf"],
-                "total_cost_usd": 0.0,
-                "attempts": [],
-            }
-        if pinfo["multi_part_pdf"]:
-            return {
-                "report_uid": uid,
-                "org_unique_entity_id": t.get("org_unique_entity_id", ""),
-                "source_pdf_name": t.get("source_pdf_name", ""),
-                "canonical_name": t.get("canonical_name", ""),
-                "page_nos": pinfo["page_nos"],
-                "final_status": "guard_reject",
-                "final_tier": "",
-                "final_model": "",
-                "parsed_nums": None,
-                "identity_errors": [],
-                "guard_errors": ["multi_part_pdf_missing_form13"],
-                "source_error_note": "",
-                "confidence_notes": "分冊PDF・その13欠損のためAPI送信スキップ（Muse後半参照要）",
-                "total_cost_usd": 0.0,
-                "attempts": [],
-            }
-        if pinfo["exceeded_max_pages"]:
-            return {
-                "report_uid": uid,
-                "org_unique_entity_id": t.get("org_unique_entity_id", ""),
-                "source_pdf_name": t.get("source_pdf_name", ""),
-                "canonical_name": t.get("canonical_name", ""),
-                "page_nos": pinfo["page_nos"],
-                "final_status": "guard_reject",
-                "final_tier": "",
-                "final_model": "",
-                "parsed_nums": None,
-                "identity_errors": [],
-                "guard_errors": [f"exceeded_max_pages:{len(pinfo['page_nos'])}>{max_pages}"],
-                "source_error_note": "",
-                "total_cost_usd": 0.0,
-                "attempts": [],
-            }
-        pref = extract_prefecture_from_report(t.get("source_pdf_name", ""), t.get("prefecture", ""))
-        pref_hint = format_prefecture_hint_block(pref, pref_notes)
-        imgs = render_pages_jpeg_b64(pinfo["file_path"], pinfo["page_nos"], dpi=dpi)
-        with httpx.Client(timeout=120.0) as client:
-            return verify_single_report(
-                report_meta=t,
-                images_b64=imgs,
-                api_key=api_key,
-                tier1_cfg=tier1_cfg,
-                tier2_cfg=tier2_cfg,
-                temperature=temperature,
-                prefecture_hint=pref_hint,
-                omitted_forms=pinfo.get("omitted_forms") or (),
-                client=client,
-            )
+            with lock:
+                reserved_usd = max(0.0, reserved_usd - reserve_per_report)
 
     if pending and spent_usd < max_cost_usd:
         with resume_jsonl.open("a", encoding="utf-8") as jf:

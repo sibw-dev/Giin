@@ -49,6 +49,7 @@
 | **CR-IU-01** | 団体間アンマッチ | **`core_inter_org_reconciliation` アンマッチの最新定量監査と原因別パレート分析**<br>片側未データ化・名寄せ漏れ（`unique_entity_id` 分裂）・明細 OCR 誤読・金額不一致・様式/年度ズレの構成比を最新 R7 データで集計し、優先解消対象を特定 | `pipeline/core_etl.py`<br>`scripts/reconcile_inter_org_flows.py` | 未着手 |
 | **CR-IU-02** | 団体間アンマッチ | **名寄せ漏れ・表記ゆれ・決定的 L2 パーサ起因アンマッチの一括解消**<br>支部表記ゆれ・略称等による `unique_entity_id` 分裂の統合、および `その5/7/11/15/16` の決定的パーサ修正による金額不一致・欠落の横展開解消 | `pipeline/entity_resolution/`<br>`pipeline/forms/`<br>`pipeline/core_etl.py` | 未着手 |
 | **CR-IU-03** | 団体間アンマッチ | **高額アンマッチおよび主要政党・国会議員関係団体の段階的解消（再 OCR・原本確認）**<br>金額上位のアンマッチ案件に対する対象限定再 OCR・原本確認（Muse 連携含む）による確定値反映と、FundMesh 上での資金フロー整合性検証 | `scripts/sync_muse_sheet_overrides.py`<br>`seijishikin_overrides/R7_verified.json`<br>`fundmesh/` | 未着手 |
+| **CR-GV-02** | Gemini 検証基盤（Phase 2） | **残存未分類ページ限定 `gemini-decision-2` 様式分類 & `page_jobs.form_no` 恒久キャッシュ基盤**<br>Phase 1（Drop 135: `batch.db` バックフィル `4,504` 頁修復）後も残る `page_jobs.form_no IS NULL / 0`（全体 `4,273` 頁、うち P3 調整中 `292` 頁）のみを `gemini-decision-2`（入力 `\$0.10/1M`・出力 0 tok）で様式判定し `page_jobs.form_no` へ永続化（既定 `--estimate-only`・`--max-cost-usd`・Resumable JSONL・2 行ヘッダ CSV） | `scripts/classify_unclassified_pages_gemini_decision2.py`（予定）<br>`pipeline/gemini_summary_verifier.py` | 未着手 |
 
 #### 属性別・優先順位別 データ整備状況 Matrix（2026-12-22 時点・最新 DB 実測）
 
@@ -223,10 +224,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 134）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 135）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 135** | 2026-12-23 | **`[DP]` Gemini 検証基盤 Phase 1 完了：`page_jobs.form_no` 非破壊同期ガード・`batch.db` バックフィル `4,504` 頁修復・`select_summary_pages` `page_jobs` 一次参照化・分冊判定/並列予算予約ガード（Pilot C Run 2 有効 `22/22=100.0%` 記録）** |
 | **Drop 134** | 2026-12-22 | **`[DP]` Gemini API 検証ルートへ Muse 実務 SOP 15 条＋誤読 6 例＋`Description` タブ都道府県様式辞書（`89` 件 / 46 都道府県＋総務省）統合 & `select_summary_pages` 連鎖修正・分冊判定・`source_error_note` 対応** |
 | **Drop 133** | 2026-12-22 | **`[DP]` Gemini API（`gemini-3.5-flash-lite` → `gemini-helium`）による Muse チェック自動化ルート基盤実装 & オフライン検証（課金ガード・思考トークン課金・6恒等式＋全ゼロ/極端桁乖離ガード・パイロット3設定比較）** |
 | **Drop 132** | 2026-12-22 | **`[DP]`/`[FM]` Muse `[Step2-P3-1M]` 全 `149` 件反映（全報告書 `>=1,000万円 0` 件・P3 `>=100万円 0` 件・`0円完全一致 +149`・国会議員関係団体 `532→385`）** |
@@ -364,6 +366,21 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 135】`[DP]` Gemini 検証基盤 Phase 1：`page_jobs.form_no` 同期ガード・バックフィル修復・`select_summary_pages` 一次参照化（2026-12-23）
+- **主な変更対象**: `pipeline/base_db/sync.py`, `scripts/backfill_page_jobs_form_no.py`（新規）, `pipeline/gemini_summary_verifier.py`, `scripts/verify_reports_gemini.py`, `testing/dp/test_gemini_summary_verifier.py`, `Drops.md`（**Phase 1 完了：実 API 呼び出しゼロ・コスト \$0**）
+- **到達成果・定量数値**:
+  1. **非破壊 `page_jobs.form_no` 同期ガード（`pipeline/base_db/sync.py`）**: `ON CONFLICT(file_id, page_no) DO UPDATE` にて既存正値を `NULL/0` で上書きせず、`p.1=1` を `15` で破壊しないよう保護。
+  2. **`batch.db → base.db` 非破壊バックフィル（`scripts/backfill_page_jobs_form_no.py`、`10` バッチ分割コミット）**:
+     - `page_jobs.form_no IS NULL / 0`: **`8,469 → 4,273`（`4,196` 頁修復）**
+     - `page_jobs p.1 == 15`: **`347 → 39`（`308` 頁を `1` へ修復）**
+     - 残存未分類（P3 調整中報告書内）: **`292` 頁**（Phase 2 `CR-GV-02` `gemini-decision-2` 対象）
+  3. **`select_summary_pages` の `page_jobs.form_no` 一次参照化 & 並列予算予約ガード**:
+     - `form_*` 行テーブルと `page_jobs.form_no` を統合参照し、行 0 件の `その3〜6`/`その13` を漏れなく捕捉＋`unclassified_pages` 追跡＋収入専用分冊ファイル名判定強化。
+     - パイロット未通過 5 件の解消確認（すべてサマリー隙間ゼロ化）: `UID=9408: [2,8]→[2,3,4,8]` (`omitted=['その4','その5']`), `UID=9400: [2]→[2,3,4,5]` (`omitted=['その3','その4']`), `UID=9394: [2]→[2,3,6]` (`omitted=['その3','その4','その5']`), `UID=9411: [2]→[2,3,4,8]` (`omitted=['その4','その5']`), `UID=9404: multi_part_pdf=True`（API スキップ・Muse 送り）。
+     - `verify_reports_gemini.py` `_execute_batch` に `reserved_usd` 事前予約を追加し並列実行時の `--max-cost-usd` 超過を防止。
+  4. **検証結果**: 単体テスト `test_gemini_summary_verifier.py` + `test_core_ssot.py` **`25/25` PASS**（`8.222s`）。
+  5. *(参考: Drop 134 後 Pilot C Run 2 `gemini-helium / minimal / MEDIUM` 実測: `22/29 (75.9%)`, 頁完備非ゼロ **`22/22=100.0%`**, サイレント誤確定 **`0`**, 真の算術不一致 **`0`**, `avg_thoughts_tokens=658.8`, `avg_cost=\$0.016137`, 総実費 `\$0.467976`)*
 
 ### 【Drop 134】`[DP]` Gemini API 検証ルートへ Muse 実務 SOP＋`Description` 都道府県様式辞書統合 & ページ選定強化（2026-12-22）
 - **主な変更対象**: `pipeline/cleansing/dictionaries/prefecture_format_notes.json`（新規）, `pipeline/gemini_summary_verifier.py`, `scripts/verify_reports_gemini.py`, `testing/dp/test_gemini_summary_verifier.py`, `Drops.md`（**Step A 完了：実 API 呼び出しゼロ・コスト \$0**）
