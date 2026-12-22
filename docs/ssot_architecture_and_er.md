@@ -4,7 +4,7 @@
 > 関連ドキュメント:
 > - [`docs/base_db_table_definitions.md`](file:///d:/dev/Giin/docs/base_db_table_definitions.md)（基本DB・全22様式・`core_*` 詳細テーブル定義）
 > - [`docs/template_table_definitions.md`](file:///d:/dev/Giin/docs/template_table_definitions.md)（総務省・都道府県テンプレート様式列定義）
-> - [`Drops.md`](file:///d:/dev/Giin/Drops.md)（プロジェクト横断ロードマップ / `Track [Repo-Three-Way-Split]`）
+> - [`TRACKS.md`](file:///d:/dev/Giin/TRACKS.md) / [`DROPS.md`](file:///d:/dev/Giin/DROPS.md)（プロジェクト横断ロードマップ / 実装済アーカイブ）
 
 ---
 

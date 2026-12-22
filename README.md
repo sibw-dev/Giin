@@ -15,7 +15,7 @@
 - `docs/ssot_architecture_and_er.md`: 3リポジトリ責務分離・Single-SSoT データフロー図・ER図。
 - `requirements.txt`: 実行に必要なPython依存パッケージです。
 - `index.html`, `app.js`, `style.css`, `data.js`, `party_colors.js`, `seijishikin_summary.js`: `[GI]` フロントエンド公開アセット群。
-- `Drops.md`: 継続的改善ロードマップおよび実施記録を一元管理するマスタードキュメントです。
+- `TRACKS.md` / `DROPS.md`: 継続的改善ロードマップ（Tracks）および実装済アーカイブ（Drops）を管理するマスタードキュメントです。
 - `AGENTS.md`: プロジェクト固有のドメイン規約および運用ルールです。
 - `README.md`: 本ドキュメントです。
 

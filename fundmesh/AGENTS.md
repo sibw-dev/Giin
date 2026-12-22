@@ -14,9 +14,9 @@
    - 本ディレクトリは **FundMesh**（React 19 + TypeScript + Sigma.js v3 + Cloudflare Workers / D1 による政治資金フロー可視化 Web アプリケーション）のみを管理します。
    - 政治資金データ収集・OCR・名寄せパイプライン（`[DP]`）や国会議員属性ダッシュボード（`[GI]`）のコード・DB 生成ロジックは本ディレクトリに含めません。
 
-2. **親マスタードキュメント（`../Drops.md`）および全体設計書の参照**
-   - `[DP]`・`[GI]`・`[FM]` の 3 領域を横断する Track / Drop ロードマップおよび開発履歴の親マスターは [`../Drops.md`](../Drops.md) で一元管理し、全体データフロー・ER 設計の正本は [`../docs/ssot_architecture_and_er.md`](../docs/ssot_architecture_and_er.md) を参照します。
-   - `[FM]` 領域で機能追加・仕様変更・計画着手または完了を行った際は、[`../Drops.md`](../Drops.md) の該当 Track / Drop をあわせて更新してください。
+2. **親マスタードキュメント（`../TRACKS.md` / `../DROPS.md`）および全体設計書の参照**
+   - `[DP]`・`[GI]`・`[FM]` の 3 領域を横断する Track ロードマップおよび実装済 Drop 履歴の親マスターは [`../TRACKS.md`](../TRACKS.md) / [`../DROPS.md`](../DROPS.md) で一元管理し、全体データフロー・ER 設計の正本は [`../docs/ssot_architecture_and_er.md`](../docs/ssot_architecture_and_er.md) を参照します。
+   - `[FM]` 領域で機能追加・仕様変更・計画着手または完了を行った際は、[`../TRACKS.md`](../TRACKS.md) / [`../DROPS.md`](../DROPS.md) の該当 Track / Drop をあわせて更新してください。
 
 ---
 

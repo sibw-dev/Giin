@@ -190,6 +190,6 @@ D:\dev\Giin\.venv\Scripts\python.exe scripts/ci_muse_sync.py --allow-gsheets-cli
 
 1. **破壊的シート操作の禁止**: `gsheets mutate delete-sheet` / `delete-rows` / `delete-cols` / `clear` / `delete` はユーザーの明示的な指示なしに絶対に実行しない。
 2. **推測補完の禁止**: 恒等式チェック NG の行を AI の推測で書き換えたり `R7_verified.json` に直接登録しない。原本 PDF 目視および 6 つの会計恒等式 1 円完全一致を通過した確定値のみ登録する。
-3. **既存 WIP の保護**: コミット・Push まで行う場合に作業ツリーへ他タスクの未コミット変更があるときは、専用 `git worktree` で隔離し、`Drops.md` も同一コミット／PR で更新する。
+3. **既存 WIP の保護**: コミット・Push まで行う場合に作業ツリーへ他タスクの未コミット変更があるときは、専用 `git worktree` で隔離し、`TRACKS.md` / `DROPS.md` も同一コミット／PR で更新する。
 4. **本番リモート操作の制限**: FundMesh の本番デプロイ（`--remote` D1 シード・`wrangler deploy`）は、明示的な指示があるまで自動実行しない。
 5. **共有 ABR サーバーの保護**: `scripts/start_abr_server.py --stop` は無断実行しない。

@@ -4,12 +4,12 @@
 
 > [!IMPORTANT]
 > **共通規範と詳細設計（Progressive Disclosure）**:
-> - 共通行動規範（Implementation Plan 事前承認・コマンド自律実行・Git ブランチ/即時 Push・`Drops.md` 運用・客観的表現・Windows UTF-8 対策）は [`GLOBAL_RULES.md`](file:///C:/Users/m03k0/.gemini/antigravity/rules/GLOBAL_RULES.md) を遵守してください。
+> - 共通行動規範（Implementation Plan 事前承認・コマンド自律実行・Git ブランチ/即時 Push・`TRACKS.md` / `DROPS.md` 運用・客観的表現・Windows UTF-8 対策）は [`GLOBAL_RULES.md`](file:///C:/Users/m03k0/.gemini/antigravity/rules/GLOBAL_RULES.md) を遵守してください。
 > - 詳細仕様は必要時のみ以下を参照し、本ファイルとコード・テスト間の二重定義を増やさないこと：
 >   - 全体構成・データフロー・ER 図: [`docs/ssot_architecture_and_er.md`](file:///d:/dev/Giin/docs/ssot_architecture_and_er.md)
 >   - 基本DB・22様式・`core_*` 詳細定義: [`docs/base_db_table_definitions.md`](file:///d:/dev/Giin/docs/base_db_table_definitions.md)
 >   - 総務省・都道府県テンプレート列定義: [`docs/template_table_definitions.md`](file:///d:/dev/Giin/docs/template_table_definitions.md)
->   - 横断ロードマップ・履歴: [`Drops.md`](file:///d:/dev/Giin/Drops.md)
+>   - 横断ロードマップ・履歴: [`TRACKS.md`](file:///d:/dev/Giin/TRACKS.md) / [`DROPS.md`](file:///d:/dev/Giin/DROPS.md)
 
 ---
 
@@ -98,7 +98,7 @@ AI による推測補完・暗黙フォールバックによるデータ汚染�
 1. **既存 WIP がある場合の隔離 (`git worktree`)**: `git status` 上に他タスクの未コミット変更（例: 継続中のパイプライン改修やデータ抽出結果）が存在する場合、作業ツリーへ直接上書き・一括 `git add` を行わず、専用 `git worktree` で隔離実装・検証・Push すること。
 2. **共有ローカルサービス（ABR Port `8013`）の保護**: `scripts/start_abr_server.py --stop` は他セッションまたはバックグラウンドのバッチ抽出・テストプロセスが ABR を利用中の場合に障害を引き起こすため、共有環境では無断停止しないこと。
 3. **排他と非破壊原則**: `data/private/phase1_r7_refresh/base.db` への接続は WAL モード・`timeout=30.0` 以上・50 件分割コミットを前提とし、既存テーブルの破壊的マイグレーションを単発スクリプトで無断実行しないこと。
-4. **`Drops.md` の毎回更新（必須）**: `[DP]`・`[GI]`・`[FM]` のいずれの領域であっても、機能追加・バグ修正・仕様変更・リファクタリング・運用/リポジトリ構成変更を実施した際は、**毎回必ず同一コミットまたは同一 PR 内で [`Drops.md`](file:///d:/dev/Giin/Drops.md)（1・2節の該当 Track ステータスおよび完了時は 3・4節の実装済 Drop 一覧・アーカイブ）を更新してから Push すること**（更新漏れを禁止）。
+4. **`TRACKS.md` / `DROPS.md` の毎回更新（必須）**: `[DP]`・`[GI]`・`[FM]` のいずれの領域であっても、機能追加・バグ修正・仕様変更・リファクタリング・運用/リポジトリ構成変更を実施した際は、**毎回必ず同一コミットまたは同一 PR 内で [`TRACKS.md`](file:///d:/dev/Giin/TRACKS.md)（該当 Track ステータス）および完了時は [`DROPS.md`](file:///d:/dev/Giin/DROPS.md)（実装済 Drop 一覧・アーカイブ）を更新してから Push すること**（更新漏れを禁止）。
 5. **本番デプロイの既定範囲（本番 DB 除外）**: 通常、ユーザーが「本番デプロイ」と指示した場合は、本番 DB（Cloudflare リモート D1）への書込・シードを含まない Workers・静的アセットのみのデプロイ（`fundmesh/` の `npm run deploy` / `npm run deploy:no-db`）として扱う。リモート D1 への投入（`seed_d1.py --remote` / `--remote --diff`）は、ユーザーが本番 DB 反映を明示的に指示した場合にのみ実行すること。
 6. **Git Push 後の GitHub Actions CI 自動テスト結果確認（必須）**: `origin/main`（または PR ブランチ）へ `git push` した後は、`gh run list --repo sibw-dev/Giin --workflow ci-tests.yml --limit 1` および `gh run watch <run_id> --repo sibw-dev/Giin --exit-status` で `ci-tests.yml` の実行結果（`test` / `fundmesh` 両ジョブ）を確認し、失敗時は `gh run view <run_id> --log-failed` で原因を特定・解消してから完了報告すること。
 
