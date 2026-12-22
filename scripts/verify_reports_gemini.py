@@ -1,0 +1,595 @@
+# -*- coding: utf-8 -*-
+"""CLI runner for Gemini API summary verification (replacing/automating Muse checks).
+
+Safety defaults (`GLOBAL_RULES.md` §3-2 #5 & §3-11):
+- Dry-run (`--estimate-only`) is the default; no API call runs without `--execute`.
+- Hard budget guard (`--max-cost-usd`, default `$1.00`) stops new requests when
+  cumulative actual cost (incl. `thoughtsTokenCount`) reaches the cap.
+- Resumable JSONL cache keyed by `report_uid` prevents duplicate billing on rerun.
+- Outputs 2-row-header UTF-8-BOM CSV (`AGENTS.md` §5).
+"""
+
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import csv
+from datetime import datetime, timedelta, timezone
+import json
+from pathlib import Path
+import sqlite3
+import sys
+import threading
+from typing import Any, Dict, List, Optional, Sequence
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+import httpx  # noqa: E402
+
+from pipeline.gemini_summary_verifier import (  # noqa: E402
+    ALL_18_KEYS,
+    DEFAULT_TIER1_MODEL,
+    DEFAULT_TIER1_RESOLUTION,
+    DEFAULT_TIER1_THINKING,
+    DEFAULT_TIER2_MODEL,
+    DEFAULT_TIER2_RESOLUTION,
+    DEFAULT_TIER2_THINKING,
+    PILOT_CONFIGS,
+    apply_passed_to_verified_json,
+    compare_record_against_truth,
+    estimate_run_cost,
+    render_pages_jpeg_b64,
+    select_summary_pages,
+    stratified_select_pilot_targets,
+    summarize_pilot_results,
+    verify_single_report,
+)
+from pipeline.io_utils import configure_utf8_stdio  # noqa: E402
+from pipeline.paths import (  # noqa: E402
+    get_default_base_db,
+    get_default_public_db,
+    get_private_data_dir,
+)
+from scripts.eval_diet_clause_gemini_decision2 import resolve_gemini_api_key  # noqa: E402
+from scripts.sync_muse_sheet_overrides import (  # noqa: E402
+    DEFAULT_SHEET_NAME,
+    DEFAULT_SPREADSHEET_ID,
+    DEFAULT_VERIFIED_JSON,
+    _build_check_formulas_for_row,
+    _cell,
+    IDX_REPORT_UID,
+    batch_write_sheet,
+    local_pdf_to_gdrive_path,
+    read_muse_rows,
+)
+
+JST = timezone(timedelta(hours=9))
+
+CSV_COLUMNS = (
+    ("report_uid", "論理報告書ID"),
+    ("canonical_name", "政治団体名"),
+    ("source_pdf_name", "出典PDF名"),
+    ("final_status", "最終判定"),
+    ("final_tier", "確定Tier"),
+    ("final_model", "確定モデル"),
+    ("form_layout", "様式種別"),
+    ("page_nos", "送信頁"),
+    ("prompt_tokens", "入力トークン合計"),
+    ("candidates_tokens", "出力トークン合計"),
+    ("thoughts_tokens", "思考トークン合計"),
+    ("total_cost_usd", "実費USD"),
+    ("identity_errors", "恒等式エラー"),
+    ("guard_errors", "ガードエラー"),
+    ("confidence_notes", "判読メモ"),
+    ("verified_at", "検証時刻UTC"),
+)
+
+
+def _write_two_row_csv(path: Path, records: Sequence[Dict[str, Any]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow([c[0] for c in CSV_COLUMNS])
+        w.writerow([c[1] for c in CSV_COLUMNS])
+        for r in records:
+            atts = r.get("attempts") or []
+            p_tok = sum(int(a.get("prompt_tokens") or 0) for a in atts)
+            c_tok = sum(int(a.get("candidates_tokens") or 0) for a in atts)
+            t_tok = sum(int(a.get("thoughts_tokens") or 0) for a in atts)
+            w.writerow([
+                r.get("report_uid", ""),
+                r.get("canonical_name", ""),
+                r.get("source_pdf_name", ""),
+                r.get("final_status", ""),
+                r.get("final_tier", ""),
+                r.get("final_model", ""),
+                r.get("form_layout", ""),
+                ",".join(str(p) for p in (r.get("page_nos") or [])),
+                p_tok,
+                c_tok,
+                t_tok,
+                f"{float(r.get('total_cost_usd') or 0.0):.6f}",
+                "; ".join(r.get("identity_errors") or []),
+                "; ".join(r.get("guard_errors") or []),
+                r.get("confidence_notes", ""),
+                r.get("verified_at", ""),
+            ])
+
+
+def _load_resume_jsonl(path: Path) -> Dict[int, Dict[str, Any]]:
+    done: Dict[int, Dict[str, Any]] = {}
+    if not path.is_file():
+        return done
+    for ln in path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        ln = ln.strip()
+        if not ln:
+            continue
+        try:
+            obj = json.loads(ln)
+            if isinstance(obj, dict) and "report_uid" in obj:
+                done[int(obj["report_uid"])] = obj
+        except json.JSONDecodeError:
+            continue
+    return done
+
+
+def _select_targets(
+    public_conn: sqlite3.Connection,
+    verified_json_path: Path,
+    args: argparse.Namespace,
+) -> List[Dict[str, Any]]:
+    verified_uids: set[int] = set()
+    if args.exclude_verified and verified_json_path.is_file():
+        vdata = json.loads(verified_json_path.read_text(encoding="utf-8"))
+        for v in vdata.values():
+            if isinstance(v, dict) and str(v.get("report_uid", "")).isdigit():
+                verified_uids.add(int(v["report_uid"]))
+
+    explicit_uids: Optional[List[int]] = None
+    if args.uids:
+        explicit_uids = [int(x.strip()) for x in str(args.uids).split(",") if x.strip().isdigit()]
+
+    where: List[str] = []
+    params: List[Any] = []
+    if explicit_uids:
+        ph = ",".join("?" * len(explicit_uids))
+        where.append(f"r.report_uid IN ({ph})")
+        params.extend(explicit_uids)
+    if args.fund_management_only:
+        where.append("COALESCE(o.is_fund_management_org, 0) = 1")
+    if args.diet_related_only:
+        where.append("COALESCE(o.is_diet_member_related_org, 0) = 1")
+    where_sql = f"WHERE {' AND '.join(where)}" if where else ""
+
+    sql = f"""
+        SELECT r.report_uid, r.org_unique_entity_id, r.source_pdf_name, r.pdf_url,
+               e.canonical_name,
+               COALESCE(r.income_current_year, 0) AS inc_cy,
+               (
+                   COALESCE(r.dues_amount,0)+COALESCE(r.donation_individual,0)+COALESCE(r.donation_corp,0)
+                   +COALESCE(r.donation_political_org,0)+COALESCE(r.donation_anonymous,0)
+                   +COALESCE(r.business_income_total,0)+COALESCE(r.loan_income_total,0)
+                   +COALESCE(r.grant_income_total,0)+COALESCE(r.other_income_total,0)
+               ) AS inc_bd,
+               COALESCE(r.total_expense, 0) AS exp_tot,
+               (
+                   COALESCE(r.ordinary_expense_total,0)+COALESCE(r.political_expense_total,0)
+               ) AS exp_bd
+        FROM reports r
+        JOIN organizations o ON o.unique_entity_id = r.org_unique_entity_id
+        JOIN entities e ON e.unique_entity_id = r.org_unique_entity_id
+        {where_sql}
+    """
+    out: List[Tuple[int, Dict[str, Any]]] = []
+    for row in public_conn.execute(sql, params).fetchall():
+        uid = int(row[0])
+        if uid in verified_uids and not explicit_uids:
+            continue
+        inc_diff = abs(int(row[5] or 0) - int(row[6] or 0))
+        exp_diff = abs(int(row[7] or 0) - int(row[8] or 0))
+        total_diff = inc_diff + exp_diff
+        if not explicit_uids:
+            if total_diff < int(args.min_diff):
+                continue
+            if args.max_diff is not None and total_diff > int(args.max_diff):
+                continue
+        out.append((
+            total_diff,
+            {
+                "report_uid": uid,
+                "org_unique_entity_id": str(row[1] or ""),
+                "source_pdf_name": str(row[2] or ""),
+                "pdf_url": str(row[3] or ""),
+                "canonical_name": str(row[4] or ""),
+                "total_diff": total_diff,
+                "db_context": {
+                    "income_current_year": int(row[5] or 0),
+                    "total_expense": int(row[7] or 0),
+                },
+            },
+        ))
+    out.sort(key=lambda x: (-x[0], x[1]["report_uid"]))
+    items = [x[1] for x in out]
+    if args.limit and args.limit > 0:
+        items = items[: int(args.limit)]
+    return items
+
+
+def _append_records_to_muse(
+    records: Sequence[Dict[str, Any]],
+    *,
+    spreadsheet_id: str,
+    sheet_name: str,
+    base_conn: sqlite3.Connection,
+    include_values: bool = False,
+    service_account_json: Optional[str] = None,
+    note_prefix: str = "[GeminiFallback]",
+) -> Dict[str, Any]:
+    """Append failed/guard-rejected (or optionally passed) records to Muse sheet."""
+    if not records:
+        return {"appended_count": 0}
+    sheet_rows = read_muse_rows(spreadsheet_id, sheet_name, "A1:AF", service_account_json=service_account_json)
+    seen_uids = {int(_cell(r, IDX_REPORT_UID)) for r in sheet_rows[2:] if _cell(r, IDX_REPORT_UID).isdigit()}
+    start_row = max(3, len(sheet_rows) + 1)
+    out_rows: List[List[Any]] = []
+    for rec in records:
+        uid = int(rec["report_uid"])
+        if uid in seen_uids:
+            continue
+        rnum = start_row + len(out_rows)
+        pf = base_conn.execute(
+            "SELECT file_path FROM pdf_files WHERE report_uid = ? ORDER BY part_no ASC, file_id ASC LIMIT 1",
+            (uid,),
+        ).fetchone()
+        gdrive_path = local_pdf_to_gdrive_path(str(pf[0])) if pf and pf[0] else ""
+        c_formula, w_ab = _build_check_formulas_for_row(rnum)
+        nums = rec.get("parsed_nums") if (include_values and isinstance(rec.get("parsed_nums"), dict)) else None
+        if nums:
+            val_cells: List[Any] = [rec.get("canonical_name", "")] + [int(nums[k]) for k in ALL_18_KEYS]
+        else:
+            val_cells = [""] * 19
+        reason = "; ".join((rec.get("identity_errors") or []) + (rec.get("guard_errors") or []))
+        note = f"{note_prefix} status={rec.get('final_status')} {reason}".strip()
+        out_rows.append(
+            [rec.get("pdf_url", ""), gdrive_path, c_formula]
+            + val_cells
+            + w_ab
+            + [uid, rec.get("org_unique_entity_id", ""), "未反映", note]
+        )
+    if not out_rows:
+        return {"appended_count": 0}
+    end_row = start_row + len(out_rows) - 1
+    batch_write_sheet(
+        spreadsheet_id,
+        [{"op": "write", "range": f"{sheet_name}!A{start_row}:AF{end_row}", "data": out_rows}],
+        service_account_json=service_account_json,
+    )
+    return {"appended_count": len(out_rows), "start_row": start_row, "end_row": end_row}
+
+
+def _execute_batch(
+    *,
+    targets: Sequence[Dict[str, Any]],
+    base_db_path: str,
+    api_key: str,
+    tier1_cfg: Dict[str, Any],
+    tier2_cfg: Optional[Dict[str, Any]],
+    resume_jsonl: Path,
+    max_cost_usd: float,
+    concurrency: int,
+    dpi: int,
+    max_pages: int,
+    temperature: Optional[float],
+) -> Tuple[List[Dict[str, Any]], float, bool]:
+    """Run batch with Resumable JSONL cache and hard USD budget stop."""
+    resume_jsonl.parent.mkdir(parents=True, exist_ok=True)
+    cached = _load_resume_jsonl(resume_jsonl)
+    results: Dict[int, Dict[str, Any]] = {
+        int(t["report_uid"]): cached[int(t["report_uid"])]
+        for t in targets
+        if int(t["report_uid"]) in cached
+    }
+    pending = [t for t in targets if int(t["report_uid"]) not in results]
+    spent_usd = sum(float(r.get("total_cost_usd") or 0.0) for r in results.values())
+    budget_stopped = False
+    lock = threading.Lock()
+    stop_event = threading.Event()
+
+    def _worker(t: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        if stop_event.is_set():
+            return None
+        uid = int(t["report_uid"])
+        bconn = sqlite3.connect(f"file:{base_db_path}?mode=ro", uri=True, timeout=30.0)
+        try:
+            pinfo = select_summary_pages(bconn, uid, max_pages=max_pages)
+        finally:
+            bconn.close()
+        if not pinfo["file_path"] or not Path(pinfo["file_path"]).is_file():
+            return {
+                "report_uid": uid,
+                "org_unique_entity_id": t.get("org_unique_entity_id", ""),
+                "source_pdf_name": t.get("source_pdf_name", ""),
+                "canonical_name": t.get("canonical_name", ""),
+                "page_nos": [],
+                "final_status": "parse_fail",
+                "final_tier": "",
+                "final_model": "",
+                "parsed_nums": None,
+                "identity_errors": [],
+                "guard_errors": ["missing_local_pdf"],
+                "total_cost_usd": 0.0,
+                "attempts": [],
+            }
+        if pinfo["exceeded_max_pages"]:
+            return {
+                "report_uid": uid,
+                "org_unique_entity_id": t.get("org_unique_entity_id", ""),
+                "source_pdf_name": t.get("source_pdf_name", ""),
+                "canonical_name": t.get("canonical_name", ""),
+                "page_nos": pinfo["page_nos"],
+                "final_status": "guard_reject",
+                "final_tier": "",
+                "final_model": "",
+                "parsed_nums": None,
+                "identity_errors": [],
+                "guard_errors": [f"exceeded_max_pages:{len(pinfo['page_nos'])}>{max_pages}"],
+                "total_cost_usd": 0.0,
+                "attempts": [],
+            }
+        imgs = render_pages_jpeg_b64(pinfo["file_path"], pinfo["page_nos"], dpi=dpi)
+        with httpx.Client(timeout=120.0) as client:
+            return verify_single_report(
+                report_meta=t,
+                images_b64=imgs,
+                api_key=api_key,
+                tier1_cfg=tier1_cfg,
+                tier2_cfg=tier2_cfg,
+                temperature=temperature,
+                client=client,
+            )
+
+    if pending and spent_usd < max_cost_usd:
+        with resume_jsonl.open("a", encoding="utf-8") as jf:
+            with ThreadPoolExecutor(max_workers=max(1, concurrency)) as ex:
+                futs = {ex.submit(_worker, t): t for t in pending}
+                for fut in as_completed(futs):
+                    rec = fut.result()
+                    if rec is None:
+                        continue
+                    with lock:
+                        results[int(rec["report_uid"])] = rec
+                        spent_usd += float(rec.get("total_cost_usd") or 0.0)
+                        jf.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                        jf.flush()
+                        if spent_usd >= max_cost_usd:
+                            budget_stopped = True
+                            stop_event.set()
+    elif pending and spent_usd >= max_cost_usd:
+        budget_stopped = True
+
+    ordered = [results[int(t["report_uid"])] for t in targets if int(t["report_uid"]) in results]
+    return ordered, round(spent_usd, 6), budget_stopped
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    configure_utf8_stdio()
+    parser = argparse.ArgumentParser(description="Gemini API summary verifier (Muse check automation).")
+    parser.add_argument("--public-db", default=str(get_default_public_db()))
+    parser.add_argument("--base-db", default=str(get_default_base_db()))
+    parser.add_argument("--verified-json", default=DEFAULT_VERIFIED_JSON)
+    parser.add_argument("--env-file", default="")
+    parser.add_argument("--uids", default="")
+    parser.add_argument("--diet-related-only", action="store_true")
+    parser.add_argument("--fund-management-only", action="store_true")
+    parser.add_argument("--min-diff", type=int, default=1)
+    parser.add_argument("--max-diff", type=int, default=None)
+    parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--exclude-verified", action="store_true", default=True)
+    parser.add_argument("--include-verified", action="store_false", dest="exclude_verified")
+    parser.add_argument("--tier1-model", default=DEFAULT_TIER1_MODEL)
+    parser.add_argument("--tier1-thinking", default=DEFAULT_TIER1_THINKING)
+    parser.add_argument("--tier1-resolution", default=DEFAULT_TIER1_RESOLUTION)
+    parser.add_argument("--tier2-model", default=DEFAULT_TIER2_MODEL)
+    parser.add_argument("--tier2-thinking", default=DEFAULT_TIER2_THINKING)
+    parser.add_argument("--tier2-resolution", default=DEFAULT_TIER2_RESOLUTION)
+    parser.add_argument("--no-tier2", action="store_true")
+    parser.add_argument("--temperature", type=float, default=None, help="Omitted by default (Gemini 3/4 convention)")
+    parser.add_argument("--dpi", type=int, default=160)
+    parser.add_argument("--max-pages", type=int, default=10)
+    parser.add_argument("--concurrency", type=int, default=4)
+    parser.add_argument("--max-cost-usd", type=float, default=1.00)
+    parser.add_argument("--resume-jsonl", default="")
+    parser.add_argument("--estimate-only", action="store_true", help="Default dry-run mode (no API calls)")
+    parser.add_argument("--execute", action="store_true", help="Actually call Gemini API")
+    parser.add_argument("--pilot-benchmark", action="store_true")
+    parser.add_argument("--pilot-n", type=int, default=30)
+    parser.add_argument("--pilot-configs", default="A,B,C")
+    parser.add_argument("--apply-verified-json", action="store_true")
+    parser.add_argument("--fallback-muse", action="store_true")
+    parser.add_argument("--to-muse-sheet", action="store_true")
+    parser.add_argument("--spreadsheet-id", default=DEFAULT_SPREADSHEET_ID)
+    parser.add_argument("--sheet", default=DEFAULT_SHEET_NAME)
+    parser.add_argument("--service-account-json", default=None)
+    args = parser.parse_args(argv)
+
+    run_dir = get_private_data_dir() / "gemini_verify"
+    tag = datetime.now(JST).strftime("%Y%m%d_%H%M%S")
+    pconn = sqlite3.connect(f"file:{args.public_db}?mode=ro", uri=True, timeout=30.0)
+    bconn = sqlite3.connect(f"file:{args.base_db}?mode=ro", uri=True, timeout=30.0)
+    verified_path = Path(args.verified_json)
+
+    try:
+        if args.pilot_benchmark:
+            targets = stratified_select_pilot_targets(verified_path, pconn, bconn, n=int(args.pilot_n))
+            cfg_keys = [k.strip().upper() for k in str(args.pilot_configs).split(",") if k.strip()]
+            est_by_cfg: Dict[str, Any] = {}
+            total_est = 0.0
+            for ck in cfg_keys:
+                cfg = PILOT_CONFIGS[ck]
+                est = estimate_run_cost(
+                    targets,
+                    bconn,
+                    tier1_model=cfg["model"],
+                    tier1_thinking=cfg["thinking_level"],
+                    tier1_resolution=cfg["media_resolution"],
+                    tier2_model=None,
+                    max_pages=args.max_pages,
+                )
+                est_by_cfg[ck] = est
+                total_est += float(est["est_total_cost_usd"])
+
+            if not args.execute:
+                print(json.dumps({
+                    "mode": "pilot_estimate_only",
+                    "pilot_n": len(targets),
+                    "configs": est_by_cfg,
+                    "est_combined_cost_usd": round(total_est, 5),
+                    "max_cost_usd": args.max_cost_usd,
+                }, ensure_ascii=False, indent=2))
+                return 0
+
+            api_key, key_src = resolve_gemini_api_key(args.env_file)
+            if not api_key:
+                raise RuntimeError("[FAIL-FAST] GEMINI_API_KEY not found in .env.local / .env / env.")
+            truth_by_uid = {int(t["report_uid"]): t["truth"] for t in targets}
+            summaries: List[Dict[str, Any]] = []
+            combined_spent = 0.0
+            for ck in cfg_keys:
+                cfg = PILOT_CONFIGS[ck]
+                rem_budget = max(0.0, float(args.max_cost_usd) - combined_spent)
+                jsonl_p = Path(args.resume_jsonl) if args.resume_jsonl else (run_dir / f"pilot_{ck}_{tag}.jsonl")
+                recs, spent, stopped = _execute_batch(
+                    targets=targets,
+                    base_db_path=args.base_db,
+                    api_key=api_key,
+                    tier1_cfg=cfg,
+                    tier2_cfg=None,
+                    resume_jsonl=jsonl_p,
+                    max_cost_usd=rem_budget,
+                    concurrency=args.concurrency,
+                    dpi=args.dpi,
+                    max_pages=args.max_pages,
+                    temperature=args.temperature,
+                )
+                combined_spent += spent
+                _write_two_row_csv(jsonl_p.with_suffix(".csv"), recs)
+                sm = summarize_pilot_results(ck, cfg, recs, truth_by_uid)
+                sm["budget_stopped"] = stopped
+                sm["csv_path"] = str(jsonl_p.with_suffix(".csv"))
+                summaries.append(sm)
+                if stopped:
+                    break
+            print(json.dumps({
+                "mode": "pilot_executed",
+                "api_key_source": key_src,
+                "pilot_n": len(targets),
+                "combined_spent_usd": round(combined_spent, 6),
+                "summaries": summaries,
+            }, ensure_ascii=False, indent=2))
+            return 0
+
+        targets = _select_targets(pconn, verified_path, args)
+        tier1_cfg = {
+            "model": args.tier1_model,
+            "thinking_level": args.tier1_thinking,
+            "media_resolution": args.tier1_resolution,
+        }
+        tier2_cfg = (
+            None
+            if args.no_tier2
+            else {
+                "model": args.tier2_model,
+                "thinking_level": args.tier2_thinking,
+                "media_resolution": args.tier2_resolution,
+            }
+        )
+        est = estimate_run_cost(
+            targets,
+            bconn,
+            tier1_model=args.tier1_model,
+            tier1_thinking=args.tier1_thinking,
+            tier1_resolution=args.tier1_resolution,
+            tier2_model=(None if args.no_tier2 else args.tier2_model),
+            tier2_thinking=args.tier2_thinking,
+            tier2_resolution=args.tier2_resolution,
+            max_pages=args.max_pages,
+        )
+        if not args.execute or args.estimate_only:
+            print(json.dumps({"mode": "estimate_only", "estimate": est, "max_cost_usd": args.max_cost_usd}, ensure_ascii=False, indent=2))
+            return 0
+
+        api_key, key_src = resolve_gemini_api_key(args.env_file)
+        if not api_key:
+            raise RuntimeError("[FAIL-FAST] GEMINI_API_KEY not found in .env.local / .env / env.")
+
+        jsonl_p = Path(args.resume_jsonl) if args.resume_jsonl else (run_dir / f"verify_{tag}.jsonl")
+        recs, spent, stopped = _execute_batch(
+            targets=targets,
+            base_db_path=args.base_db,
+            api_key=api_key,
+            tier1_cfg=tier1_cfg,
+            tier2_cfg=tier2_cfg,
+            resume_jsonl=jsonl_p,
+            max_cost_usd=float(args.max_cost_usd),
+            concurrency=args.concurrency,
+            dpi=args.dpi,
+            max_pages=args.max_pages,
+            temperature=args.temperature,
+        )
+        csv_p = jsonl_p.with_suffix(".csv")
+        _write_two_row_csv(csv_p, recs)
+
+        passed = [r for r in recs if r.get("final_status") == "pass"]
+        failed = [r for r in recs if r.get("final_status") != "pass"]
+        applied_n = 0
+        if args.apply_verified_json and passed:
+            applied_n = apply_passed_to_verified_json(passed, verified_path)
+
+        muse_fb: Dict[str, Any] = {"appended_count": 0}
+        if args.fallback_muse and failed:
+            muse_fb = _append_records_to_muse(
+                failed,
+                spreadsheet_id=args.spreadsheet_id,
+                sheet_name=args.sheet,
+                base_conn=bconn,
+                include_values=False,
+                service_account_json=args.service_account_json,
+                note_prefix="[GeminiFallback]",
+            )
+        muse_pass: Dict[str, Any] = {"appended_count": 0}
+        if args.to_muse_sheet and passed:
+            muse_pass = _append_records_to_muse(
+                passed,
+                spreadsheet_id=args.spreadsheet_id,
+                sheet_name=args.sheet,
+                base_conn=bconn,
+                include_values=True,
+                service_account_json=args.service_account_json,
+                note_prefix="[GeminiVerified]",
+            )
+
+        print(json.dumps({
+            "mode": "executed",
+            "api_key_source": key_src,
+            "target_count": len(targets),
+            "processed_count": len(recs),
+            "passed_count": len(passed),
+            "failed_or_guard_count": len(failed),
+            "applied_to_verified_json": applied_n,
+            "fallback_muse": muse_fb,
+            "to_muse_sheet": muse_pass,
+            "spent_usd": spent,
+            "budget_stopped": stopped,
+            "jsonl_path": str(jsonl_p),
+            "csv_path": str(csv_p),
+        }, ensure_ascii=False, indent=2))
+        return 0
+    finally:
+        pconn.close()
+        bconn.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

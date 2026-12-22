@@ -1,0 +1,374 @@
+# -*- coding: utf-8 -*-
+"""100% offline unit tests for pipeline/gemini_summary_verifier.py & scripts/verify_reports_gemini.py."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sqlite3
+import tempfile
+import unittest
+
+from pipeline.base_db import init_base_db_schema
+from pipeline.gemini_summary_verifier import (
+    ALL_18_KEYS,
+    PILOT_CONFIGS,
+    apply_passed_to_verified_json,
+    build_gemini_request_payload,
+    compare_record_against_truth,
+    compute_usage_cost_usd,
+    estimate_run_cost,
+    evaluate_safety_guards,
+    select_summary_pages,
+    summarize_pilot_results,
+    verify_single_report,
+)
+
+
+def _valid_18() -> dict[str, int]:
+    return {
+        "carried_over_prev": 100_000,
+        "income_current_year": 500_000,
+        "income_total": 600_000,
+        "expenditure_total": 400_000,
+        "carried_over_next": 200_000,
+        "dues_amount": 50_000,
+        "donation_individual": 200_000,
+        "donation_corp": 100_000,
+        "donation_political_org": 50_000,
+        "donation_subtotal": 350_000,
+        "donation_anonymous": 0,
+        "donation_total": 350_000,
+        "business_income_total": 0,
+        "loan_income_total": 0,
+        "grant_income_total": 100_000,
+        "other_income_total": 0,
+        "ordinary_expense_total": 150_000,
+        "political_expense_total": 250_000,
+    }
+
+
+def _mock_resp(payload_obj: dict, *, prompt: int = 2000, cand: int = 300, thought: int = 0) -> dict:
+    return {
+        "candidates": [
+            {"content": {"parts": [{"text": json.dumps(payload_obj, ensure_ascii=False)}]}}
+        ],
+        "usageMetadata": {
+            "promptTokenCount": prompt,
+            "candidatesTokenCount": cand,
+            "thoughtsTokenCount": thought,
+        },
+        "_latency_sec": 0.42,
+    }
+
+
+def _seed_pdf(conn: sqlite3.Connection, uid: int, total_pages: int = 12) -> None:
+    now = "2026-12-22T00:00:00Z"
+    conn.execute(
+        "INSERT INTO base_reports (report_uid, fiscal_year, pref_code, jurisdiction_type, report_group_key, filing_type, revision_no, is_active, created_at, updated_at) "
+        "VALUES (?, 'R7', '13', 'prefecture', ?, 'regular', 0, 1, ?, ?)",
+        (uid, f"G|13|{uid}", now, now),
+    )
+    conn.execute(
+        "INSERT INTO pdf_files (file_id, report_uid, part_no, total_parts, file_path, file_hash, total_pages, registered_at) "
+        "VALUES (?, ?, 1, 1, ?, ?, ?, ?)",
+        (uid, uid, f"test_{uid}.pdf", f"hash_{uid}", total_pages, now),
+    )
+
+
+class TestGeminiSummaryVerifier(unittest.TestCase):
+    def test_select_summary_pages_multipage_last_and_fallbacks(self) -> None:
+        conn = sqlite3.connect(":memory:")
+        init_base_db_schema(conn)
+        now = "2026-12-22T00:00:00Z"
+
+        # Case 1: standard with multi-page form_05 (p.3, p.4 -> pick last p.4 only) and form_13 (p.6)
+        _seed_pdf(conn, 1, total_pages=10)
+        conn.execute(
+            "INSERT INTO form_02_summary (report_uid, file_id, job_id, page_no, row_index, extracted_at, layout_variant) VALUES (1,1,1,2,0,?,'prefecture')",
+            (now,),
+        )
+        for pno in (3, 4):
+            conn.execute(
+                "INSERT INTO form_05_grant_income (report_uid, file_id, job_id, page_no, row_index, extracted_at, row_kind) VALUES (1,1,?, ?,0,?,'detail')",
+                (10 + pno, pno, now),
+            )
+        conn.execute(
+            "INSERT INTO form_13_expense_summary (report_uid, file_id, job_id, page_no, row_index, extracted_at) VALUES (1,1,20,6,0,?)",
+            (now,),
+        )
+        info1 = select_summary_pages(conn, 1)
+        self.assertEqual(info1["page_nos"], [2, 4, 6])
+        self.assertFalse(info1["form13_missing"])
+
+        # Case 2: missing form_13 with form_14 starting at p.7 -> fallback before_form14 [5, 6]
+        _seed_pdf(conn, 2, total_pages=12)
+        conn.execute(
+            "INSERT INTO form_02_summary (report_uid, file_id, job_id, page_no, row_index, extracted_at, layout_variant) VALUES (2,2,2,2,0,?,'prefecture')",
+            (now,),
+        )
+        conn.execute(
+            "INSERT INTO form_14_ordinary_expenses (report_uid, file_id, job_id, page_no, row_index, extracted_at, row_kind) VALUES (2,2,21,7,0,?,'detail')",
+            (now,),
+        )
+        info2 = select_summary_pages(conn, 2)
+        self.assertTrue(info2["form13_missing"])
+        self.assertEqual(info2["fallback_used"], "before_form14")
+        self.assertEqual(info2["page_nos"], [2, 5, 6])
+
+        # Case 3: missing form_13 & form_14, form_15 starting at p.8 -> before_form15 [6, 7]
+        _seed_pdf(conn, 3, total_pages=12)
+        conn.execute(
+            "INSERT INTO form_02_summary (report_uid, file_id, job_id, page_no, row_index, extracted_at, layout_variant) VALUES (3,3,3,2,0,?,'prefecture')",
+            (now,),
+        )
+        conn.execute(
+            "INSERT INTO form_15_political_expenses (report_uid, file_id, job_id, page_no, row_index, extracted_at, row_kind) VALUES (3,3,31,8,0,?,'detail')",
+            (now,),
+        )
+        info3 = select_summary_pages(conn, 3)
+        self.assertEqual(info3["fallback_used"], "before_form15")
+        self.assertEqual(info3["page_nos"], [2, 6, 7])
+
+        # Case 4: missing form_13/14/15, form_07 ends at p.5 -> after_last_income [6, 7, 8]
+        _seed_pdf(conn, 4, total_pages=12)
+        conn.execute(
+            "INSERT INTO form_02_summary (report_uid, file_id, job_id, page_no, row_index, extracted_at, layout_variant) VALUES (4,4,4,2,0,?,'prefecture')",
+            (now,),
+        )
+        conn.execute(
+            "INSERT INTO form_07_donations (report_uid, file_id, job_id, page_no, row_index, extracted_at, row_kind, donor_category) VALUES (4,4,41,5,0,?,'detail','individual')",
+            (now,),
+        )
+        info4 = select_summary_pages(conn, 4)
+        self.assertEqual(info4["fallback_used"], "after_last_income")
+        self.assertEqual(info4["page_nos"], [2, 6, 7, 8])
+
+        # Case 5: no details at all -> mid_window around round(total_pages * 0.50)
+        _seed_pdf(conn, 5, total_pages=14)
+        conn.execute(
+            "INSERT INTO form_02_summary (report_uid, file_id, job_id, page_no, row_index, extracted_at, layout_variant) VALUES (5,5,5,2,0,?,'prefecture')",
+            (now,),
+        )
+        info5 = select_summary_pages(conn, 5)
+        self.assertEqual(info5["fallback_used"], "mid_window")
+        self.assertEqual(info5["page_nos"], [2, 6, 7, 8, 9])
+
+        # Case 6: max_pages guard
+        info6 = select_summary_pages(conn, 5, max_pages=3)
+        self.assertTrue(info6["exceeded_max_pages"])
+        conn.close()
+
+    def test_build_payload_omits_temperature_and_sets_thinking_and_resolution(self) -> None:
+        payload = build_gemini_request_payload(
+            [(2, "AAAA"), (5, "BBBB")],
+            thinking_level="minimal",
+            media_resolution="MEDIA_RESOLUTION_MEDIUM",
+        )
+        gen = payload["generationConfig"]
+        self.assertNotIn("temperature", gen)
+        self.assertEqual(gen["thinkingConfig"], {"thinkingLevel": "minimal"})
+        self.assertEqual(gen["mediaResolution"], "MEDIA_RESOLUTION_MEDIUM")
+        self.assertEqual(gen["responseMimeType"], "application/json")
+        self.assertTrue(all(k in gen["responseSchema"]["properties"] for k in ALL_18_KEYS))
+
+        # Explicit opt-in temperature
+        payload_t = build_gemini_request_payload(
+            [(2, "AAAA")],
+            thinking_level="low",
+            media_resolution="MEDIA_RESOLUTION_HIGH",
+            temperature=0.0,
+        )
+        self.assertEqual(payload_t["generationConfig"]["temperature"], 0.0)
+
+    def test_compute_usage_cost_bills_thoughts_tokens_at_output_rate(self) -> None:
+        c = compute_usage_cost_usd(
+            "gemini-helium",
+            {"promptTokenCount": 1_000_000, "candidatesTokenCount": 200_000, "thoughtsTokenCount": 800_000},
+        )
+        self.assertEqual(c["billable_output_tokens"], 1_000_000)
+        self.assertAlmostEqual(c["cost_usd"], 1.50 + 7.50, places=6)
+
+        with self.assertRaises(ValueError):
+            compute_usage_cost_usd("gemini-2.5-flash", {"promptTokenCount": 100})
+
+    def test_safety_guards_identities_all_zero_and_order_of_magnitude(self) -> None:
+        ok_rec = _valid_18()
+        ok_rec["form_layout"] = "national"
+        self.assertEqual(evaluate_safety_guards(ok_rec, {"income_current_year": 500_000, "total_expense": 400_000})["status"], "pass")
+
+        # 1-yen mismatch -> identity_fail
+        bad_id = dict(ok_rec)
+        bad_id["political_expense_total"] += 1
+        self.assertEqual(evaluate_safety_guards(bad_id)["status"], "identity_fail")
+
+        # All-zero -> guard_reject
+        zeros = {k: 0 for k in ALL_18_KEYS}
+        zeros["form_layout"] = "other"
+        gz = evaluate_safety_guards(zeros, {"income_current_year": 0, "total_expense": 0})
+        self.assertEqual(gz["status"], "guard_reject")
+        self.assertTrue(any("all_zero_guard" in e for e in gz["guard_errors"]))
+
+        # Extreme 10x+ order-of-magnitude diff >= 1M -> guard_reject
+        big = {k: 0 for k in ALL_18_KEYS}
+        big.update({
+            "income_current_year": 50_000_000,
+            "income_total": 50_000_000,
+            "dues_amount": 50_000_000,
+            "expenditure_total": 400_000,
+            "ordinary_expense_total": 400_000,
+            "carried_over_next": 49_600_000,
+            "form_layout": "national",
+        })
+        gm = evaluate_safety_guards(big, {"income_current_year": 500_000, "total_expense": 400_000})
+        self.assertEqual(gm["status"], "guard_reject")
+        self.assertTrue(any("order_of_magnitude_guard" in e for e in gm["guard_errors"]))
+
+        # One-side zero vs positive DB -> guard_reject
+        go = dict(ok_rec)
+        go["income_current_year"] = 0
+        go["dues_amount"] = 0
+        go["donation_individual"] = 0
+        go["donation_corp"] = 0
+        go["donation_political_org"] = 0
+        go["donation_subtotal"] = 0
+        go["donation_total"] = 0
+        go["grant_income_total"] = 0
+        go["income_total"] = go["carried_over_prev"]
+        go["carried_over_next"] = 0
+        go["expenditure_total"] = go["carried_over_prev"]
+        go["ordinary_expense_total"] = go["carried_over_prev"]
+        go["political_expense_total"] = 0
+        g_zero_vs_pos = evaluate_safety_guards(go, {"income_current_year": 500_000, "total_expense": 100_000})
+        self.assertEqual(g_zero_vs_pos["status"], "guard_reject")
+
+    def test_verify_single_report_direct_tier2_escalation_without_shortfall_hint(self) -> None:
+        calls: list[tuple[str, dict]] = []
+
+        def fake_call_pass_t1(api_key, model, payload, client=None):
+            calls.append((model, payload))
+            obj = dict(_valid_18(), form_layout="national", org_name_detected="テスト会", confidence_notes="")
+            return _mock_resp(obj, prompt=1500, cand=250, thought=0)
+
+        t1 = PILOT_CONFIGS["A"]
+        t2 = {"model": "gemini-helium", "thinking_level": "medium", "media_resolution": "MEDIA_RESOLUTION_HIGH"}
+        r_pass = verify_single_report(
+            report_meta={"report_uid": 10, "source_pdf_name": "a.pdf", "canonical_name": "テスト会"},
+            images_b64=[(2, "AAAA")],
+            api_key="dummy",
+            tier1_cfg=t1,
+            tier2_cfg=t2,
+            call_fn=fake_call_pass_t1,
+        )
+        self.assertEqual(r_pass["final_status"], "pass")
+        self.assertEqual(r_pass["final_tier"], "tier1")
+        self.assertEqual(len(calls), 1)
+
+        # Tier 1 fails identity -> escalates directly to Tier 2 (HIGH) with NO yen shortfall hint
+        calls.clear()
+
+        def fake_call_escalate(api_key, model, payload, client=None):
+            calls.append((model, payload))
+            obj = dict(_valid_18(), form_layout="national", org_name_detected="テスト会", confidence_notes="")
+            if len(calls) == 1:
+                obj["political_expense_total"] = 999  # force identity_fail (shortfall = 249,001)
+                return _mock_resp(obj, prompt=1500, cand=250, thought=0)
+            return _mock_resp(obj, prompt=3000, cand=280, thought=700)
+
+        r_esc = verify_single_report(
+            report_meta={"report_uid": 11, "source_pdf_name": "b.pdf", "canonical_name": "テスト会"},
+            images_b64=[(2, "AAAA")],
+            api_key="dummy",
+            tier1_cfg=t1,
+            tier2_cfg=t2,
+            call_fn=fake_call_escalate,
+        )
+        self.assertEqual(r_esc["final_status"], "pass")
+        self.assertEqual(r_esc["final_tier"], "tier2")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[1][0], "gemini-helium")
+        self.assertEqual(calls[1][1]["generationConfig"]["mediaResolution"], "MEDIA_RESOLUTION_HIGH")
+        serialized_t2 = json.dumps(calls[1][1], ensure_ascii=False)
+        self.assertNotIn("249,001", serialized_t2)
+        self.assertNotIn("249001", serialized_t2)
+        self.assertNotIn("不一致", serialized_t2)
+
+    def test_pilot_detects_uv_and_klm_swaps(self) -> None:
+        truth = _valid_18()
+        swapped = dict(truth)
+        swapped["ordinary_expense_total"] = truth["political_expense_total"]
+        swapped["political_expense_total"] = truth["ordinary_expense_total"]
+        swapped["donation_individual"] = truth["donation_corp"]
+        swapped["donation_corp"] = truth["donation_individual"]
+
+        cmp = compare_record_against_truth(swapped, truth)
+        self.assertFalse(cmp["exact_all18"])
+        self.assertTrue(cmp["uv_swap"])
+        self.assertTrue(cmp["klm_swap"])
+
+        sm = summarize_pilot_results(
+            "A",
+            PILOT_CONFIGS["A"],
+            [{"report_uid": 1, "final_status": "pass", "parsed_nums": swapped, "total_cost_usd": 0.002, "attempts": [{"prompt_tokens": 1000, "candidates_tokens": 200, "thoughts_tokens": 50}]}],
+            {1: truth},
+        )
+        self.assertEqual(sm["silent_mismatch_count"], 1)
+        self.assertEqual(sm["uv_swap_count"], 1)
+        self.assertEqual(sm["klm_swap_count"], 1)
+        self.assertEqual(sm["avg_thoughts_tokens"], 50.0)
+
+    def test_apply_passed_atomic_and_preserves_existing(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            vpath = Path(td) / "R7_verified.json"
+            vpath.write_text(json.dumps({"existing.pdf": {"report_uid": 1, "name": "既存"}}, ensure_ascii=False), encoding="utf-8")
+            applied = apply_passed_to_verified_json(
+                [
+                    {
+                        "report_uid": 42,
+                        "source_pdf_name": "new.pdf",
+                        "canonical_name": "新規会",
+                        "final_status": "pass",
+                        "final_model": "gemini-3.5-flash-lite",
+                        "parsed_nums": _valid_18(),
+                    },
+                    {
+                        "report_uid": 43,
+                        "source_pdf_name": "bad.pdf",
+                        "canonical_name": "NG会",
+                        "final_status": "identity_fail",
+                        "final_model": "gemini-helium",
+                        "parsed_nums": _valid_18(),
+                    },
+                ],
+                vpath,
+            )
+            self.assertEqual(applied, 1)
+            data = json.loads(vpath.read_text(encoding="utf-8"))
+            self.assertIn("existing.pdf", data)
+            self.assertIn("new.pdf", data)
+            self.assertNotIn("bad.pdf", data)
+            self.assertIn("gemini-3.5-flash-lite", data["new.pdf"]["note"])
+
+    def test_estimate_run_cost_offline(self) -> None:
+        conn = sqlite3.connect(":memory:")
+        init_base_db_schema(conn)
+        _seed_pdf(conn, 1, total_pages=10)
+        now = "2026-12-22T00:00:00Z"
+        conn.execute(
+            "INSERT INTO form_02_summary (report_uid, file_id, job_id, page_no, row_index, extracted_at, layout_variant) VALUES (1,1,1,2,0,?,'national')",
+            (now,),
+        )
+        conn.execute(
+            "INSERT INTO form_13_expense_summary (report_uid, file_id, job_id, page_no, row_index, extracted_at) VALUES (1,1,2,5,0,?)",
+            (now,),
+        )
+        est = estimate_run_cost([{"report_uid": 1}], conn)
+        self.assertEqual(est["target_count"], 1)
+        self.assertEqual(est["total_pages"], 2)
+        self.assertGreater(est["est_total_cost_usd"], 0.0)
+        self.assertLess(est["est_total_cost_usd"], 0.05)
+        conn.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

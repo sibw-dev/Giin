@@ -223,10 +223,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 132）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 133）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 133** | 2026-12-22 | **`[DP]` Gemini API（`gemini-3.5-flash-lite` → `gemini-helium`）による Muse チェック自動化ルート基盤実装 & オフライン検証（課金ガード・思考トークン課金・6恒等式＋全ゼロ/極端桁乖離ガード・パイロット3設定比較）** |
 | **Drop 132** | 2026-12-22 | **`[DP]`/`[FM]` Muse `[Step2-P3-1M]` 全 `149` 件反映（全報告書 `>=1,000万円 0` 件・P3 `>=100万円 0` 件・`0円完全一致 +149`・国会議員関係団体 `532→385`）** |
 | **Drop 131** | 2026-12-22 | **`[DP]`/`[FM]` Step 1 完了 & Step 2 推進：Muse `184` 件反映（`C1` 再ゼロ化・`>=1,000万円 134→1`）・決定的 L2 修復（`-195` 件 / `-¥7.80億`）・P3 Dual-Pass 再 OCR（`137/566` 改善 / `-¥6.51億`）・残余 P3 `>=100万円` `149` 件 Muse 追記** |
 | **Drop 130** | 2026-12-22 | **`[DP]`/`[FM]`/`[GI]` Muse `C2` 全 `153` 件反映（`0円完全一致 +153`・`C2 276→134`）・Plan E-1 新規 `P1` `49` 件 & `C2` `135` 件 Muse 追記・本番 `--no-db` 反映（`fundmesh.sibw.dev` / `giin.sibw.dev`）** |
@@ -362,6 +363,20 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 133】`[DP]` Gemini API（`gemini-3.5-flash-lite` → `gemini-helium`）Muse チェック自動化ルート基盤実装 & オフライン検証（2026-12-22）
+- **主な変更対象**: `pipeline/gemini_summary_verifier.py`（新規）, `scripts/verify_reports_gemini.py`（新規）, `testing/dp/test_gemini_summary_verifier.py`（新規）, `Drops.md`（**Step 1 完了：実 API 呼び出しゼロ・コスト \$0**）
+- **到達成果・定量数値**:
+  1. **現行モデル 2 段階検証コア（`pipeline/gemini_summary_verifier.py`）**:
+     - 廃止済 `gemini-2.5-*` を排除し、Tier 1 `gemini-3.5-flash-lite`（`minimal` / `MEDIA_RESOLUTION_MEDIUM`）→ Tier 2 `gemini-helium`（`medium` / `MEDIA_RESOLUTION_HIGH`）を実装。既定で `temperature` 非送信、`thinkingConfig.thinkingLevel`・`mediaResolution` 明示制御、`thoughtsTokenCount` を出力単価で合算計上。
+     - 同一モデル算術フィードバック再試行を廃止し、誤差額を伝えず即 Tier 2 へエスカレーション。
+     - 6 会計恒等式ゲートに加え、**`all_zero_guard`**（`G=0 & H=0` 拒否）および **`order_of_magnitude_guard`**（元 DB 値との極端桁乖離・片側 0 化拒否）を実装。
+     - `form_13` 欠損フォールバックを `base.db` 実測（`n=15,082`）に基づき中盤〜後半 4 優先順（`min(form_14)-1` `95.8%`, `min(form_15)-1` `69.5%`, 収入明細直後, 中央値 `0.50`）で統一。
+  2. **CLI & 課金ガード（`scripts/verify_reports_gemini.py`）**:
+     - 既定 `--estimate-only`、`--execute` 必須、`--max-cost-usd` ハード上限、Resumable JSONL キャッシュ、2 行ヘッダ UTF-8-BOM CSV 出力、`--pilot-benchmark`（A/B/C 比較＋`U/V` & `K/L/M` 入れ替わり監査）、`--apply-verified-json`（`.tmp` アトミック置換）、`--fallback-muse` を実装。
+  3. **検証結果（オフライン `\$0`）**:
+     - 単体テスト: `test_gemini_summary_verifier.py` + `test_core_ssot.py` **`23/23` PASS**（`4.060s`）。
+     - 事前見積り: パイロット `30` 件（`111` 頁 / 平均 `3.7` 頁）× 3 設定（A `\$0.05165` / B `\$0.07790` / C `\$0.21024`）= 計 **`\$0.33979`**。残余 P3 `10万〜100万円` `123` 件（`443` 頁）= 計 **`\$0.53169`**（Tier 2 15% 想定）。
 
 ### 【Drop 132】`[DP]`/`[FM]` Muse `[Step2-P3-1M]` 全 `149` 件反映（全報告書 `>=1,000万円 0` 件・P3 `>=100万円 0` 件）（2026-12-22）
 - **主な変更対象**: `seijishikin_overrides/R7_verified.json`, `seijishikin_summary.js`, `data/giin/member_name_db.json`, `fundmesh/src/data/meta_summary.json`, `Drops.md`（**外部有料 API 不使用・コスト \$0、ローカル反映まで**）
