@@ -100,6 +100,7 @@ AI による推測補完・暗黙フォールバックによるデータ汚染�
 3. **排他と非破壊原則**: `data/private/phase1_r7_refresh/base.db` への接続は WAL モード・`timeout=30.0` 以上・50 件分割コミットを前提とし、既存テーブルの破壊的マイグレーションを単発スクリプトで無断実行しないこと。
 4. **`Drops.md` の毎回更新（必須）**: `[DP]`・`[GI]`・`[FM]` のいずれの領域であっても、機能追加・バグ修正・仕様変更・リファクタリング・運用/リポジトリ構成変更を実施した際は、**毎回必ず同一コミットまたは同一 PR 内で [`Drops.md`](file:///d:/dev/Giin/Drops.md)（1・2節の該当 Track ステータスおよび完了時は 3・4節の実装済 Drop 一覧・アーカイブ）を更新してから Push すること**（更新漏れを禁止）。
 5. **本番デプロイの既定範囲（本番 DB 除外）**: 通常、ユーザーが「本番デプロイ」と指示した場合は、本番 DB（Cloudflare リモート D1）への書込・シードを含まない Workers・静的アセットのみのデプロイ（`fundmesh/` の `npm run deploy` / `npm run deploy:no-db`）として扱う。リモート D1 への投入（`seed_d1.py --remote` / `--remote --diff`）は、ユーザーが本番 DB 反映を明示的に指示した場合にのみ実行すること。
+6. **Git Push 後の GitHub Actions CI 自動テスト結果確認（必須）**: `origin/main`（または PR ブランチ）へ `git push` した後は、`gh run list --repo sibw-dev/Giin --workflow ci-tests.yml --limit 1` および `gh run watch <run_id> --repo sibw-dev/Giin --exit-status` で `ci-tests.yml` の実行結果（`test` / `fundmesh` 両ジョブ）を確認し、失敗時は `gh run view <run_id> --log-failed` で原因を特定・解消してから完了報告すること。
 
 ---
 

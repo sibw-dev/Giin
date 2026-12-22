@@ -224,10 +224,11 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 
-## 3. 実装済 Drop一覧（Drop 1 〜 Drop 135）
+## 3. 実装済 Drop一覧（Drop 1 〜 Drop 136）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 136** | 2026-12-23 | **`[DP]`/`[CI]` GitHub Actions `ci-tests.yml` 失敗修正（`httpx` 依存追加・遅延 import 化）& `AGENTS.md` Push 後 CI 確認必須化** |
 | **Drop 135** | 2026-12-23 | **`[DP]` Gemini 検証基盤 Phase 1 完了：`page_jobs.form_no` 非破壊同期ガード・`batch.db` バックフィル `4,504` 頁修復・`select_summary_pages` `page_jobs` 一次参照化・分冊判定/並列予算予約ガード（Pilot C Run 2 有効 `22/22=100.0%` 記録）** |
 | **Drop 134** | 2026-12-22 | **`[DP]` Gemini API 検証ルートへ Muse 実務 SOP 15 条＋誤読 6 例＋`Description` タブ都道府県様式辞書（`89` 件 / 46 都道府県＋総務省）統合 & `select_summary_pages` 連鎖修正・分冊判定・`source_error_note` 対応** |
 | **Drop 133** | 2026-12-22 | **`[DP]` Gemini API（`gemini-3.5-flash-lite` → `gemini-helium`）による Muse チェック自動化ルート基盤実装 & オフライン検証（課金ガード・思考トークン課金・6恒等式＋全ゼロ/極端桁乖離ガード・パイロット3設定比較）** |
@@ -366,6 +367,16 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 ---
 ## 4. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 136】`[DP]`/`[CI]` GitHub Actions `ci-tests.yml` 失敗修正（`httpx` 追加・遅延 import 化）& Push 後 CI 確認必須化（2026-12-23）
+- **主な変更対象**: `.github/workflows/ci-tests.yml`, `pipeline/gemini_summary_verifier.py`, `AGENTS.md`, `Drops.md`
+- **到達成果・定量数値**:
+  1. **CI 失敗原因**: run `51185974577` の `test` ジョブにて `testing/dp/test_gemini_summary_verifier.py` → `pipeline/gemini_summary_verifier.py` がトップレベル `import httpx` を実行し、`ModuleNotFoundError: No module named 'httpx'` で失敗（`fundmesh` ジョブは `35s` で合格済）。
+  2. **修正内容**:
+     - `.github/workflows/ci-tests.yml`: 軽量 CI 依存パッケージへ `httpx` を追加。
+     - `pipeline/gemini_summary_verifier.py`: `httpx` を `call_gemini_generate_content` 内の遅延 import へ変更（`client` 型注釈も `Optional[Any]` 化）。オフライン環境でも `httpx` なしで import・単体テストが可能に。
+     - `AGENTS.md` §4.2: 第 6 項として「`git push` 後の GitHub Actions `ci-tests.yml` 実行結果確認（`gh run list` / `gh run watch --exit-status`）の必須化」を明文化。
+  3. **検証結果**: ローカル `testing/run_test_suite.py --skip-live-abr` 合格確認および GitHub Actions CI 再実行結果を確認。
 
 ### 【Drop 135】`[DP]` Gemini 検証基盤 Phase 1：`page_jobs.form_no` 同期ガード・バックフィル修復・`select_summary_pages` 一次参照化（2026-12-23）
 - **主な変更対象**: `pipeline/base_db/sync.py`, `scripts/backfill_page_jobs_form_no.py`（新規）, `pipeline/gemini_summary_verifier.py`, `scripts/verify_reports_gemini.py`, `testing/dp/test_gemini_summary_verifier.py`, `Drops.md`（**Phase 1 完了：実 API 呼び出しゼロ・コスト \$0**）

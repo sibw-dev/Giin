@@ -29,7 +29,6 @@ import sqlite3
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-import httpx
 import pypdfium2 as pdfium
 
 from .domain import PREF_NAME_TO_CODE
@@ -822,12 +821,14 @@ def call_gemini_generate_content(
     model: str,
     payload: Dict[str, Any],
     *,
-    client: Optional[httpx.Client] = None,
+    client: Optional[Any] = None,
     timeout_sec: float = 120.0,
     max_retries: int = 4,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> Dict[str, Any]:
     """Call Gemini REST `generateContent` with exponential backoff on 429/5xx only."""
+    import httpx
+
     url = GEMINI_GENERATE_ENDPOINT_TMPL.format(model=model)
     headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
     owns_client = client is None
@@ -872,7 +873,7 @@ def verify_single_report(
     temperature: Optional[float] = None,
     prefecture_hint: str = "",
     omitted_forms: Sequence[str] = (),
-    client: Optional[httpx.Client] = None,
+    client: Optional[Any] = None,
     call_fn: Callable[..., Dict[str, Any]] = call_gemini_generate_content,
 ) -> Dict[str, Any]:
     """Run Tier 1 -> 6-identity+safety gate -> direct Tier 2 escalation (NO shortfall hint)."""
