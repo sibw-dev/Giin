@@ -317,6 +317,653 @@ def populate_public_quality_org_coverage(
         src.close()
 
 
+_QUALITY_PRIORITY_MATRIX_TABLE_DDL = """
+CREATE TABLE IF NOT EXISTS quality_priority_matrix (
+    fiscal_year TEXT NOT NULL,
+    priority_rank INTEGER NOT NULL,
+    attr_key TEXT NOT NULL,
+    attr_label TEXT NOT NULL,
+    is_known_only INTEGER NOT NULL DEFAULT 0,
+    total_orgs INTEGER NOT NULL DEFAULT 0,
+    zero_excluded_orgs INTEGER,
+    undigitized_orgs INTEGER NOT NULL DEFAULT 0,
+    digitized_orgs INTEGER NOT NULL DEFAULT 0,
+    matched_orgs INTEGER NOT NULL DEFAULT 0,
+    adjusting_orgs INTEGER NOT NULL DEFAULT 0,
+    reconcil_total_pairs INTEGER NOT NULL DEFAULT 0,
+    reconcil_matched_pairs INTEGER NOT NULL DEFAULT 0,
+    reconcil_actionable_pairs INTEGER NOT NULL DEFAULT 0,
+    reconcil_below_50k_pairs INTEGER NOT NULL DEFAULT 0,
+    reconcil_amount_mismatch INTEGER NOT NULL DEFAULT 0,
+    reconcil_omission_suspect INTEGER NOT NULL DEFAULT 0,
+    reconcil_counterparty_missing INTEGER NOT NULL DEFAULT 0,
+    phase_label TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (fiscal_year, priority_rank)
+);
+"""
+
+
+def populate_public_quality_priority_matrix(
+    dst_conn: sqlite3.Connection,
+    core_db_path: str,
+    fiscal_year: str = "R7",
+) -> int:
+    """Export 8-attribute non-MECE priority matrix (coverage + balance + inter-org reconciliation)."""
+    fy = keys.fiscal_year_code(fiscal_year)
+    with dst_conn:
+        dst_conn.execute(_QUALITY_PRIORITY_MATRIX_TABLE_DDL)
+        dst_conn.execute("DELETE FROM quality_priority_matrix WHERE fiscal_year = ?", (fy,))
+
+    src = sqlite3.connect(f"file:{os.path.abspath(core_db_path)}?mode=ro", uri=True, timeout=60.0)
+    try:
+        src_tables = {str(r[0]) for r in src.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if "r7_org_catalog" not in src_tables:
+            return 0
+
+        dst_tables = {str(r[0]) for r in dst_conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        org_adjusting: Dict[str, bool] = {}
+        report_to_org: Dict[int, str] = {}
+        if "reports" in dst_tables:
+            for r in dst_conn.execute(
+                """
+                SELECT report_uid, org_unique_entity_id,
+                       income_current_year, total_expense,
+                       dues_amount, donation_individual, donation_corp,
+                       donation_political_org, donation_anonymous,
+                       business_income_total, loan_income_total,
+                       grant_income_total, other_income_total,
+                       ordinary_expense_total, political_expense_total
+                FROM reports WHERE fiscal_year = ?
+                """,
+                (fy,),
+            ).fetchall():
+                uid = int(r[0])
+                oid = str(r[1])
+                report_to_org[uid] = oid
+                inc_sum = sum(int(r[i] or 0) for i in range(4, 13))
+                exp_sum = int(r[13] or 0) + int(r[14] or 0)
+                is_adj = abs(int(r[2] or 0) - inc_sum) > 0 or abs(int(r[3] or 0) - exp_sum) > 0
+                org_adjusting[oid] = org_adjusting.get(oid, False) or is_adj
+
+        pub_orgs: Dict[str, Tuple[str, str, int, int, bool]] = {}
+        if "organizations" in dst_tables:
+            for r in dst_conn.execute(
+                """
+                SELECT unique_entity_id, pref_code, org_category,
+                       COALESCE(is_fund_management_org, 0), COALESCE(is_diet_member_related_org, 0)
+                FROM organizations
+                """
+            ).fetchall():
+                oid = str(r[0])
+                pub_orgs[oid] = (
+                    str(r[1] or "00").zfill(2),
+                    str(r[2] or "未判定"),
+                    int(r[3] or 0),
+                    int(r[4] or 0),
+                    org_adjusting.get(oid, False),
+                )
+
+        p1_4_uids = {
+            oid for oid, (_pc, cat, _fm, dm, _adj) in pub_orgs.items()
+            if cat in ("政党", "政治資金団体", "政党の支部") or dm == 1
+        }
+
+        reconcil_rows: List[Tuple[str, str, str, str]] = []
+        if "core_inter_org_reconciliation" in src_tables:
+            reconcil_rows = [
+                (str(s or ""), str(r or ""), str(ms or ""), str(tc or ""))
+                for s, r, ms, tc in src.execute(
+                    """
+                    SELECT sender_unique_entity_id, receiver_unique_entity_id, match_status, triage_category
+                    FROM core_inter_org_reconciliation
+                    WHERE fiscal_year = ?
+                    """,
+                    (fy,),
+                ).fetchall()
+            ]
+
+        p5_excl_all: set[str] = set()
+        p5_excl_dig: set[str] = set()
+        for s_uid, r_uid, _ms, _tc in reconcil_rows:
+            if s_uid in p1_4_uids and r_uid and r_uid not in p1_4_uids:
+                p5_excl_all.add(r_uid)
+                if r_uid in pub_orgs:
+                    p5_excl_dig.add(r_uid)
+            if r_uid in p1_4_uids and s_uid and s_uid not in p1_4_uids:
+                p5_excl_all.add(s_uid)
+                if s_uid in pub_orgs:
+                    p5_excl_dig.add(s_uid)
+
+        cat_rows = src.execute(
+            """
+            SELECT pref_code, org_category, COALESCE(is_fund_management_org, 0),
+                   COALESCE(is_diet_member_related_org, 0), status, report_uid
+            FROM r7_org_catalog
+            WHERE fiscal_year = ? AND status != 'non_report'
+            """,
+            (fy,),
+        ).fetchall()
+
+        def _calc_reconcil(target_uids: set[str]) -> Tuple[int, int, int, int, int, int, int]:
+            total_pairs = matched = actionable = below_50k = amt_mm = omis = cp_miss = 0
+            for s_uid, r_uid, ms, tc in reconcil_rows:
+                if s_uid in target_uids or r_uid in target_uids:
+                    total_pairs += 1
+                    if ms == "matched":
+                        matched += 1
+                    elif tc == "below_50k_threshold":
+                        below_50k += 1
+                    else:
+                        actionable += 1
+                        if tc == "both_parsed_amount_mismatch":
+                            amt_mm += 1
+                        elif tc == "both_parsed_omission_or_ocr_suspect":
+                            omis += 1
+                        elif tc == "counterparty_report_missing":
+                            cp_miss += 1
+            return total_pairs, matched, actionable, below_50k, amt_mm, omis, cp_miss
+
+        def _calc_catalog(filter_fn) -> Tuple[int, int, int, int, int, set[str]]:
+            total = matched = adjusting = zero_ex = undig = 0
+            seen_dig: set[str] = set()
+            dig_uids: set[str] = set()
+            for pref_raw, cat_raw, fm_raw, dm_raw, st_raw, ruid_raw in cat_rows:
+                pcode = str(pref_raw or "00").zfill(2)
+                cat = str(cat_raw or "未判定")
+                is_fm = int(fm_raw or 0)
+                is_dm = int(dm_raw or 0)
+                st = str(st_raw or "undigitized")
+                oid = report_to_org.get(int(ruid_raw), "") if ruid_raw is not None else ""
+                if st == "digitized" and oid and oid in pub_orgs:
+                    if oid in seen_dig:
+                        continue
+                    seen_dig.add(oid)
+                    pcode, cat, is_fm, is_dm, is_adj = pub_orgs[oid]
+                    if not filter_fn(cat, is_fm, is_dm, pcode):
+                        continue
+                    total += 1
+                    dig_uids.add(oid)
+                    if is_adj:
+                        adjusting += 1
+                    else:
+                        matched += 1
+                else:
+                    if not filter_fn(cat, is_fm, is_dm, pcode):
+                        continue
+                    total += 1
+                    if st == "zero_excluded":
+                        zero_ex += 1
+                    elif st == "undigitized":
+                        undig += 1
+                    elif st == "digitized":
+                        matched += 1
+            return total, matched, adjusting, zero_ex, undig, dig_uids
+
+        def _phase_for_catalog(undig: int, adj: int, attr_key: str) -> str:
+            if undig == 0 and adj == 0:
+                return "収支一致済・団体間突合残"
+            if undig == 0:
+                return "データ化済・調整中＆突合残"
+            if attr_key == "fund_management":
+                return f"Phase E-1 実行中（{undig:,} 団体）"
+            return "Phase 2 段階拡充対象"
+
+        defs = [
+            (1, "party", "政党", lambda c, fm, dm, p: c == "政党"),
+            (2, "political_fund_org", "政治資金団体", lambda c, fm, dm, p: c == "政治資金団体"),
+            (3, "diet_member_related", "国会議員関係政治団体", lambda c, fm, dm, p: dm == 1),
+            (4, "party_branch", "政党の支部", lambda c, fm, dm, p: c == "政党の支部"),
+            (6, "fund_management", "資金管理団体", lambda c, fm, dm, p: fm == 1),
+            (7, "other_soumu", "その他の政治団体（総務省（全国））", lambda c, fm, dm, p: c == "その他の政治団体" and p == "00"),
+            (8, "other_pref", "その他の政治団体（各都道府県）", lambda c, fm, dm, p: c == "その他の政治団体" and p != "00"),
+        ]
+
+        insert_rows: List[Tuple[Any, ...]] = []
+        for rank, akey, label, fn in defs:
+            total, matched, adjusting, zero_ex, undig, dig_uids = _calc_catalog(fn)
+            dig = matched + adjusting
+            rec = _calc_reconcil(dig_uids)
+            insert_rows.append((
+                fy, rank, akey, label, 0,
+                total, zero_ex, undig, dig, matched, adjusting,
+                *rec, _phase_for_catalog(undig, adjusting, akey),
+            ))
+
+        # Priority 5: political orgs transacting with Priority 1-4 (excluding 1-4 themselves)
+        p5_total = len(p5_excl_all)
+        p5_dig = len(p5_excl_dig)
+        p5_adj = sum(1 for oid in p5_excl_dig if pub_orgs[oid][4])
+        p5_mat = p5_dig - p5_adj
+        p5_undig = p5_total - p5_dig
+        p5_rec = _calc_reconcil(p5_excl_all)
+        insert_rows.append((
+            fy, 5, "transacting_with_p1_4", "上記 1〜4 いずれかと資金授受のある政治団体 (1〜4除く)", 1,
+            p5_total, None, p5_undig, p5_dig, p5_mat, p5_adj,
+            *p5_rec, "相手先特定・データ化/名寄せ待ち",
+        ))
+
+        insert_rows.sort(key=lambda x: x[1])
+        with dst_conn:
+            dst_conn.executemany(
+                """
+                INSERT OR REPLACE INTO quality_priority_matrix (
+                    fiscal_year, priority_rank, attr_key, attr_label, is_known_only,
+                    total_orgs, zero_excluded_orgs, undigitized_orgs, digitized_orgs,
+                    matched_orgs, adjusting_orgs,
+                    reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs,
+                    reconcil_below_50k_pairs, reconcil_amount_mismatch, reconcil_omission_suspect,
+                    reconcil_counterparty_missing, phase_label
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                insert_rows,
+            )
+        return len(insert_rows)
+    finally:
+        src.close()
+
+
+_QUALITY_PRIORITY_MATRIX_HISTORY_TABLE_DDL = """
+CREATE TABLE IF NOT EXISTS quality_priority_matrix_history (
+    fiscal_year TEXT NOT NULL,
+    snapshot_order INTEGER NOT NULL,
+    snapshot_id TEXT NOT NULL,
+    recorded_at TEXT NOT NULL,
+    snapshot_label TEXT NOT NULL,
+    priority_rank INTEGER NOT NULL,
+    attr_key TEXT NOT NULL,
+    attr_label TEXT NOT NULL,
+    total_orgs INTEGER NOT NULL,
+    zero_excluded_orgs INTEGER,
+    undigitized_orgs INTEGER NOT NULL,
+    coverage_rate REAL NOT NULL,
+    digitized_orgs INTEGER NOT NULL,
+    matched_orgs INTEGER NOT NULL,
+    adjusting_orgs INTEGER NOT NULL,
+    adjusting_rate REAL NOT NULL,
+    reconcil_total_pairs INTEGER NOT NULL,
+    reconcil_matched_pairs INTEGER NOT NULL,
+    reconcil_actionable_pairs INTEGER NOT NULL,
+    PRIMARY KEY (fiscal_year, snapshot_id, priority_rank)
+);
+"""
+
+_QUALITY_MECE_HISTORY_TABLE_DDL = """
+CREATE TABLE IF NOT EXISTS quality_mece_history (
+    fiscal_year TEXT NOT NULL,
+    snapshot_order INTEGER NOT NULL,
+    snapshot_id TEXT NOT NULL,
+    recorded_at TEXT NOT NULL,
+    snapshot_label TEXT NOT NULL,
+    category_order INTEGER NOT NULL,
+    category_key TEXT NOT NULL,
+    category_label TEXT NOT NULL,
+    has_reconcil_split INTEGER NOT NULL DEFAULT 0,
+    verified_full INTEGER NOT NULL DEFAULT 0,
+    matched_no_unmatch INTEGER NOT NULL DEFAULT 0,
+    matched_has_unmatch INTEGER NOT NULL DEFAULT 0,
+    adjusting INTEGER NOT NULL DEFAULT 0,
+    zero_excluded INTEGER NOT NULL DEFAULT 0,
+    undigitized INTEGER NOT NULL DEFAULT 0,
+    total_orgs INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (fiscal_year, snapshot_id, category_order)
+);
+"""
+
+_MECE_CATEGORY_META: Tuple[Tuple[int, str, str], ...] = (
+    (1, "party", "政党"),
+    (2, "political_fund_org", "政治資金団体"),
+    (3, "party_branch", "政党の支部"),
+    (4, "other_org", "その他の政治団体"),
+)
+
+
+def _compute_live_mece_rows(
+    dst_conn: sqlite3.Connection,
+    core_db_path: str,
+    fy: str,
+) -> List[Dict[str, Any]]:
+    """Compute mutually exclusive 4-category x 6-tier quality breakdown from base.db + public.db."""
+    if not core_db_path or not os.path.exists(core_db_path):
+        return []
+    src = sqlite3.connect(f"file:{os.path.abspath(core_db_path)}?mode=ro", uri=True, timeout=60.0)
+    try:
+        src_tables = {str(r[0]) for r in src.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if "r7_org_catalog" not in src_tables:
+            return []
+        dst_tables = {str(r[0]) for r in dst_conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+
+        org_adj: Dict[str, bool] = {}
+        report_to_org: Dict[int, str] = {}
+        if "reports" in dst_tables:
+            for r in dst_conn.execute(
+                """
+                SELECT report_uid, org_unique_entity_id,
+                       income_current_year, total_expense,
+                       dues_amount, donation_individual, donation_corp,
+                       donation_political_org, donation_anonymous,
+                       business_income_total, loan_income_total,
+                       grant_income_total, other_income_total,
+                       ordinary_expense_total, political_expense_total
+                FROM reports WHERE fiscal_year = ?
+                """,
+                (fy,),
+            ).fetchall():
+                uid, oid = int(r[0]), str(r[1])
+                report_to_org[uid] = oid
+                inc_sum = sum(int(r[i] or 0) for i in range(4, 13))
+                exp_sum = int(r[13] or 0) + int(r[14] or 0)
+                is_adj = abs(int(r[2] or 0) - inc_sum) > 0 or abs(int(r[3] or 0) - exp_sum) > 0
+                org_adj[oid] = org_adj.get(oid, False) or is_adj
+
+        org_cat: Dict[str, str] = {}
+        if "organizations" in dst_tables:
+            for oid, cat in dst_conn.execute("SELECT unique_entity_id, org_category FROM organizations").fetchall():
+                org_cat[str(oid)] = str(cat or "その他の政治団体")
+
+        has_matched_pair: set[str] = set()
+        has_actionable: set[str] = set()
+        has_reconcil = "core_inter_org_reconciliation" in src_tables
+        if has_reconcil:
+            for s_uid, r_uid, ms, tc in src.execute(
+                """
+                SELECT sender_unique_entity_id, receiver_unique_entity_id, match_status, triage_category
+                FROM core_inter_org_reconciliation WHERE fiscal_year = ?
+                """,
+                (fy,),
+            ).fetchall():
+                for oid in (str(s_uid or ""), str(r_uid or "")):
+                    if not oid:
+                        continue
+                    if ms == "matched":
+                        has_matched_pair.add(oid)
+                    elif tc != "below_50k_threshold":
+                        has_actionable.add(oid)
+
+        buckets: Dict[str, Dict[str, int]] = {
+            lbl: {
+                "verified_full": 0,
+                "matched_no_unmatch": 0,
+                "matched_has_unmatch": 0,
+                "adjusting": 0,
+                "zero_excluded": 0,
+                "undigitized": 0,
+            }
+            for _ord, _key, lbl in _MECE_CATEGORY_META
+        }
+        seen_dig: set[str] = set()
+        for cat_raw, st_raw, ruid_raw in src.execute(
+            """
+            SELECT org_category, status, report_uid
+            FROM r7_org_catalog
+            WHERE fiscal_year = ? AND status != 'non_report'
+            """,
+            (fy,),
+        ).fetchall():
+            st = str(st_raw or "undigitized")
+            if st == "digitized" and ruid_raw is not None:
+                oid = report_to_org.get(int(ruid_raw))
+                if not oid or oid in seen_dig:
+                    continue
+                seen_dig.add(oid)
+                cat = org_cat.get(oid, str(cat_raw or "その他の政治団体"))
+                if cat not in buckets:
+                    cat = "その他の政治団体"
+                if org_adj.get(oid, False):
+                    buckets[cat]["adjusting"] += 1
+                elif not has_reconcil:
+                    buckets[cat]["matched_has_unmatch"] += 1
+                else:
+                    no_unmatch = oid not in has_actionable
+                    pair_matched = oid in has_matched_pair
+                    if no_unmatch and pair_matched:
+                        buckets[cat]["verified_full"] += 1
+                    elif no_unmatch:
+                        buckets[cat]["matched_no_unmatch"] += 1
+                    else:
+                        buckets[cat]["matched_has_unmatch"] += 1
+            else:
+                cat = str(cat_raw or "その他の政治団体")
+                if cat not in buckets:
+                    cat = "その他の政治団体"
+                if st == "zero_excluded":
+                    buckets[cat]["zero_excluded"] += 1
+                else:
+                    buckets[cat]["undigitized"] += 1
+
+        out: List[Dict[str, Any]] = []
+        for ord_, key, lbl in _MECE_CATEGORY_META:
+            b = buckets[lbl]
+            tot = sum(b.values())
+            out.append(
+                {
+                    "category_order": ord_,
+                    "key": key,
+                    "label": lbl,
+                    "has_reconcil_split": has_reconcil,
+                    **b,
+                    "total_orgs": tot,
+                }
+            )
+        return out
+    finally:
+        src.close()
+
+
+_DEFAULT_MATRIX_HISTORY_PATH = Path(__file__).resolve().parents[1] / "data" / "quality_priority_matrix_history.json"
+
+
+def _matrix_rows_fingerprint(rows: Sequence[Dict[str, Any]]) -> Tuple[Tuple[Any, ...], ...]:
+    return tuple(
+        sorted(
+            (
+                int(r["priority_rank"]),
+                int(r["total_orgs"]),
+                int(r["digitized_orgs"]),
+                int(r["matched_orgs"]),
+                int(r["adjusting_orgs"]),
+                int(r["reconcil_actionable_pairs"]),
+            )
+            for r in rows
+        )
+    )
+
+
+def _round_rate_pct(num: int, den: int) -> float:
+    return round((num / den) * 100.0, 1) if den > 0 else 0.0
+
+
+def populate_public_quality_priority_matrix_history(
+    dst_conn: sqlite3.Connection,
+    fiscal_year: str = "R7",
+    *,
+    core_db_path: Optional[str] = None,
+    history_path: Optional[Path] = None,
+    auto_append: bool = True,
+) -> int:
+    """Populate quality_priority_matrix_history and quality_mece_history in public.db from SSoT JSON."""
+    fy = keys.fiscal_year_code(fiscal_year)
+    with dst_conn:
+        dst_conn.execute(_QUALITY_PRIORITY_MATRIX_HISTORY_TABLE_DDL)
+        dst_conn.execute("DELETE FROM quality_priority_matrix_history WHERE fiscal_year = ?", (fy,))
+        dst_conn.execute(_QUALITY_MECE_HISTORY_TABLE_DDL)
+        dst_conn.execute("DELETE FROM quality_mece_history WHERE fiscal_year = ?", (fy,))
+
+    hpath = Path(history_path) if history_path is not None else _DEFAULT_MATRIX_HISTORY_PATH
+    data: Dict[str, Any] = {"version": 1, "snapshots": []}
+    if hpath.is_file():
+        loaded = json.loads(hpath.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict) and isinstance(loaded.get("snapshots"), list):
+            data = loaded
+
+    snapshots: List[Dict[str, Any]] = list(data.get("snapshots", []))
+    fy_snaps = [s for s in snapshots if str(s.get("fiscal_year") or "R7") == fy]
+
+    # Read current quality_priority_matrix rows from dst_conn
+    has_pm = bool(
+        dst_conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='quality_priority_matrix'"
+        ).fetchone()
+    )
+    current_rows: List[Dict[str, Any]] = []
+    if has_pm:
+        pm_raw = dst_conn.execute(
+            """
+            SELECT priority_rank, attr_key, attr_label,
+                   total_orgs, zero_excluded_orgs, undigitized_orgs, digitized_orgs,
+                   matched_orgs, adjusting_orgs,
+                   reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs
+            FROM quality_priority_matrix
+            WHERE fiscal_year = ?
+            ORDER BY priority_rank
+            """,
+            (fy,),
+        ).fetchall()
+        for r in pm_raw:
+            tot = int(r[3] or 0)
+            zero_ex = int(r[4]) if r[4] is not None else None
+            undig = int(r[5] or 0)
+            dig = int(r[6] or 0)
+            mat = int(r[7] or 0)
+            adj = int(r[8] or 0)
+            cov_num = dig + (zero_ex if zero_ex is not None else 0)
+            current_rows.append(
+                {
+                    "priority_rank": int(r[0]),
+                    "key": str(r[1]),
+                    "label": str(r[2]),
+                    "total_orgs": tot,
+                    "zero_excluded_orgs": zero_ex,
+                    "undigitized_orgs": undig,
+                    "coverage_rate": _round_rate_pct(cov_num, tot),
+                    "digitized_orgs": dig,
+                    "matched_orgs": mat,
+                    "adjusting_orgs": adj,
+                    "adjusting_rate": _round_rate_pct(adj, dig),
+                    "reconcil_total_pairs": int(r[9] or 0),
+                    "reconcil_matched_pairs": int(r[10] or 0),
+                    "reconcil_actionable_pairs": int(r[11] or 0),
+                }
+            )
+
+    live_mece_rows: List[Dict[str, Any]] = []
+    if core_db_path:
+        live_mece_rows = _compute_live_mece_rows(dst_conn, core_db_path, fy)
+
+    if auto_append and current_rows:
+        cur_fp = _matrix_rows_fingerprint(current_rows)
+        latest_fp = _matrix_rows_fingerprint(fy_snaps[-1].get("rows", [])) if fy_snaps else None
+        if cur_fp != latest_fp:
+            now_jst = datetime.now(timezone(timedelta(hours=9)))
+            today_iso = now_jst.strftime("%Y-%m-%d")
+            snap_id = f"{today_iso}_auto"
+            snap_label = f"{now_jst.month}/{now_jst.day} (最新)"
+            new_snap: Dict[str, Any] = {
+                "snapshot_id": snap_id,
+                "recorded_at": today_iso,
+                "label": snap_label,
+                "fiscal_year": fy,
+                "rows": current_rows,
+            }
+            if live_mece_rows:
+                new_snap["mece_rows"] = live_mece_rows
+            replaced = False
+            for idx, existing in enumerate(snapshots):
+                if str(existing.get("snapshot_id")) == snap_id and str(existing.get("fiscal_year") or "R7") == fy:
+                    snapshots[idx] = new_snap
+                    replaced = True
+                    break
+            if not replaced:
+                snapshots.append(new_snap)
+            data["snapshots"] = snapshots
+            _atomic_write_text(str(hpath), json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+            fy_snaps = [s for s in snapshots if str(s.get("fiscal_year") or "R7") == fy]
+        elif live_mece_rows and fy_snaps and not fy_snaps[-1].get("mece_rows"):
+            fy_snaps[-1]["mece_rows"] = live_mece_rows
+            data["snapshots"] = snapshots
+            _atomic_write_text(str(hpath), json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+
+    insert_rows: List[Tuple[Any, ...]] = []
+    mece_insert_rows: List[Tuple[Any, ...]] = []
+    for order_idx, snap in enumerate(fy_snaps):
+        snap_id = str(snap.get("snapshot_id") or f"snap_{order_idx}")
+        rec_at = str(snap.get("recorded_at") or "")
+        snap_label = str(snap.get("label") or rec_at or snap_id)
+        for row in snap.get("rows", []):
+            insert_rows.append(
+                (
+                    fy,
+                    order_idx,
+                    snap_id,
+                    rec_at,
+                    snap_label,
+                    int(row["priority_rank"]),
+                    str(row.get("key") or ""),
+                    str(row.get("label") or ""),
+                    int(row.get("total_orgs") or 0),
+                    int(row["zero_excluded_orgs"]) if row.get("zero_excluded_orgs") is not None else None,
+                    int(row.get("undigitized_orgs") or 0),
+                    float(row.get("coverage_rate") or 0.0),
+                    int(row.get("digitized_orgs") or 0),
+                    int(row.get("matched_orgs") or 0),
+                    int(row.get("adjusting_orgs") or 0),
+                    float(row.get("adjusting_rate") or 0.0),
+                    int(row.get("reconcil_total_pairs") or 0),
+                    int(row.get("reconcil_matched_pairs") or 0),
+                    int(row.get("reconcil_actionable_pairs") or 0),
+                )
+            )
+        for mr in snap.get("mece_rows", []):
+            mece_insert_rows.append(
+                (
+                    fy,
+                    order_idx,
+                    snap_id,
+                    rec_at,
+                    snap_label,
+                    int(mr["category_order"]),
+                    str(mr.get("key") or ""),
+                    str(mr.get("label") or ""),
+                    1 if mr.get("has_reconcil_split") else 0,
+                    int(mr.get("verified_full") or 0),
+                    int(mr.get("matched_no_unmatch") or 0),
+                    int(mr.get("matched_has_unmatch") or 0),
+                    int(mr.get("adjusting") or 0),
+                    int(mr.get("zero_excluded") or 0),
+                    int(mr.get("undigitized") or 0),
+                    int(mr.get("total_orgs") or 0),
+                )
+            )
+
+    if insert_rows:
+        with dst_conn:
+            dst_conn.executemany(
+                """
+                INSERT OR REPLACE INTO quality_priority_matrix_history (
+                    fiscal_year, snapshot_order, snapshot_id, recorded_at, snapshot_label,
+                    priority_rank, attr_key, attr_label,
+                    total_orgs, zero_excluded_orgs, undigitized_orgs, coverage_rate,
+                    digitized_orgs, matched_orgs, adjusting_orgs, adjusting_rate,
+                    reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                insert_rows,
+            )
+    if mece_insert_rows:
+        with dst_conn:
+            dst_conn.executemany(
+                """
+                INSERT OR REPLACE INTO quality_mece_history (
+                    fiscal_year, snapshot_order, snapshot_id, recorded_at, snapshot_label,
+                    category_order, category_key, category_label, has_reconcil_split,
+                    verified_full, matched_no_unmatch, matched_has_unmatch,
+                    adjusting, zero_excluded, undigitized, total_orgs
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                mece_insert_rows,
+            )
+    return len(insert_rows)
+
+
 def export_public_db(core_db_path: str, out_db_path: str) -> Dict[str, Any]:
     """Export anonymized v_public_* views from SSoT base.db into a standalone public SQLite DB atomically."""
     if not os.path.exists(core_db_path):
@@ -355,6 +1002,10 @@ def export_public_db(core_db_path: str, out_db_path: str) -> Dict[str, Any]:
 
         counts["pdf_coverage"] = populate_public_pdf_coverage(dst, core_db_path)
         counts["quality_org_coverage"] = populate_public_quality_org_coverage(dst, core_db_path)
+        counts["quality_priority_matrix"] = populate_public_quality_priority_matrix(dst, core_db_path)
+        counts["quality_priority_matrix_history"] = populate_public_quality_priority_matrix_history(
+            dst, fiscal_year="R7", core_db_path=core_db_path
+        )
         from .dining_venues import populate_public_dining_venues
         counts["dining_venues"] = populate_public_dining_venues(dst, core_db_path)
         dst.executescript(PUBLIC_DB_INDEXES_DDL)

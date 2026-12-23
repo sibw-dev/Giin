@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 143）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 144）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 144** | 2026-12-24 | **`[DP]`/`[FM]` `/quality` へ属性別・優先順位別 Matrix 表、時系列推移折れ線グラフ（5 時点）、MECE 4区分×6品質階層 積み上げ面グラフを追加 & 本番反映（本番 DB 除外）** |
 | **Drop 143** | 2026-12-24 | **`[DP]`/`[FM]` 低コスト全件整備 Phase 3（`CR-BA-05`）：L0 画像前処理強化（短縦破線除去・結合セル分割・`single_digit`/`amount` マスク配線）＋マルチデバイス対象頁再 OCR＋L2 カスケード（延べ `3,313` 件再 OCR → 改善 `1,226` 件・`0円完全一致 +244` 件・乖離削減 `-¥12.02 億`・コスト `\$0`）** |
 | **Drop 142** | 2026-12-24 | **`[DP]`/`[FM]` 低コスト全件整備 Phase 2：決定的 L2 修復 7 ルール実装・全量適用（改善 `304` 件・`0円完全一致 +183` 件・`-¥2.73 億`・OCR ゼロ・コスト `\$0`・P6 調整中 `1,000` 件割れ）** |
 | **Drop 141** | 2026-12-23 | **`[DP]` 低コスト全件整備 Phase 1：Gemini Tier 2 無駄省き（`all_zero`/`zero_vs_positive_db` スキップ）& 案 A `magnitude_ratio` 2 段階独立一致昇格ガード実装＋`TRACKS.md` 5 Phase 方針改定（コスト `\$0`）** |
@@ -158,6 +159,14 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 144】`[DP]`/`[FM]` `/quality` 属性別・優先順位別 Matrix 表・時系列推移折れ線グラフ・MECE 4区分積み上げ面グラフ追加 & 本番反映（2026-12-24）
+- **主な変更対象**: `data/quality_priority_matrix_history.json`（新規）, `pipeline/exporters.py`, `testing/dp/test_quality_priority_matrix_history.py`（新規）, `fundmesh/scripts/export_from_giin.py`, `fundmesh/scripts/test_analytics_and_quality.py`, `fundmesh/src/types/graph.ts`, `fundmesh/src/components/DataQualityView.tsx`, `fundmesh/src/components/PriorityMatrixTrendChart.tsx`（新規）, `fundmesh/src/components/MeceStackedAreaChart.tsx`（新規）, `fundmesh/src/components/__tests__/DataQualityView.test.tsx`, `TRACKS.md`, `DROPS.md`（**本番 D1 操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **SSoT 履歴・片方向エクスポート**: `data/quality_priority_matrix_history.json` に Git 履歴実測 5 時点（`12/22 Drop 129`〜`12/24 Drop 143`）を収録し、`pipeline/exporters.py` へ `quality_priority_matrix`・`quality_priority_matrix_history`（自動追記・重複抑止）・`quality_mece_history`（`_compute_live_mece_rows()` による最新 6 階層算出）を実装。`fundmesh/scripts/export_from_giin.py` により `data_quality_R7.json` へ `priority_matrix` / `priority_matrix_history` / `mece_history` を出力。
+  2. **時系列推移グラフ（`PriorityMatrixTrendChart.tsx`）**: `調整中率 (%)` / `カバー率 (%)` / `収支一致団体数` 指標切替、P1〜P8 チップ（既定 P3〜P8）、増減サマリーカード、時点クリック/ホバー縦ガイド線＆前回比詳細バーを実装。
+  3. **MECE 4区分 積み上げ面グラフ（`MeceStackedAreaChart.tsx`）**: 各区分色相内で高品質ほど濃い色（最濃＝`収支一致・突合ペア一致・要解消なし` → `収支一致・要解消なし` → `収支一致・突合残` → `データ調整中` → `0円除外` → 最淡＝`未データ化`）の 6 段階濃淡グラデーションで表示。`実数 (団体数)` / `構成比 (%)` 切替、4 区分フィルタ、`未データ化を含める` トグル、選択時点 6 階層内訳テーブルを実装（Drop 143 実測: 合計 **53,606** 団体）。
+  4. **検証・本番反映**: DP・FundMesh 全単体テスト合格（`test_quality_priority_matrix_history.py` **3/3**、Vitest **49/49**）、匿名化アセット検証（`verify:public`）合格、`https://fundmesh.sibw.dev/` へ本番 D1 操作なしでデプロイ。
 
 ### 【Drop 143】`[DP]`/`[FM]` 低コスト全件整備 Phase 3（`CR-BA-05`）：L0 画像前処理強化＋対象頁限定ローカル再 OCR＋L2 カスケード（2026-12-24）
 - **主な変更対象**: `pipeline/column_constraints.py`, `pipeline/extractor.py`, `scripts/reocr_100m_targets.py`, `testing/dp/test_cr_ba_05_l0_preprocessing.py`（新規）, `TRACKS.md`, `DROPS.md`（**外部 API コスト `\$0`・本番デプロイなし・`R7_verified.json` `1,485` 件除外**）

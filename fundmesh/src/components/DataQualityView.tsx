@@ -12,10 +12,13 @@ import type {
   DataQualityPayload,
   MetaYear,
   QualityOrgCoverageRow,
+  QualityPriorityMatrixRow,
   ThemeMode,
 } from '../types/graph';
 import { fetchDataQuality } from '../lib/api';
 import { RouteNav } from './RouteNav';
+import { PriorityMatrixTrendChart } from './PriorityMatrixTrendChart';
+import { MeceStackedAreaChart } from './MeceStackedAreaChart';
 
 interface DataQualityViewProps {
   years: MetaYear[];
@@ -129,6 +132,105 @@ const CoverageTable: React.FC<{
         <tbody>
           {rows.map((r) => renderRow(r, false))}
           {totalRow && renderRow(totalRow, true)}
+        </tbody>
+      </table>
+    </section>
+  );
+};
+
+const PriorityMatrixTable: React.FC<{
+  rows: QualityPriorityMatrixRow[];
+}> = ({ rows }) => {
+  const fmt = (n: number) => n.toLocaleString('ja-JP');
+  return (
+    <section
+      className="rounded-2xl border p-5 shadow-sm overflow-x-auto"
+      style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
+    >
+      <div className="mb-3">
+        <h2 className="text-sm font-bold">属性別・優先順位別 データ整備状況 Matrix</h2>
+        <p className="text-[11px] mt-0.5 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+          優先順位 1〜8 は重複を許容する非 MECE 区分。カバー率 ＝（データ化済 ＋ 0円除外）÷ 総団体数、調整中率 ＝ データ調整中 ÷ データ化済。
+          優先順位 5 は優先順位 1〜4 のいずれかと資金授受がある政治団体のうち 1〜4 自身を除いた純増対象です。
+        </p>
+      </div>
+      <table className="w-full min-w-[1120px] border-collapse">
+        <thead>
+          <tr className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+            <th className="py-1.5 pr-2 text-center font-medium whitespace-nowrap">優先順位</th>
+            <th className="py-1.5 px-2 text-left font-medium whitespace-nowrap">属性（非 MECE）</th>
+            <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">総団体数</th>
+            <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">0円除外</th>
+            <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">未データ化</th>
+            <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">カバー率</th>
+            <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">データ化済 (一致 / 調整中)</th>
+            <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">調整中率</th>
+            <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">団体間突合ペア (一致 / 要解消 / 5万円以下)</th>
+            <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">要解消アンマッチ内訳 (金額不一致 / 片側漏れ / 相手先欠落)</th>
+            <th className="py-1.5 pl-2 text-left font-medium whitespace-nowrap">整備フェーズ</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr
+              key={row.priority_rank}
+              className="border-t text-xs"
+              style={{ borderColor: 'var(--border-color)' }}
+            >
+              <td className="py-2.5 pr-2 text-center font-bold font-mono tabular-nums">{row.priority_rank}</td>
+              <td className="py-2.5 px-2 font-medium">{row.label}</td>
+              <td className="py-2.5 px-2 text-right font-mono tabular-nums whitespace-nowrap">
+                {fmt(row.total_orgs)}
+                {row.is_known_only && (
+                  <span className="ml-1 text-[10px] font-sans" style={{ color: 'var(--text-secondary)' }}>
+                    (既知)
+                  </span>
+                )}
+              </td>
+              <td className="py-2.5 px-2 text-right font-mono tabular-nums text-slate-400 whitespace-nowrap">
+                {row.zero_excluded_orgs === null ? '—' : fmt(row.zero_excluded_orgs)}
+              </td>
+              <td className="py-2.5 px-2 text-right font-mono tabular-nums opacity-75 whitespace-nowrap">
+                {fmt(row.undigitized_orgs)}
+                {row.is_known_only && (
+                  <span className="block text-[10px] font-sans" style={{ color: 'var(--text-secondary)' }}>
+                    (未データ化/未紐付)
+                  </span>
+                )}
+              </td>
+              <td className="py-2.5 px-2 text-right font-mono tabular-nums font-semibold whitespace-nowrap">
+                {row.coverage_rate.toFixed(1)}%
+              </td>
+              <td className="py-2.5 px-2 text-right font-mono tabular-nums whitespace-nowrap">
+                {fmt(row.digitized_orgs)}{' '}
+                <span className="text-[11px]">
+                  (<span className="text-emerald-400">{fmt(row.matched_orgs)}</span> /{' '}
+                  <span className="text-amber-400">{fmt(row.adjusting_orgs)}</span>)
+                </span>
+              </td>
+              <td
+                className={`py-2.5 px-2 text-right font-mono tabular-nums whitespace-nowrap ${
+                  row.adjusting_rate === 0 ? 'text-emerald-400 font-semibold' : ''
+                }`}
+              >
+                {row.adjusting_rate.toFixed(1)}%
+              </td>
+              <td className="py-2.5 px-2 text-right font-mono tabular-nums whitespace-nowrap">
+                {fmt(row.reconcil_total_pairs)}{' '}
+                <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  ({fmt(row.reconcil_matched_pairs)} / {fmt(row.reconcil_actionable_pairs)} / {fmt(row.reconcil_below_50k_pairs)})
+                </span>
+              </td>
+              <td className="py-2.5 px-2 text-right font-mono tabular-nums whitespace-nowrap">
+                <span className="text-[11px]">
+                  {fmt(row.reconcil_amount_mismatch)} / {fmt(row.reconcil_omission_suspect)} / {fmt(row.reconcil_counterparty_missing)}
+                </span>
+              </td>
+              <td className="py-2.5 pl-2 text-[11px] whitespace-nowrap" style={{ color: 'var(--text-secondary)' }}>
+                {row.phase_label}
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </section>
@@ -381,6 +483,21 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
               </div>
               <CoverageBar row={summary} heightClass="h-4" />
             </section>
+
+            {/* 0. 属性別・優先順位別 データ整備状況 Matrix */}
+            {data.priority_matrix && data.priority_matrix.length > 0 && (
+              <PriorityMatrixTable rows={data.priority_matrix} />
+            )}
+
+            {/* 0b. 優先順位別 データ整備状況の時系列推移 */}
+            {data.priority_matrix_history && data.priority_matrix_history.length > 0 && (
+              <PriorityMatrixTrendChart history={data.priority_matrix_history} />
+            )}
+
+            {/* 0c. MECE 4区分 積み上げ面グラフ（品質階層別） */}
+            {data.mece_history && data.mece_history.length > 0 && (
+              <MeceStackedAreaChart history={data.mece_history} />
+            )}
 
             {/* 1. 団体区分別 */}
             <CoverageTable

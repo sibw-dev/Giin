@@ -3142,6 +3142,141 @@ def build_data_quality_for_year(
                 'processed_rate': _round_pct(p_all, tot_all),
             }
 
+    priority_matrix: List[Dict[str, Any]] = []
+    if _table_columns(conn, 'quality_priority_matrix'):
+        pm_rows = conn.execute(
+            """
+            SELECT priority_rank, attr_key, attr_label, is_known_only,
+                   total_orgs, zero_excluded_orgs, undigitized_orgs, digitized_orgs,
+                   matched_orgs, adjusting_orgs,
+                   reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs,
+                   reconcil_below_50k_pairs, reconcil_amount_mismatch, reconcil_omission_suspect,
+                   reconcil_counterparty_missing, phase_label
+            FROM quality_priority_matrix
+            WHERE fiscal_year = ?
+            ORDER BY priority_rank
+            """,
+            (fy,),
+        ).fetchall()
+        for pr in pm_rows:
+            tot = int(pr['total_orgs'] or 0)
+            zero_ex_raw = pr['zero_excluded_orgs']
+            zero_ex = int(zero_ex_raw) if zero_ex_raw is not None else None
+            undig = int(pr['undigitized_orgs'] or 0)
+            dig = int(pr['digitized_orgs'] or 0)
+            mat = int(pr['matched_orgs'] or 0)
+            adj = int(pr['adjusting_orgs'] or 0)
+            cov_num = dig + (zero_ex if zero_ex is not None else 0)
+            priority_matrix.append({
+                'priority_rank': int(pr['priority_rank']),
+                'key': str(pr['attr_key']),
+                'label': str(pr['attr_label']),
+                'is_known_only': int(pr['is_known_only'] or 0) == 1,
+                'total_orgs': tot,
+                'zero_excluded_orgs': zero_ex,
+                'undigitized_orgs': undig,
+                'coverage_rate': _round_pct(cov_num, tot),
+                'digitized_orgs': dig,
+                'matched_orgs': mat,
+                'adjusting_orgs': adj,
+                'adjusting_rate': _round_pct(adj, dig),
+                'reconcil_total_pairs': int(pr['reconcil_total_pairs'] or 0),
+                'reconcil_matched_pairs': int(pr['reconcil_matched_pairs'] or 0),
+                'reconcil_actionable_pairs': int(pr['reconcil_actionable_pairs'] or 0),
+                'reconcil_below_50k_pairs': int(pr['reconcil_below_50k_pairs'] or 0),
+                'reconcil_amount_mismatch': int(pr['reconcil_amount_mismatch'] or 0),
+                'reconcil_omission_suspect': int(pr['reconcil_omission_suspect'] or 0),
+                'reconcil_counterparty_missing': int(pr['reconcil_counterparty_missing'] or 0),
+                'phase_label': str(pr['phase_label'] or ''),
+            })
+
+    priority_matrix_history: List[Dict[str, Any]] = []
+    if _table_columns(conn, 'quality_priority_matrix_history'):
+        pmh_rows = conn.execute(
+            """
+            SELECT snapshot_order, snapshot_id, recorded_at, snapshot_label,
+                   priority_rank, attr_key, attr_label,
+                   total_orgs, zero_excluded_orgs, undigitized_orgs, coverage_rate,
+                   digitized_orgs, matched_orgs, adjusting_orgs, adjusting_rate,
+                   reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs
+            FROM quality_priority_matrix_history
+            WHERE fiscal_year = ?
+            ORDER BY snapshot_order, priority_rank
+            """,
+            (fy,),
+        ).fetchall()
+        snap_map: Dict[str, Dict[str, Any]] = {}
+        for hr in pmh_rows:
+            sid = str(hr['snapshot_id'])
+            snap = snap_map.get(sid)
+            if snap is None:
+                snap = {
+                    'snapshot_id': sid,
+                    'recorded_at': str(hr['recorded_at'] or ''),
+                    'label': str(hr['snapshot_label'] or ''),
+                    'rows': [],
+                }
+                snap_map[sid] = snap
+                priority_matrix_history.append(snap)
+            zero_ex_raw = hr['zero_excluded_orgs']
+            snap['rows'].append({
+                'priority_rank': int(hr['priority_rank']),
+                'key': str(hr['attr_key']),
+                'label': str(hr['attr_label']),
+                'total_orgs': int(hr['total_orgs'] or 0),
+                'zero_excluded_orgs': int(zero_ex_raw) if zero_ex_raw is not None else None,
+                'undigitized_orgs': int(hr['undigitized_orgs'] or 0),
+                'coverage_rate': round(float(hr['coverage_rate'] or 0.0), 1),
+                'digitized_orgs': int(hr['digitized_orgs'] or 0),
+                'matched_orgs': int(hr['matched_orgs'] or 0),
+                'adjusting_orgs': int(hr['adjusting_orgs'] or 0),
+                'adjusting_rate': round(float(hr['adjusting_rate'] or 0.0), 1),
+                'reconcil_total_pairs': int(hr['reconcil_total_pairs'] or 0),
+                'reconcil_matched_pairs': int(hr['reconcil_matched_pairs'] or 0),
+                'reconcil_actionable_pairs': int(hr['reconcil_actionable_pairs'] or 0),
+            })
+
+    mece_history: List[Dict[str, Any]] = []
+    if _table_columns(conn, 'quality_mece_history'):
+        mh_rows = conn.execute(
+            """
+            SELECT snapshot_order, snapshot_id, recorded_at, snapshot_label,
+                   category_order, category_key, category_label, has_reconcil_split,
+                   verified_full, matched_no_unmatch, matched_has_unmatch,
+                   adjusting, zero_excluded, undigitized, total_orgs
+            FROM quality_mece_history
+            WHERE fiscal_year = ?
+            ORDER BY snapshot_order, category_order
+            """,
+            (fy,),
+        ).fetchall()
+        msnap_map: Dict[str, Dict[str, Any]] = {}
+        for mr in mh_rows:
+            sid = str(mr['snapshot_id'])
+            snap = msnap_map.get(sid)
+            if snap is None:
+                snap = {
+                    'snapshot_id': sid,
+                    'recorded_at': str(mr['recorded_at'] or ''),
+                    'label': str(mr['snapshot_label'] or ''),
+                    'rows': [],
+                }
+                msnap_map[sid] = snap
+                mece_history.append(snap)
+            snap['rows'].append({
+                'category_order': int(mr['category_order']),
+                'key': str(mr['category_key']),
+                'label': str(mr['category_label']),
+                'has_reconcil_split': int(mr['has_reconcil_split'] or 0) == 1,
+                'verified_full': int(mr['verified_full'] or 0),
+                'matched_no_unmatch': int(mr['matched_no_unmatch'] or 0),
+                'matched_has_unmatch': int(mr['matched_has_unmatch'] or 0),
+                'adjusting': int(mr['adjusting'] or 0),
+                'zero_excluded': int(mr['zero_excluded'] or 0),
+                'undigitized': int(mr['undigitized'] or 0),
+                'total_orgs': int(mr['total_orgs'] or 0),
+            })
+
     org_matched = org_total - org_adjusting
     return {
         'fiscal_year': fy,
@@ -3167,6 +3302,9 @@ def build_data_quality_for_year(
         'coverage_by_category': coverage_by_category,
         'coverage_by_attribute': coverage_by_attribute,
         'coverage_by_prefecture': coverage_by_prefecture,
+        'priority_matrix': priority_matrix,
+        'priority_matrix_history': priority_matrix_history,
+        'mece_history': mece_history,
     }
 
 

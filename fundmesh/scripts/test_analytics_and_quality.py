@@ -280,6 +280,32 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
                 ('R7', 'attribute', '資金管理団体', '資金管理団体', 1, 50, 8, 2, 5, 35),
                 ('R7', 'prefecture', '00', '総務省', 0, 13, 13, 0, 0, 0),
                 ('R7', 'prefecture', '13', '東京都', 13, 100, 15, 5, 10, 70);
+            CREATE TABLE quality_priority_matrix (
+                fiscal_year TEXT NOT NULL,
+                priority_rank INTEGER NOT NULL,
+                attr_key TEXT NOT NULL,
+                attr_label TEXT NOT NULL,
+                is_known_only INTEGER NOT NULL DEFAULT 0,
+                total_orgs INTEGER NOT NULL DEFAULT 0,
+                zero_excluded_orgs INTEGER,
+                undigitized_orgs INTEGER NOT NULL DEFAULT 0,
+                digitized_orgs INTEGER NOT NULL DEFAULT 0,
+                matched_orgs INTEGER NOT NULL DEFAULT 0,
+                adjusting_orgs INTEGER NOT NULL DEFAULT 0,
+                reconcil_total_pairs INTEGER NOT NULL DEFAULT 0,
+                reconcil_matched_pairs INTEGER NOT NULL DEFAULT 0,
+                reconcil_actionable_pairs INTEGER NOT NULL DEFAULT 0,
+                reconcil_below_50k_pairs INTEGER NOT NULL DEFAULT 0,
+                reconcil_amount_mismatch INTEGER NOT NULL DEFAULT 0,
+                reconcil_omission_suspect INTEGER NOT NULL DEFAULT 0,
+                reconcil_counterparty_missing INTEGER NOT NULL DEFAULT 0,
+                phase_label TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY (fiscal_year, priority_rank)
+            );
+            INSERT INTO quality_priority_matrix VALUES
+                ('R7', 3, 'diet_member_related', '国会議員関係政治団体', 0, 2751, 156, 0, 2595, 2026, 569, 13956, 1267, 6621, 6068, 1666, 3666, 1289, 'データ化済・調整中＆突合残'),
+                ('R7', 4, 'party_branch', '政党の支部', 0, 8126, 245, 0, 7881, 4153, 3728, 20436, 1938, 13038, 5460, 3978, 5603, 3457, 'データ化済・調整中＆突合残'),
+                ('R7', 5, 'transacting_with_p1_4', '上記 1〜4 いずれかと資金授受のある政治団体 (1〜4除く)', 1, 8143, NULL, 6163, 1980, 1215, 765, 16330, 1108, 9814, 5408, 828, 2761, 6225, '相手先特定・データ化/名寄せ待ち');
             '''
         )
         try:
@@ -330,6 +356,97 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
         self.assertEqual(len(pc['by_prefecture']), 2)
         self.assertEqual(pc['by_prefecture'][0]['pref_name'], '総務省')
         self.assertEqual(pc['by_prefecture'][0]['digitized_rate'], 40.0)
+
+        pm = dq['priority_matrix']
+        self.assertEqual(len(pm), 3)
+        self.assertEqual([r['priority_rank'] for r in pm], [3, 4, 5])
+        self.assertEqual(pm[0]['label'], '国会議員関係政治団体')
+        self.assertEqual(pm[1]['label'], '政党の支部')
+        self.assertEqual(pm[0]['coverage_rate'], 100.0)
+        self.assertEqual(pm[0]['adjusting_rate'], round(569 / 2595 * 100, 1))
+        self.assertIsNone(pm[2]['zero_excluded_orgs'])
+        self.assertTrue(pm[2]['is_known_only'])
+
+    def test_build_data_quality_reads_priority_matrix_history(self):
+        conn = self._build_fixture_db()
+        conn.executescript(
+            '''
+            CREATE TABLE quality_priority_matrix_history (
+                fiscal_year TEXT NOT NULL,
+                snapshot_order INTEGER NOT NULL,
+                snapshot_id TEXT NOT NULL,
+                recorded_at TEXT NOT NULL,
+                snapshot_label TEXT NOT NULL,
+                priority_rank INTEGER NOT NULL,
+                attr_key TEXT NOT NULL,
+                attr_label TEXT NOT NULL,
+                total_orgs INTEGER NOT NULL,
+                zero_excluded_orgs INTEGER,
+                undigitized_orgs INTEGER NOT NULL,
+                coverage_rate REAL NOT NULL,
+                digitized_orgs INTEGER NOT NULL,
+                matched_orgs INTEGER NOT NULL,
+                adjusting_orgs INTEGER NOT NULL,
+                adjusting_rate REAL NOT NULL,
+                reconcil_total_pairs INTEGER NOT NULL,
+                reconcil_matched_pairs INTEGER NOT NULL,
+                reconcil_actionable_pairs INTEGER NOT NULL,
+                PRIMARY KEY (fiscal_year, snapshot_id, priority_rank)
+            );
+            INSERT INTO quality_priority_matrix_history VALUES
+                ('R7', 0, 's1', '2026-12-22', '12/22 (Drop 129)', 3, 'diet_related', '国会議員関係政治団体', 2751, 156, 0, 100.0, 2595, 2026, 569, 21.9, 13956, 1267, 6621),
+                ('R7', 1, 's2', '2026-12-24', '12/24 (Drop 143)', 3, 'diet_related', '国会議員関係政治団体', 2969, 156, 0, 100.0, 2813, 2545, 268, 9.5, 14247, 1281, 6770);
+            '''
+        )
+        try:
+            dq = export_from_giin.build_data_quality_for_year(conn, 'R7')
+        finally:
+            conn.close()
+        hist = dq['priority_matrix_history']
+        self.assertEqual(len(hist), 2)
+        self.assertEqual([h['snapshot_id'] for h in hist], ['s1', 's2'])
+        self.assertEqual(hist[0]['rows'][0]['adjusting_rate'], 21.9)
+        self.assertEqual(hist[1]['rows'][0]['adjusting_rate'], 9.5)
+        self.assertEqual(hist[1]['rows'][0]['matched_orgs'], 2545)
+
+    def test_build_data_quality_reads_mece_history(self):
+        conn = self._build_fixture_db()
+        conn.executescript(
+            '''
+            CREATE TABLE quality_mece_history (
+                fiscal_year TEXT NOT NULL,
+                snapshot_order INTEGER NOT NULL,
+                snapshot_id TEXT NOT NULL,
+                recorded_at TEXT NOT NULL,
+                snapshot_label TEXT NOT NULL,
+                category_order INTEGER NOT NULL,
+                category_key TEXT NOT NULL,
+                category_label TEXT NOT NULL,
+                has_reconcil_split INTEGER NOT NULL DEFAULT 0,
+                verified_full INTEGER NOT NULL DEFAULT 0,
+                matched_no_unmatch INTEGER NOT NULL DEFAULT 0,
+                matched_has_unmatch INTEGER NOT NULL DEFAULT 0,
+                adjusting INTEGER NOT NULL DEFAULT 0,
+                zero_excluded INTEGER NOT NULL DEFAULT 0,
+                undigitized INTEGER NOT NULL DEFAULT 0,
+                total_orgs INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (fiscal_year, snapshot_id, category_order)
+            );
+            INSERT INTO quality_mece_history VALUES
+                ('R7', 0, 's1', '2026-12-22', '12/22 (Drop 129)', 3, 'party_branch', '政党の支部', 0, 0, 0, 4153, 3728, 245, 0, 8126),
+                ('R7', 1, 's2', '2026-12-24', '12/24 (Drop 143)', 3, 'party_branch', '政党の支部', 1, 220, 979, 3430, 3271, 245, 0, 8145);
+            '''
+        )
+        try:
+            dq = export_from_giin.build_data_quality_for_year(conn, 'R7')
+        finally:
+            conn.close()
+        mh = dq['mece_history']
+        self.assertEqual(len(mh), 2)
+        self.assertFalse(mh[0]['rows'][0]['has_reconcil_split'])
+        self.assertTrue(mh[1]['rows'][0]['has_reconcil_split'])
+        self.assertEqual(mh[1]['rows'][0]['verified_full'], 220)
+        self.assertEqual(mh[1]['rows'][0]['matched_no_unmatch'], 979)
 
     def test_build_dining_venues_for_year_reads_table(self):
         conn = sqlite3.connect(':memory:')

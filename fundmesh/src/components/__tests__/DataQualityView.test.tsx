@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { DataQualityView } from '../DataQualityView';
 import * as api from '../../lib/api';
 import type { DataQualityPayload, QualityOrgCoverageRow } from '../../types/graph';
@@ -89,6 +89,148 @@ const samplePayload: DataQualityPayload = {
     mkCov('00', '総務省', 18, 2, 0, 0),
     mkCov('13', '東京都', 52, 8, 15, 5),
   ],
+  priority_matrix: [
+    {
+      priority_rank: 3,
+      key: 'diet_member_related',
+      label: '国会議員関係政治団体',
+      is_known_only: false,
+      total_orgs: 2751,
+      zero_excluded_orgs: 156,
+      undigitized_orgs: 0,
+      coverage_rate: 100.0,
+      digitized_orgs: 2595,
+      matched_orgs: 2026,
+      adjusting_orgs: 569,
+      adjusting_rate: 21.9,
+      reconcil_total_pairs: 13956,
+      reconcil_matched_pairs: 1267,
+      reconcil_actionable_pairs: 6621,
+      reconcil_below_50k_pairs: 6068,
+      reconcil_amount_mismatch: 1666,
+      reconcil_omission_suspect: 3666,
+      reconcil_counterparty_missing: 1289,
+      phase_label: 'データ化済・調整中＆突合残',
+    },
+    {
+      priority_rank: 4,
+      key: 'party_branch',
+      label: '政党の支部',
+      is_known_only: false,
+      total_orgs: 8126,
+      zero_excluded_orgs: 245,
+      undigitized_orgs: 0,
+      coverage_rate: 100.0,
+      digitized_orgs: 7881,
+      matched_orgs: 4153,
+      adjusting_orgs: 3728,
+      adjusting_rate: 47.3,
+      reconcil_total_pairs: 20436,
+      reconcil_matched_pairs: 1938,
+      reconcil_actionable_pairs: 13038,
+      reconcil_below_50k_pairs: 5460,
+      reconcil_amount_mismatch: 3978,
+      reconcil_omission_suspect: 5603,
+      reconcil_counterparty_missing: 3457,
+      phase_label: 'データ化済・調整中＆突合残',
+    },
+    {
+      priority_rank: 5,
+      key: 'transacting_with_p1_4',
+      label: '上記 1〜4 いずれかと資金授受のある政治団体 (1〜4除く)',
+      is_known_only: true,
+      total_orgs: 8143,
+      zero_excluded_orgs: null,
+      undigitized_orgs: 6163,
+      coverage_rate: 24.3,
+      digitized_orgs: 1980,
+      matched_orgs: 1215,
+      adjusting_orgs: 765,
+      adjusting_rate: 38.6,
+      reconcil_total_pairs: 16330,
+      reconcil_matched_pairs: 1108,
+      reconcil_actionable_pairs: 9814,
+      reconcil_below_50k_pairs: 5408,
+      reconcil_amount_mismatch: 828,
+      reconcil_omission_suspect: 2761,
+      reconcil_counterparty_missing: 6225,
+      phase_label: '相手先特定・データ化/名寄せ待ち',
+    },
+  ],
+  priority_matrix_history: [
+    {
+      snapshot_id: '2026-12-22_drop129',
+      recorded_at: '2026-12-22',
+      label: '12/22 (Drop 129)',
+      rows: [
+        {
+          priority_rank: 1, key: 'party', label: '政党',
+          total_orgs: 13, zero_excluded_orgs: 0, undigitized_orgs: 0, coverage_rate: 100.0,
+          digitized_orgs: 13, matched_orgs: 13, adjusting_orgs: 0, adjusting_rate: 0.0,
+          reconcil_total_pairs: 100, reconcil_matched_pairs: 20, reconcil_actionable_pairs: 50,
+        },
+        {
+          priority_rank: 3, key: 'diet_related', label: '国会議員関係政治団体',
+          total_orgs: 2751, zero_excluded_orgs: 156, undigitized_orgs: 0, coverage_rate: 100.0,
+          digitized_orgs: 2595, matched_orgs: 2026, adjusting_orgs: 569, adjusting_rate: 21.9,
+          reconcil_total_pairs: 13956, reconcil_matched_pairs: 1267, reconcil_actionable_pairs: 6621,
+        },
+        {
+          priority_rank: 6, key: 'fund_mgmt', label: '資金管理団体',
+          total_orgs: 11352, zero_excluded_orgs: 186, undigitized_orgs: 9332, coverage_rate: 17.8,
+          digitized_orgs: 1834, matched_orgs: 1531, adjusting_orgs: 303, adjusting_rate: 16.5,
+          reconcil_total_pairs: 5000, reconcil_matched_pairs: 500, reconcil_actionable_pairs: 2000,
+        },
+      ],
+    },
+    {
+      snapshot_id: '2026-12-24_drop143',
+      recorded_at: '2026-12-24',
+      label: '12/24 (Drop 143)',
+      rows: [
+        {
+          priority_rank: 1, key: 'party', label: '政党',
+          total_orgs: 13, zero_excluded_orgs: 0, undigitized_orgs: 0, coverage_rate: 100.0,
+          digitized_orgs: 13, matched_orgs: 13, adjusting_orgs: 0, adjusting_rate: 0.0,
+          reconcil_total_pairs: 100, reconcil_matched_pairs: 20, reconcil_actionable_pairs: 50,
+        },
+        {
+          priority_rank: 3, key: 'diet_related', label: '国会議員関係政治団体',
+          total_orgs: 2969, zero_excluded_orgs: 156, undigitized_orgs: 0, coverage_rate: 100.0,
+          digitized_orgs: 2813, matched_orgs: 2545, adjusting_orgs: 268, adjusting_rate: 9.5,
+          reconcil_total_pairs: 14247, reconcil_matched_pairs: 1281, reconcil_actionable_pairs: 6770,
+        },
+        {
+          priority_rank: 6, key: 'fund_mgmt', label: '資金管理団体',
+          total_orgs: 6638, zero_excluded_orgs: 2741, undigitized_orgs: 0, coverage_rate: 100.0,
+          digitized_orgs: 3897, matched_orgs: 3021, adjusting_orgs: 876, adjusting_rate: 22.5,
+          reconcil_total_pairs: 7660, reconcil_matched_pairs: 718, reconcil_actionable_pairs: 2770,
+        },
+      ],
+    },
+  ],
+  mece_history: [
+    {
+      snapshot_id: '2026-12-22_drop129',
+      recorded_at: '2026-12-22',
+      label: '12/22 (Drop 129)',
+      rows: [
+        { category_order: 1, key: 'party', label: '政党', has_reconcil_split: false, verified_full: 0, matched_no_unmatch: 0, matched_has_unmatch: 13, adjusting: 0, zero_excluded: 0, undigitized: 0, total_orgs: 13 },
+        { category_order: 3, key: 'party_branch', label: '政党の支部', has_reconcil_split: false, verified_full: 0, matched_no_unmatch: 0, matched_has_unmatch: 4153, adjusting: 3728, zero_excluded: 245, undigitized: 0, total_orgs: 8126 },
+        { category_order: 4, key: 'other_org', label: 'その他の政治団体', has_reconcil_split: false, verified_full: 0, matched_no_unmatch: 0, matched_has_unmatch: 4214, adjusting: 1905, zero_excluded: 2150, undigitized: 37271, total_orgs: 45540 },
+      ],
+    },
+    {
+      snapshot_id: '2026-12-24_drop143',
+      recorded_at: '2026-12-24',
+      label: '12/24 (Drop 143)',
+      rows: [
+        { category_order: 1, key: 'party', label: '政党', has_reconcil_split: true, verified_full: 1, matched_no_unmatch: 1, matched_has_unmatch: 11, adjusting: 0, zero_excluded: 0, undigitized: 0, total_orgs: 13 },
+        { category_order: 3, key: 'party_branch', label: '政党の支部', has_reconcil_split: true, verified_full: 220, matched_no_unmatch: 979, matched_has_unmatch: 3430, adjusting: 3271, zero_excluded: 245, undigitized: 0, total_orgs: 8145 },
+        { category_order: 4, key: 'other_org', label: 'その他の政治団体', has_reconcil_split: true, verified_full: 535, matched_no_unmatch: 5552, matched_has_unmatch: 2471, adjusting: 4240, zero_excluded: 3384, undigitized: 29263, total_orgs: 45445 },
+      ],
+    },
+  ],
 };
 
 describe('DataQualityView smoke tests', () => {
@@ -105,13 +247,69 @@ describe('DataQualityView smoke tests', () => {
       />
     );
 
-    expect(await screen.findByText('政治資金団体')).toBeTruthy();
-    expect(screen.getByText('政党の支部')).toBeTruthy();
-    expect(screen.getByText('その他の政治団体')).toBeTruthy();
+    expect((await screen.findAllByText('政治資金団体')).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('属性別・優先順位別 データ整備状況 Matrix')).toBeTruthy();
+    expect(screen.getAllByText('国会議員関係政治団体').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('政党の支部').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('その他の政治団体').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('資金管理団体')).toBeTruthy();
-    expect(screen.getByText('国会議員関係政治団体')).toBeTruthy();
     expect(screen.getByText('総務省')).toBeTruthy();
     expect(screen.getByText('東京都')).toBeTruthy();
+
+    const matrixSection = screen.getByText('属性別・優先順位別 データ整備状況 Matrix').closest('section')!;
+    const headers = Array.from(matrixSection.querySelectorAll('thead th')).map((th) => th.textContent?.trim());
+    expect(headers).toEqual([
+      '優先順位',
+      '属性（非 MECE）',
+      '総団体数',
+      '0円除外',
+      '未データ化',
+      'カバー率',
+      'データ化済 (一致 / 調整中)',
+      '調整中率',
+      '団体間突合ペア (一致 / 要解消 / 5万円以下)',
+      '要解消アンマッチ内訳 (金額不一致 / 片側漏れ / 相手先欠落)',
+      '整備フェーズ',
+    ]);
+    const bodyRows = Array.from(matrixSection.querySelectorAll('tbody tr'));
+    expect(bodyRows.length).toBe(3);
+    expect(bodyRows[0].textContent).toContain('3');
+    expect(bodyRows[0].textContent).toContain('国会議員関係政治団体');
+    expect(bodyRows[1].textContent).toContain('4');
+    expect(bodyRows[1].textContent).toContain('政党の支部');
+    expect(bodyRows[2].textContent).toContain('(既知)');
+    expect(bodyRows[2].textContent).toContain('—');
+
+    // Time-series trend chart rendered with metric switching and priority chips
+    expect(screen.getByText('優先順位別 データ整備状況の推移（時系列）')).toBeTruthy();
+    expect(screen.getByRole('img', { name: '優先順位別 調整中率 (%) 時系列グラフ' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'カバー率 (%)' }));
+    expect(screen.getByRole('img', { name: '優先順位別 カバー率 (%) 時系列グラフ' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: '収支一致団体数' }));
+    expect(screen.getByRole('img', { name: '優先順位別 収支一致団体数 時系列グラフ' })).toBeTruthy();
+
+    const p1Chip = screen.getByRole('button', { name: 'P1 政党' });
+    expect(p1Chip.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(p1Chip);
+    expect(p1Chip.getAttribute('aria-pressed')).toBe('true');
+
+    // MECE 4-category stacked area chart controls
+    expect(screen.getByText('MECE 4区分 積み上げ面グラフ（品質階層別）')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'MECE 4区分 積み上げ面グラフ（実数）' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: '構成比 (%)' }));
+    expect(screen.getByRole('img', { name: 'MECE 4区分 積み上げ面グラフ（構成比）' })).toBeTruthy();
+
+    const branchChip = screen.getByRole('button', { name: '政党の支部' });
+    fireEvent.click(branchChip);
+    expect(branchChip.getAttribute('aria-pressed')).toBe('true');
+
+    const undigToggle = screen.getByLabelText('未データ化を含める') as HTMLInputElement;
+    expect(undigToggle.checked).toBe(true);
+    fireEvent.click(undigToggle);
+    expect(undigToggle.checked).toBe(false);
   });
 
   it('renders an error message when fetchDataQuality fails', async () => {

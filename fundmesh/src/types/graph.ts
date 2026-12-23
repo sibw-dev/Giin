@@ -309,6 +309,74 @@ export interface QualityOrgCoverageRow {
   processed_rate: number;
 }
 
+export interface QualityPriorityMatrixRow {
+  priority_rank: number;
+  key: string;
+  label: string;
+  is_known_only: boolean;
+  total_orgs: number;
+  zero_excluded_orgs: number | null;
+  undigitized_orgs: number;
+  coverage_rate: number;
+  digitized_orgs: number;
+  matched_orgs: number;
+  adjusting_orgs: number;
+  adjusting_rate: number;
+  reconcil_total_pairs: number;
+  reconcil_matched_pairs: number;
+  reconcil_actionable_pairs: number;
+  reconcil_below_50k_pairs: number;
+  reconcil_amount_mismatch: number;
+  reconcil_omission_suspect: number;
+  reconcil_counterparty_missing: number;
+  phase_label: string;
+}
+
+export interface QualityPriorityMatrixHistoryRow {
+  priority_rank: number;
+  key: string;
+  label: string;
+  total_orgs: number;
+  zero_excluded_orgs: number | null;
+  undigitized_orgs: number;
+  coverage_rate: number;
+  digitized_orgs: number;
+  matched_orgs: number;
+  adjusting_orgs: number;
+  adjusting_rate: number;
+  reconcil_total_pairs: number;
+  reconcil_matched_pairs: number;
+  reconcil_actionable_pairs: number;
+}
+
+export interface QualityPriorityMatrixHistorySnapshot {
+  snapshot_id: string;
+  recorded_at: string;
+  label: string;
+  rows: QualityPriorityMatrixHistoryRow[];
+}
+
+export interface QualityMeceHistoryRow {
+  category_order: number;
+  key: string;
+  label: string;
+  has_reconcil_split: boolean;
+  verified_full: number;
+  matched_no_unmatch: number;
+  matched_has_unmatch: number;
+  adjusting: number;
+  zero_excluded: number;
+  undigitized: number;
+  total_orgs: number;
+}
+
+export interface QualityMeceHistorySnapshot {
+  snapshot_id: string;
+  recorded_at: string;
+  label: string;
+  rows: QualityMeceHistoryRow[];
+}
+
 export interface DataQualityPayload {
   fiscal_year: string;
   fiscal_year_label: string;
@@ -342,6 +410,9 @@ export interface DataQualityPayload {
   coverage_by_category?: QualityOrgCoverageRow[];
   coverage_by_attribute?: QualityOrgCoverageRow[];
   coverage_by_prefecture?: QualityOrgCoverageRow[];
+  priority_matrix?: QualityPriorityMatrixRow[];
+  priority_matrix_history?: QualityPriorityMatrixHistorySnapshot[];
+  mece_history?: QualityMeceHistorySnapshot[];
 }
 
 export interface DiningVenueParty {
