@@ -44,4 +44,7 @@ dist/
 node_modules/
 .wrangler/
 
+# SpannerCG ローカル作業ディレクトリ
+.spannercg/
+
 

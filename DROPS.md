@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 144）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 145）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 145** | 2026-12-24 | **`[DP]`/`[GI]`/`[FM]` SpannerCG（Spanner Code Graph）ローカル Spanner Omni 導入・`spannercg.json` 追加・`.gitignore` `.spannercg/` 除外・Antigravity MCP 連携** |
 | **Drop 144** | 2026-12-24 | **`[DP]`/`[FM]` `/quality` へ属性別・優先順位別 Matrix 表、時系列推移折れ線グラフ（5 時点）、MECE 4区分×6品質階層 積み上げ面グラフを追加 & 本番反映（本番 DB 除外）** |
 | **Drop 143** | 2026-12-24 | **`[DP]`/`[FM]` 低コスト全件整備 Phase 3（`CR-BA-05`）：L0 画像前処理強化（短縦破線除去・結合セル分割・`single_digit`/`amount` マスク配線）＋マルチデバイス対象頁再 OCR＋L2 カスケード（延べ `3,313` 件再 OCR → 改善 `1,226` 件・`0円完全一致 +244` 件・乖離削減 `-¥12.02 億`・コスト `\$0`）** |
 | **Drop 142** | 2026-12-24 | **`[DP]`/`[FM]` 低コスト全件整備 Phase 2：決定的 L2 修復 7 ルール実装・全量適用（改善 `304` 件・`0円完全一致 +183` 件・`-¥2.73 億`・OCR ゼロ・コスト `\$0`・P6 調整中 `1,000` 件割れ）** |
@@ -159,6 +160,13 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 145】`[DP]`/`[GI]`/`[FM]` SpannerCG ローカル Spanner Omni 導入 & Antigravity MCP 連携（2026-12-24）
+- **主な変更対象**: `spannercg.json`（新規）, `.gitignore`, `DROPS.md`
+- **到達成果**:
+  1. Windows + WSL2 `Ubuntu`（`networkingMode=mirrored`）へ Docker Engine を導入し、ローカル Spanner Omni コンテナ（`spannercg-omni` / 永続ボリューム `spannercg-omni:/spanner` / `--network host`）を起動・疎通確認。
+  2. `@google-cloud/spannercg` v`0.1.19` を導入し、`spannercg setup --backend omni`・`census`・`index --store-source` により `sibw-dev/Giin`（218 ファイル / 5,201 シンボル / 15,976 関係）をインデックス化。
+  3. リポジトリ自動バインド用の `spannercg.json`（`{"repoId": "sibw-dev/Giin"}`・クラウド座標/機密情報なし）を追加し、`.gitignore` へ `.spannercg/` を除外追記。Antigravity MCP 設定（`mcp_config.json` `--path D:\dev\Giin`）および `spannercg_list_repos` / `spannercg_explore` の動作を確認。
 
 ### 【Drop 144】`[DP]`/`[FM]` `/quality` 属性別・優先順位別 Matrix 表・時系列推移折れ線グラフ・MECE 4区分積み上げ面グラフ追加 & 本番反映（2026-12-24）
 - **主な変更対象**: `data/quality_priority_matrix_history.json`（新規）, `pipeline/exporters.py`, `testing/dp/test_quality_priority_matrix_history.py`（新規）, `fundmesh/scripts/export_from_giin.py`, `fundmesh/scripts/test_analytics_and_quality.py`, `fundmesh/src/types/graph.ts`, `fundmesh/src/components/DataQualityView.tsx`, `fundmesh/src/components/PriorityMatrixTrendChart.tsx`（新規）, `fundmesh/src/components/MeceStackedAreaChart.tsx`（新規）, `fundmesh/src/components/__tests__/DataQualityView.test.tsx`, `TRACKS.md`, `DROPS.md`（**本番 D1 操作ゼロ**）
