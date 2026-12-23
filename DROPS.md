@@ -1,6 +1,6 @@
 # Giin / FundMesh / 政治資金データ基盤 実装済 Drop アーカイブ (DROPS.md)
 
-> 最終更新: 2026-12-23  
+> 最終更新: 2026-12-24  
 > 運用規約は [GLOBAL_RULES.md](file:///C:/Users/m03k0/.gemini/antigravity/rules/GLOBAL_RULES.md) 第3章7項、および [AGENTS.md](file:///d:/dev/Giin/AGENTS.md) に準拠します。  
 > 完了した個別施策単位を **「Drop（ドロップ）」** としてアーカイブ管理します。未着手・進行中の将来構想テーマ（Track）およびロードマップは [TRACKS.md](file:///d:/dev/Giin/TRACKS.md) を参照してください。  
 > **運用ルール**: 実装完了した施策は本ファイルの 1. 実装済 Drop一覧（Drop ID・完了日・施策名 のみ）および 2. アーカイブ：実装済み一覧（詳細）（主な変更対象・到達成果・定量数値・補足事項）へ記録し、対応する完了済み Track / CR ID は [TRACKS.md](file:///d:/dev/Giin/TRACKS.md) から削除します。  
@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 142）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 143）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 143** | 2026-12-24 | **`[DP]`/`[FM]` 低コスト全件整備 Phase 3（`CR-BA-05`）：L0 画像前処理強化（短縦破線除去・結合セル分割・`single_digit`/`amount` マスク配線）＋マルチデバイス対象頁再 OCR＋L2 カスケード（延べ `3,313` 件再 OCR → 改善 `1,226` 件・`0円完全一致 +244` 件・乖離削減 `-¥12.02 億`・コスト `\$0`）** |
 | **Drop 142** | 2026-12-24 | **`[DP]`/`[FM]` 低コスト全件整備 Phase 2：決定的 L2 修復 7 ルール実装・全量適用（改善 `304` 件・`0円完全一致 +183` 件・`-¥2.73 億`・OCR ゼロ・コスト `\$0`・P6 調整中 `1,000` 件割れ）** |
 | **Drop 141** | 2026-12-23 | **`[DP]` 低コスト全件整備 Phase 1：Gemini Tier 2 無駄省き（`all_zero`/`zero_vs_positive_db` スキップ）& 案 A `magnitude_ratio` 2 段階独立一致昇格ガード実装＋`TRACKS.md` 5 Phase 方針改定（コスト `\$0`）** |
 | **Drop 140** | 2026-12-23 | **`[DP]`/`[FM]` Gemini Batch API（50% OFF）ルート＋片側限定モード実装 & 残余 P3 `10万〜100万円` `123` 件検証・反映（`108` 件自動反映・`15` 件 Muse `1191〜1205` 行送付・実費 `\$1.283134`・P3 調整中率 `13.7% → 9.9%`）** |
@@ -157,6 +158,29 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 143】`[DP]`/`[FM]` 低コスト全件整備 Phase 3（`CR-BA-05`）：L0 画像前処理強化＋対象頁限定ローカル再 OCR＋L2 カスケード（2026-12-24）
+- **主な変更対象**: `pipeline/column_constraints.py`, `pipeline/extractor.py`, `scripts/reocr_100m_targets.py`, `testing/dp/test_cr_ba_05_l0_preprocessing.py`（新規）, `TRACKS.md`, `DROPS.md`（**外部 API コスト `\$0`・本番デプロイなし・`R7_verified.json` `1,485` 件除外**）
+- **到達成果・定量数値**:
+  1. **L0 画像前処理 & PARSeq ロジットマスク強化（`CR-BA-05`）**:
+     - `pipeline/column_constraints.py`: 数字単枠専用プロファイル `"single_digit"`（`0-9` / `０-９`）を追加。
+     - `pipeline/extractor.py`: `remove_dashed_vertical_lines` に 3 セグメント短縦破線除去パスを追加（`n_segs >= 3 and ink_rows <= 0.78` ガードで数字 `'1'` 保護）、`detect_table_cells` の `tall_gap`（`max(105, int(h * 0.032))`）・`min_sub_h`（`max(28, int(h * 0.011))`）を引き下げ結合セル内点線横罫線を分割。`_infer_summary_column_profiles` を新設し、`extract_structured_form_page`（`form_no in (2, 13)`）で `"single_digit"` / `"amount"` プロファイルを配線（見出し行・中段見出し行・`備考`・`党費/会費` 員数 `"人"`・広幅枠の安全ガード付き）。
+  2. **`scripts/reocr_100m_targets.py` 拡張・高速化**:
+     - 収入片側不一致（`exp_diff == 0`）時の無駄な `form_13` スキャンを除去し、`page_jobs.form_no=2` を優先参照。`--pref`, `--diet-related-only`, `--fund-management-only`, `--include-verified`（既定除外）, `--workers-spec`（マルチプロセス OpenVINO）、`p0` 取得時の隣接頁スキップ、`--skip-pass-b` を追加。
+  3. **再 OCR 実行結果（`npu:1,gpu:1,cpu:4`・50 件分割コミット・非退行 `SAVEPOINT`・エラー `0` 件・`\$0`）**:
+     - **パイロット（50 件 `--dry-run`・県 `42,34,22,46`）**: 改善 `28/50 (56.0%)`、`exact0=4`、`-¥72,033,253`（`252.2s` / `5.04s/件`）。
+     - **Wave 3A-1（P3 `273` 件）**: 改善 `16 (5.9%)`、`exact0=3`、`-¥100,162`（`506.1s` / `1.85s/件`）。
+     - **Wave 3A-2（P6 `992` 件・`--skip-pass-b`）**: 改善 `383 (38.6%)`、`exact0=116 (11.7%)`、`-¥163,781,073`（`1,280.1s` / `1.29s/件`）。
+     - **Wave 3B-1（`100万〜1,000万円` `1,103` 件・`--skip-pass-b`）**: 改善 `495 (44.9%)`、`exact0=76 (6.9%)`、`-¥891,097,636`（`1,787.5s` / `1.62s/件`）。
+     - **Wave 3B-2（上位 10 県 `46,34,31,01,42,41,21,06,11,22`・`1万〜100万円` `945` 件・`--skip-pass-b`）**: 改善 `332 (35.1%)`、`exact0=37 (3.9%)`、`-¥43,034,646`（`1,132.0s` / `1.20s/件`）。
+     - **再 OCR 累計**: 延べ **`3,313` 件** → 改善 **`1,226` 件**・`exact0=232` 件・乖離削減 **`-¥1,098,013,517`（-¥10.98 億）**。
+     - **L2 修復カスケード（`run_l2_repairs.py --execute` / `81.14s`）**: 改善 **`5` 件**・`exact0=+3` 件・乖離削減 **`-¥103,652,357`（-¥1.04 億）**。
+  4. **Stage 4 SSoT 再構築・ローカル FundMesh 同期後メトリクス（団体ベース）**:
+     - **`0円完全一致`**: `13,444 → 13,688 / 21,262 (64.4%, +244)`、全体調整中: `7,755 → 7,511 / 20,714 (36.3%, -244)`。
+     - P3: `271 → 268 / 2,813 (9.5%)`、P4: `3,308 → 3,271 / 7,900 (41.4%)`、P6: `999 → 876 / 3,897 (22.5%, -123)`、P8: `4,359 → 4,154 / 12,011 (34.6%, -205)`、`P3 ∩ P4` 重複: `131 → 128`、`C1=0 / 998` 維持。
+     - **補足（`>=1,000万円` `2` 件）**: 鹿児島県 `UID=21016`（`td=¥12,194,847`）・`UID=21258`（`td=¥11,121,185`）が Stage 4 `core_etl` にて `f2.total_expense`（`UID=21258` は `136+144=280` 完全一致）より `f13.expense_grand_total` を優先採用したため表面上 `>=10M` に浮上。次工程で優先度ガードを点検予定。
+  5. **残余（任意 Wave 3C `\$0`）**: 上位 10 県以外の `1万〜100万円` 帯および `<1万円` 帯（`3,179` 件）。
+  6. **検証結果**: `test_cr_ba_05_l0_preprocessing.py` **`7/7` PASS**、`testing/run_test_suite.py --skip-live-abr` **`scope=all` PASS**（`29.84s`、全 `177` Python ファイル `py_compile` OK）。
 
 ### 【Drop 142】`[DP]`/`[FM]` 低コスト全件整備 Phase 2：決定的 L2 修復 7 ルール実装・全量適用（2026-12-24）
 - **主な変更対象**: `pipeline/forms/summary.py`, `pipeline/base_db/reconcile_summary.py`, `scripts/run_l2_repairs.py`（新規）, `testing/dp/test_phase2_l2_repairs.py`（新規）, `seijishikin_summary.js`, `data/giin/member_name_db.json`, `TRACKS.md`, `DROPS.md`（**OCR ゼロ・外部 API コスト `\$0`・本番デプロイなし**）

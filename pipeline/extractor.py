@@ -409,6 +409,24 @@ def remove_dashed_vertical_lines(img_bgr: np.ndarray) -> np.ndarray:
             erase_mask[labels == lbl] = 255
             found = True
 
+    # Second pass: catch 3-segment short vertical dashed dividers (e.g., Nagasaki 4┆0┆2┆0┆0┆0)
+    # Require >= 3 disconnected vertical segments and non-solid ink ratio so digit '1' is never erased.
+    bridged2 = cv2.morphologyEx(thin_vert, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(9, h // 3))))
+    num_labels2, labels2, stats2, _ = cv2.connectedComponentsWithStats(bridged2)
+    min_line_h2 = max(14, int(h * 0.58))
+    for lbl in range(1, num_labels2):
+        comp_w = int(stats2[lbl, cv2.CC_STAT_WIDTH])
+        comp_h = int(stats2[lbl, cv2.CC_STAT_HEIGHT])
+        if comp_w <= 5 and comp_h >= min_line_h2:
+            cx = int(stats2[lbl, cv2.CC_STAT_LEFT])
+            cy = int(stats2[lbl, cv2.CC_STAT_TOP])
+            sub_orig = thin_vert[cy : cy + comp_h, cx : cx + comp_w]
+            n_segs = cv2.connectedComponents(sub_orig)[0] - 1
+            ink_rows = int(np.sum(np.any(sub_orig > 0, axis=1))) / max(1, comp_h)
+            if n_segs >= 3 and ink_rows <= 0.78:
+                erase_mask[labels2 == lbl] = 255
+                found = True
+
     if not found:
         return img_bgr
 
@@ -1014,8 +1032,8 @@ def detect_table_cells(img_bgr: np.ndarray) -> List[List[Tuple[int, int, int, in
     if len(xs) >= 4 and len(ys) >= 2:
         table_x1, table_x2 = xs[0], xs[-1]
         table_w = max(1, table_x2 - table_x1)
-        tall_gap = max(180, int(h * 0.055))
-        min_sub_h = max(36, int(h * 0.015))
+        tall_gap = max(105, int(h * 0.032))
+        min_sub_h = max(28, int(h * 0.011))
         # Suppress tall vertical character strokes before bridging dashed horizontal rules
         tall_chars = cv2.morphologyEx(binary, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, 16)))
         thin_bin = cv2.subtract(binary, tall_chars)
@@ -1887,6 +1905,42 @@ def _infer_column_profiles(header_rows: List[List[Tuple[str, float]]]) -> Dict[i
     return profiles
 
 
+def _infer_summary_column_profiles(
+    header_rows: List[List[Tuple[str, float]]],
+    cells_grid: List[List[Tuple[int, int, int, int]]],
+    img_w: int,
+) -> Dict[int, str]:
+    """Infer column profiles ('single_digit'|'amount') for form_02 / form_13 summary tables."""
+    by_col: Dict[int, str] = {}
+    for row in header_rows:
+        for c_idx, (txt, _conf) in enumerate(row):
+            if c_idx < 1:
+                continue
+            cleaned = re.sub(r"\s+", "", normalize_text(txt) or "")
+            if cleaned:
+                by_col[c_idx] = by_col.get(c_idx, "") + cleaned
+
+    skip_keys = ("氏名", "名称", "住所", "所在地", "備考", "項目", "区分", "摘要")
+    digit_keys = ("十億", "億", "千万", "百万", "十万", "万", "千", "百", "十", "円")
+    narrow_thresh = max(72, int(img_w * 0.042))
+    profiles: Dict[int, str] = {}
+    for c_idx, hdr in by_col.items():
+        if any(k in hdr for k in skip_keys):
+            continue
+        if "金額" in hdr or any(k in hdr for k in digit_keys):
+            widths = sorted(
+                r[c_idx][2] - r[c_idx][0]
+                for r in cells_grid
+                if c_idx < len(r)
+            )
+            med_w = widths[len(widths) // 2] if widths else (narrow_thresh + 1)
+            if med_w <= narrow_thresh and "金額" not in hdr and any(k in hdr for k in digit_keys):
+                profiles[c_idx] = "single_digit"
+            else:
+                profiles[c_idx] = "amount"
+    return profiles
+
+
 def _call_cell_ocr(cell_fn: Any, crop: np.ndarray, column_profile: str = "free") -> Tuple[str, float]:
     """Call recognize_cell(..., column_profile=...) while remaining compatible with 1-arg mocks."""
     if column_profile != "free":
@@ -2227,9 +2281,21 @@ def extract_structured_form_page(
                 if cells_grid and ocr_engine is not None:
                     cell_fn = getattr(ocr_engine, "recognize_cell", ocr_engine.recognize_region)
                     ocr_img_grid = []
-                    for rboxes in cells_grid:
+                    use_summary_profiles = form_no in (2, 13)
+                    header_rows_limit = min(3, len(cells_grid))
+                    col_profiles: Dict[int, str] = {}
+                    narrow_thresh = max(72, int(img_bgr.shape[1] * 0.042))
+                    mid_hdr_keys = ("区分", "項目", "金額", "収入項目別", "支出項目別")
+
+                    for r_idx, rboxes in enumerate(cells_grid):
+                        if use_summary_profiles and r_idx == header_rows_limit:
+                            col_profiles = _infer_summary_column_profiles(
+                                ocr_img_grid[:header_rows_limit], cells_grid, img_bgr.shape[1]
+                            )
                         row_cells: List[Tuple[str, float]] = []
-                        for (x1, y1, x2, y2) in rboxes:
+                        is_mid_hdr = False
+                        col0_norm = ""
+                        for c_idx, (x1, y1, x2, y2) in enumerate(rboxes):
                             crop = img_bgr[y1:y2, x1:x2]
                             if trim_cell_border:
                                 if not _has_interior_dark_ink(crop):
@@ -2238,7 +2304,19 @@ def extract_structured_form_page(
                                 ch, cw = crop.shape[:2]
                                 if ch > 14 and cw > 14:
                                     crop = crop[3 : ch - 3, 3 : cw - 3]
-                            row_cells.append(_call_cell_ocr(cell_fn, crop, "free"))
+                            prof = "free"
+                            if use_summary_profiles and r_idx >= header_rows_limit and c_idx >= 1 and not is_mid_hdr:
+                                prof = col_profiles.get(c_idx, "free")
+                                if prof == "amount" and ("党費" in col0_norm or "会費" in col0_norm):
+                                    prof = "free"
+                                elif prof == "single_digit" and (x2 - x1) > narrow_thresh:
+                                    prof = "amount"
+                            txt_c, conf_c = _call_cell_ocr(cell_fn, crop, prof)
+                            if use_summary_profiles and r_idx >= header_rows_limit and c_idx == 0:
+                                col0_norm = re.sub(r"\s+", "", normalize_text(txt_c) or "")
+                                if any(k in col0_norm for k in mid_hdr_keys):
+                                    is_mid_hdr = True
+                            row_cells.append((txt_c, conf_c))
                         ocr_img_grid.append(row_cells)
                 if not has_text and ocr_img_grid:
                     recognized_grid = ocr_img_grid

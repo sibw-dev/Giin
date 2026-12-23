@@ -10,6 +10,7 @@ _OCCUPATIONS_JSON = (
 )
 
 _AMOUNT_CHARS = set(" 0123456789０１２３４５６７８９,.円¥￥千万百億拾壱弐参")
+_SINGLE_DIGIT_CHARS = set(" 0123456789０１２３４５６７８９")
 _DATE_CHARS = set(" 0123456789０１２３４５６７８９RHSrhs令和平成昭和元年年月日/.-ー")
 _OCCUPATION_EXTRA_CHARS = set(" 〃同上ー―、・")
 
@@ -21,6 +22,8 @@ def get_allowed_chars(profile: str) -> Optional[Set[str]]:
         return None
     if p == "amount":
         return set(_AMOUNT_CHARS)
+    if p == "single_digit":
+        return set(_SINGLE_DIGIT_CHARS)
     if p == "date":
         return set(_DATE_CHARS)
     if p == "occupation":
