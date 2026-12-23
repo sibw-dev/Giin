@@ -53,6 +53,7 @@ from pipeline.gemini_summary_verifier import (  # noqa: E402
     poll_batch_job,
     render_pages_jpeg_b64,
     select_summary_pages,
+    should_skip_tier2_for_guard,
     stratified_select_pilot_targets,
     summarize_pilot_results,
     sync_prefecture_format_notes_from_sheet,
@@ -343,6 +344,7 @@ def _execute_batch(
     temperature: Optional[float],
     pref_notes: Optional[Dict[str, Any]] = None,
     side_specific: bool = False,
+    crosscheck_promote_magnitude: bool = True,
 ) -> Tuple[List[Dict[str, Any]], float, bool]:
     """Run synchronous batch with Resumable JSONL cache and hard USD budget stop."""
     import httpx
@@ -458,6 +460,7 @@ def _execute_batch(
                     side_mode=side_mode,
                     db_known_fields=db_known,
                     full_images_loader=(_load_full_imgs if (tier2_cfg is not None and side_mode != "full") else None),
+                    crosscheck_promote_magnitude=crosscheck_promote_magnitude,
                     client=client,
                 )
         finally:
@@ -507,6 +510,7 @@ def _run_one_batch_tier(
     timeout_sec: float,
     prior_records_by_uid: Optional[Dict[int, Dict[str, Any]]] = None,
     resume_state_path: Optional[Path] = None,
+    crosscheck_promote_magnitude: bool = True,
 ) -> Tuple[Dict[int, Dict[str, Any]], bool]:
     """Build, upload, create, poll, download, and evaluate one Gemini Batch API tier."""
     import httpx
@@ -713,6 +717,7 @@ def _run_one_batch_tier(
         thinking_level=thinking,
         media_resolution=resolution,
         prior_records_by_uid=prior_records_by_uid,
+        crosscheck_promote_magnitude=crosscheck_promote_magnitude,
     )
     out_records.update(evaluated)
     passed_n = sum(1 for r in evaluated.values() if r.get("final_status") == "pass")
@@ -746,6 +751,7 @@ def _execute_batch_api(
     poll_sec: float = 15.0,
     timeout_sec: float = 7200.0,
     resume_batch_state: str = "",
+    crosscheck_promote_magnitude: bool = True,
 ) -> Tuple[List[Dict[str, Any]], float, bool]:
     """Execute Tier 1 (and optional Tier 2 full-page) via Gemini Batch API (50% OFF)."""
     resume_jsonl.parent.mkdir(parents=True, exist_ok=True)
@@ -800,6 +806,11 @@ def _execute_batch_api(
             if uid in target_by_uid
             and rec.get("final_status") != "pass"
             and not _is_non_billable_guard(rec)
+            and not should_skip_tier2_for_guard(
+                str(rec.get("final_status") or ""),
+                rec.get("guard_errors") or (),
+                rec.get("guard_types"),
+            )
             and not _has_tier_attempt(rec, "tier2")
         ]
         if resume_tier == "tier2" or t2_targets:
@@ -822,6 +833,7 @@ def _execute_batch_api(
                 timeout_sec=timeout_sec,
                 prior_records_by_uid=results,
                 resume_state_path=(resume_path if resume_tier == "tier2" else None),
+                crosscheck_promote_magnitude=crosscheck_promote_magnitude,
             )
             if t2_recs:
                 _append_records_jsonl(resume_jsonl, list(t2_recs.values()))
@@ -855,6 +867,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--tier2-thinking", default=DEFAULT_TIER2_THINKING)
     parser.add_argument("--tier2-resolution", default=DEFAULT_TIER2_RESOLUTION)
     parser.add_argument("--no-tier2", action="store_true")
+    parser.add_argument("--no-crosscheck-promote-magnitude", action="store_false", dest="crosscheck_promote_magnitude", default=True, help="Disable Option-A Tier1==Tier2 auto-promotion for pure magnitude_ratio guard")
     parser.add_argument("--side-specific", action="store_true", help="Omit already-matched side pages on Tier 1 (full pages on Tier 2)")
     parser.add_argument("--batch", action="store_true", help="Use Gemini Batch API (50%% cost discount)")
     parser.add_argument("--batch-poll-sec", type=float, default=15.0)
@@ -1029,6 +1042,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 poll_sec=float(args.batch_poll_sec),
                 timeout_sec=float(args.batch_timeout_sec),
                 resume_batch_state=str(args.resume_batch_state or ""),
+                crosscheck_promote_magnitude=bool(args.crosscheck_promote_magnitude),
             )
         else:
             recs, spent, stopped = _execute_batch(
@@ -1045,6 +1059,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 temperature=args.temperature,
                 pref_notes=pref_notes,
                 side_specific=bool(args.side_specific),
+                crosscheck_promote_magnitude=bool(args.crosscheck_promote_magnitude),
             )
         csv_p = jsonl_p.with_suffix(".csv")
         _write_two_row_csv(csv_p, recs)

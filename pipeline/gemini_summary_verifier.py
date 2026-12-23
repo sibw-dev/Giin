@@ -900,6 +900,77 @@ def parse_gemini_json_response(resp_json: Dict[str, Any]) -> Tuple[Optional[Dict
     return obj, ""
 
 
+def extract_guard_types(
+    guard_errors: Sequence[str],
+    explicit_types: Optional[Sequence[str]] = None,
+) -> List[str]:
+    """Return deduplicated guard type tags, inferring from legacy `guard_errors` strings when omitted."""
+    raw: List[str] = []
+    if explicit_types:
+        raw.extend(str(t) for t in explicit_types if t)
+    else:
+        for err in guard_errors:
+            s = str(err or "")
+            if s.startswith("all_zero_guard"):
+                raw.append("all_zero")
+            elif s.startswith("order_of_magnitude_guard"):
+                if "_zero_vs_db_" in s:
+                    raw.append("zero_vs_positive_db")
+                else:
+                    raw.append("magnitude_ratio")
+    seen: set[str] = set()
+    out: List[str] = []
+    for t in raw:
+        if t not in seen:
+            seen.add(t)
+            out.append(t)
+    return out
+
+
+def should_skip_tier2_for_guard(
+    status: str,
+    guard_errors: Sequence[str],
+    guard_types: Optional[Sequence[str]] = None,
+) -> bool:
+    """Return True when Tier 1 hit `all_zero` or `zero_vs_positive_db` (skip Tier 2, send to Muse)."""
+    if status != "guard_reject":
+        return False
+    gtypes = extract_guard_types(guard_errors, guard_types)
+    return any(t in ("all_zero", "zero_vs_positive_db") for t in gtypes)
+
+
+def can_promote_crosschecked_magnitude(
+    tier1_nums: Optional[Dict[str, int]],
+    tier2_nums: Optional[Dict[str, int]],
+    *,
+    tier1_status: str,
+    tier2_status: str,
+    tier1_guard_errors: Sequence[str],
+    tier2_guard_errors: Sequence[str],
+    tier1_guard_types: Optional[Sequence[str]] = None,
+    tier2_guard_types: Optional[Sequence[str]] = None,
+) -> bool:
+    """Option-A guard promotion: allow pure `magnitude_ratio` ONLY when independent Tier 1 & 2 match on all 18 fields."""
+    if tier1_status != "guard_reject" or tier2_status != "guard_reject":
+        return False
+    gt1 = set(extract_guard_types(tier1_guard_errors, tier1_guard_types))
+    gt2 = set(extract_guard_types(tier2_guard_errors, tier2_guard_types))
+    if gt1 != {"magnitude_ratio"} or gt2 != {"magnitude_ratio"}:
+        return False
+    if not isinstance(tier1_nums, dict) or not isinstance(tier2_nums, dict):
+        return False
+    if validate_accounting_identities(tier1_nums) or validate_accounting_identities(tier2_nums):
+        return False
+    for key in ALL_18_KEYS:
+        v1 = tier1_nums.get(key)
+        v2 = tier2_nums.get(key)
+        if not isinstance(v1, int) or isinstance(v1, bool) or not isinstance(v2, int) or isinstance(v2, bool):
+            return False
+        if int(v1) != int(v2):
+            return False
+    return True
+
+
 def evaluate_safety_guards(
     parsed_obj: Optional[Dict[str, Any]],
     db_context: Optional[Dict[str, Any]] = None,
@@ -911,6 +982,7 @@ def evaluate_safety_guards(
             "parsed_nums": None,
             "identity_errors": [],
             "guard_errors": ["empty_or_invalid_json"],
+            "guard_types": [],
         }
 
     parsed_nums: Dict[str, int] = {}
@@ -928,6 +1000,7 @@ def evaluate_safety_guards(
             "parsed_nums": None,
             "identity_errors": [],
             "guard_errors": [f"missing_or_invalid:{','.join(bad_fields)}"],
+            "guard_types": [],
         }
 
     id_errors = validate_accounting_identities(parsed_nums)
@@ -937,11 +1010,14 @@ def evaluate_safety_guards(
             "parsed_nums": parsed_nums,
             "identity_errors": id_errors,
             "guard_errors": [],
+            "guard_types": [],
         }
 
     guard_errors: List[str] = []
+    guard_types_raw: List[str] = []
     if parsed_nums["income_total"] == 0 and parsed_nums["expenditure_total"] == 0:
         guard_errors.append("all_zero_guard:income_total==0_and_expenditure_total==0")
+        guard_types_raw.append("all_zero")
 
     if db_context:
         checks = (
@@ -952,12 +1028,14 @@ def evaluate_safety_guards(
             ext_val = parsed_nums[ext_key]
             if db_val > 0 and ext_val == 0:
                 guard_errors.append(f"order_of_magnitude_guard:{ext_key}_zero_vs_db_{db_val}")
+                guard_types_raw.append("zero_vs_positive_db")
             elif db_val > 0 and ext_val > 0:
                 ratio = max(ext_val / db_val, db_val / ext_val)
                 if ratio >= 10.0 and abs(ext_val - db_val) >= 1_000_000:
                     guard_errors.append(
                         f"order_of_magnitude_guard:{ext_key}_ext_{ext_val}_vs_db_{db_val}_ratio_{ratio:.1f}x"
                     )
+                    guard_types_raw.append("magnitude_ratio")
 
     if guard_errors:
         return {
@@ -965,6 +1043,7 @@ def evaluate_safety_guards(
             "parsed_nums": parsed_nums,
             "identity_errors": [],
             "guard_errors": guard_errors,
+            "guard_types": extract_guard_types(guard_errors, guard_types_raw),
         }
 
     return {
@@ -972,6 +1051,7 @@ def evaluate_safety_guards(
         "parsed_nums": parsed_nums,
         "identity_errors": [],
         "guard_errors": [],
+        "guard_types": [],
     }
 
 
@@ -1036,6 +1116,7 @@ def verify_single_report(
     db_known_fields: Optional[Dict[str, int]] = None,
     full_images_b64: Optional[Sequence[Tuple[int, str]]] = None,
     full_images_loader: Optional[Callable[[], Sequence[Tuple[int, str]]]] = None,
+    crosscheck_promote_magnitude: bool = True,
     client: Optional[Any] = None,
     call_fn: Callable[..., Dict[str, Any]] = call_gemini_generate_content,
 ) -> Dict[str, Any]:
@@ -1052,11 +1133,14 @@ def verify_single_report(
         "parsed_nums": None,
         "identity_errors": [],
         "guard_errors": ["no_attempt"],
+        "guard_types": [],
     }
     final_tier = ""
     final_model = ""
     final_obj: Optional[Dict[str, Any]] = None
     used_images: Sequence[Tuple[int, str]] = images_b64
+    guard_promoted = False
+    tier1_verdict: Optional[Dict[str, Any]] = None
 
     for tier_name, cfg in tiers:
         model = str(cfg["model"])
@@ -1098,6 +1182,7 @@ def verify_single_report(
                 "parsed_nums": None,
                 "identity_errors": [],
                 "guard_errors": [parse_err],
+                "guard_types": [],
             }
         else:
             merged_obj = merge_side_specific_fields(parsed_obj, cur_known, side_mode=cur_side_mode)
@@ -1114,6 +1199,7 @@ def verify_single_report(
             "status": verdict["status"],
             "identity_errors": verdict["identity_errors"],
             "guard_errors": verdict["guard_errors"],
+            "guard_types": verdict.get("guard_types", []),
             "latency_sec": resp.get("_latency_sec", 0.0),
             "form_layout": (parsed_obj or {}).get("form_layout", ""),
             "source_error_note": str((parsed_obj or {}).get("source_error_note") or ""),
@@ -1128,6 +1214,36 @@ def verify_single_report(
 
         if verdict["status"] == "pass":
             break
+        if tier_name == "tier1":
+            tier1_verdict = verdict
+            if should_skip_tier2_for_guard(
+                verdict["status"],
+                verdict["guard_errors"],
+                verdict.get("guard_types"),
+            ):
+                break
+        elif (
+            tier_name == "tier2"
+            and crosscheck_promote_magnitude
+            and tier1_verdict is not None
+            and can_promote_crosschecked_magnitude(
+                tier1_verdict.get("parsed_nums"),
+                verdict.get("parsed_nums"),
+                tier1_status=str(tier1_verdict.get("status") or ""),
+                tier2_status=str(verdict.get("status") or ""),
+                tier1_guard_errors=tier1_verdict.get("guard_errors") or (),
+                tier2_guard_errors=verdict.get("guard_errors") or (),
+                tier1_guard_types=tier1_verdict.get("guard_types"),
+                tier2_guard_types=verdict.get("guard_types"),
+            )
+        ):
+            final_verdict = {
+                **verdict,
+                "status": "pass",
+                "guard_errors": [],
+                "guard_types": verdict.get("guard_types", []),
+            }
+            guard_promoted = True
 
     return {
         "report_uid": uid,
@@ -1141,6 +1257,8 @@ def verify_single_report(
         "parsed_nums": final_verdict["parsed_nums"],
         "identity_errors": final_verdict["identity_errors"],
         "guard_errors": final_verdict["guard_errors"],
+        "guard_types": final_verdict.get("guard_types", []),
+        "guard_promoted": guard_promoted,
         "form_layout": str((final_obj or {}).get("form_layout") or ""),
         "org_name_detected": str((final_obj or {}).get("org_name_detected") or ""),
         "source_error_note": str((final_obj or {}).get("source_error_note") or ""),
@@ -1418,6 +1536,7 @@ def evaluate_batch_output_rows(
     thinking_level: str,
     media_resolution: str,
     prior_records_by_uid: Optional[Dict[int, Dict[str, Any]]] = None,
+    crosscheck_promote_magnitude: bool = True,
 ) -> Dict[int, Dict[str, Any]]:
     """Evaluate Gemini Batch API output lines with 50% batch discount and safety guards."""
     out: Dict[int, Dict[str, Any]] = {}
@@ -1444,6 +1563,7 @@ def evaluate_batch_output_rows(
                 "parsed_nums": None,
                 "identity_errors": [],
                 "guard_errors": [f"batch_row_error:{err_msg}"],
+                "guard_types": [],
             }
             usage_cost = compute_usage_cost_usd(model, None, batch_discount=True)
             parsed_obj = None
@@ -1457,6 +1577,7 @@ def evaluate_batch_output_rows(
                     "parsed_nums": None,
                     "identity_errors": [],
                     "guard_errors": [parse_err],
+                    "guard_types": [],
                 }
             else:
                 merged_obj = merge_side_specific_fields(parsed_obj, db_known, side_mode=side_mode)
@@ -1473,6 +1594,7 @@ def evaluate_batch_output_rows(
             "status": verdict["status"],
             "identity_errors": verdict["identity_errors"],
             "guard_errors": verdict["guard_errors"],
+            "guard_types": verdict.get("guard_types", []),
             "latency_sec": 0.0,
             "form_layout": (parsed_obj or {}).get("form_layout", ""),
             "source_error_note": str((parsed_obj or {}).get("source_error_note") or ""),
@@ -1482,18 +1604,44 @@ def evaluate_batch_output_rows(
         prior = (prior_records_by_uid or {}).get(uid)
         prior_attempts = list(prior.get("attempts") or []) if prior else []
         prior_cost = float(prior.get("total_cost_usd") or 0.0) if prior else 0.0
+
+        final_status = verdict["status"]
+        final_guard_errors = list(verdict["guard_errors"])
+        final_guard_types = list(verdict.get("guard_types", []))
+        guard_promoted = False
+        if (
+            tier_name == "tier2"
+            and crosscheck_promote_magnitude
+            and prior is not None
+            and can_promote_crosschecked_magnitude(
+                prior.get("parsed_nums"),
+                verdict.get("parsed_nums"),
+                tier1_status=str(prior.get("final_status") or ""),
+                tier2_status=str(verdict.get("status") or ""),
+                tier1_guard_errors=prior.get("guard_errors") or (),
+                tier2_guard_errors=verdict.get("guard_errors") or (),
+                tier1_guard_types=prior.get("guard_types"),
+                tier2_guard_types=verdict.get("guard_types"),
+            )
+        ):
+            final_status = "pass"
+            final_guard_errors = []
+            guard_promoted = True
+
         out[uid] = {
             "report_uid": uid,
             "org_unique_entity_id": str(report_meta.get("org_unique_entity_id") or ""),
             "source_pdf_name": str(report_meta.get("source_pdf_name") or ""),
             "canonical_name": str(report_meta.get("canonical_name") or ""),
             "page_nos": page_nos,
-            "final_status": verdict["status"],
+            "final_status": final_status,
             "final_tier": tier_name,
             "final_model": model,
             "parsed_nums": verdict["parsed_nums"],
             "identity_errors": verdict["identity_errors"],
-            "guard_errors": verdict["guard_errors"],
+            "guard_errors": final_guard_errors,
+            "guard_types": final_guard_types,
+            "guard_promoted": guard_promoted,
             "form_layout": str((parsed_obj or {}).get("form_layout") or ""),
             "org_name_detected": str((parsed_obj or {}).get("org_name_detected") or ""),
             "source_error_note": str((parsed_obj or {}).get("source_error_note") or ""),
@@ -1579,6 +1727,8 @@ def apply_passed_to_verified_json(
         for key in ALL_18_KEYS:
             entry[key] = int(nums[key])
         note = f"Gemini API ({rec.get('final_model')}) 読取確定・1円完全一致 ({today_str})"
+        if rec.get("guard_promoted"):
+            note = f"{note} / 2段階独立一致昇格(magnitude_ratio)"
         src_err = str(rec.get("source_error_note") or "").strip()
         if src_err:
             note = f"{note} / 原本注記: {src_err}"

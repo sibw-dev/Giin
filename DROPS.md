@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 140）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 141）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 141** | 2026-12-23 | **`[DP]` 低コスト全件整備 Phase 1：Gemini Tier 2 無駄省き（`all_zero`/`zero_vs_positive_db` スキップ）& 案 A `magnitude_ratio` 2 段階独立一致昇格ガード実装＋`TRACKS.md` 5 Phase 方針改定（コスト `\$0`）** |
 | **Drop 140** | 2026-12-23 | **`[DP]`/`[FM]` Gemini Batch API（50% OFF）ルート＋片側限定モード実装 & 残余 P3 `10万〜100万円` `123` 件検証・反映（`108` 件自動反映・`15` 件 Muse `1191〜1205` 行送付・実費 `\$1.283134`・P3 調整中率 `13.7% → 9.9%`）** |
 | **Drop 139** | 2026-12-23 | **`[DP]` Gemini 検証基盤 Phase 2 実行完了（`CR-GV-02`）：残存未分類 `4,273` 頁の `gemini-decision-2` 様式分類＆`page_jobs.form_no` 恒久キャッシュ反映（`3,768` 頁更新・実費 `\$0.510559`）& `TRACKS.md` 属性別・優先順位別 Matrix 最新化・冒頭移設** |
 | **Drop 138** | 2026-12-23 | **[DP]/[GI]/[FM] Drops.md を TRACKS.md（1・2節）と DROPS.md（3・4節）へ分離 & リポジトリ内参照リンク更新** |
@@ -155,6 +156,20 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 141】`[DP]` 低コスト全件整備 Phase 1：Tier 2 無駄省き・案 A ガード最適化 & `TRACKS.md` 5 Phase 方針改定（2026-12-23）
+- **主な変更対象**: `pipeline/gemini_summary_verifier.py`, `scripts/verify_reports_gemini.py`, `testing/dp/test_gemini_summary_verifier.py`, `TRACKS.md`, `DROPS.md`（**オフライン検証完了・外部 API コスト `\$0`**）
+- **到達成果・定量数値**:
+  1. **構造化 `guard_types` & Tier 2 無駄省き**:
+     - `evaluate_safety_guards` へ `guard_types`（`all_zero`, `zero_vs_positive_db`, `magnitude_ratio`）を追加し、旧 JSONL 互換の `extract_guard_types` を整備。
+     - `should_skip_tier2_for_guard` を追加し、`all_zero` / `zero_vs_positive_db` を含む `guard_reject` は同期・Batch 両ルートで **Tier 2 をスキップし即 Muse 送り**へ変更。
+  2. **案 A `magnitude_ratio` 2 段階独立一致昇格ガード**:
+     - `can_promote_crosschecked_magnitude` を追加し、Tier 1・Tier 2 双方が 6 会計恒等式通過＋`guard_types == {"magnitude_ratio"}` のみ＋**全 18 項目 1 円単位完全一致**時のみ `pass`（`guard_promoted=True`）へ昇格。`--no-crosscheck-promote-magnitude` で無効化可。
+  3. **Drop 140 JSONL オフライン再生検証（`verify_20261223_122944.jsonl`、`\$0`）**:
+     - `t1_pass=97`、`t2_pass=11`、**`promoted_mag=11`**、**`skipped_t2=2`**（`UID=7028`, `UID=20412`）→ 合計通過 **`108 → 119 / 123 (96.7%)`**、Muse 送り **`15 → 4 / 123 (3.25%)`**（`UID=4038`, `UID=4409`, `UID=7028`, `UID=20412`）。
+  4. **`TRACKS.md` 進行方針改定（5 Phase 体制・案 A／案 1）**:
+     - Phase 1（完了）→ Phase 2（L2 修復 `\$0`）→ Phase 3（`CR-BA-05` L0 強化・対象頁再 OCR `\$0`）→ Phase 4（残余 P3 Batch 検証→P4/P6→全体）＆ Phase 5（強化済 L0 で P7 `1,718` 団体→P8 `27,545` 団体ローカル OCR `\$0`）へ更新。
+  5. **検証結果**: `test_gemini_summary_verifier.py` **`14/14` PASS**（`0.399s`）、`testing/run_test_suite.py --skip-live-abr` **`scope=all` PASS**（`31.67s`）。
 
 ### 【Drop 140】`[DP]`/`[FM]` Gemini Batch API（50% OFF）ルート＋片側限定モード整備 & 残余 P3 `10万〜100万円` `123` 報告書検証・反映（2026-12-23）
 - **主な変更対象**: `pipeline/gemini_summary_verifier.py`, `scripts/verify_reports_gemini.py`, `testing/dp/test_gemini_summary_verifier.py`, `seijishikin_overrides/R7_verified.json`, `seijishikin_summary.js`, `TRACKS.md`, `DROPS.md`（**実費 `\$1.283134` / Stage 4 & FundMesh ローカル反映済・本番デプロイなし**）

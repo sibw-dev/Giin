@@ -16,6 +16,7 @@ from pipeline.gemini_summary_verifier import (
     apply_passed_to_verified_json,
     build_batch_jsonl_file,
     build_gemini_request_payload,
+    can_promote_crosschecked_magnitude,
     compare_record_against_truth,
     compute_usage_cost_usd,
     create_batch_job,
@@ -24,12 +25,14 @@ from pipeline.gemini_summary_verifier import (
     estimate_run_cost,
     evaluate_batch_output_rows,
     evaluate_safety_guards,
+    extract_guard_types,
     extract_prefecture_from_report,
     format_prefecture_hint_block,
     load_prefecture_format_notes,
     merge_side_specific_fields,
     poll_batch_job,
     select_summary_pages,
+    should_skip_tier2_for_guard,
     summarize_pilot_results,
     upload_file_resumable,
     verify_single_report,
@@ -791,6 +794,136 @@ class TestGeminiSummaryVerifier(unittest.TestCase):
             self.assertIn("batch_row_error:bad image", evaluated[102]["guard_errors"][0])
             self.assertEqual(evaluated[103]["final_status"], "parse_fail")
             self.assertEqual(evaluated[103]["guard_errors"], ["missing_from_batch_output"])
+
+    def test_option_a_guard_types_tier2_skip_and_crosscheck_promotion(self) -> None:
+        # 1. guard_types populated accurately for all 3 guard categories
+        zero_obj = {k: 0 for k in ALL_18_KEYS}
+        v_zero = evaluate_safety_guards(zero_obj, {"income_current_year": 100_000, "total_expense": 50_000})
+        self.assertEqual(v_zero["status"], "guard_reject")
+        self.assertEqual(set(v_zero["guard_types"]), {"all_zero", "zero_vs_positive_db"})
+        self.assertTrue(should_skip_tier2_for_guard(v_zero["status"], v_zero["guard_errors"], v_zero["guard_types"]))
+
+        # Legacy string inference fallback (backward compatible with Drop 140 JSONL)
+        self.assertEqual(extract_guard_types(["order_of_magnitude_guard:income_current_year_zero_vs_db_124384"]), ["zero_vs_positive_db"])
+        self.assertEqual(extract_guard_types(["order_of_magnitude_guard:income_current_year_ext_2487600_vs_db_248760_ratio_10.0x"]), ["magnitude_ratio"])
+        self.assertFalse(should_skip_tier2_for_guard("guard_reject", ["order_of_magnitude_guard:income_current_year_ext_2487600_vs_db_248760_ratio_10.0x"]))
+
+        # 2. verify_single_report skips Tier 2 on all_zero & zero_vs_positive_db
+        call_n = {"n": 0}
+
+        def _fake_zero_call(api_key, model, payload, client=None):
+            call_n["n"] += 1
+            return _mock_resp({**zero_obj, "form_layout": "national"})
+
+        rec_zero = verify_single_report(
+            report_meta={"report_uid": 501, "source_pdf_name": "z.pdf", "canonical_name": "Z会", "db_context": {"income_current_year": 111_111, "total_expense": 0}},
+            images_b64=[(2, "AA==")],
+            api_key="k",
+            tier1_cfg=PILOT_CONFIGS["C"],
+            tier2_cfg={"model": "gemini-helium", "thinking_level": "high", "media_resolution": "MEDIA_RESOLUTION_HIGH"},
+            call_fn=_fake_zero_call,
+        )
+        self.assertEqual(call_n["n"], 1)
+        self.assertEqual(rec_zero["final_status"], "guard_reject")
+        self.assertFalse(rec_zero["guard_promoted"])
+
+        # 3. verify_single_report promotes magnitude_ratio when Tier 1 & Tier 2 match on all 18 fields
+        mag_nums = _valid_18()
+        mag_nums.update({
+            "income_current_year": 5_000_000,
+            "income_total": 5_100_000,
+            "carried_over_next": 4_700_000,
+            "donation_individual": 4_700_000,
+            "donation_subtotal": 4_850_000,
+            "donation_total": 4_850_000,
+        })
+        mag_db = {"income_current_year": 500_000, "total_expense": 400_000}
+
+        def _fake_mag_match(api_key, model, payload, client=None):
+            return _mock_resp({**mag_nums, "form_layout": "national"})
+
+        rec_prom = verify_single_report(
+            report_meta={"report_uid": 502, "source_pdf_name": "m.pdf", "canonical_name": "M会", "db_context": mag_db},
+            images_b64=[(2, "AA==")],
+            api_key="k",
+            tier1_cfg=PILOT_CONFIGS["C"],
+            tier2_cfg={"model": "gemini-helium", "thinking_level": "high", "media_resolution": "MEDIA_RESOLUTION_HIGH"},
+            call_fn=_fake_mag_match,
+        )
+        self.assertEqual(len(rec_prom["attempts"]), 2)
+        self.assertEqual(rec_prom["final_status"], "pass")
+        self.assertTrue(rec_prom["guard_promoted"])
+
+        # Verify note in R7_verified.json records the promotion
+        with tempfile.TemporaryDirectory() as td:
+            vp = Path(td) / "R7_verified.json"
+            self.assertEqual(apply_passed_to_verified_json([rec_prom], vp), 1)
+            self.assertIn("2段階独立一致昇格(magnitude_ratio)", json.loads(vp.read_text(encoding="utf-8"))["m.pdf"]["note"])
+
+        # 4. Reject promotion when even 1 field differs between Tier 1 & Tier 2
+        mag_diff = dict(mag_nums, donation_individual=4_699_999, donation_corp=100_001)
+        seq = iter([mag_nums, mag_diff])
+
+        def _fake_mag_diff(api_key, model, payload, client=None):
+            return _mock_resp({**next(seq), "form_layout": "national"})
+
+        rec_rej = verify_single_report(
+            report_meta={"report_uid": 503, "source_pdf_name": "d.pdf", "canonical_name": "D会", "db_context": mag_db},
+            images_b64=[(2, "AA==")],
+            api_key="k",
+            tier1_cfg=PILOT_CONFIGS["C"],
+            tier2_cfg={"model": "gemini-helium", "thinking_level": "high", "media_resolution": "MEDIA_RESOLUTION_HIGH"},
+            call_fn=_fake_mag_diff,
+        )
+        self.assertEqual(rec_rej["final_status"], "guard_reject")
+        self.assertFalse(rec_rej["guard_promoted"])
+
+        # 5. Batch evaluate_batch_output_rows Option-A promotion check
+        prior = {
+            504: {
+                "report_uid": 504,
+                "final_status": "guard_reject",
+                "parsed_nums": mag_nums,
+                "guard_errors": ["order_of_magnitude_guard:income_current_year_ext_5000000_vs_db_500000_ratio_10.0x"],
+                "guard_types": ["magnitude_ratio"],
+                "total_cost_usd": 0.005,
+                "attempts": [{"tier": "tier1", "cost_usd": 0.005}],
+            },
+            505: {
+                "report_uid": 505,
+                "final_status": "guard_reject",
+                "parsed_nums": zero_obj,
+                "guard_errors": ["all_zero_guard:income_total==0_and_expenditure_total==0"],
+                "guard_types": ["all_zero"],
+                "total_cost_usd": 0.005,
+                "attempts": [{"tier": "tier1", "cost_usd": 0.005}],
+            },
+        }
+        meta_by_key = {
+            "uid_504": {"report_uid": 504, "report_meta": {"report_uid": 504, "source_pdf_name": "p504.pdf", "canonical_name": "P504", "db_context": mag_db}, "side_mode": "full", "db_known_fields": {}, "page_nos": [2]},
+            "uid_505": {"report_uid": 505, "report_meta": {"report_uid": 505, "source_pdf_name": "p505.pdf", "canonical_name": "P505", "db_context": mag_db}, "side_mode": "full", "db_known_fields": {}, "page_nos": [2]},
+        }
+        batch_eval = evaluate_batch_output_rows(
+            [
+                {"key": "uid_504", "response": _mock_resp({**mag_nums, "form_layout": "national"})},
+                {"key": "uid_505", "response": _mock_resp({**zero_obj, "form_layout": "national"})},
+            ],
+            meta_by_key,
+            model="gemini-helium",
+            tier_name="tier2",
+            thinking_level="high",
+            media_resolution="MEDIA_RESOLUTION_HIGH",
+            prior_records_by_uid=prior,
+        )
+        self.assertEqual(batch_eval[504]["final_status"], "pass")
+        self.assertTrue(batch_eval[504]["guard_promoted"])
+        self.assertEqual(batch_eval[505]["final_status"], "guard_reject")
+        self.assertFalse(batch_eval[505]["guard_promoted"])
+        self.assertFalse(can_promote_crosschecked_magnitude(
+            zero_obj, zero_obj,
+            tier1_status="guard_reject", tier2_status="guard_reject",
+            tier1_guard_errors=["all_zero_guard:x"], tier2_guard_errors=["all_zero_guard:x"],
+        ))
 
 
 if __name__ == "__main__":
