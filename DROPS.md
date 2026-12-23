@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 141）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 142）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 142** | 2026-12-24 | **`[DP]`/`[FM]` 低コスト全件整備 Phase 2：決定的 L2 修復 7 ルール実装・全量適用（改善 `304` 件・`0円完全一致 +183` 件・`-¥2.73 億`・OCR ゼロ・コスト `\$0`・P6 調整中 `1,000` 件割れ）** |
 | **Drop 141** | 2026-12-23 | **`[DP]` 低コスト全件整備 Phase 1：Gemini Tier 2 無駄省き（`all_zero`/`zero_vs_positive_db` スキップ）& 案 A `magnitude_ratio` 2 段階独立一致昇格ガード実装＋`TRACKS.md` 5 Phase 方針改定（コスト `\$0`）** |
 | **Drop 140** | 2026-12-23 | **`[DP]`/`[FM]` Gemini Batch API（50% OFF）ルート＋片側限定モード実装 & 残余 P3 `10万〜100万円` `123` 件検証・反映（`108` 件自動反映・`15` 件 Muse `1191〜1205` 行送付・実費 `\$1.283134`・P3 調整中率 `13.7% → 9.9%`）** |
 | **Drop 139** | 2026-12-23 | **`[DP]` Gemini 検証基盤 Phase 2 実行完了（`CR-GV-02`）：残存未分類 `4,273` 頁の `gemini-decision-2` 様式分類＆`page_jobs.form_no` 恒久キャッシュ反映（`3,768` 頁更新・実費 `\$0.510559`）& `TRACKS.md` 属性別・優先順位別 Matrix 最新化・冒頭移設** |
@@ -156,6 +157,25 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 142】`[DP]`/`[FM]` 低コスト全件整備 Phase 2：決定的 L2 修復 7 ルール実装・全量適用（2026-12-24）
+- **主な変更対象**: `pipeline/forms/summary.py`, `pipeline/base_db/reconcile_summary.py`, `scripts/run_l2_repairs.py`（新規）, `testing/dp/test_phase2_l2_repairs.py`（新規）, `seijishikin_summary.js`, `data/giin/member_name_db.json`, `TRACKS.md`, `DROPS.md`（**OCR ゼロ・外部 API コスト `\$0`・本番デプロイなし**）
+- **到達成果・定量数値**:
+  1. **決定的 L2 修復 7 ルール実装（`L2-1`〜`L2-7`）**:
+     - `L2-1`（`pipeline/forms/summary.py`）: 三重県等の番号付き行コード様式（`1/2/3/4/5` 列が金額前に混入し `20/30/40/50` 化）を検出し除去再パース。
+     - `L2-2`（`M2`）: `E+F≠G` かつ `G-E==inc_bd`（過剰決定一致）。
+     - `L2-3`（`N2`）: `G-H≠I` かつ `G-I==exp_bd`（`form_13.expense_grand_total>0` 非破壊ガード付き）。
+     - `L2-4`（`P1/P2`）: 単一非ゼロ寄附区分の小計/合計一致復元＆寄附小計/合計とも 0 かつ `form_07` 明細 0 円時のノイズ除去。
+     - `L2-5`（`Q`）: `form_13` 片側が `H` 一致かつ相手側内訳・明細とも 0 円時の混入ノイズ除去。
+     - `L2-6`（`R1/R2`）: `E+F==G` / `G-H==I` 確定下で一意の 1 項目のみ先頭罫線桁 `1/4/7` 除去。
+     - `L2-7`（`S`）: `E+F==G` 確定下で明細裏付のない 10 べき乗空枠ノイズ除去。
+  2. **非退行 `SAVEPOINT` 実行結果（`run_l2_repairs.py --execute` / `45.19s`、`R7_verified.json` 非接触、バックアップ `20261224_042759`）**:
+     - 対象 `7,983` 件 → 改善 **`304` 件**（Pass 1 行コード `58` / Pass 2 ルール `247`）、`0円完全一致` 獲得 **`+180` 件**（Stage 4 統合後 **`+183` 件**）、乖離削減 **`¥273,411,364`（¥2.73 億）**。
+     - 主な内訳: `M2: 65` / `L2-1: 58` / `N2: 50` / `P1(sub): 41` / `P1(tot): 32` / `R1: 29` / `R2: 17` / `raw再抽出: 6` / `P2: 6` / `S: 6` / `Q: 1`。
+  3. **Stage 4 SSoT 再構築・数値改善（団体ベース）**:
+     - **`0円完全一致`**: `13,261 → 13,444 / 21,262 (63.2%, +183)`、全体調整中: `7,936 → 7,755 / 20,714 (37.4%, -181)`。
+     - P3: `278 → 271 / 2,813 (9.6%)`、P4: `3,372 → 3,308 / 7,900 (41.9%)`、P6: `1,019 → 999 / 3,897 (25.6%・1,000 件割れ)`、P8: `4,476 → 4,359 / 12,011 (36.3%)`。
+  4. **検証結果**: `test_phase2_l2_repairs.py` + `test_drop122_l2_repairs.py` + `test_phase_a_l2_repairs.py` **`27/27` PASS**、`testing/run_test_suite.py --skip-live-abr` **`scope=all` PASS**（`23.45s`）。
 
 ### 【Drop 141】`[DP]` 低コスト全件整備 Phase 1：Tier 2 無駄省き・案 A ガード最適化 & `TRACKS.md` 5 Phase 方針改定（2026-12-23）
 - **主な変更対象**: `pipeline/gemini_summary_verifier.py`, `scripts/verify_reports_gemini.py`, `testing/dp/test_gemini_summary_verifier.py`, `TRACKS.md`, `DROPS.md`（**オフライン検証完了・外部 API コスト `\$0`**）

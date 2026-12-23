@@ -26,6 +26,46 @@ from .legacy import (
     parse_son2_summary,
 )
 
+_CORE5_ROW_CODES: Dict[str, str] = {
+    "total_income": "1",
+    "carry_over_prev": "2",
+    "income_current_year": "3",
+    "total_expense": "4",
+    "carry_over_next": "5",
+}
+
+
+def _strip_core5_row_code_cells(cells: Sequence[str], expected_digit: str) -> Tuple[List[str], bool]:
+    """Strip prefecture numbered row-code token ('1'..'5') before amount cells on その2 top-5 rows.
+
+    Handles patterns such as:
+    - `['(C)', ')+(D)', '1', '十億', '百万', '千', '円', '0']` -> `['十億', '百万', '千', '円', '0']`
+    - `['3', '0']` -> `['0']`
+    - `['ーーーーー 4', '0']` -> `['0']`
+    - `['ー4)5', '0']` -> `['0']`
+    """
+    norm_cells = [unicodedata.normalize("NFKC", str(c or "")).strip() for c in cells]
+    for idx in range(min(4, len(norm_cells))):
+        tok = norm_cells[idx]
+        if not tok:
+            continue
+        rem = norm_cells[idx + 1 :]
+        has_digit_after = any(re.search(r"\d", rc) for rc in rem)
+        if not has_digit_after:
+            continue
+        tok_comp = re.sub(r"\s+", "", tok)
+        if tok_comp == expected_digit:
+            return rem, True
+        if re.fullmatch(rf"[ー\-―—_=~.・()（）A-Za-z+]*{expected_digit}", tok_comp):
+            return rem, True
+        if expected_digit == "5" and re.fullmatch(r"[ー\-―—_~=()（）\d]*[)）]5", tok_comp):
+            return rem, True
+        if re.fullmatch(r"[ー\-―—_~=+.・()（）A-Za-z\s]+", tok):
+            continue
+        break
+    return list(cells), False
+
+
 def parse_son2_summary_structured(
     recognized_grid: List[List[Tuple[str, float]]],
     fallback_text: str = "",
@@ -266,6 +306,51 @@ def parse_son2_summary_structured(
                     if out[col_name] is None:
                         out[col_name] = int(c_pos[0])
 
+    # Rule L2-1 (Drop 142): Detect prefecture numbered row-code template ('1'..'5' column before amount)
+    # on その2 top-5 summary rows (e.g. Mie: `(本年の収入額)--- | 3 | 0`, `支出総額 | ーーーーー 4 | 0`).
+    row_code_override_cells: Dict[int, List[Tuple[str, float]]] = {}
+    core5_code_hits: set[str] = set()
+    explicit_single_zero_code = False
+    for r_idx_rc, gr_rc in enumerate(recognized_grid or []):
+        rt_rc = [normalize_text(c[0]) or "" for c in gr_rc]
+        rc_comp = re.sub(r"[\s\.・:：()（）]+", "", unicodedata.normalize("NFKC", rt_rc[0] if rt_rc else ""))
+        if not rc_comp:
+            continue
+        for kw_rc, col_rc in label_to_col:
+            if col_rc not in _CORE5_ROW_CODES or kw_rc not in rc_comp:
+                continue
+            exp_dig = _CORE5_ROW_CODES[col_rc]
+            stripped_vals, matched_rc = _strip_core5_row_code_cells(rt_rc[1:], exp_dig)
+            if matched_rc:
+                core5_code_hits.add(col_rc)
+                tail_n = len(stripped_vals)
+                if tail_n > 0:
+                    row_code_override_cells[r_idx_rc] = list(gr_rc[len(gr_rc) - tail_n :])
+                    digit_tails = [sv for sv in stripped_vals if re.search(r"\d", sv)]
+                    if exp_dig in ("3", "4") and len(digit_tails) == 1 and re.sub(r"[\s円¥￥,]", "", unicodedata.normalize("NFKC", digit_tails[0])) == "0":
+                        explicit_single_zero_code = True
+            break
+    numbered_template_detected = len(core5_code_hits) >= 2 or explicit_single_zero_code
+    if numbered_template_detected:
+        for r_idx_rc, tail_cells in row_code_override_cells.items():
+            gr_rc = recognized_grid[r_idx_rc]
+            rt_rc = [normalize_text(c[0]) or "" for c in gr_rc]
+            rc_comp = re.sub(r"[\s\.・:：()（）]+", "", unicodedata.normalize("NFKC", rt_rc[0] if rt_rc else ""))
+            for kw_rc, col_rc in label_to_col:
+                if col_rc not in _CORE5_ROW_CODES or kw_rc not in rc_comp:
+                    continue
+                tail_texts = [str(c[0] or "") for c in tail_cells]
+                tail_digit_cells = [re.sub(r"[\s円¥￥,]", "", unicodedata.normalize("NFKC", t)) for t in tail_texts if re.search(r"\d", t)]
+                if tail_digit_cells == ["0"]:
+                    out[col_rc] = 0
+                    _add_col_cands(col_rc, [0])
+                else:
+                    rc_clean = extract_row_amount_candidates(tail_texts, allow_zero=True)
+                    if rc_clean:
+                        out[col_rc] = rc_clean[0]
+                        _add_col_cands(col_rc, rc_clean)
+                break
+
     # Scan raw recognized_grid (split dual-column halves and strip pref code cols first)
     in_dues_block = False
     in_donation_block = False
@@ -418,6 +503,8 @@ def parse_son2_summary_structured(
                     _add_col_cands(col, [0])
                     if out[col] is None:
                         out[col] = 0
+                elif numbered_template_detected and r_idx in row_code_override_cells and col in _CORE5_ROW_CODES:
+                    pass
                 elif is_suspicious_multi_zero_cells(row_texts[1:]):
                     flag = f"SUSPICIOUS_MULTI_ZERO_AMOUNT:{col}"
                     if flag not in multi_zero_flags:

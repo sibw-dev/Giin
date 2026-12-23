@@ -915,6 +915,388 @@ def repair_form02_summary_identities(
                         "reason": "drop122_carryover_or_total_income_proves_f13_exp_sum",
                     })
 
+    # === Phase 2 (Drop 142): Rules L2-2 .. L2-7 (strictly over-determined identities) ===
+    inc_bd_cols_p2 = (
+        "dues_amount",
+        "donation_individual",
+        "donation_corp",
+        "donation_political_org",
+        "donation_anonymous",
+        "business_income_total",
+        "loan_income_total",
+        "grant_income_total",
+        "other_income_total",
+    )
+
+    def _cur_inc_bd() -> int:
+        return sum(int(_clean_val(f2.get(c)) or 0) for c in inc_bd_cols_p2)
+
+    # Rule L2-2 (Pattern M2): Over-determined F = G - E == inc_bd (even without next_co)
+    e_m2 = _clean_val(f2.get("carry_over_prev"))
+    f_m2 = _clean_val(f2.get("income_current_year"))
+    g_m2 = _clean_val(f2.get("total_income"))
+    h_m2 = _clean_val(f2.get("total_expense"))
+    i_m2 = _clean_val(f2.get("carry_over_next"))
+    inc_bd_m2 = _cur_inc_bd()
+    if (
+        e_m2 is not None
+        and g_m2 is not None
+        and int(g_m2) >= int(e_m2) >= 0
+        and (int(e_m2) + int(f_m2 or 0) != int(g_m2))
+        and int(f_m2 or 0) != inc_bd_m2
+        and (int(g_m2) - int(e_m2) == inc_bd_m2)
+    ):
+        safe_m2 = inc_bd_m2 > 0 or (
+            inc_bd_m2 == 0
+            and int(e_m2) == int(g_m2) > 0
+            and h_m2 is not None
+            and i_m2 is not None
+            and int(g_m2) - int(h_m2) == int(i_m2)
+        )
+        if safe_m2:
+            old_f_m2 = f_m2
+            f2["income_current_year"] = inc_bd_m2
+            added_flags.append(f"AUTO_REPAIRED_M2_INCOME_FROM_G_MINUS_E:{old_f_m2}->{inc_bd_m2}")
+            actions.append({
+                "report_uid": report_uid,
+                "table_name": "form_02_summary",
+                "column_name": "income_current_year",
+                "old_value": old_f_m2,
+                "new_value": inc_bd_m2,
+                "reason": "drop142_m2_g_minus_e_equals_inc_bd",
+            })
+
+    # Rule L2-3 (Pattern N2): Over-determined H = G - I == exp_bd (even without E/F)
+    g_n2 = _clean_val(f2.get("total_income"))
+    h_n2 = _clean_val(f2.get("total_expense"))
+    i_n2 = _clean_val(f2.get("carry_over_next"))
+    f13_n2 = t_conn.execute(
+        "SELECT * FROM form_13_expense_summary WHERE report_uid = ?",
+        (report_uid,),
+    ).fetchone()
+    if f13_n2 is not None:
+        o_n2 = int(_clean_val(f13_n2["ordinary_expense_total"]) or 0)
+        p_n2 = int(_clean_val(f13_n2["political_expense_total"]) or 0)
+    else:
+        o_n2 = int(_clean_val(f2.get("ordinary_expense_total")) or 0)
+        p_n2 = int(_clean_val(f2.get("political_expense_total")) or 0)
+    exp_bd_n2 = o_n2 + p_n2
+    if (
+        g_n2 is not None
+        and i_n2 is not None
+        and int(g_n2) >= int(i_n2) >= 0
+        and (int(g_n2) - int(h_n2 or 0) != int(i_n2))
+        and int(h_n2 or 0) != exp_bd_n2
+        and (int(g_n2) - int(i_n2) == exp_bd_n2)
+    ):
+        safe_n2 = exp_bd_n2 > 0
+        if not safe_n2 and exp_bd_n2 == 0 and int(g_n2) == int(i_n2) > 0:
+            has_f13_gt = bool(f13_n2 is not None and int(_clean_val(f13_n2["expense_grand_total"]) or 0) > 0)
+            e_chk = _clean_val(f2.get("carry_over_prev"))
+            f_chk = _clean_val(f2.get("income_current_year"))
+            if not has_f13_gt and e_chk is not None and f_chk is not None and int(e_chk) + int(f_chk) == int(g_n2):
+                has_pos_exp = False
+                for tbl_e in ("form_14_ordinary_expenses", "form_15_political_expenses", "form_16_grants_detail"):
+                    sr = t_conn.execute(
+                        f"SELECT COALESCE(SUM(COALESCE(amount,0)),0) FROM {tbl_e} WHERE report_uid = ? AND amount > 0",
+                        (report_uid,),
+                    ).fetchone()
+                    if sr and int(sr[0] or 0) > 0:
+                        has_pos_exp = True
+                        break
+                safe_n2 = not has_pos_exp
+        if safe_n2:
+            old_h_n2 = h_n2
+            f2["total_expense"] = exp_bd_n2
+            added_flags.append(f"AUTO_REPAIRED_N2_EXPENSE_FROM_G_MINUS_I:{old_h_n2}->{exp_bd_n2}")
+            actions.append({
+                "report_uid": report_uid,
+                "table_name": "form_02_summary",
+                "column_name": "total_expense",
+                "old_value": old_h_n2,
+                "new_value": exp_bd_n2,
+                "reason": "drop142_n2_g_minus_i_equals_exp_bd",
+            })
+
+    # Rule L2-4 (Pattern P): Single-category donation subtotal/total & zero-donation stray noise
+    f_p = _clean_val(f2.get("income_current_year"))
+    inc_bd_p = _cur_inc_bd()
+    if f_p is not None and int(f_p) != inc_bd_p:
+        j_p = int(_clean_val(f2.get("dues_amount")) or 0)
+        k_p = int(_clean_val(f2.get("donation_individual")) or 0)
+        l_p = int(_clean_val(f2.get("donation_corp")) or 0)
+        m_p = int(_clean_val(f2.get("donation_political_org")) or 0)
+        o_p = int(_clean_val(f2.get("donation_anonymous")) or 0)
+        q_p = int(_clean_val(f2.get("business_income_total")) or 0)
+        r_p = int(_clean_val(f2.get("loan_income_total")) or 0)
+        s_p = int(_clean_val(f2.get("grant_income_total")) or 0)
+        t_p = int(_clean_val(f2.get("other_income_total")) or 0)
+        don_sub_p = int(_clean_val(f2.get("donation_subtotal")) or 0)
+        don_tot_p = int(_clean_val(f2.get("donation_total")) or 0)
+        non_don_p = j_p + q_p + r_p + s_p + t_p
+        nz_klm_p = [
+            col_k
+            for col_k, val_k in (("donation_individual", k_p), ("donation_corp", l_p), ("donation_political_org", m_p))
+            if val_k > 0
+        ]
+        # P1: uniquely 1 nonzero K/L/M category & donation_subtotal / donation_total closes F
+        p1_applied = False
+        if int(f_p) > 0 and len(nz_klm_p) == 1:
+            target_col_p = nz_klm_p[0]
+            if don_sub_p > 0 and (non_don_p + don_sub_p + o_p) == int(f_p):
+                old_vp = int(_clean_val(f2.get(target_col_p)) or 0)
+                f2[target_col_p] = don_sub_p
+                f2["donation_total"] = don_sub_p + o_p
+                p1_applied = True
+                added_flags.append(f"AUTO_REPAIRED_P1_SINGLE_DONATION_SUBTOTAL:{target_col_p}:{old_vp}->{don_sub_p}")
+                actions.append({
+                    "report_uid": report_uid,
+                    "table_name": "form_02_summary",
+                    "column_name": target_col_p,
+                    "old_value": old_vp,
+                    "new_value": don_sub_p,
+                    "reason": "drop142_p1_single_klm_matches_donation_subtotal",
+                })
+            elif don_tot_p > 0 and o_p == 0 and (non_don_p + don_tot_p) == int(f_p):
+                old_vp = int(_clean_val(f2.get(target_col_p)) or 0)
+                f2[target_col_p] = don_tot_p
+                f2["donation_subtotal"] = don_tot_p
+                p1_applied = True
+                added_flags.append(f"AUTO_REPAIRED_P1_SINGLE_DONATION_TOTAL:{target_col_p}:{old_vp}->{don_tot_p}")
+                actions.append({
+                    "report_uid": report_uid,
+                    "table_name": "form_02_summary",
+                    "column_name": target_col_p,
+                    "old_value": old_vp,
+                    "new_value": don_tot_p,
+                    "reason": "drop142_p1_single_klm_matches_donation_total",
+                })
+        # P2: zero donation_subtotal & donation_total & J+Q+R+S+T == F & zero form_07 detail rows
+        if not p1_applied and don_sub_p == 0 and don_tot_p == 0 and non_don_p == int(f_p) and (k_p + l_p + m_p + o_p) > 0:
+            f7_sum_row = t_conn.execute(
+                "SELECT COALESCE(SUM(COALESCE(amount,0)),0) FROM form_07_donations WHERE report_uid = ? AND row_kind IN ('detail','other_aggregate') AND amount > 0",
+                (report_uid,),
+            ).fetchone()
+            if not f7_sum_row or int(f7_sum_row[0] or 0) == 0:
+                old_klmo = k_p + l_p + m_p + o_p
+                for dc in ("donation_individual", "donation_corp", "donation_political_org", "donation_anonymous"):
+                    if int(_clean_val(f2.get(dc)) or 0) > 0:
+                        f2[dc] = 0
+                added_flags.append(f"AUTO_REPAIRED_P2_ZERO_DONATION_NOISE:{old_klmo}->0")
+                actions.append({
+                    "report_uid": report_uid,
+                    "table_name": "form_02_summary",
+                    "column_name": "donation_klmo",
+                    "old_value": old_klmo,
+                    "new_value": 0,
+                    "reason": "drop142_p2_zero_donation_stray_noise",
+                })
+
+    # Rule L2-5 (Pattern Q): form_13 one subtotal == H and counterpart has zero sub-items & zero detail rows
+    h_q = _clean_val(f2.get("total_expense"))
+    if h_q is not None and int(h_q) > 0 and f13_n2 is not None:
+        u_q = int(_clean_val(f13_n2["ordinary_expense_total"]) or 0)
+        v_q = int(_clean_val(f13_n2["political_expense_total"]) or 0)
+        if (u_q + v_q) != int(h_q):
+            if v_q == int(h_q) and 0 < u_q < int(h_q):
+                ord_sub_q = sum(
+                    int(_clean_val(f13_n2[c]) or 0)
+                    for c in ("exp_personnel", "exp_utility", "exp_supplies", "exp_office")
+                )
+                f14_pos = t_conn.execute(
+                    "SELECT COALESCE(SUM(COALESCE(amount,0)),0) FROM form_14_ordinary_expenses WHERE report_uid = ? AND amount > 0",
+                    (report_uid,),
+                ).fetchone()
+                if ord_sub_q == 0 and (not f14_pos or int(f14_pos[0] or 0) == 0):
+                    t_conn.execute(
+                        "UPDATE form_13_expense_summary SET ordinary_expense_total = 0 WHERE report_uid = ?",
+                        (report_uid,),
+                    )
+                    if f2.get("ordinary_expense_total") is not None:
+                        f2["ordinary_expense_total"] = 0
+                    added_flags.append(f"AUTO_REPAIRED_Q_STRAY_ORDINARY_NOISE:{u_q}->0")
+                    actions.append({
+                        "report_uid": report_uid,
+                        "table_name": "form_13_expense_summary",
+                        "column_name": "ordinary_expense_total",
+                        "old_value": u_q,
+                        "new_value": 0,
+                        "reason": "drop142_q_pol_eq_h_zero_ord_subitems",
+                    })
+            elif u_q == int(h_q) and 0 < v_q < int(h_q):
+                pol_cols_q = (
+                    "exp_org_activity",
+                    "exp_election",
+                    "exp_business_total",
+                    "exp_business_media",
+                    "exp_business_pr",
+                    "exp_business_party",
+                    "exp_business_other",
+                    "exp_research",
+                    "exp_grants",
+                    "exp_other",
+                )
+                pol_sub_q = sum(int(_clean_val(f13_n2[c]) or 0) for c in pol_cols_q)
+                f15_pos = t_conn.execute(
+                    "SELECT COALESCE(SUM(COALESCE(amount,0)),0) FROM form_15_political_expenses WHERE report_uid = ? AND amount > 0",
+                    (report_uid,),
+                ).fetchone()
+                if pol_sub_q == 0 and (not f15_pos or int(f15_pos[0] or 0) == 0):
+                    t_conn.execute(
+                        "UPDATE form_13_expense_summary SET political_expense_total = 0 WHERE report_uid = ?",
+                        (report_uid,),
+                    )
+                    if f2.get("political_expense_total") is not None:
+                        f2["political_expense_total"] = 0
+                    added_flags.append(f"AUTO_REPAIRED_Q_STRAY_POLITICAL_NOISE:{v_q}->0")
+                    actions.append({
+                        "report_uid": report_uid,
+                        "table_name": "form_13_expense_summary",
+                        "column_name": "political_expense_total",
+                        "old_value": v_q,
+                        "new_value": 0,
+                        "reason": "drop142_q_ord_eq_h_zero_pol_subitems",
+                    })
+
+    # Rule L2-6 (Pattern R): Spurious leading border digit '1'/'4'/'7' on uniquely 1 component with core-5 anchor
+    e_r = _clean_val(f2.get("carry_over_prev"))
+    f_r = _clean_val(f2.get("income_current_year"))
+    g_r = _clean_val(f2.get("total_income"))
+    h_r = _clean_val(f2.get("total_expense"))
+    i_r = _clean_val(f2.get("carry_over_next"))
+    inc_bd_r = _cur_inc_bd()
+    if (
+        e_r is not None
+        and f_r is not None
+        and g_r is not None
+        and int(f_r) > 0
+        and int(e_r) + int(f_r) == int(g_r)
+        and inc_bd_r > int(f_r)
+    ):
+        excess_r1 = inc_bd_r - int(f_r)
+        hits_r1: List[Tuple[str, int, int]] = []
+        for col_r1 in inc_bd_cols_p2:
+            v_r1 = int(_clean_val(f2.get(col_r1)) or 0)
+            sv_r1 = str(v_r1)
+            if v_r1 >= 100 and sv_r1[0] in ("1", "4", "7"):
+                stripped_r1 = int(sv_r1[1:])
+                if (v_r1 - stripped_r1) == excess_r1:
+                    hits_r1.append((col_r1, v_r1, stripped_r1))
+        if len(hits_r1) == 1:
+            col_hit, old_vr, new_vr = hits_r1[0]
+            f2[col_hit] = new_vr
+            if col_hit in ("donation_individual", "donation_corp", "donation_political_org"):
+                new_sub = (
+                    int(_clean_val(f2.get("donation_individual")) or 0)
+                    + int(_clean_val(f2.get("donation_corp")) or 0)
+                    + int(_clean_val(f2.get("donation_political_org")) or 0)
+                )
+                f2["donation_subtotal"] = new_sub
+                f2["donation_total"] = new_sub + int(_clean_val(f2.get("donation_anonymous")) or 0)
+            elif col_hit == "donation_anonymous":
+                f2["donation_total"] = int(_clean_val(f2.get("donation_subtotal")) or 0) + new_vr
+            added_flags.append(f"AUTO_REPAIRED_R1_LEAD_DIGIT:{col_hit}:{old_vr}->{new_vr}")
+            actions.append({
+                "report_uid": report_uid,
+                "table_name": "form_02_summary",
+                "column_name": col_hit,
+                "old_value": old_vr,
+                "new_value": new_vr,
+                "reason": "drop142_r1_leading_border_digit_income_component",
+            })
+
+    if g_r is not None and h_r is not None and i_r is not None and int(h_r) > 0 and int(g_r) - int(h_r) == int(i_r):
+        f13_r2 = t_conn.execute(
+            "SELECT ordinary_expense_total, political_expense_total FROM form_13_expense_summary WHERE report_uid = ?",
+            (report_uid,),
+        ).fetchone()
+        if f13_r2 is not None:
+            u_r2 = int(_clean_val(f13_r2["ordinary_expense_total"]) or 0)
+            v_r2 = int(_clean_val(f13_r2["political_expense_total"]) or 0)
+        else:
+            u_r2 = int(_clean_val(f2.get("ordinary_expense_total")) or 0)
+            v_r2 = int(_clean_val(f2.get("political_expense_total")) or 0)
+        if (u_r2 + v_r2) > int(h_r):
+            excess_r2 = (u_r2 + v_r2) - int(h_r)
+            hits_r2: List[Tuple[str, int, int]] = []
+            for col_r2, val_r2 in (("ordinary_expense_total", u_r2), ("political_expense_total", v_r2)):
+                sv_r2 = str(val_r2)
+                if val_r2 >= 100 and sv_r2[0] in ("1", "4", "7"):
+                    stripped_r2 = int(sv_r2[1:])
+                    if (val_r2 - stripped_r2) == excess_r2:
+                        hits_r2.append((col_r2, val_r2, stripped_r2))
+            if len(hits_r2) == 1:
+                col_hit2, old_vr2, new_vr2 = hits_r2[0]
+                if f13_r2 is not None:
+                    t_conn.execute(
+                        f"UPDATE form_13_expense_summary SET {col_hit2} = ? WHERE report_uid = ?",
+                        (new_vr2, report_uid),
+                    )
+                if f2.get(col_hit2) is not None or f13_r2 is None:
+                    f2[col_hit2] = new_vr2
+                added_flags.append(f"AUTO_REPAIRED_R2_LEAD_DIGIT:{col_hit2}:{old_vr2}->{new_vr2}")
+                actions.append({
+                    "report_uid": report_uid,
+                    "table_name": "form_13_expense_summary" if f13_r2 is not None else "form_02_summary",
+                    "column_name": col_hit2,
+                    "old_value": old_vr2,
+                    "new_value": new_vr2,
+                    "reason": "drop142_r2_leading_border_digit_expense_subtotal",
+                })
+
+    # Rule L2-7 (Pattern S): Unbacked power-of-10 empty-box noise with exact core-5 anchor
+    inc_bd_s = _cur_inc_bd()
+    if (
+        e_r is not None
+        and f_r is not None
+        and g_r is not None
+        and int(e_r) + int(f_r) == int(g_r)
+        and inc_bd_s > int(f_r)
+    ):
+        excess_s = inc_bd_s - int(f_r)
+        if excess_s in (1, 10, 100, 1000, 10000, 100000):
+            tbl_for_s = {
+                "business_income_total": "form_03_business_income",
+                "loan_income_total": "form_04_loans",
+                "grant_income_total": "form_05_grant_income",
+                "other_income_total": "form_06_other_income",
+            }
+            hits_s: List[str] = []
+            for col_s in (
+                "dues_amount",
+                "donation_anonymous",
+                "business_income_total",
+                "loan_income_total",
+                "grant_income_total",
+                "other_income_total",
+            ):
+                if int(_clean_val(f2.get(col_s)) or 0) != excess_s:
+                    continue
+                if col_s == "dues_amount" and int(_clean_val(f2.get("dues_member_count")) or 0) > 0:
+                    continue
+                if col_s in tbl_for_s:
+                    t_chk = t_conn.execute(
+                        f"SELECT COALESCE(SUM(COALESCE(amount,0)),0) FROM {tbl_for_s[col_s]} WHERE report_uid = ? AND amount > 0",
+                        (report_uid,),
+                    ).fetchone()
+                    if t_chk and int(t_chk[0] or 0) > 0:
+                        continue
+                hits_s.append(col_s)
+            if len(hits_s) == 1:
+                col_s_hit = hits_s[0]
+                f2[col_s_hit] = 0
+                if col_s_hit == "donation_anonymous":
+                    f2["donation_total"] = int(_clean_val(f2.get("donation_subtotal")) or 0)
+                added_flags.append(f"AUTO_REPAIRED_S_POW10_NOISE:{col_s_hit}:{excess_s}->0")
+                actions.append({
+                    "report_uid": report_uid,
+                    "table_name": "form_02_summary",
+                    "column_name": col_s_hit,
+                    "old_value": excess_s,
+                    "new_value": 0,
+                    "reason": "drop142_s_unbacked_pow10_empty_box_noise",
+                })
+
     if actions:
         identity_prefixes = (
             "SUMMARY_INCOME_MISMATCH",
