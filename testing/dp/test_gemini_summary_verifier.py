@@ -14,16 +14,24 @@ from pipeline.gemini_summary_verifier import (
     ALL_18_KEYS,
     PILOT_CONFIGS,
     apply_passed_to_verified_json,
+    build_batch_jsonl_file,
     build_gemini_request_payload,
     compare_record_against_truth,
     compute_usage_cost_usd,
+    create_batch_job,
+    determine_side_mode,
+    download_batch_results,
     estimate_run_cost,
+    evaluate_batch_output_rows,
     evaluate_safety_guards,
     extract_prefecture_from_report,
     format_prefecture_hint_block,
     load_prefecture_format_notes,
+    merge_side_specific_fields,
+    poll_batch_job,
     select_summary_pages,
     summarize_pilot_results,
+    upload_file_resumable,
     verify_single_report,
 )
 
@@ -536,6 +544,253 @@ class TestGeminiSummaryVerifier(unittest.TestCase):
         self.assertGreater(est["est_total_cost_usd"], 0.0)
         self.assertLess(est["est_total_cost_usd"], 0.05)
         conn.close()
+
+    def test_select_summary_pages_excludes_known_non13_and_side_specific(self) -> None:
+        conn = sqlite3.connect(":memory:")
+        init_base_db_schema(conn)
+        now = "2026-12-23T00:00:00Z"
+
+        # Case A: form_13 missing, page_jobs classifies p.5..p.7 as form_07/17/20, p.8 as form_14, p.4 unclassified
+        _seed_pdf(conn, 20, total_pages=10)
+        for pno, fno in [(1, 1), (2, 2), (3, 5), (5, 7), (6, 17), (7, 20), (8, 14)]:
+            conn.execute(
+                "INSERT INTO page_jobs (file_id, page_no, form_no, layout_variant, status, retry_count, needs_review, updated_at) "
+                "VALUES (20, ?, ?, 'standard', 'done', 0, 0, ?)",
+                (pno, fno, now),
+            )
+        info_full = select_summary_pages(conn, 20, side_mode="full")
+        # p.5 (form_07), p.6 (form_17), p.7 (form_20) must NOT leak into form_13 fallback;
+        # unclassified p.4 IS kept as a candidate via mid_window.
+        self.assertEqual(info_full["page_nos"], [2, 3, 4])
+        self.assertNotIn(6, info_full["page_nos"])
+        self.assertNotIn(7, info_full["page_nos"])
+
+        # Once p.4 is also classified as form_07, zero non-13 pages leak into fallback.
+        conn.execute(
+            "INSERT INTO page_jobs (file_id, page_no, form_no, layout_variant, status, retry_count, needs_review, updated_at) "
+            "VALUES (20, 4, 7, 'standard', 'done', 0, 0, ?)",
+            (now,),
+        )
+        info_full2 = select_summary_pages(conn, 20, side_mode="full")
+        self.assertEqual(info_full2["page_nos"], [2, 3])
+        self.assertEqual(info_full2["fallback_used"], "")
+
+        # Case B: inc_only skips form_13 and form_13 fallback
+        _seed_pdf(conn, 21, total_pages=10)
+        for pno, fno in [(1, 1), (2, 2), (3, 5), (4, 6), (8, 13)]:
+            conn.execute(
+                "INSERT INTO page_jobs (file_id, page_no, form_no, layout_variant, status, retry_count, needs_review, updated_at) "
+                "VALUES (21, ?, ?, 'standard', 'done', 0, 0, ?)",
+                (pno, fno, now),
+            )
+        info_inc = select_summary_pages(conn, 21, side_mode="inc_only")
+        self.assertEqual(info_inc["page_nos"], [2, 3, 4])
+        self.assertEqual(info_inc["side_mode"], "inc_only")
+        self.assertFalse(info_inc["form13_missing"])
+
+        # Case C: exp_only skips form_03..06 and keeps omitted_forms=[]
+        info_exp = select_summary_pages(conn, 21, side_mode="exp_only")
+        self.assertEqual(info_exp["page_nos"], [2, 8])
+        self.assertEqual(info_exp["omitted_forms"], [])
+        self.assertEqual(info_exp["side_mode"], "exp_only")
+
+        # Estimate with batch_mode=True & side_specific=True verifies 50% discount & page savings
+        targets = [{
+            "report_uid": 21,
+            "db_context": {
+                "income_current_year": 500_000,
+                "total_expense": 400_000,
+                "inc_diff": 120_000,
+                "exp_diff": 0,
+                "ordinary_expense_total": 150_000,
+                "political_expense_total": 250_000,
+                "business_income_total": 0,
+                "loan_income_total": 0,
+                "grant_income_total": 100_000,
+                "other_income_total": 0,
+            },
+        }]
+        est_std = estimate_run_cost(targets, conn, batch_mode=False, side_specific=False)
+        est_bat = estimate_run_cost(targets, conn, batch_mode=True, side_specific=True)
+        self.assertEqual(est_std["total_pages"], 4)
+        self.assertEqual(est_bat["total_pages"], 3)
+        self.assertEqual(est_bat["full_pages_total"], 4)
+        self.assertEqual(est_bat["side_mode_counts"]["inc_only"], 1)
+        self.assertTrue(est_bat["batch_mode"])
+        self.assertLess(est_bat["est_total_cost_usd"], est_std["est_total_cost_usd"] * 0.55)
+        conn.close()
+
+    def test_side_specific_merge_and_identity_guards(self) -> None:
+        db_ctx = {
+            "income_current_year": 500_000,
+            "total_expense": 400_000,
+            "inc_diff": 150_000,
+            "exp_diff": 0,
+            "ordinary_expense_total": 150_000,
+            "political_expense_total": 250_000,
+            "business_income_total": 0,
+            "loan_income_total": 0,
+            "grant_income_total": 100_000,
+            "other_income_total": 0,
+        }
+        sm, known = determine_side_mode(db_ctx, enable_side_specific=True)
+        self.assertEqual(sm, "inc_only")
+        self.assertEqual(known, {"ordinary_expense_total": 150_000, "political_expense_total": 250_000})
+
+        # Pass when Gemini H matches DB U + V
+        parsed = _valid_18()
+        parsed["ordinary_expense_total"] = None
+        parsed["political_expense_total"] = None
+        parsed["form_layout"] = "national"
+        merged = merge_side_specific_fields(parsed, known, side_mode="inc_only")
+        self.assertEqual(evaluate_safety_guards(merged, db_ctx)["status"], "pass")
+
+        # Fail when Gemini H differs from DB U + V (zero silent corruption)
+        parsed_bad = dict(parsed)
+        parsed_bad["expenditure_total"] = 410_000
+        parsed_bad["carried_over_next"] = 190_000
+        merged_bad = merge_side_specific_fields(parsed_bad, known, side_mode="inc_only")
+        self.assertEqual(evaluate_safety_guards(merged_bad, db_ctx)["status"], "identity_fail")
+
+        # Preserve Gemini's directly-read U/V on tokyo_org layout
+        parsed_tokyo = _valid_18()
+        parsed_tokyo["form_layout"] = "tokyo_org"
+        parsed_tokyo["ordinary_expense_total"] = 160_000
+        parsed_tokyo["political_expense_total"] = 240_000
+        merged_tokyo = merge_side_specific_fields(parsed_tokyo, known, side_mode="inc_only")
+        self.assertEqual(merged_tokyo["ordinary_expense_total"], 160_000)
+        self.assertEqual(merged_tokyo["political_expense_total"], 240_000)
+
+        # exp_only merge passes when income identity holds, fails otherwise
+        db_ctx_exp = dict(db_ctx, inc_diff=0, exp_diff=50_000)
+        sm2, known2 = determine_side_mode(db_ctx_exp, enable_side_specific=True)
+        self.assertEqual(sm2, "exp_only")
+        p_exp = _valid_18()
+        p_exp["grant_income_total"] = None
+        p_exp["business_income_total"] = None
+        p_exp["loan_income_total"] = None
+        p_exp["other_income_total"] = None
+        self.assertEqual(evaluate_safety_guards(merge_side_specific_fields(p_exp, known2, side_mode="exp_only"), db_ctx_exp)["status"], "pass")
+        p_exp_bad = dict(p_exp, dues_amount=60_000)
+        self.assertEqual(evaluate_safety_guards(merge_side_specific_fields(p_exp_bad, known2, side_mode="exp_only"), db_ctx_exp)["status"], "identity_fail")
+
+    def test_batch_api_helpers_with_mock_client(self) -> None:
+        class _FakeResp:
+            def __init__(self, status_code: int, json_data=None, text: str = "", headers=None):
+                self.status_code = status_code
+                self._json = json_data
+                self.text = text
+                self.headers = headers or {}
+
+            def json(self):
+                return self._json
+
+        class _FakeClient:
+            def __init__(self):
+                self.posts = []
+                self.gets = []
+                self.poll_count = 0
+
+            def post(self, url, headers=None, json=None, content=None, timeout=None):
+                self.posts.append((url, headers or {}, json, content))
+                if "upload/v1beta/files" in url:
+                    return _FakeResp(200, {}, headers={"X-Goog-Upload-URL": "https://upload.example/session1"})
+                if url == "https://upload.example/session1":
+                    return _FakeResp(200, {"file": {"name": "files/in123"}})
+                if ":batchGenerateContent" in url:
+                    return _FakeResp(200, {"name": "batches/b999", "metadata": {"state": "JOB_STATE_PENDING"}})
+                raise AssertionError(f"Unexpected POST {url}")
+
+            def get(self, url, headers=None, timeout=None):
+                self.gets.append(url)
+                if "/batches/b999" in url:
+                    self.poll_count += 1
+                    if self.poll_count < 2:
+                        return _FakeResp(200, {"name": "batches/b999", "metadata": {"state": "JOB_STATE_RUNNING"}})
+                    return _FakeResp(200, {
+                        "name": "batches/b999",
+                        "metadata": {"state": "JOB_STATE_SUCCEEDED"},
+                        "response": {"responsesFile": "files/out456"},
+                    })
+                if "download/v1beta/files/out456:download" in url:
+                    p_ok = _valid_18()
+                    p_ok["ordinary_expense_total"] = None
+                    p_ok["political_expense_total"] = None
+                    p_ok["form_layout"] = "national"
+                    line1 = json.dumps({
+                        "key": "uid_101",
+                        "response": _mock_resp(p_ok, prompt=4000, cand=300, thought=500),
+                    }, ensure_ascii=False)
+                    line2 = json.dumps({
+                        "key": "uid_102",
+                        "error": {"code": 3, "message": "bad image"},
+                    })
+                    return _FakeResp(200, text=line1 + "\n" + line2 + "\n")
+                raise AssertionError(f"Unexpected GET {url}")
+
+        with tempfile.TemporaryDirectory() as td:
+            in_jsonl = Path(td) / "batch_in.jsonl"
+            out_jsonl = Path(td) / "batch_out.jsonl"
+            stats = build_batch_jsonl_file(
+                [
+                    {"key": "uid_101", "request": build_gemini_request_payload([(2, "AA==")], thinking_level="minimal", media_resolution="MEDIA_RESOLUTION_MEDIUM", side_mode="inc_only")},
+                    {"key": "uid_102", "request": build_gemini_request_payload([(2, "BB==")], thinking_level="minimal", media_resolution="MEDIA_RESOLUTION_MEDIUM")},
+                ],
+                in_jsonl,
+            )
+            self.assertEqual(stats["line_count"], 2)
+
+            fc = _FakeClient()
+            fname = upload_file_resumable("k", in_jsonl, display_name="test", client=fc)
+            self.assertEqual(fname, "files/in123")
+            job = create_batch_job("k", "gemini-helium", fname, display_name="test", client=fc)
+            self.assertEqual(job["name"], "batches/b999")
+            # Confirm upload headers & batchCreate payload
+            self.assertEqual(fc.posts[0][1]["X-Goog-Upload-Command"], "start")
+            self.assertEqual(fc.posts[1][1]["X-Goog-Upload-Command"], "upload, finalize")
+            self.assertEqual(fc.posts[2][2]["batch"]["inputConfig"]["fileName"], "files/in123")
+
+            final_st = poll_batch_job("k", "batches/b999", client=fc, poll_interval_sec=0.0, sleep_fn=lambda _: None)
+            self.assertEqual(fc.poll_count, 2)
+            rows = download_batch_results("k", final_st, output_path=out_jsonl, client=fc)
+            self.assertEqual(len(rows), 2)
+            self.assertTrue(out_jsonl.is_file())
+
+            meta_by_key = {
+                "uid_101": {
+                    "report_uid": 101,
+                    "report_meta": {"report_uid": 101, "org_unique_entity_id": "E1", "source_pdf_name": "a.pdf", "canonical_name": "A会", "db_context": {"income_current_year": 500_000, "total_expense": 400_000}},
+                    "side_mode": "inc_only",
+                    "db_known_fields": {"ordinary_expense_total": 150_000, "political_expense_total": 250_000},
+                    "page_nos": [2, 3],
+                },
+                "uid_102": {
+                    "report_uid": 102,
+                    "report_meta": {"report_uid": 102, "org_unique_entity_id": "E2", "source_pdf_name": "b.pdf", "canonical_name": "B会"},
+                    "side_mode": "full",
+                    "db_known_fields": {},
+                    "page_nos": [2],
+                },
+                "uid_103": {
+                    "report_uid": 103,
+                    "report_meta": {"report_uid": 103, "org_unique_entity_id": "E3", "source_pdf_name": "c.pdf", "canonical_name": "C会"},
+                    "side_mode": "full",
+                    "db_known_fields": {},
+                    "page_nos": [2],
+                },
+            }
+            evaluated = evaluate_batch_output_rows(
+                rows, meta_by_key,
+                model="gemini-helium", tier_name="tier1",
+                thinking_level="minimal", media_resolution="MEDIA_RESOLUTION_MEDIUM",
+            )
+            self.assertEqual(evaluated[101]["final_status"], "pass")
+            # 50% Batch discount: (4000 * 1.50 + 800 * 7.50) * 0.5 / 1e6 = 0.006
+            self.assertAlmostEqual(evaluated[101]["total_cost_usd"], 0.006, places=6)
+            self.assertEqual(evaluated[102]["final_status"], "parse_fail")
+            self.assertIn("batch_row_error:bad image", evaluated[102]["guard_errors"][0])
+            self.assertEqual(evaluated[103]["final_status"], "parse_fail")
+            self.assertEqual(evaluated[103]["guard_errors"], ["missing_from_batch_output"])
 
 
 if __name__ == "__main__":

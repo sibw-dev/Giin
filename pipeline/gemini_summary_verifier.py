@@ -26,6 +26,7 @@ from pathlib import Path
 import random
 import re
 import sqlite3
+import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -50,6 +51,38 @@ DEFAULT_PREF_NOTES_PATH = (
 GEMINI_GENERATE_ENDPOINT_TMPL = (
     "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 )
+GEMINI_FILES_UPLOAD_ENDPOINT = (
+    "https://generativelanguage.googleapis.com/upload/v1beta/files"
+)
+GEMINI_BATCH_CREATE_ENDPOINT_TMPL = (
+    "https://generativelanguage.googleapis.com/v1beta/models/{model}:batchGenerateContent"
+)
+GEMINI_BATCH_GET_ENDPOINT_TMPL = (
+    "https://generativelanguage.googleapis.com/v1beta/{batch_name}"
+)
+GEMINI_FILES_DOWNLOAD_ENDPOINT_TMPL = (
+    "https://generativelanguage.googleapis.com/download/v1beta/{file_name}:download?alt=media"
+)
+BATCH_TERMINAL_STATES: Tuple[str, ...] = (
+    "JOB_STATE_SUCCEEDED",
+    "JOB_STATE_FAILED",
+    "JOB_STATE_CANCELLED",
+    "JOB_STATE_EXPIRED",
+    "BATCH_STATE_SUCCEEDED",
+    "BATCH_STATE_FAILED",
+    "BATCH_STATE_CANCELLED",
+    "BATCH_STATE_EXPIRED",
+)
+BATCH_SUCCEEDED_STATES: Tuple[str, ...] = (
+    "JOB_STATE_SUCCEEDED",
+    "BATCH_STATE_SUCCEEDED",
+)
+
+_PDFIUM_LOCK = threading.Lock()
+
+
+class BillingOrAuthStop(RuntimeError):
+    """Raised on HTTP 401/402/403 so batch execution stops immediately."""
 
 DEFAULT_TIER1_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_TIER1_THINKING = "minimal"
@@ -345,17 +378,22 @@ def select_summary_pages(
     report_uid: int,
     *,
     max_pages: int = 10,
+    side_mode: str = "full",
 ) -> Dict[str, Any]:
     """Select compact summary pages using `page_jobs.form_no` + `form_*` tables.
 
-    Upgrades (Drop 135 / Phase 1):
+    Upgrades:
     - Uses `page_jobs.form_no` merged with `form_*` row tables so zero-row `form_03..06`
       or `form_13` pages (e.g. `UID=9408`) are NEVER skipped.
-    - Tracks `unclassified_pages` (`form_no IS NULL OR 0`) for gap-free omission proof
-      and future Phase 2 `gemini-decision-2` classification.
-    - Detects income-only split parts (`total_parts > 1` with `収入(` and no `支出` in name,
-      e.g. `UID=9404` `（１／４）〔表紙、収支の総括表、収入(1)〕`) as `multi_part_pdf=True`.
+    - Excludes already-classified non-13 `page_jobs` pages from `form_13` fallback candidates.
+    - Supports `side_mode` in `("full", "inc_only", "exp_only")`:
+      * `"inc_only"`: omits `form_13` and `form_13` fallback.
+      * `"exp_only"`: omits `form_03..06` and leaves `omitted_forms=[]`.
+    - Tracks `unclassified_pages` (`form_no IS NULL OR 0`) for gap-free omission proof.
+    - Detects income-only split parts as `multi_part_pdf=True`.
     """
+    if side_mode not in ("full", "inc_only", "exp_only"):
+        raise ValueError(f"Unsupported side_mode: {side_mode}")
     pf_rows = base_conn.execute(
         "SELECT file_id, file_path, total_pages, total_parts FROM pdf_files "
         "WHERE report_uid = ? ORDER BY part_no ASC, file_id ASC",
@@ -374,6 +412,7 @@ def select_summary_pages(
             "fallback_used": "no_pdf_file",
             "omitted_forms": [],
             "exceeded_max_pages": False,
+            "side_mode": side_mode,
         }
 
     primary_file_id = int(pf_rows[0][0])
@@ -382,6 +421,12 @@ def select_summary_pages(
     total_parts = max(len(pf_rows), int(pf_rows[0][3] or 1))
 
     pj_by_form, unclassified_pages = _page_jobs_by_form(base_conn, primary_file_id)
+    known_non_13_pages: set[int] = {
+        p
+        for fno_k, plist_k in pj_by_form.items()
+        if fno_k > 0 and fno_k != 13
+        for p in plist_k
+    }
 
     def _merged(fno: int, table_name: str) -> List[int]:
         tbl_pages = _distinct_pages(base_conn, table_name, report_uid)
@@ -399,16 +444,18 @@ def select_summary_pages(
 
     chosen: set[int] = set()
     chosen.update(p2)
-    # Include all pages of form_03..06 when <= 3 (supports both 累計型 and 合算型).
-    for plist in (p3, p4, p5, p6):
-        if not plist:
-            continue
-        if len(plist) <= 3:
-            chosen.update(plist)
-        else:
-            chosen.add(min(plist))
-            chosen.add(max(plist))
-    chosen.update(p13)
+    if side_mode != "exp_only":
+        # Include all pages of form_03..06 when <= 3 (supports both 累計型 and 合算型).
+        for plist in (p3, p4, p5, p6):
+            if not plist:
+                continue
+            if len(plist) <= 3:
+                chosen.update(plist)
+            else:
+                chosen.add(min(plist))
+                chosen.add(max(plist))
+    if side_mode != "inc_only":
+        chosen.update(p13)
 
     if not p2 and total_pages >= 2:
         chosen.add(2)
@@ -423,7 +470,7 @@ def select_summary_pages(
 
     # Determine omitted forms among その3..その6 using full page_jobs map.
     omitted_forms: List[str] = []
-    if p2:
+    if p2 and side_mode != "exp_only":
         form_page_map: List[Tuple[str, List[int]]] = [
             ("その3", p3),
             ("その4", p4),
@@ -448,17 +495,23 @@ def select_summary_pages(
                     if not plist:
                         omitted_forms.append(label)
 
-    if form13_missing and total_pages >= 2 and not multipart_incomplete:
+    if side_mode != "inc_only" and form13_missing and total_pages >= 2 and not multipart_incomplete:
         fb_pages: List[int] = []
         if p14:
             m14 = min(p14)
-            cand14 = [p for p in (m14 - 1, m14 - 2) if max_p2 < p <= total_pages]
+            cand14 = [
+                p for p in (m14 - 1, m14 - 2)
+                if max_p2 < p <= total_pages and p not in known_non_13_pages
+            ]
             if cand14:
                 fb_pages = cand14
                 fallback_used = "before_form14"
         if not fb_pages and p15:
             m15 = min(p15)
-            cand15 = [p for p in (m15 - 1, m15 - 2) if max_p2 < p <= total_pages]
+            cand15 = [
+                p for p in (m15 - 1, m15 - 2)
+                if max_p2 < p <= total_pages and p not in known_non_13_pages
+            ]
             if cand15:
                 fb_pages = cand15
                 fallback_used = "before_form15"
@@ -481,13 +534,19 @@ def select_summary_pages(
                 inc_all.extend(pj_by_form.get(fno_inc, ()))
             if inc_all:
                 last_inc = max(inc_all)
-                cand_inc = [p for p in (last_inc + 1, last_inc + 2, last_inc + 3) if max_p2 < p <= total_pages]
+                cand_inc = [
+                    p for p in (last_inc + 1, last_inc + 2, last_inc + 3)
+                    if max_p2 < p <= total_pages and p not in known_non_13_pages
+                ]
                 if cand_inc:
                     fb_pages = cand_inc
                     fallback_used = "after_last_income"
         if not fb_pages:
             center = max(max_p2 + 1, round(total_pages * 0.50))
-            cand_mid = [p for p in (center - 1, center, center + 1, center + 2) if max_p2 < p <= total_pages][:4]
+            cand_mid = [
+                p for p in (center - 1, center, center + 1, center + 2)
+                if max_p2 < p <= total_pages and p not in known_non_13_pages
+            ][:4]
             if cand_mid:
                 fb_pages = cand_mid
                 fallback_used = "mid_window"
@@ -509,7 +568,71 @@ def select_summary_pages(
         "fallback_used": ("multi_part_pdf" if multipart_incomplete else fallback_used),
         "omitted_forms": omitted_forms,
         "exceeded_max_pages": exceeded,
+        "side_mode": side_mode,
     }
+
+
+def determine_side_mode(
+    db_context: Optional[Dict[str, Any]],
+    *,
+    enable_side_specific: bool = False,
+) -> Tuple[str, Dict[str, int]]:
+    """Return `(side_mode, db_known_fields)` for optional side-specific verification."""
+    if not enable_side_specific or not db_context:
+        return "full", {}
+    inc_diff = db_context.get("inc_diff")
+    exp_diff = db_context.get("exp_diff")
+    if inc_diff is None or exp_diff is None:
+        return "full", {}
+    inc_d = int(inc_diff)
+    exp_d = int(exp_diff)
+    if inc_d > 0 and exp_d == 0:
+        u = db_context.get("ordinary_expense_total")
+        v = db_context.get("political_expense_total")
+        h = db_context.get("total_expense")
+        if (
+            all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in (u, v, h))
+            and int(u) + int(v) == int(h)
+        ):
+            return "inc_only", {
+                "ordinary_expense_total": int(u),
+                "political_expense_total": int(v),
+            }
+    if exp_d > 0 and inc_d == 0:
+        inc_keys = (
+            "business_income_total",
+            "loan_income_total",
+            "grant_income_total",
+            "other_income_total",
+        )
+        vals = [db_context.get(k) for k in inc_keys]
+        if all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in vals):
+            return "exp_only", {k: int(db_context[k]) for k in inc_keys}
+    return "full", {}
+
+
+def merge_side_specific_fields(
+    parsed_obj: Optional[Dict[str, Any]],
+    db_known_fields: Optional[Dict[str, int]],
+    *,
+    side_mode: str = "full",
+) -> Optional[Dict[str, Any]]:
+    """Merge deterministically verified DB fields back into a side-specific Gemini output."""
+    if not parsed_obj or not db_known_fields or side_mode == "full":
+        return parsed_obj
+    merged = dict(parsed_obj)
+    layout = str(merged.get("form_layout") or "")
+    for k, v in db_known_fields.items():
+        if (
+            side_mode == "inc_only"
+            and layout in ("tokyo_org", "tottori_org")
+            and isinstance(merged.get(k), int)
+            and not isinstance(merged.get(k), bool)
+            and int(merged[k]) >= 0
+        ):
+            continue
+        merged[k] = int(v)
+    return merged
 
 
 def render_pages_jpeg_b64(
@@ -519,23 +642,24 @@ def render_pages_jpeg_b64(
     dpi: int = 160,
     quality: int = 85,
 ) -> List[Tuple[int, str]]:
-    """Render 1-based PDF pages into `(page_no, base64_jpeg)` pairs."""
-    doc = pdfium.PdfDocument(pdf_path)
-    out: List[Tuple[int, str]] = []
-    try:
-        n_pages = len(doc)
-        scale = dpi / 72.0
-        for pno in page_nos:
-            idx = int(pno) - 1
-            if idx < 0 or idx >= n_pages:
-                continue
-            pil = doc[idx].render(scale=scale).to_pil().convert("RGB")
-            buf = io.BytesIO()
-            pil.save(buf, format="JPEG", quality=quality)
-            out.append((int(pno), base64.b64encode(buf.getvalue()).decode("ascii")))
-    finally:
-        doc.close()
-    return out
+    """Render 1-based PDF pages into `(page_no, base64_jpeg)` pairs (thread-safe)."""
+    with _PDFIUM_LOCK:
+        doc = pdfium.PdfDocument(pdf_path)
+        out: List[Tuple[int, str]] = []
+        try:
+            n_pages = len(doc)
+            scale = dpi / 72.0
+            for pno in page_nos:
+                idx = int(pno) - 1
+                if idx < 0 or idx >= n_pages:
+                    continue
+                pil = doc[idx].render(scale=scale).to_pil().convert("RGB")
+                buf = io.BytesIO()
+                pil.save(buf, format="JPEG", quality=quality)
+                out.append((int(pno), base64.b64encode(buf.getvalue()).decode("ascii")))
+        finally:
+            doc.close()
+        return out
 
 
 def build_gemini_request_payload(
@@ -546,6 +670,7 @@ def build_gemini_request_payload(
     temperature: Optional[float] = None,
     prefecture_hint: str = "",
     omitted_forms: Sequence[str] = (),
+    side_mode: str = "full",
 ) -> Dict[str, Any]:
     """Build Gemini 3/4 REST `generateContent` payload with optional scoped hints."""
     page_label = ", ".join(f"p.{pno}" for pno, _ in images_b64)
@@ -561,6 +686,22 @@ def build_gemini_request_payload(
             f"[省略確認] DB上の様式配列（その2の直後に次様式が連続）より、"
             f"「{'・'.join(omitted_forms)}」は該当なし省略（= 0）と確認されています。"
             "ただし添付画像上に記載があれば必ず画像値を優先してください。"
+        )
+    if side_mode == "inc_only":
+        header_lines.append("")
+        header_lines.append(
+            "[片側限定モード: 収入側のみ検証] 支出側（その13）は既存DB上で0円一致済のため添付を省略しています。"
+            "添付画像から E〜I（支出総額 H を含む）、J〜P、Q〜T を厳密に読み取ってください。"
+            "ordinary_expense_total (U) と political_expense_total (V) は都団体用・県団体用で"
+            "その2右列に記載がある場合のみ読み取り、なければ null を返してください（システム側で H=U+V を厳密検算します）。"
+        )
+    elif side_mode == "exp_only":
+        header_lines.append("")
+        header_lines.append(
+            "[片側限定モード: 支出側のみ検証] 収入側（その3〜その6）は既存DB上で0円一致済のため添付を省略しています。"
+            "添付画像から E〜I、J〜P、U、V を厳密に読み取ってください。"
+            "business_income_total (Q), loan_income_total (R), grant_income_total (S), other_income_total (T) は"
+            "添付画像上に記載がない場合 null を返してください（システム側で検算式5を厳密検算します）。"
         )
 
     parts: List[Dict[str, Any]] = [{"text": "\n".join(header_lines)}]
@@ -631,6 +772,8 @@ def estimate_run_cost(
     output_tokens: int = 360,
     thought_tokens_by_level: Optional[Dict[str, int]] = None,
     max_pages: int = 10,
+    batch_mode: bool = False,
+    side_specific: bool = False,
 ) -> Dict[str, Any]:
     """Estimate total pages, tokens (incl. thinking), and USD cost with zero API calls."""
     t_map = thought_tokens_by_level or {
@@ -644,12 +787,15 @@ def estimate_run_cost(
     tpp2 = tokens_per_page_high if tier2_resolution == "MEDIA_RESOLUTION_HIGH" else tokens_per_page_medium
 
     total_pages = 0
+    full_pages_total = 0
     exceeded_count = 0
     missing_f13_count = 0
     multi_part_skipped = 0
     billable_n = 0
+    side_mode_counts: Dict[str, int] = {"full": 0, "inc_only": 0, "exp_only": 0}
     for t in targets:
-        info = select_summary_pages(base_conn, int(t["report_uid"]), max_pages=max_pages)
+        sm, _ = determine_side_mode(t.get("db_context"), enable_side_specific=side_specific)
+        info = select_summary_pages(base_conn, int(t["report_uid"]), max_pages=max_pages, side_mode=sm)
         if info["form13_missing"]:
             missing_f13_count += 1
         if info["multi_part_pdf"]:
@@ -659,7 +805,13 @@ def estimate_run_cost(
             exceeded_count += 1
             continue
         billable_n += 1
+        side_mode_counts[sm] = side_mode_counts.get(sm, 0) + 1
         total_pages += len(info["page_nos"])
+        if side_specific and sm != "full":
+            finfo = select_summary_pages(base_conn, int(t["report_uid"]), max_pages=max_pages, side_mode="full")
+            full_pages_total += len(finfo["page_nos"])
+        else:
+            full_pages_total += len(info["page_nos"])
 
     avg_pages = (total_pages / billable_n) if billable_n else 0.0
     in_tok1 = total_pages * tpp1 + billable_n * system_tokens
@@ -671,6 +823,7 @@ def estimate_run_cost(
             "candidatesTokenCount": billable_n * output_tokens,
             "thoughtsTokenCount": billable_n * t_map.get(tier1_thinking, 500),
         },
+        batch_discount=batch_mode,
     )["cost_usd"]
 
     c2 = 0.0
@@ -678,7 +831,8 @@ def estimate_run_cost(
     out_tok2 = 0
     if tier2_model:
         eff_n2 = billable_n * escalation_rate
-        eff_p2 = total_pages * escalation_rate
+        # Tier 2 escalates on full summary pages for safety when side-specific was used.
+        eff_p2 = full_pages_total * escalation_rate
         in_tok2 = int(round(eff_p2 * tpp2 + eff_n2 * system_tokens))
         th2 = int(round(eff_n2 * t_map.get(tier2_thinking, 1000)))
         ca2 = int(round(eff_n2 * output_tokens))
@@ -686,6 +840,7 @@ def estimate_run_cost(
         c2 = compute_usage_cost_usd(
             tier2_model,
             {"promptTokenCount": in_tok2, "candidatesTokenCount": ca2, "thoughtsTokenCount": th2},
+            batch_discount=batch_mode,
         )["cost_usd"]
 
     return {
@@ -693,9 +848,13 @@ def estimate_run_cost(
         "billable_target_count": billable_n,
         "multi_part_skipped_count": multi_part_skipped,
         "total_pages": total_pages,
+        "full_pages_total": full_pages_total,
         "avg_pages": round(avg_pages, 2),
         "form13_missing_count": missing_f13_count,
         "exceeded_max_pages_count": exceeded_count,
+        "batch_mode": bool(batch_mode),
+        "side_specific": bool(side_specific),
+        "side_mode_counts": side_mode_counts,
         "tier1": {
             "model": tier1_model,
             "thinking_level": tier1_thinking,
@@ -873,6 +1032,10 @@ def verify_single_report(
     temperature: Optional[float] = None,
     prefecture_hint: str = "",
     omitted_forms: Sequence[str] = (),
+    side_mode: str = "full",
+    db_known_fields: Optional[Dict[str, int]] = None,
+    full_images_b64: Optional[Sequence[Tuple[int, str]]] = None,
+    full_images_loader: Optional[Callable[[], Sequence[Tuple[int, str]]]] = None,
     client: Optional[Any] = None,
     call_fn: Callable[..., Dict[str, Any]] = call_gemini_generate_content,
 ) -> Dict[str, Any]:
@@ -893,18 +1056,38 @@ def verify_single_report(
     final_tier = ""
     final_model = ""
     final_obj: Optional[Dict[str, Any]] = None
+    used_images: Sequence[Tuple[int, str]] = images_b64
 
     for tier_name, cfg in tiers:
         model = str(cfg["model"])
         thinking = str(cfg["thinking_level"])
         resolution = str(cfg["media_resolution"])
+        if tier_name == "tier2" and side_mode != "full":
+            if full_images_b64 is not None:
+                cur_images = full_images_b64
+                cur_side_mode = "full"
+                cur_known = None
+            elif full_images_loader is not None:
+                cur_images = full_images_loader()
+                cur_side_mode = "full"
+                cur_known = None
+            else:
+                cur_images = images_b64
+                cur_side_mode = side_mode
+                cur_known = db_known_fields
+        else:
+            cur_images = images_b64
+            cur_side_mode = side_mode if tier_name == "tier1" else "full"
+            cur_known = db_known_fields if tier_name == "tier1" else None
+
         payload = build_gemini_request_payload(
-            images_b64,
+            cur_images,
             thinking_level=thinking,
             media_resolution=resolution,
             temperature=temperature,
             prefecture_hint=prefecture_hint,
-            omitted_forms=omitted_forms,
+            omitted_forms=(omitted_forms if cur_side_mode != "exp_only" else ()),
+            side_mode=cur_side_mode,
         )
         resp = call_fn(api_key, model, payload, client=client)
         usage_cost = compute_usage_cost_usd(model, resp.get("usageMetadata"))
@@ -917,7 +1100,8 @@ def verify_single_report(
                 "guard_errors": [parse_err],
             }
         else:
-            verdict = evaluate_safety_guards(parsed_obj, report_meta.get("db_context"))
+            merged_obj = merge_side_specific_fields(parsed_obj, cur_known, side_mode=cur_side_mode)
+            verdict = evaluate_safety_guards(merged_obj, report_meta.get("db_context"))
 
         total_cost += usage_cost["cost_usd"]
         attempts.append({
@@ -925,6 +1109,8 @@ def verify_single_report(
             "model": model,
             "thinking_level": thinking,
             "media_resolution": resolution,
+            "side_mode": cur_side_mode,
+            "page_nos": [pno for pno, _ in cur_images],
             "status": verdict["status"],
             "identity_errors": verdict["identity_errors"],
             "guard_errors": verdict["guard_errors"],
@@ -938,6 +1124,7 @@ def verify_single_report(
         final_tier = tier_name
         final_model = model
         final_obj = parsed_obj
+        used_images = cur_images
 
         if verdict["status"] == "pass":
             break
@@ -947,7 +1134,7 @@ def verify_single_report(
         "org_unique_entity_id": str(report_meta.get("org_unique_entity_id") or ""),
         "source_pdf_name": str(report_meta.get("source_pdf_name") or ""),
         "canonical_name": str(report_meta.get("canonical_name") or ""),
-        "page_nos": [pno for pno, _ in images_b64],
+        "page_nos": [pno for pno, _ in used_images],
         "final_status": final_verdict["status"],
         "final_tier": final_tier,
         "final_model": final_model,
@@ -962,6 +1149,407 @@ def verify_single_report(
         "attempts": attempts,
         "verified_at": utc_now_iso(),
     }
+
+
+def build_batch_jsonl_file(
+    entries: Sequence[Dict[str, Any]],
+    output_path: Path,
+) -> Dict[str, Any]:
+    """Atomically write Gemini Batch API JSONL (`{"key": ..., "request": ...}`)."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = output_path.with_suffix(".jsonl.tmp")
+    line_count = 0
+    with tmp.open("w", encoding="utf-8", newline="\n") as f:
+        for entry in entries:
+            row = {"key": str(entry["key"]), "request": entry["request"]}
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            line_count += 1
+    safe_replace(tmp, output_path)
+    return {
+        "path": str(output_path),
+        "line_count": line_count,
+        "size_bytes": output_path.stat().st_size,
+    }
+
+
+def upload_file_resumable(
+    api_key: str,
+    file_path: Path,
+    *,
+    display_name: str,
+    mime_type: str = "application/jsonl",
+    client: Optional[Any] = None,
+    timeout_sec: float = 300.0,
+) -> str:
+    """Upload a JSONL file to Gemini Files API via 2-step resumable upload."""
+    import httpx
+
+    raw_bytes = file_path.read_bytes()
+    num_bytes = len(raw_bytes)
+    start_headers = {
+        "x-goog-api-key": api_key,
+        "X-Goog-Upload-Protocol": "resumable",
+        "X-Goog-Upload-Command": "start",
+        "X-Goog-Upload-Header-Content-Length": str(num_bytes),
+        "X-Goog-Upload-Header-Content-Type": mime_type,
+        "Content-Type": "application/json",
+    }
+    owns_client = client is None
+    sess = client or httpx.Client(timeout=timeout_sec)
+    try:
+        r_start = sess.post(
+            GEMINI_FILES_UPLOAD_ENDPOINT,
+            headers=start_headers,
+            json={"file": {"display_name": display_name}},
+            timeout=timeout_sec,
+        )
+        if r_start.status_code in (401, 402, 403):
+            raise BillingOrAuthStop(f"Files upload start HTTP {r_start.status_code}: {r_start.text[:300]}")
+        if r_start.status_code >= 400:
+            raise RuntimeError(f"Files upload start HTTP {r_start.status_code}: {r_start.text[:400]}")
+
+        upload_url = ""
+        for hk, hv in r_start.headers.items():
+            if hk.lower() == "x-goog-upload-url":
+                upload_url = str(hv).strip()
+                break
+        if not upload_url:
+            raise RuntimeError("Files upload start missing x-goog-upload-url header")
+
+        put_headers = {
+            "x-goog-api-key": api_key,
+            "Content-Length": str(num_bytes),
+            "X-Goog-Upload-Offset": "0",
+            "X-Goog-Upload-Command": "upload, finalize",
+            "Content-Type": mime_type,
+        }
+        r_put = sess.post(upload_url, headers=put_headers, content=raw_bytes, timeout=timeout_sec)
+        if r_put.status_code in (401, 402, 403):
+            raise BillingOrAuthStop(f"Files upload finalize HTTP {r_put.status_code}: {r_put.text[:300]}")
+        if r_put.status_code >= 400:
+            raise RuntimeError(f"Files upload finalize HTTP {r_put.status_code}: {r_put.text[:400]}")
+
+        meta = r_put.json()
+        file_name = str((meta.get("file") or {}).get("name") or meta.get("name") or "").strip()
+        if not file_name:
+            raise RuntimeError(f"Files upload response missing file.name: {str(meta)[:300]}")
+        return file_name
+    finally:
+        if owns_client:
+            sess.close()
+
+
+def create_batch_job(
+    api_key: str,
+    model: str,
+    input_file_name: str,
+    *,
+    display_name: str,
+    client: Optional[Any] = None,
+    timeout_sec: float = 120.0,
+) -> Dict[str, Any]:
+    """Create a Gemini Batch API job via `:batchGenerateContent`."""
+    import httpx
+
+    url = GEMINI_BATCH_CREATE_ENDPOINT_TMPL.format(model=model)
+    headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
+    body = {
+        "batch": {
+            "displayName": display_name,
+            "inputConfig": {
+                "fileName": input_file_name,
+            },
+        }
+    }
+    owns_client = client is None
+    sess = client or httpx.Client(timeout=timeout_sec)
+    try:
+        resp = sess.post(url, headers=headers, json=body, timeout=timeout_sec)
+        if resp.status_code in (401, 402, 403):
+            raise BillingOrAuthStop(f"Batch create HTTP {resp.status_code}: {resp.text[:300]}")
+        if resp.status_code >= 400:
+            raise RuntimeError(f"Batch create HTTP {resp.status_code}: {resp.text[:500]}")
+        data = resp.json()
+        if not data.get("name"):
+            raise RuntimeError(f"Batch create response missing name: {str(data)[:400]}")
+        return data
+    finally:
+        if owns_client:
+            sess.close()
+
+
+def extract_batch_state(job_status: Dict[str, Any]) -> str:
+    """Extract normalized `JOB_STATE_*` string from batch status JSON."""
+    meta = job_status.get("metadata")
+    if isinstance(meta, dict) and meta.get("state"):
+        return str(meta["state"])
+    return str(job_status.get("state") or "")
+
+
+def poll_batch_job(
+    api_key: str,
+    batch_name: str,
+    *,
+    client: Optional[Any] = None,
+    poll_interval_sec: float = 15.0,
+    max_poll_interval_sec: float = 30.0,
+    timeout_sec: float = 7200.0,
+    sleep_fn: Callable[[float], None] = time.sleep,
+    now_fn: Callable[[], float] = time.monotonic,
+    on_poll: Optional[Callable[[Dict[str, Any]], None]] = None,
+) -> Dict[str, Any]:
+    """Poll `GET /v1beta/{batch_name}` until terminal state or timeout."""
+    import httpx
+
+    url = GEMINI_BATCH_GET_ENDPOINT_TMPL.format(batch_name=batch_name.lstrip("/"))
+    headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
+    owns_client = client is None
+    sess = client or httpx.Client(timeout=60.0)
+    t_start = now_fn()
+    cur_interval = max(0.0, float(poll_interval_sec))
+    consecutive_errors = 0
+    try:
+        while True:
+            try:
+                resp = sess.get(url, headers=headers, timeout=60.0)
+            except (httpx.TimeoutException, httpx.TransportError) as e:
+                consecutive_errors += 1
+                if consecutive_errors >= 10:
+                    raise RuntimeError(f"Batch poll transport error after 10 retries: {e}") from e
+                sleep_fn(min(max_poll_interval_sec, max(1.0, cur_interval)))
+                continue
+
+            if resp.status_code in (401, 402, 403):
+                raise BillingOrAuthStop(f"Batch poll HTTP {resp.status_code}: {resp.text[:300]}")
+            if resp.status_code == 429 or resp.status_code >= 500:
+                consecutive_errors += 1
+                if consecutive_errors >= 10:
+                    raise RuntimeError(f"Batch poll HTTP {resp.status_code} after 10 retries: {resp.text[:300]}")
+                sleep_fn(min(max_poll_interval_sec, max(1.0, cur_interval)))
+                continue
+            if resp.status_code >= 400:
+                raise RuntimeError(f"Batch poll HTTP {resp.status_code}: {resp.text[:400]}")
+
+            consecutive_errors = 0
+            data = resp.json()
+            state = extract_batch_state(data)
+            if on_poll is not None:
+                on_poll(data)
+            if state in BATCH_TERMINAL_STATES or data.get("done") is True:
+                return data
+            if now_fn() - t_start >= timeout_sec:
+                raise TimeoutError(f"Batch job {batch_name} timed out after {timeout_sec:.0f}s (last state={state})")
+            sleep_fn(cur_interval)
+            cur_interval = min(max_poll_interval_sec, cur_interval * 1.2 if cur_interval > 0 else 0.0)
+    finally:
+        if owns_client:
+            sess.close()
+
+
+def download_batch_results(
+    api_key: str,
+    job_status: Dict[str, Any],
+    *,
+    output_path: Optional[Path] = None,
+    client: Optional[Any] = None,
+    timeout_sec: float = 300.0,
+) -> List[Dict[str, Any]]:
+    """Download and parse JSONL output rows (or inline responses) from a completed batch job."""
+    import httpx
+
+    resp_block = job_status.get("response") or {}
+    inlined = (resp_block.get("inlinedResponses") or {}).get("inlinedResponses")
+    if isinstance(inlined, list) and inlined:
+        rows: List[Dict[str, Any]] = []
+        for item in inlined:
+            if isinstance(item, dict):
+                if "metadata" in item and isinstance(item["metadata"], dict) and "key" not in item:
+                    item = {"key": item["metadata"].get("key", ""), **item}
+                rows.append(item)
+        return rows
+
+    dest_block = job_status.get("dest") or {}
+    meta_output = (job_status.get("metadata") or {}).get("output") or {}
+    responses_file = str(
+        resp_block.get("responsesFile")
+        or dest_block.get("fileName")
+        or meta_output.get("responsesFile")
+        or ""
+    ).strip()
+    if not responses_file:
+        raise RuntimeError(f"Batch job succeeded but no responsesFile found: {str(job_status)[:500]}")
+
+    url = GEMINI_FILES_DOWNLOAD_ENDPOINT_TMPL.format(file_name=responses_file.lstrip("/"))
+    headers = {"x-goog-api-key": api_key}
+    owns_client = client is None
+    sess = client or httpx.Client(timeout=timeout_sec)
+    try:
+        r = sess.get(url, headers=headers, timeout=timeout_sec)
+        if r.status_code in (401, 402, 403):
+            raise BillingOrAuthStop(f"Batch download HTTP {r.status_code}: {r.text[:300]}")
+        if r.status_code >= 400:
+            raise RuntimeError(f"Batch download HTTP {r.status_code}: {r.text[:400]}")
+        text = r.text
+        if output_path is not None:
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = output_path.with_suffix(".jsonl.tmp")
+            tmp.write_text(text, encoding="utf-8", newline="\n")
+            safe_replace(tmp, output_path)
+        parsed: List[Dict[str, Any]] = []
+        for ln in text.splitlines():
+            ln = ln.strip()
+            if not ln:
+                continue
+            obj = json.loads(ln)
+            if isinstance(obj, dict):
+                parsed.append(obj)
+        return parsed
+    finally:
+        if owns_client:
+            sess.close()
+
+
+def evaluate_batch_output_rows(
+    raw_rows: Sequence[Dict[str, Any]],
+    meta_by_key: Dict[str, Dict[str, Any]],
+    *,
+    model: str,
+    tier_name: str,
+    thinking_level: str,
+    media_resolution: str,
+    prior_records_by_uid: Optional[Dict[int, Dict[str, Any]]] = None,
+) -> Dict[int, Dict[str, Any]]:
+    """Evaluate Gemini Batch API output lines with 50% batch discount and safety guards."""
+    out: Dict[int, Dict[str, Any]] = {}
+    seen_keys: set[str] = set()
+    now_iso = utc_now_iso()
+
+    for row in raw_rows:
+        key = str(row.get("key") or "").strip()
+        if not key or key not in meta_by_key:
+            continue
+        seen_keys.add(key)
+        meta = meta_by_key[key]
+        uid = int(meta["report_uid"])
+        report_meta = meta.get("report_meta") or meta
+        side_mode = str(meta.get("side_mode") or "full")
+        db_known = meta.get("db_known_fields")
+        page_nos = list(meta.get("page_nos") or [])
+
+        err_block = row.get("error") or row.get("status")
+        if err_block and "response" not in row:
+            err_msg = str(err_block.get("message") if isinstance(err_block, dict) else err_block)[:300]
+            verdict = {
+                "status": "parse_fail",
+                "parsed_nums": None,
+                "identity_errors": [],
+                "guard_errors": [f"batch_row_error:{err_msg}"],
+            }
+            usage_cost = compute_usage_cost_usd(model, None, batch_discount=True)
+            parsed_obj = None
+        else:
+            resp_json = row.get("response") or {}
+            usage_cost = compute_usage_cost_usd(model, resp_json.get("usageMetadata"), batch_discount=True)
+            parsed_obj, parse_err = parse_gemini_json_response(resp_json)
+            if parse_err:
+                verdict = {
+                    "status": "parse_fail",
+                    "parsed_nums": None,
+                    "identity_errors": [],
+                    "guard_errors": [parse_err],
+                }
+            else:
+                merged_obj = merge_side_specific_fields(parsed_obj, db_known, side_mode=side_mode)
+                verdict = evaluate_safety_guards(merged_obj, report_meta.get("db_context"))
+
+        attempt = {
+            "tier": tier_name,
+            "model": model,
+            "thinking_level": thinking_level,
+            "media_resolution": media_resolution,
+            "side_mode": side_mode,
+            "page_nos": page_nos,
+            "batch_mode": True,
+            "status": verdict["status"],
+            "identity_errors": verdict["identity_errors"],
+            "guard_errors": verdict["guard_errors"],
+            "latency_sec": 0.0,
+            "form_layout": (parsed_obj or {}).get("form_layout", ""),
+            "source_error_note": str((parsed_obj or {}).get("source_error_note") or ""),
+            "confidence_notes": str((parsed_obj or {}).get("confidence_notes") or ""),
+            **usage_cost,
+        }
+        prior = (prior_records_by_uid or {}).get(uid)
+        prior_attempts = list(prior.get("attempts") or []) if prior else []
+        prior_cost = float(prior.get("total_cost_usd") or 0.0) if prior else 0.0
+        out[uid] = {
+            "report_uid": uid,
+            "org_unique_entity_id": str(report_meta.get("org_unique_entity_id") or ""),
+            "source_pdf_name": str(report_meta.get("source_pdf_name") or ""),
+            "canonical_name": str(report_meta.get("canonical_name") or ""),
+            "page_nos": page_nos,
+            "final_status": verdict["status"],
+            "final_tier": tier_name,
+            "final_model": model,
+            "parsed_nums": verdict["parsed_nums"],
+            "identity_errors": verdict["identity_errors"],
+            "guard_errors": verdict["guard_errors"],
+            "form_layout": str((parsed_obj or {}).get("form_layout") or ""),
+            "org_name_detected": str((parsed_obj or {}).get("org_name_detected") or ""),
+            "source_error_note": str((parsed_obj or {}).get("source_error_note") or ""),
+            "confidence_notes": str((parsed_obj or {}).get("confidence_notes") or ""),
+            "total_cost_usd": round(prior_cost + float(usage_cost["cost_usd"]), 6),
+            "attempts": prior_attempts + [attempt],
+            "verified_at": now_iso,
+        }
+
+    # Any submitted key missing from output JSONL is marked parse_fail so it's never silently dropped.
+    for key, meta in meta_by_key.items():
+        if key in seen_keys:
+            continue
+        uid = int(meta["report_uid"])
+        report_meta = meta.get("report_meta") or meta
+        prior = (prior_records_by_uid or {}).get(uid)
+        prior_attempts = list(prior.get("attempts") or []) if prior else []
+        prior_cost = float(prior.get("total_cost_usd") or 0.0) if prior else 0.0
+        out[uid] = {
+            "report_uid": uid,
+            "org_unique_entity_id": str(report_meta.get("org_unique_entity_id") or ""),
+            "source_pdf_name": str(report_meta.get("source_pdf_name") or ""),
+            "canonical_name": str(report_meta.get("canonical_name") or ""),
+            "page_nos": list(meta.get("page_nos") or []),
+            "final_status": "parse_fail",
+            "final_tier": tier_name,
+            "final_model": model,
+            "parsed_nums": None,
+            "identity_errors": [],
+            "guard_errors": ["missing_from_batch_output"],
+            "form_layout": "",
+            "org_name_detected": "",
+            "source_error_note": "",
+            "confidence_notes": "",
+            "total_cost_usd": round(prior_cost, 6),
+            "attempts": prior_attempts + [{
+                "tier": tier_name,
+                "model": model,
+                "thinking_level": thinking_level,
+                "media_resolution": media_resolution,
+                "side_mode": str(meta.get("side_mode") or "full"),
+                "page_nos": list(meta.get("page_nos") or []),
+                "batch_mode": True,
+                "status": "parse_fail",
+                "identity_errors": [],
+                "guard_errors": ["missing_from_batch_output"],
+                "latency_sec": 0.0,
+                "prompt_tokens": 0,
+                "candidates_tokens": 0,
+                "thoughts_tokens": 0,
+                "billable_output_tokens": 0,
+                "cost_usd": 0.0,
+            }],
+            "verified_at": now_iso,
+        }
+    return out
 
 
 def apply_passed_to_verified_json(

@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 139）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 140）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 140** | 2026-12-23 | **`[DP]`/`[FM]` Gemini Batch API（50% OFF）ルート＋片側限定モード実装 & 残余 P3 `10万〜100万円` `123` 件検証・反映（`108` 件自動反映・`15` 件 Muse `1191〜1205` 行送付・実費 `\$1.283134`・P3 調整中率 `13.7% → 9.9%`）** |
 | **Drop 139** | 2026-12-23 | **`[DP]` Gemini 検証基盤 Phase 2 実行完了（`CR-GV-02`）：残存未分類 `4,273` 頁の `gemini-decision-2` 様式分類＆`page_jobs.form_no` 恒久キャッシュ反映（`3,768` 頁更新・実費 `\$0.510559`）& `TRACKS.md` 属性別・優先順位別 Matrix 最新化・冒頭移設** |
 | **Drop 138** | 2026-12-23 | **[DP]/[GI]/[FM] Drops.md を TRACKS.md（1・2節）と DROPS.md（3・4節）へ分離 & リポジトリ内参照リンク更新** |
 | **Drop 137** | 2026-12-23 | **`[DP]` Gemini 検証基盤 Phase 2（`CR-GV-02`）：`gemini-decision-2` 残存未分類ページ様式分類スクリプト & オフライン単体テスト実装（P3 `292` 頁 `~\$0.029` / 全量 `4,273` 頁 `~\$0.419`）** |
@@ -154,6 +155,23 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 140】`[DP]`/`[FM]` Gemini Batch API（50% OFF）ルート＋片側限定モード整備 & 残余 P3 `10万〜100万円` `123` 報告書検証・反映（2026-12-23）
+- **主な変更対象**: `pipeline/gemini_summary_verifier.py`, `scripts/verify_reports_gemini.py`, `testing/dp/test_gemini_summary_verifier.py`, `seijishikin_overrides/R7_verified.json`, `seijishikin_summary.js`, `TRACKS.md`, `DROPS.md`（**実費 `\$1.283134` / Stage 4 & FundMesh ローカル反映済・本番デプロイなし**）
+- **到達成果・定量数値**:
+  1. **機能整備（Batch API 50% OFF＋片側限定モード＋安全性強化）**:
+     - `pipeline/gemini_summary_verifier.py` に `render_pages_jpeg_b64` の `_PDFIUM_LOCK`、`form_13` フォールバックの既分類他様式除外（`480 → 470` 頁）、`determine_side_mode` / `merge_side_specific_fields`（`inc_only` で `その13` 省略・`exp_only` で `その3〜6` 省略、全 6 恒等式＋`tokyo_org`/`tottori_org` 直読保護）、および `httpx` ベースの Gemini Batch API REST 一式（`build_batch_jsonl_file`, `upload_file_resumable`, `create_batch_job`, `poll_batch_job`, `download_batch_results`, `evaluate_batch_output_rows`、`BATCH_STATE_*`/`JOB_STATE_*` 両対応）を実装。
+     - `scripts/verify_reports_gemini.py` に `--batch` / `--side-specific` / `--resume-batch-state` / Tier 2 全頁エスカレーション / `httpx` 遅延 import を追加。
+  2. **残余 P3 `10万〜100万円`（`123` 報告書）Batch 実行結果**:
+     - **Tier 1**（`gemini-helium / minimal / MEDIUM`、`--side-specific`: `inc_only=95, full=23, exp_only=5`、`371` 頁）: **`97 / 123 (78.9%)` 通過** / **`\$0.83950`**（`batches/2p62956ejzaiokpqci98j021vkqbluljt17f`、約 2 分）。
+     - **Tier 2**（`gemini-helium / high / HIGH`、全頁 `91` 頁 / `26` 件）: **`11 / 26 (42.3%)` 通過** / **`\$0.44364`**（`batches/14xmouvejqwiwsci9gdowaotb7n8n8vae8k3`、約 4 分）。
+     - **合計**: **`108 / 123 (87.8%)` 自動確定・`R7_verified.json` 反映**、残 **`15` 件**（`guard_reject=14`［6 恒等式全通過・DB 側桁欠落疑い］＋真の `identity_fail=1` [`UID=4038`]）を **Muse シート `1191〜1205` 行**へ自動追記。総実費 **`\$1.283134`**（平均 **`\$0.01043/件`**、`prompt=786,798 / cand=54,488 / thoughts=130,321`、`budget_stopped=false`）。
+     - 出力ログ: `D:\local_data\Giin\private\gemini_verify\verify_20261223_122944.{jsonl,csv}`（2 行ヘッダ UTF-8-BOM）。
+  3. **Stage 4 SSoT 再構築・数値改善（団体ベース）**:
+     - `overrides_applied`: `1,471 → 1,575`、`0円完全一致`: `13,153 → 13,261 / 21,262 (62.4%, +108)`。
+     - **P3 `国会議員関係政治団体` 調整中率**: `385 → 278 / 2,813`（**`13.7% → 9.9%`・一桁台突入**）。
+     - 全体調整中（団体ベース）: `8,043 → 7,936 / 20,714 (38.3%, -107)`、`P3 ∩ P4` 重複: `205 → 134` 団体、残余 P3 報告書: `393 → 285` 件（`100k〜1M`: `17`［うち `15` 件 Muse 送付済］、`10k〜100k`: `57`、`<10k`: `211`）、`C1=0 / 998` 維持、`>=1,000万円=0` 維持。
+  4. **検証結果**: `test_gemini_summary_verifier.py` **`13/13` PASS**（`0.047s`）、`testing/run_test_suite.py --skip-live-abr` **`scope=all` PASS**（`18.30s`）。
 
 ### 【Drop 139】`[DP]` Gemini 検証基盤 Phase 2 実行完了（`CR-GV-02`）：残存未分類 `4,273` 頁の `gemini-decision-2` 様式分類 & `TRACKS.md` Matrix 最新化・冒頭移設（2026-12-23）
 - **主な変更対象**: `scripts/classify_unclassified_pages_gemini_decision2.py`（`_PDFIUM_LOCK` スレッドセーフ修正）, `TRACKS.md`, `DROPS.md`（**`base.db` `page_jobs.form_no` 反映済・実費 `\$0.510559`**）

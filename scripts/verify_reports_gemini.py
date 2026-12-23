@@ -20,16 +20,15 @@ from pathlib import Path
 import sqlite3
 import sys
 import threading
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-import httpx  # noqa: E402
-
 from pipeline.gemini_summary_verifier import (  # noqa: E402
     ALL_18_KEYS,
+    BATCH_SUCCEEDED_STATES,
     DEFAULT_PREF_NOTES_PATH,
     DEFAULT_TIER1_MODEL,
     DEFAULT_TIER1_RESOLUTION,
@@ -39,19 +38,28 @@ from pipeline.gemini_summary_verifier import (  # noqa: E402
     DEFAULT_TIER2_THINKING,
     PILOT_CONFIGS,
     apply_passed_to_verified_json,
+    build_batch_jsonl_file,
+    build_gemini_request_payload,
     compare_record_against_truth,
+    create_batch_job,
+    determine_side_mode,
+    download_batch_results,
     estimate_run_cost,
+    evaluate_batch_output_rows,
+    extract_batch_state,
     extract_prefecture_from_report,
     format_prefecture_hint_block,
     load_prefecture_format_notes,
+    poll_batch_job,
     render_pages_jpeg_b64,
     select_summary_pages,
     stratified_select_pilot_targets,
     summarize_pilot_results,
     sync_prefecture_format_notes_from_sheet,
+    upload_file_resumable,
     verify_single_report,
 )
-from pipeline.io_utils import configure_utf8_stdio  # noqa: E402
+from pipeline.io_utils import configure_utf8_stdio, safe_replace  # noqa: E402
 from pipeline.paths import (  # noqa: E402
     get_default_base_db,
     get_default_public_db,
@@ -183,7 +191,13 @@ def _select_targets(
                COALESCE(r.total_expense, 0) AS exp_tot,
                (
                    COALESCE(r.ordinary_expense_total,0)+COALESCE(r.political_expense_total,0)
-               ) AS exp_bd
+               ) AS exp_bd,
+               COALESCE(r.ordinary_expense_total, 0) AS ord_exp,
+               COALESCE(r.political_expense_total, 0) AS pol_exp,
+               COALESCE(r.business_income_total, 0) AS biz_inc,
+               COALESCE(r.loan_income_total, 0) AS loan_inc,
+               COALESCE(r.grant_income_total, 0) AS grant_inc,
+               COALESCE(r.other_income_total, 0) AS other_inc
         FROM reports r
         JOIN organizations o ON o.unique_entity_id = r.org_unique_entity_id
         JOIN entities e ON e.unique_entity_id = r.org_unique_entity_id
@@ -215,6 +229,14 @@ def _select_targets(
                 "db_context": {
                     "income_current_year": int(row[6] or 0),
                     "total_expense": int(row[8] or 0),
+                    "inc_diff": inc_diff,
+                    "exp_diff": exp_diff,
+                    "ordinary_expense_total": int(row[10] or 0),
+                    "political_expense_total": int(row[11] or 0),
+                    "business_income_total": int(row[12] or 0),
+                    "loan_income_total": int(row[13] or 0),
+                    "grant_income_total": int(row[14] or 0),
+                    "other_income_total": int(row[15] or 0),
                 },
             },
         ))
@@ -277,6 +299,35 @@ def _append_records_to_muse(
     return {"appended_count": len(out_rows), "start_row": start_row, "end_row": end_row}
 
 
+def _save_json_atomic(path: Path, data: Dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    safe_replace(tmp, path)
+
+
+def _append_records_jsonl(path: Path, records: Sequence[Dict[str, Any]]) -> None:
+    if not records:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as jf:
+        for rec in records:
+            jf.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        jf.flush()
+
+
+def _is_non_billable_guard(rec: Dict[str, Any]) -> bool:
+    g = rec.get("guard_errors") or []
+    return any(
+        str(x).startswith(("missing_local_pdf", "multi_part_pdf", "exceeded_max_pages"))
+        for x in g
+    )
+
+
+def _has_tier_attempt(rec: Dict[str, Any], tier_name: str) -> bool:
+    return any(str(a.get("tier") or "") == tier_name for a in (rec.get("attempts") or []))
+
+
 def _execute_batch(
     *,
     targets: Sequence[Dict[str, Any]],
@@ -291,8 +342,11 @@ def _execute_batch(
     max_pages: int,
     temperature: Optional[float],
     pref_notes: Optional[Dict[str, Any]] = None,
+    side_specific: bool = False,
 ) -> Tuple[List[Dict[str, Any]], float, bool]:
-    """Run batch with Resumable JSONL cache and hard USD budget stop."""
+    """Run synchronous batch with Resumable JSONL cache and hard USD budget stop."""
+    import httpx
+
     resume_jsonl.parent.mkdir(parents=True, exist_ok=True)
     cached = _load_resume_jsonl(resume_jsonl)
     results: Dict[int, Dict[str, Any]] = {
@@ -321,9 +375,10 @@ def _execute_batch(
             reserved_usd += reserve_per_report
         try:
             uid = int(t["report_uid"])
+            side_mode, db_known = determine_side_mode(t.get("db_context"), enable_side_specific=side_specific)
             bconn = sqlite3.connect(f"file:{base_db_path}?mode=ro", uri=True, timeout=30.0)
             try:
-                pinfo = select_summary_pages(bconn, uid, max_pages=max_pages)
+                pinfo = select_summary_pages(bconn, uid, max_pages=max_pages, side_mode=side_mode)
             finally:
                 bconn.close()
             if not pinfo["file_path"] or not Path(pinfo["file_path"]).is_file():
@@ -381,6 +436,15 @@ def _execute_batch(
             pref = extract_prefecture_from_report(t.get("source_pdf_name", ""), t.get("prefecture", ""))
             pref_hint = format_prefecture_hint_block(pref, pref_notes)
             imgs = render_pages_jpeg_b64(pinfo["file_path"], pinfo["page_nos"], dpi=dpi)
+
+            def _load_full_imgs() -> List[Tuple[int, str]]:
+                fconn = sqlite3.connect(f"file:{base_db_path}?mode=ro", uri=True, timeout=30.0)
+                try:
+                    finfo = select_summary_pages(fconn, uid, max_pages=max_pages, side_mode="full")
+                finally:
+                    fconn.close()
+                return render_pages_jpeg_b64(finfo["file_path"], finfo["page_nos"], dpi=dpi)
+
             with httpx.Client(timeout=120.0) as client:
                 return verify_single_report(
                     report_meta=t,
@@ -391,6 +455,9 @@ def _execute_batch(
                     temperature=temperature,
                     prefecture_hint=pref_hint,
                     omitted_forms=pinfo.get("omitted_forms") or (),
+                    side_mode=side_mode,
+                    db_known_fields=db_known,
+                    full_images_loader=(_load_full_imgs if (tier2_cfg is not None and side_mode != "full") else None),
                     client=client,
                 )
         finally:
@@ -420,6 +487,352 @@ def _execute_batch(
     return ordered, round(spent_usd, 6), budget_stopped
 
 
+def _run_one_batch_tier(
+    *,
+    tier_name: str,
+    cfg: Dict[str, Any],
+    targets: Sequence[Dict[str, Any]],
+    base_db_path: str,
+    api_key: str,
+    run_dir: Path,
+    tag: str,
+    max_cost_usd: float,
+    spent_so_far: float,
+    dpi: int,
+    max_pages: int,
+    temperature: Optional[float],
+    pref_notes: Optional[Dict[str, Any]],
+    side_specific: bool,
+    poll_sec: float,
+    timeout_sec: float,
+    prior_records_by_uid: Optional[Dict[int, Dict[str, Any]]] = None,
+    resume_state_path: Optional[Path] = None,
+) -> Tuple[Dict[int, Dict[str, Any]], bool]:
+    """Build, upload, create, poll, download, and evaluate one Gemini Batch API tier."""
+    import httpx
+
+    model = str(cfg["model"])
+    thinking = str(cfg["thinking_level"])
+    resolution = str(cfg["media_resolution"])
+
+    if resume_state_path is not None and resume_state_path.is_file():
+        state = json.loads(resume_state_path.read_text(encoding="utf-8"))
+        batch_name = str(state["batch_name"])
+        meta_by_key: Dict[str, Dict[str, Any]] = state["meta_by_key"]
+        state_path = resume_state_path
+        print(f"[BATCH:{tier_name}] Resuming {batch_name} ({len(meta_by_key)} requests)", flush=True)
+        out_records: Dict[int, Dict[str, Any]] = {}
+    else:
+        entries: List[Dict[str, Any]] = []
+        meta_by_key = {}
+        out_records = {}
+        total_pages_tier = 0
+        bconn = sqlite3.connect(f"file:{base_db_path}?mode=ro", uri=True, timeout=30.0)
+        try:
+            for t in targets:
+                uid = int(t["report_uid"])
+                use_side = bool(side_specific and tier_name == "tier1")
+                side_mode, db_known = determine_side_mode(t.get("db_context"), enable_side_specific=use_side)
+                pinfo = select_summary_pages(bconn, uid, max_pages=max_pages, side_mode=side_mode)
+                if not pinfo["file_path"] or not Path(pinfo["file_path"]).is_file():
+                    out_records[uid] = {
+                        "report_uid": uid,
+                        "org_unique_entity_id": t.get("org_unique_entity_id", ""),
+                        "source_pdf_name": t.get("source_pdf_name", ""),
+                        "canonical_name": t.get("canonical_name", ""),
+                        "page_nos": [],
+                        "final_status": "parse_fail",
+                        "final_tier": "",
+                        "final_model": "",
+                        "parsed_nums": None,
+                        "identity_errors": [],
+                        "guard_errors": ["missing_local_pdf"],
+                        "source_error_note": "",
+                        "total_cost_usd": 0.0,
+                        "attempts": [],
+                    }
+                    continue
+                if pinfo["multi_part_pdf"]:
+                    out_records[uid] = {
+                        "report_uid": uid,
+                        "org_unique_entity_id": t.get("org_unique_entity_id", ""),
+                        "source_pdf_name": t.get("source_pdf_name", ""),
+                        "canonical_name": t.get("canonical_name", ""),
+                        "page_nos": pinfo["page_nos"],
+                        "final_status": "guard_reject",
+                        "final_tier": "",
+                        "final_model": "",
+                        "parsed_nums": None,
+                        "identity_errors": [],
+                        "guard_errors": ["multi_part_pdf_missing_form13"],
+                        "source_error_note": "",
+                        "confidence_notes": "分冊PDF・その13欠損のためAPI送信スキップ（Muse後半参照要）",
+                        "total_cost_usd": 0.0,
+                        "attempts": [],
+                    }
+                    continue
+                if pinfo["exceeded_max_pages"]:
+                    out_records[uid] = {
+                        "report_uid": uid,
+                        "org_unique_entity_id": t.get("org_unique_entity_id", ""),
+                        "source_pdf_name": t.get("source_pdf_name", ""),
+                        "canonical_name": t.get("canonical_name", ""),
+                        "page_nos": pinfo["page_nos"],
+                        "final_status": "guard_reject",
+                        "final_tier": "",
+                        "final_model": "",
+                        "parsed_nums": None,
+                        "identity_errors": [],
+                        "guard_errors": [f"exceeded_max_pages:{len(pinfo['page_nos'])}>{max_pages}"],
+                        "source_error_note": "",
+                        "total_cost_usd": 0.0,
+                        "attempts": [],
+                    }
+                    continue
+                pref = extract_prefecture_from_report(t.get("source_pdf_name", ""), t.get("prefecture", ""))
+                pref_hint = format_prefecture_hint_block(pref, pref_notes)
+                imgs = render_pages_jpeg_b64(pinfo["file_path"], pinfo["page_nos"], dpi=dpi)
+                payload = build_gemini_request_payload(
+                    imgs,
+                    thinking_level=thinking,
+                    media_resolution=resolution,
+                    temperature=temperature,
+                    prefecture_hint=pref_hint,
+                    omitted_forms=(pinfo.get("omitted_forms") or () if side_mode != "exp_only" else ()),
+                    side_mode=side_mode,
+                )
+                key = f"uid_{uid}"
+                entries.append({"key": key, "request": payload})
+                meta_by_key[key] = {
+                    "report_uid": uid,
+                    "report_meta": t,
+                    "side_mode": side_mode,
+                    "db_known_fields": db_known,
+                    "page_nos": [pno for pno, _ in imgs],
+                }
+                total_pages_tier += len(imgs)
+        finally:
+            bconn.close()
+
+        if not entries:
+            return out_records, False
+
+        # Conservative pre-submit Batch cost guard (50% discount applied).
+        from pipeline.gemini_summary_verifier import compute_usage_cost_usd
+
+        tpp = 1120 if resolution == "MEDIA_RESOLUTION_HIGH" else 560
+        est_thk = {"minimal": 650, "low": 650, "medium": 1000, "high": 2000, "xhigh": 3500}.get(thinking, 1000)
+        est_tier_cost = compute_usage_cost_usd(
+            model,
+            {
+                "promptTokenCount": total_pages_tier * tpp + len(entries) * 1500,
+                "candidatesTokenCount": len(entries) * 380,
+                "thoughtsTokenCount": len(entries) * est_thk,
+            },
+            batch_discount=True,
+        )["cost_usd"]
+        if spent_so_far + est_tier_cost > max_cost_usd:
+            print(
+                f"[BATCH:{tier_name}] Budget guard stopped before upload: "
+                f"spent=${spent_so_far:.4f} + est=${est_tier_cost:.4f} > max=${max_cost_usd:.4f}",
+                flush=True,
+            )
+            return out_records, True
+
+        in_jsonl = run_dir / f"batch_input_{tier_name}_{tag}.jsonl"
+        in_stats = build_batch_jsonl_file(entries, in_jsonl)
+        print(
+            f"[BATCH:{tier_name}] Uploading {in_stats['line_count']} requests "
+            f"({total_pages_tier} pages, {in_stats['size_bytes'] / (1024 * 1024):.2f} MiB, est=${est_tier_cost:.4f})",
+            flush=True,
+        )
+        state_path = run_dir / f"batch_state_{tier_name}_{tag}.json"
+        with httpx.Client(timeout=300.0) as client:
+            input_file_name = upload_file_resumable(
+                api_key,
+                in_jsonl,
+                display_name=f"giin_verify_{tier_name}_{tag}",
+                client=client,
+            )
+            job = create_batch_job(
+                api_key,
+                model,
+                input_file_name,
+                display_name=f"giin_verify_{tier_name}_{tag}",
+                client=client,
+            )
+        batch_name = str(job["name"])
+        _save_json_atomic(
+            state_path,
+            {
+                "tier": tier_name,
+                "model": model,
+                "thinking_level": thinking,
+                "media_resolution": resolution,
+                "batch_name": batch_name,
+                "input_file_name": input_file_name,
+                "input_jsonl": str(in_jsonl),
+                "request_count": len(entries),
+                "total_pages": total_pages_tier,
+                "meta_by_key": meta_by_key,
+            },
+        )
+        print(f"[BATCH:{tier_name}] Created {batch_name} (state saved: {state_path.name})", flush=True)
+
+    last_state: Dict[str, str] = {"s": ""}
+
+    def _on_poll(st: Dict[str, Any]) -> None:
+        s = extract_batch_state(st)
+        if s != last_state["s"]:
+            last_state["s"] = s
+            print(f"[BATCH:{tier_name}] {batch_name} state={s}", flush=True)
+
+    with httpx.Client(timeout=300.0) as client:
+        final_status = poll_batch_job(
+            api_key,
+            batch_name,
+            client=client,
+            poll_interval_sec=poll_sec,
+            timeout_sec=timeout_sec,
+            on_poll=_on_poll,
+        )
+        final_state = extract_batch_state(final_status)
+        if final_state not in BATCH_SUCCEEDED_STATES:
+            raise RuntimeError(
+                f"Batch job {batch_name} ({tier_name}) ended with state={final_state}: "
+                f"{json.dumps(final_status, ensure_ascii=False)[:600]}"
+            )
+        out_jsonl = run_dir / f"batch_output_{tier_name}_{tag}.jsonl"
+        raw_rows = download_batch_results(api_key, final_status, output_path=out_jsonl, client=client)
+
+    evaluated = evaluate_batch_output_rows(
+        raw_rows,
+        meta_by_key,
+        model=model,
+        tier_name=tier_name,
+        thinking_level=thinking,
+        media_resolution=resolution,
+        prior_records_by_uid=prior_records_by_uid,
+    )
+    out_records.update(evaluated)
+    passed_n = sum(1 for r in evaluated.values() if r.get("final_status") == "pass")
+    tier_cost = sum(
+        float((r.get("attempts") or [{}])[-1].get("cost_usd") or 0.0)
+        for r in evaluated.values()
+    )
+    print(
+        f"[BATCH:{tier_name}] Completed: evaluated={len(evaluated)}, passed={passed_n}, tier_cost=${tier_cost:.5f}",
+        flush=True,
+    )
+    return out_records, False
+
+
+def _execute_batch_api(
+    *,
+    targets: Sequence[Dict[str, Any]],
+    base_db_path: str,
+    api_key: str,
+    tier1_cfg: Dict[str, Any],
+    tier2_cfg: Optional[Dict[str, Any]],
+    resume_jsonl: Path,
+    run_dir: Path,
+    tag: str,
+    max_cost_usd: float,
+    dpi: int,
+    max_pages: int,
+    temperature: Optional[float],
+    pref_notes: Optional[Dict[str, Any]] = None,
+    side_specific: bool = False,
+    poll_sec: float = 15.0,
+    timeout_sec: float = 7200.0,
+    resume_batch_state: str = "",
+) -> Tuple[List[Dict[str, Any]], float, bool]:
+    """Execute Tier 1 (and optional Tier 2 full-page) via Gemini Batch API (50% OFF)."""
+    resume_jsonl.parent.mkdir(parents=True, exist_ok=True)
+    cached = _load_resume_jsonl(resume_jsonl)
+    results: Dict[int, Dict[str, Any]] = {
+        int(t["report_uid"]): cached[int(t["report_uid"])]
+        for t in targets
+        if int(t["report_uid"]) in cached
+    }
+    target_by_uid = {int(t["report_uid"]): t for t in targets}
+    spent_usd = sum(float(r.get("total_cost_usd") or 0.0) for r in results.values())
+    budget_stopped = False
+
+    resume_path = Path(resume_batch_state) if resume_batch_state else None
+    resume_tier = ""
+    if resume_path is not None and resume_path.is_file():
+        resume_tier = str(json.loads(resume_path.read_text(encoding="utf-8")).get("tier") or "tier1")
+
+    pending_t1 = [t for t in targets if int(t["report_uid"]) not in results]
+    if resume_tier == "tier1" or (pending_t1 and spent_usd < max_cost_usd and resume_tier != "tier2"):
+        t1_recs, stopped_t1 = _run_one_batch_tier(
+            tier_name="tier1",
+            cfg=tier1_cfg,
+            targets=pending_t1,
+            base_db_path=base_db_path,
+            api_key=api_key,
+            run_dir=run_dir,
+            tag=tag,
+            max_cost_usd=max_cost_usd,
+            spent_so_far=spent_usd,
+            dpi=dpi,
+            max_pages=max_pages,
+            temperature=temperature,
+            pref_notes=pref_notes,
+            side_specific=side_specific,
+            poll_sec=poll_sec,
+            timeout_sec=timeout_sec,
+            resume_state_path=(resume_path if resume_tier == "tier1" else None),
+        )
+        if t1_recs:
+            _append_records_jsonl(resume_jsonl, list(t1_recs.values()))
+            results.update(t1_recs)
+            spent_usd = sum(float(r.get("total_cost_usd") or 0.0) for r in results.values())
+        budget_stopped = budget_stopped or stopped_t1
+    elif pending_t1 and spent_usd >= max_cost_usd:
+        budget_stopped = True
+
+    if tier2_cfg is not None and not budget_stopped:
+        t2_targets = [
+            target_by_uid[uid]
+            for uid, rec in results.items()
+            if uid in target_by_uid
+            and rec.get("final_status") != "pass"
+            and not _is_non_billable_guard(rec)
+            and not _has_tier_attempt(rec, "tier2")
+        ]
+        if resume_tier == "tier2" or t2_targets:
+            t2_recs, stopped_t2 = _run_one_batch_tier(
+                tier_name="tier2",
+                cfg=tier2_cfg,
+                targets=t2_targets,
+                base_db_path=base_db_path,
+                api_key=api_key,
+                run_dir=run_dir,
+                tag=tag,
+                max_cost_usd=max_cost_usd,
+                spent_so_far=spent_usd,
+                dpi=dpi,
+                max_pages=max_pages,
+                temperature=temperature,
+                pref_notes=pref_notes,
+                side_specific=False,  # Always escalate on FULL summary pages for safety.
+                poll_sec=poll_sec,
+                timeout_sec=timeout_sec,
+                prior_records_by_uid=results,
+                resume_state_path=(resume_path if resume_tier == "tier2" else None),
+            )
+            if t2_recs:
+                _append_records_jsonl(resume_jsonl, list(t2_recs.values()))
+                results.update(t2_recs)
+                spent_usd = sum(float(r.get("total_cost_usd") or 0.0) for r in results.values())
+            budget_stopped = budget_stopped or stopped_t2
+
+    ordered = [results[int(t["report_uid"])] for t in targets if int(t["report_uid"]) in results]
+    return ordered, round(spent_usd, 6), budget_stopped
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     configure_utf8_stdio()
     parser = argparse.ArgumentParser(description="Gemini API summary verifier (Muse check automation).")
@@ -442,6 +855,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--tier2-thinking", default=DEFAULT_TIER2_THINKING)
     parser.add_argument("--tier2-resolution", default=DEFAULT_TIER2_RESOLUTION)
     parser.add_argument("--no-tier2", action="store_true")
+    parser.add_argument("--side-specific", action="store_true", help="Omit already-matched side pages on Tier 1 (full pages on Tier 2)")
+    parser.add_argument("--batch", action="store_true", help="Use Gemini Batch API (50%% cost discount)")
+    parser.add_argument("--batch-poll-sec", type=float, default=15.0)
+    parser.add_argument("--batch-timeout-sec", type=float, default=7200.0)
+    parser.add_argument("--resume-batch-state", default="", help="Resume polling an already-submitted Batch state JSON")
     parser.add_argument("--temperature", type=float, default=None, help="Omitted by default (Gemini 3/4 convention)")
     parser.add_argument("--dpi", type=int, default=160)
     parser.add_argument("--max-pages", type=int, default=10)
@@ -580,6 +998,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             tier2_thinking=args.tier2_thinking,
             tier2_resolution=args.tier2_resolution,
             max_pages=args.max_pages,
+            batch_mode=bool(args.batch),
+            side_specific=bool(args.side_specific),
         )
         if not args.execute or args.estimate_only:
             print(json.dumps({"mode": "estimate_only", "estimate": est, "max_cost_usd": args.max_cost_usd}, ensure_ascii=False, indent=2))
@@ -590,20 +1010,42 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             raise RuntimeError("[FAIL-FAST] GEMINI_API_KEY not found in .env.local / .env / env.")
 
         jsonl_p = Path(args.resume_jsonl) if args.resume_jsonl else (run_dir / f"verify_{tag}.jsonl")
-        recs, spent, stopped = _execute_batch(
-            targets=targets,
-            base_db_path=args.base_db,
-            api_key=api_key,
-            tier1_cfg=tier1_cfg,
-            tier2_cfg=tier2_cfg,
-            resume_jsonl=jsonl_p,
-            max_cost_usd=float(args.max_cost_usd),
-            concurrency=args.concurrency,
-            dpi=args.dpi,
-            max_pages=args.max_pages,
-            temperature=args.temperature,
-            pref_notes=pref_notes,
-        )
+        if args.batch:
+            recs, spent, stopped = _execute_batch_api(
+                targets=targets,
+                base_db_path=args.base_db,
+                api_key=api_key,
+                tier1_cfg=tier1_cfg,
+                tier2_cfg=tier2_cfg,
+                resume_jsonl=jsonl_p,
+                run_dir=run_dir,
+                tag=tag,
+                max_cost_usd=float(args.max_cost_usd),
+                dpi=args.dpi,
+                max_pages=args.max_pages,
+                temperature=args.temperature,
+                pref_notes=pref_notes,
+                side_specific=bool(args.side_specific),
+                poll_sec=float(args.batch_poll_sec),
+                timeout_sec=float(args.batch_timeout_sec),
+                resume_batch_state=str(args.resume_batch_state or ""),
+            )
+        else:
+            recs, spent, stopped = _execute_batch(
+                targets=targets,
+                base_db_path=args.base_db,
+                api_key=api_key,
+                tier1_cfg=tier1_cfg,
+                tier2_cfg=tier2_cfg,
+                resume_jsonl=jsonl_p,
+                max_cost_usd=float(args.max_cost_usd),
+                concurrency=args.concurrency,
+                dpi=args.dpi,
+                max_pages=args.max_pages,
+                temperature=args.temperature,
+                pref_notes=pref_notes,
+                side_specific=bool(args.side_specific),
+            )
         csv_p = jsonl_p.with_suffix(".csv")
         _write_two_row_csv(csv_p, recs)
 
