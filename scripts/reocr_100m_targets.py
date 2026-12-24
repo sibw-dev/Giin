@@ -101,9 +101,9 @@ def compute_effective_summary_diff(conn: sqlite3.Connection, report_uid: int) ->
     else:
         ic = int(f2_d.get("income_current_year") or 0)
         te = (
-            int(f2_d["total_expense"])
-            if f2_d.get("total_expense") is not None
-            else int(f13_d.get("expense_grand_total") or 0)
+            int(f13_d["expense_grand_total"])
+            if f13_d.get("expense_grand_total") is not None
+            else int(f2_d.get("total_expense") or 0)
         )
 
     inc_bd = sum(
@@ -194,8 +194,10 @@ def load_target_uids(
     max_diff: int = 1_000_000_000,
     zero_denom_only: bool = False,
     pref_codes: Optional[Sequence[str]] = None,
+    exclude_pref_codes: Optional[Sequence[str]] = None,
     diet_related_only: bool = False,
     fund_management_only: bool = False,
+    exclude_p3_p6: bool = False,
     exclude_uids: Optional[Set[int]] = None,
 ) -> List[int]:
     """Select target report_uids currently falling in [min_diff, max_diff) or zero-denominator state."""
@@ -204,6 +206,7 @@ def load_target_uids(
         return sorted({int(u) for u in explicit_uids if int(u) not in excluded})
 
     norm_prefs = [p.strip().zfill(2) for p in (pref_codes or []) if p and p.strip()]
+    norm_excl_prefs = [p.strip().zfill(2) for p in (exclude_pref_codes or []) if p and p.strip()]
     candidates: List[int] = []
     if os.path.exists(public_db_path):
         pconn = sqlite3.connect(public_db_path, timeout=30.0)
@@ -215,11 +218,17 @@ def load_target_uids(
                 ph = ",".join("?" for _ in norm_prefs)
                 where_clauses.append(f"o.pref_code IN ({ph})")
                 params.extend(norm_prefs)
+            if norm_excl_prefs:
+                ph = ",".join("?" for _ in norm_excl_prefs)
+                where_clauses.append(f"COALESCE(o.pref_code, '') NOT IN ({ph})")
+                params.extend(norm_excl_prefs)
             if diet_related_only:
                 where_clauses.append("o.is_diet_member_related_org = 1")
             if fund_management_only:
                 where_clauses.append("o.is_fund_management_org = 1")
-            need_org_join = bool(norm_prefs or diet_related_only or fund_management_only)
+            if exclude_p3_p6:
+                where_clauses.append("o.is_diet_member_related_org = 0 AND o.is_fund_management_org = 0")
+            need_org_join = bool(norm_prefs or norm_excl_prefs or diet_related_only or fund_management_only or exclude_p3_p6)
             join_sql = (
                 "JOIN organizations o ON o.unique_entity_id = r.org_unique_entity_id "
                 if need_org_join
@@ -1057,8 +1066,10 @@ def main() -> int:
     parser.add_argument("--min-diff", type=int, default=100_000_000, help="Minimum discrepancy (default 100,000,000)")
     parser.add_argument("--max-diff", type=int, default=1_000_000_000, help="Maximum exclusive discrepancy (default 1,000,000,000)")
     parser.add_argument("--pref", default="", help="Optional comma-separated pref_codes (e.g. 42,34,22,46)")
+    parser.add_argument("--exclude-pref", default="", help="Optional comma-separated pref_codes to exclude")
     parser.add_argument("--diet-related-only", action="store_true", help="Target only P3 Diet-member-related orgs")
     parser.add_argument("--fund-management-only", action="store_true", help="Target only P6 fund management orgs")
+    parser.add_argument("--exclude-p3-p6", action="store_true", help="Exclude P3 Diet-related and P6 fund management orgs")
     parser.add_argument("--include-verified", action="store_true", help="Allow targeting R7_verified.json report_uids")
     parser.add_argument("--limit", type=int, default=0, help="Optional limit on target count")
     parser.add_argument("--device", default="auto", choices=["auto", "npu", "gpu", "cpu"], help="Single-process OCR device")
@@ -1073,6 +1084,7 @@ def main() -> int:
 
     explicit = [int(x.strip()) for x in args.uids.split(",") if x.strip()] if args.uids else None
     pref_codes = [x.strip() for x in args.pref.split(",") if x.strip()] if args.pref else None
+    exclude_pref_codes = [x.strip() for x in args.exclude_pref.split(",") if x.strip()] if args.exclude_pref else None
     excluded_uids = set() if args.include_verified else load_verified_report_uids()
     worker_devices = parse_workers_spec(args.workers_spec) if args.workers_spec else []
 
@@ -1089,8 +1101,10 @@ def main() -> int:
         max_diff=args.max_diff,
         zero_denom_only=args.zero_denom_only,
         pref_codes=pref_codes,
+        exclude_pref_codes=exclude_pref_codes,
         diet_related_only=args.diet_related_only,
         fund_management_only=args.fund_management_only,
+        exclude_p3_p6=args.exclude_p3_p6,
         exclude_uids=excluded_uids,
     )
     if args.limit > 0:

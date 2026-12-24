@@ -1,6 +1,6 @@
 # Giin / FundMesh / 政治資金データ基盤 実装済 Drop アーカイブ (DROPS.md)
 
-> 最終更新: 2026-12-24  
+> 最終更新: 2026-12-25  
 > 運用規約は [GLOBAL_RULES.md](file:///C:/Users/m03k0/.gemini/antigravity/rules/GLOBAL_RULES.md) 第3章7項、および [AGENTS.md](file:///d:/dev/Giin/AGENTS.md) に準拠します。  
 > 完了した個別施策単位を **「Drop（ドロップ）」** としてアーカイブ管理します。未着手・進行中の将来構想テーマ（Track）およびロードマップは [TRACKS.md](file:///d:/dev/Giin/TRACKS.md) を参照してください。  
 > **運用ルール**: 実装完了した施策は本ファイルの 1. 実装済 Drop一覧（Drop ID・完了日・施策名 のみ）および 2. アーカイブ：実装済み一覧（詳細）（主な変更対象・到達成果・定量数値・補足事項）へ記録し、対応する完了済み Track / CR ID は [TRACKS.md](file:///d:/dev/Giin/TRACKS.md) から削除します。  
@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 145）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 146）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 146** | 2026-12-25 | **`[DP]`/`[FM]` 任意 Wave 3C ローカル再 OCR（非 P3/P6 `4,871` 件 → 改善 `1,503`・`exact0=520`・`-¥1.43 億`）＋`f13.expense_grand_total` 5 倍膨張ガード（`>=1,000万円` `0` 件復帰）＋L2 カスケード（`0円完全一致 +528`・調整中 `7,000` 団体割れ・コスト `\$0`）** |
 | **Drop 145** | 2026-12-24 | **`[DP]`/`[GI]`/`[FM]` SpannerCG（Spanner Code Graph）ローカル Spanner Omni 導入・`spannercg.json` 追加・`.gitignore` `.spannercg/` 除外・Antigravity MCP 連携** |
 | **Drop 144** | 2026-12-24 | **`[DP]`/`[FM]` `/quality` へ属性別・優先順位別 Matrix 表、時系列推移折れ線グラフ（5 時点）、MECE 4区分×6品質階層 積み上げ面グラフを追加 & 本番反映（本番 DB 除外）** |
 | **Drop 143** | 2026-12-24 | **`[DP]`/`[FM]` 低コスト全件整備 Phase 3（`CR-BA-05`）：L0 画像前処理強化（短縦破線除去・結合セル分割・`single_digit`/`amount` マスク配線）＋マルチデバイス対象頁再 OCR＋L2 カスケード（延べ `3,313` 件再 OCR → 改善 `1,226` 件・`0円完全一致 +244` 件・乖離削減 `-¥12.02 億`・コスト `\$0`）** |
@@ -160,6 +161,23 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 146】`[DP]`/`[FM]` 任意 Wave 3C ローカル再 OCR＋`f13.expense_grand_total` 膨張ガード＋L2 カスケード（2026-12-25）
+- **主な変更対象**: `pipeline/base_db/reconcile_summary.py`, `scripts/reocr_100m_targets.py`, `testing/dp/test_cr_ba_05_l0_preprocessing.py`, `seijishikin_summary.js`, `data/giin/member_name_db.json`, `data/quality_priority_matrix_history.json`, `TRACKS.md`, `DROPS.md`（**外部 API コスト `\$0`・本番デプロイなし・`R7_verified.json` `1,485` 件除外**）
+- **到達成果・定量数値**:
+  1. **`f13.expense_grand_total` 5 倍膨張ガード & SSoT 優先順位統一**:
+     - `pipeline/base_db/reconcile_summary.py`（`sanitize_form02_impossible_amounts`）: `expense_grand_total >= 10,000,000` かつ `!= ord + pol` かつ `f2.total_expense` / `ord+pol` 双方の 5 倍以上の場合に `None` へクリア（`f13_grand_ge_10M_5x_inflated_vs_f2_and_bd`）。非検証 `>=10M` 全 `1,263` 件監査で鹿児島 `UID=21016`（`12,291,525`）・`UID=21258`（`11,121,810`）を正確にクリア。
+     - `scripts/reocr_100m_targets.py`: `compute_effective_summary_diff` の `te` 優先順位を `v_base_report_summary`（`COALESCE(f13.expense_grand_total, f2.total_expense)`）と一致させ、`--exclude-pref` / `--exclude-p3-p6` 逆フィルタを追加。
+  2. **Wave 3C 再 OCR 実行結果（`npu:1,gpu:1,cpu:4`・`--skip-pass-b`・エラー `0` 件・`\$0`）**:
+     - **Wave 3C-1**（上位 10 県以外・非 P3/P6・`1万〜100万円` `2,378` 件）: 改善 **`928 (39.0%)`**、`exact0=241 (10.1%)`、`-¥142,808,570`（`3,815.9s` / `1.60s/件`）。
+     - **Wave 3C-2**（全県・非 P3/P6・`1万円未満` `2,493` 件）: 改善 **`575 (23.1%)`**、`exact0=279 (11.2%)`、`-¥530,839`（`3,637.9s` / `1.46s/件`）。
+     - **Wave 3C 累計**: **`4,871` 件** → 改善 **`1,503` 件**・`exact0=520` 件・乖離削減 **`-¥143,339,409`**。
+     - **L2 カスケード**（`run_l2_repairs.py --execute` / `79.5s`）: 改善 **`10` 件**・`exact0=+7` 件・`-¥1,296,632`。
+  3. **Stage 4 SSoT 再構築（`744.54s`）・ローカル FundMesh 同期（`585.62s` / `653` バッチ・`259,071` 行）後メトリクス（団体ベース）**:
+     - **`0円完全一致`**: `13,688 → 14,216 / 21,262 (66.9%, +528)`、全体調整中: `7,511 → 6,990 / 20,714 (33.7%, -521・7,000 団体割れ)`。
+     - **`>=1,000万円`**: `2 → 0` 件（`max_diff = ¥9,999,994` 復帰）、`P3 >=100万円 = 0`、`C1 = 0 / 998` 維持。
+     - P4: `3,271 → 3,151 / 7,900 (39.9%, -120)`、P5: `904 → 849 / 2,707 (31.4%, -55)`、P7: `86 → 85 / 787 (10.8%)`、P8: `4,154 → 3,754 / 12,011 (31.3%, -400)`。
+  4. **検証結果**: `test_cr_ba_05_l0_preprocessing.py` **`9/9` PASS**、`test_summary_top10_fixes.py` **`22/22` PASS**、`testing/run_test_suite.py --skip-live-abr` **`scope=all` PASS**（`30.34s`、全 `178` Python ファイル `py_compile` OK）。
 
 ### 【Drop 145】`[DP]`/`[GI]`/`[FM]` SpannerCG ローカル Spanner Omni 導入 & Antigravity MCP 連携（2026-12-24）
 - **主な変更対象**: `spannercg.json`（新規）, `.gitignore`, `DROPS.md`

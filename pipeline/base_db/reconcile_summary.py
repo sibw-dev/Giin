@@ -2477,6 +2477,10 @@ def sanitize_form02_impossible_amounts(
                 r13 = "f13_pref_sub_ge_500M_exceeds_expense"
             elif col13 == "expense_grand_total" and ((tot_exp is not None and 0 <= int(tot_exp) < 1_000_000_000) or (is_pref and tot_exp is None)) and iv13 >= 1_000_000_000:
                 r13 = "f13_grand_ge_1B_exceeds_sub1B_f2_expense"
+            elif col13 == "expense_grand_total" and f2_tot_clean is not None and iv13 >= 10_000_000:
+                f13_bd = int(_clean_val(f13.get("ordinary_expense_total")) or 0) + int(_clean_val(f13.get("political_expense_total")) or 0)
+                if iv13 != f13_bd and iv13 >= max(5 * max(int(f2_tot_clean), 1), 5 * max(f13_bd, 1)):
+                    r13 = "f13_grand_ge_10M_5x_inflated_vs_f2_and_bd"
             elif is_pref and iv13 >= 1_000_000_000 and not f2_identities_ok:
                 r13 = "f13_pref_ge_1B_unverified"
             if r13 is not None:

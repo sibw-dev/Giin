@@ -335,7 +335,92 @@ class TestCrBa05L0Preprocessing(unittest.TestCase):
                 load_target_uids(bconn, pub_db, min_diff=1, max_diff=10_000_000, fund_management_only=True, exclude_uids=excluded),
                 [2],
             )
+            self.assertEqual(
+                load_target_uids(bconn, pub_db, min_diff=1, max_diff=10_000_000, exclude_pref_codes=["42"], exclude_uids=excluded),
+                [2],
+            )
+            self.assertEqual(
+                load_target_uids(bconn, pub_db, min_diff=1, max_diff=10_000_000, exclude_p3_p6=True, exclude_uids=excluded),
+                [3],
+            )
             bconn.close()
+
+    def test_compute_effective_summary_diff_prefers_f13_expense_grand_total(self):
+        from scripts.reocr_100m_targets import compute_effective_summary_diff
+
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.executescript(
+            """
+            CREATE TABLE form_02_summary (
+                report_uid INTEGER PRIMARY KEY,
+                income_current_year INTEGER, total_expense INTEGER,
+                dues_amount INTEGER, donation_individual INTEGER, donation_corp INTEGER,
+                donation_political_org INTEGER, donation_anonymous INTEGER,
+                business_income_total INTEGER, loan_income_total INTEGER,
+                grant_income_total INTEGER, other_income_total INTEGER,
+                ordinary_expense_total INTEGER, political_expense_total INTEGER
+            );
+            CREATE TABLE form_13_expense_summary (
+                report_uid INTEGER PRIMARY KEY,
+                ordinary_expense_total INTEGER, political_expense_total INTEGER, expense_grand_total INTEGER
+            );
+            INSERT INTO form_02_summary VALUES (1, 100, 280, 100, 0,0,0,0,0,0,0,0, NULL, NULL);
+            INSERT INTO form_13_expense_summary VALUES (1, 110, 515, 11121810);
+            """
+        )
+        st = compute_effective_summary_diff(conn, 1)
+        self.assertEqual(st["te"], 11121810)
+        self.assertEqual(st["exp_diff"], 11121185)
+        conn.close()
+
+    def test_sanitize_clears_inflated_f13_grand_total_ge_10m_only_when_contradictory(self):
+        from pipeline.base_db.reconcile_summary import sanitize_form02_impossible_amounts
+
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.executescript(
+            """
+            CREATE TABLE base_reports (report_uid INTEGER PRIMARY KEY, report_group_key TEXT);
+            CREATE TABLE form_02_summary (
+                report_uid INTEGER PRIMARY KEY, carry_over_prev INTEGER, income_current_year INTEGER,
+                total_income INTEGER, total_expense INTEGER, carry_over_next INTEGER,
+                dues_amount INTEGER, donation_individual INTEGER, donation_corp INTEGER,
+                donation_political_org INTEGER, donation_anonymous INTEGER,
+                business_income_total INTEGER, loan_income_total INTEGER,
+                grant_income_total INTEGER, other_income_total INTEGER,
+                ordinary_expense_total INTEGER, political_expense_total INTEGER,
+                confidence_flags TEXT
+            );
+            CREATE TABLE form_13_expense_summary (
+                report_uid INTEGER PRIMARY KEY,
+                ordinary_expense_total INTEGER, political_expense_total INTEGER,
+                exp_personnel INTEGER, exp_utility INTEGER, exp_supplies INTEGER, exp_office INTEGER,
+                exp_org_activity INTEGER, exp_election INTEGER, exp_business_total INTEGER,
+                exp_business_media INTEGER, exp_business_pr INTEGER, exp_business_party INTEGER,
+                exp_business_other INTEGER, exp_research INTEGER, exp_grants INTEGER, exp_other INTEGER,
+                expense_grand_total INTEGER, confidence_flags TEXT
+            );
+            -- UID 21258-like: f2_te=280, ord+pol=625, f13_gt=11121810 (inflated >5x & != bd)
+            INSERT INTO base_reports VALUES (21258, 'R7|46|kagoshima_1');
+            INSERT INTO form_02_summary VALUES (21258, 136, 144, 280, 280, 0, 0,144,0,0,0,0,0,0,0, NULL,NULL, NULL);
+            INSERT INTO form_13_expense_summary(report_uid, ordinary_expense_total, political_expense_total, expense_grand_total)
+                VALUES (21258, 110, 515, 11121810);
+            -- Valid self-consistent f13 >=10M: f2_te=100, ord+pol=12000000, f13_gt=12000000 (must keep!)
+            INSERT INTO base_reports VALUES (90001, 'R7|13|valid_1');
+            INSERT INTO form_02_summary VALUES (90001, 0, 12000000, 12000000, 100, 0, 0,12000000,0,0,0,0,0,0,0, NULL,NULL, NULL);
+            INSERT INTO form_13_expense_summary(report_uid, ordinary_expense_total, political_expense_total, expense_grand_total)
+                VALUES (90001, 5000000, 7000000, 12000000);
+            """
+        )
+        actions_bad = sanitize_form02_impossible_amounts(conn, 21258)
+        self.assertTrue(any(a["reason"] == "f13_grand_ge_10M_5x_inflated_vs_f2_and_bd" for a in actions_bad))
+        self.assertIsNone(conn.execute("SELECT expense_grand_total FROM form_13_expense_summary WHERE report_uid=21258").fetchone()[0])
+
+        actions_ok = sanitize_form02_impossible_amounts(conn, 90001)
+        self.assertFalse(any(a["reason"] == "f13_grand_ge_10M_5x_inflated_vs_f2_and_bd" for a in actions_ok))
+        self.assertEqual(conn.execute("SELECT expense_grand_total FROM form_13_expense_summary WHERE report_uid=90001").fetchone()[0], 12000000)
+        conn.close()
 
 
 if __name__ == "__main__":
