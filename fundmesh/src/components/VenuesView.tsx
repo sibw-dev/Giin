@@ -33,7 +33,6 @@ import { fetchDiningVenues } from '../lib/api';
 import { formatYen, formatYenCompact, getPartyFormalName, isSafeHttpUrl } from '../lib/format';
 import {
   buildGoogleMapsSearchUrl,
-  buildTabelogSearchUrl,
   buildVenueShareText,
   buildXShareIntentUrl,
   filterAndSortVenues,
@@ -237,7 +236,7 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
                     <div className="min-w-0">
                       <div className="font-bold text-sm leading-tight truncate">{HEADER_BRAND_TITLE}</div>
                       <div className="text-[11px] truncate" style={{ color: 'var(--text-secondary)' }}>
-                        会合・飲食店ランキング＆マップ
+                        飲食店ランキング＆マップ
                       </div>
                     </div>
                   </div>
@@ -496,16 +495,6 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
                             <ExternalLink className="w-2.5 h-2.5" />
                           </a>
                           <a
-                            href={buildTabelogSearchUrl(v.venue_name, v.prefecture)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="px-2 py-1 rounded-md border text-[10px] hover:bg-amber-500/15 inline-flex items-center gap-1"
-                            style={{ borderColor: 'var(--border-color)' }}
-                          >
-                            食べログ
-                            <ExternalLink className="w-2.5 h-2.5" />
-                          </a>
-                          <a
                             href={xUrl}
                             target="_blank"
                             rel="noopener noreferrer"
@@ -659,15 +648,6 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
                         className="px-2.5 py-1.5 rounded-lg bg-sky-600/20 text-sky-300 border border-sky-500/30 text-xs font-medium inline-flex items-center gap-1 hover:bg-sky-600/30"
                       >
                         Googleマップ
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                      <a
-                        href={buildTabelogSearchUrl(selectedVenue.venue_name, selectedVenue.prefecture)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-2.5 py-1.5 rounded-lg bg-amber-600/20 text-amber-300 border border-amber-500/30 text-xs font-medium inline-flex items-center gap-1 hover:bg-amber-600/30"
-                      >
-                        食べログ
                         <ExternalLink className="w-3 h-3" />
                       </a>
                       <a

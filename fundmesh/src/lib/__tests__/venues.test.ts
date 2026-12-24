@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildGoogleMapsSearchUrl,
-  buildTabelogSearchUrl,
   buildVenueShareText,
   buildXShareIntentUrl,
   filterAndSortVenues,
@@ -54,11 +53,10 @@ const SAMPLE_VENUES: DiningVenueItem[] = [
 ];
 
 describe('dining venues helpers', () => {
-  it('builds Google Maps, Tabelog, and X share URLs properly', () => {
+  it('builds Google Maps and X share URLs properly', () => {
     expect(buildGoogleMapsSearchUrl('新橋亭', '東京都港区新橋2丁目4-2', '東京都')).toContain(
       'https://www.google.com/maps/search/?api=1&query='
     );
-    expect(buildTabelogSearchUrl('新橋亭', '東京都')).toContain('https://tabelog.com/rstLst/?sk=');
     const text = buildVenueShareText(SAMPLE_VENUES[0], 1, 'org_count', '令和7年');
     expect(text).toContain('新橋亭');
     expect(text).toContain('#1');

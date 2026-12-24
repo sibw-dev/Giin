@@ -1006,7 +1006,7 @@ export async function fetchDiningVenues(
   const url = `/data/venues_${encodeURIComponent(year)}.json`;
   const payload = await fetchStaticJson<DiningVenuesPayload>(url, signal);
   if (!payload || !Array.isArray(payload.venues)) {
-    throw new Error(`会合・飲食店データ (${year}) の読み込みに失敗しました`);
+    throw new Error(`飲食店データ (${year}) の読み込みに失敗しました`);
   }
   diningVenuesCache.set(year, payload);
   return payload;

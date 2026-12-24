@@ -2,7 +2,7 @@
 
 > 最終更新: 2026-12-25  
 > 運用規約は [GLOBAL_RULES.md](file:///C:/Users/m03k0/.gemini/antigravity/rules/GLOBAL_RULES.md) 第3章7項、および [AGENTS.md](file:///d:/dev/Giin/AGENTS.md) に準拠します。  
-> 未着手・進行中の改善構想テーマを **「Track（トラック）」** として管理します。完了した個別施策アーカイブ（**Drop 1 〜 Drop 148**）は [DROPS.md](file:///d:/dev/Giin/DROPS.md) を参照してください。  
+> 未着手・進行中の改善構想テーマを **「Track（トラック）」** として管理します。完了した個別施策アーカイブ（**Drop 1 〜 Drop 149**）は [DROPS.md](file:///d:/dev/Giin/DROPS.md) を参照してください。  
 > **運用ルール**: 実装完了した Track および CR ID は本ファイル（1. 今後の改善・開発構想 と 2. 各Trackの詳細）から削除し、[DROPS.md](file:///d:/dev/Giin/DROPS.md) の 1. 実装済 Drop一覧（Drop ID・完了日・施策名 のみ）および 2. アーカイブ：実装済み一覧（詳細）（主な変更対象・到達成果・定量数値・補足事項）へ記録します。  
 > 本ドキュメントは、**[DP]（政治資金データ基盤）**・**[FM]（FundMesh：政治資金ネットワーク可視化）**・**[GI]（Giin：国会議員属性ダッシュボード）** の3領域を横断管理するロードマップ正本です。
 

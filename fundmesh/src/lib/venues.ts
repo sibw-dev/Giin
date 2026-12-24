@@ -19,11 +19,6 @@ export function buildGoogleMapsSearchUrl(
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
 }
 
-export function buildTabelogSearchUrl(venueName: string, prefecture: string): string {
-  const q = [venueName, prefecture].map((s) => (s || '').trim()).filter(Boolean).join(' ');
-  return `https://tabelog.com/rstLst/?sk=${encodeURIComponent(q)}`;
-}
-
 export function buildVenueShareText(
   venue: Pick<DiningVenueItem, 'venue_name' | 'prefecture' | 'org_count' | 'tx_count' | 'total_amount' | 'top_parties'>,
   rank: number,
@@ -34,7 +29,7 @@ export function buildVenueShareText(
   const topParty = venue.top_parties?.[0]?.party ? getPartyFormalName(venue.top_parties[0].party) : '';
   const area = venue.prefecture ? `（${venue.prefecture}）` : '';
   const partyLine = topParty ? ` 主な利用政党: ${topParty}。` : '';
-  return `【政治資金 ${fiscalYearLabel} 会合・飲食店 ${modeLabel}ランキング #${rank}】\n${venue.venue_name}${area}\n利用 ${venue.org_count}団体 / ${venue.tx_count}回 / 合計 ${formatYen(venue.total_amount)}${partyLine}\n#政治資金収支報告書 #政治資金見える化`;
+  return `【政治資金 ${fiscalYearLabel} 飲食店 ${modeLabel}ランキング #${rank}】\n${venue.venue_name}${area}\n利用 ${venue.org_count}団体 / ${venue.tx_count}回 / 合計 ${formatYen(venue.total_amount)}${partyLine}\n#政治資金収支報告書 #政治資金見える化`;
 }
 
 export function buildXShareIntentUrl(text: string, url: string): string {

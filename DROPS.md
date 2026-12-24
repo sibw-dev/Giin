@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 148）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 149）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 149** | 2026-12-25 | **`[FM]` ナビ・見出し・共有文言の「会合・飲食店」→「飲食店」変更および食べログリンク完全撤去 & 本番反映（本番 DB 除外）** |
 | **Drop 148** | 2026-12-25 | **`[FM]`/`[GI]` ツール名を「メクル（Mekuru） — 政治資金フロー可視化」へ変更・区分選択フィルタ（政党／収入・支出／支出区分）廃止・スマホでナビが見切れる問題の解消・上部メニュー折りたたみ（全 4 ページ・`localStorage` 永続化）・読込統計をページ最下部へ移動 & 本番反映（本番 DB 除外）** |
 | **Drop 147** | 2026-12-25 | **`[DP]`/`[GI]`/`[FM]` `AGENTS.md` に SpannerCG / ローカル Spanner Omni 活用規約（4.3 節）を追加** |
 | **Drop 146** | 2026-12-25 | **`[DP]`/`[FM]` 任意 Wave 3C ローカル再 OCR（非 P3/P6 `4,871` 件 → 改善 `1,503`・`exact0=520`・`-¥1.43 億`）＋`f13.expense_grand_total` 5 倍膨張ガード（`>=1,000万円` `0` 件復帰）＋L2 カスケード（`0円完全一致 +528`・調整中 `7,000` 団体割れ・コスト `\$0`）** |
@@ -163,6 +164,13 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 149】`[FM]` ナビ・見出し・共有文言の「会合・飲食店」→「飲食店」変更 & 食べログリンク完全撤去・本番反映（2026-12-25）
+- **主な変更対象**: `fundmesh/src/components/RouteNav.tsx`, `fundmesh/src/components/VenuesView.tsx`, `fundmesh/src/lib/venues.ts`, `fundmesh/src/lib/api.ts`, `fundmesh/src/lib/__tests__/venues.test.ts`, `TRACKS.md`, `DROPS.md`（**本番 D1 操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **表記変更**: ナビタブ（`RouteNav.tsx`）、ヘッダーサブタイトル（`VenuesView.tsx`）、X 共有文言（`venues.ts`）、エラーメッセージ（`api.ts`）の `会合・飲食店` を `飲食店` へ統一（`h1` の「会合費・飲食費のよく使われる飲食店」および説明文は集計対象の説明のため維持）。
+  2. **食べログリンク撤去**: 一覧カードおよび詳細カードの食べログリンクと `buildTabelogSearchUrl` を削除し、テストも更新（`fundmesh/src` 全 29 ファイルで `会合・飲食店`・`食べログ`・`tabelog` **0 件**）。
+  3. **検証・本番反映**: Vitest **10 ファイル / 50 テスト合格**、`npm run build` Exit `0`、ローカルブラウザ検証（デスクトップ `1280×800`・スマホ `375×812`・コンソール/HTTP エラー 0 件）、`https://fundmesh.sibw.dev/` へ本番 D1 操作なしでデプロイ。
 
 ### 【Drop 148】`[FM]`/`[GI]` ツール名「メクル（Mekuru） — 政治資金フロー可視化」変更・フィルタ簡素化・スマホナビ修正・ヘッダー折りたたみ・読込統計最下部移動 & 本番反映（2026-12-25）
 - **主な変更対象**: `fundmesh/src/lib/useHeaderCollapsed.ts`（新規）, `fundmesh/src/components/RouteNav.tsx`, `fundmesh/src/components/HeaderBar.tsx`, `fundmesh/src/App.tsx`, `fundmesh/src/components/DataQualityView.tsx`, `fundmesh/src/components/DonorAnalyticsView.tsx`, `fundmesh/src/components/VenuesView.tsx`, `fundmesh/src/components/__tests__/DataQualityView.test.tsx`, `fundmesh/index.html`, `index.html`, `app.js`, `TRACKS.md`, `DROPS.md`（**本番 D1 操作ゼロ**）
