@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 149）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 150）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 150** | 2026-12-25 | **`[DP]`/`[FM]` Phase 4 Wave 1：残余 P3 未送付 `259` 件 Batch API 検証（`207` 件自動反映・`52` 件 Muse `1206〜1257` 行送付・`identity_fail=0`・実費 `\$2.165256`）＋Drop 140 案 A 厳密昇格 `10` 件（P3 調整中率 `9.5% → 2.0%`）** |
 | **Drop 149** | 2026-12-25 | **`[FM]` ナビ・見出し・共有文言の「会合・飲食店」→「飲食店」変更および食べログリンク完全撤去 & 本番反映（本番 DB 除外）** |
 | **Drop 148** | 2026-12-25 | **`[FM]`/`[GI]` ツール名を「メクル（Mekuru） — 政治資金フロー可視化」へ変更・区分選択フィルタ（政党／収入・支出／支出区分）廃止・スマホでナビが見切れる問題の解消・上部メニュー折りたたみ（全 4 ページ・`localStorage` 永続化）・読込統計をページ最下部へ移動 & 本番反映（本番 DB 除外）** |
 | **Drop 147** | 2026-12-25 | **`[DP]`/`[GI]`/`[FM]` `AGENTS.md` に SpannerCG / ローカル Spanner Omni 活用規約（4.3 節）を追加** |
@@ -164,6 +165,22 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 150】`[DP]`/`[FM]` Phase 4 Wave 1：残余 P3 Batch API 検証（`259` 件）& Drop 140 案 A 厳密昇格（`10` 件）（2026-12-25）
+- **主な変更対象**: `seijishikin_overrides/R7_verified.json`, `seijishikin_summary.js`, `data/giin/member_name_db.json`, `data/quality_priority_matrix_history.json`, `TRACKS.md`, `DROPS.md`（**実費 `\$2.165256` / 本番デプロイなし**）
+- **到達成果・定量数値**:
+  1. **Drop 140 既存ログ案 A 厳密 18 項目一致昇格（`\$0`）**:
+     - `can_promote_crosschecked_magnitude` 厳密判定により **`10` 件**（`UID=[300, 912, 1200, 4475, 9956, 10287, 10938, 12350, 14160, 20472]`）を `R7_verified.json` へ反映。`UID=10090` は Tier 1（`ordinary=5,757 / political=655,794`）と Tier 2（`ordinary=57,577 / political=603,974`）の不一致を検知し安全に Muse 維持（残 `5` 件）。
+  2. **残余 P3 未送付 `259` 報告書 Batch API 検証（`gemini-helium`・`--batch --side-specific`・上限 `\$3.50`）**:
+     - **Tier 1**（`batches/3vexulokr08oj998pc3qs2bnj89tj4ru3vzx`、`minimal/MEDIUM`、`578` 頁、`inc_only=194 / exp_only=44 / full=21`）: **`180` pass** / **`45` Tier 2 スキップ**（`all_zero`/`zero_vs_positive_db`・鹿児島等の空枠 `20` 円ノイズ） / `34` 昇格、**`\$1.536580`**。
+     - **Tier 2**（`batches/ai43iz6lg7i044f7m66nv7fdn1c148fi4km8`、`high/HIGH`、`113` 頁）: **`27` pass** / **`7` `guard_reject`**（全件 `t1_eq_t2=False`）、**`\$0.628676`**。
+     - **合計**: **`207 / 259 (79.9%)` 自動反映**（**`identity_fail = 0` 件**）、**`52` 件** `[GeminiFallback]` を **Muse シート `1206〜1257` 行**へ追記確認済。総実費 **`\$2.165256`**（平均 **`\$0.00836/件`**）。ログ: `D:\local_data\Giin\private\gemini_verify\verify_20261225_083318.{jsonl,csv}`。
+     - ※ 末尾の任意ミラー（`--to-muse-sheet` で通過済 `207` 件を `A1258:AF1464` へ転記）はシート上限（`1,257` 行）で停止したが、`R7_verified.json` 反映・`52` 件 Muse 追記とも完了確認済。
+  3. **Stage 4 SSoT 再構築（`242.53s`）・ローカル FundMesh 同期（`524.61s` / `649` バッチ・`257,874` 行）後メトリクス（団体ベース）**:
+     - `overrides_applied`: `1,575 → 1,787`、**`0円完全一致`**: `14,216 → 14,433 / 21,262 (67.9%, +217)`、全体調整中: `6,990 → 6,779 / 20,714 (32.7%, -211)`。
+     - **P3 `国会議員関係政治団体` 調整中率**: `268 → 57 / 2,813`（**`9.5% → 2.0%`**、`1号: 0.9%`・`1号・2号: 0.2%`・`2号: 2.7%`・`P3 ∩ P4` 重複 `128 → 7`・全 `57` 件 Muse 確認待ち）。
+     - `>=1,000万円 = 0`（`max_diff = ¥9,999,994`）・`P3 >=100万円 = 0`・`C1 = 0 / 998` 維持。P4: `3,151 → 3,030`、P7: `85 → 74`、P8: `3,754 → 3,675`。
+  4. **検証結果**: `testing/run_test_suite.py --skip-live-abr` **`scope=all` PASS**（`22.08s`、全 `178` Python ファイル `py_compile` OK）。
 
 ### 【Drop 149】`[FM]` ナビ・見出し・共有文言の「会合・飲食店」→「飲食店」変更 & 食べログリンク完全撤去・本番反映（2026-12-25）
 - **主な変更対象**: `fundmesh/src/components/RouteNav.tsx`, `fundmesh/src/components/VenuesView.tsx`, `fundmesh/src/lib/venues.ts`, `fundmesh/src/lib/api.ts`, `fundmesh/src/lib/__tests__/venues.test.ts`, `TRACKS.md`, `DROPS.md`（**本番 D1 操作ゼロ**）
