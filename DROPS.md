@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 146）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 147）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 147** | 2026-12-25 | **`[DP]`/`[GI]`/`[FM]` `AGENTS.md` に SpannerCG / ローカル Spanner Omni 活用規約（4.3 節）を追加** |
 | **Drop 146** | 2026-12-25 | **`[DP]`/`[FM]` 任意 Wave 3C ローカル再 OCR（非 P3/P6 `4,871` 件 → 改善 `1,503`・`exact0=520`・`-¥1.43 億`）＋`f13.expense_grand_total` 5 倍膨張ガード（`>=1,000万円` `0` 件復帰）＋L2 カスケード（`0円完全一致 +528`・調整中 `7,000` 団体割れ・コスト `\$0`）** |
 | **Drop 145** | 2026-12-24 | **`[DP]`/`[GI]`/`[FM]` SpannerCG（Spanner Code Graph）ローカル Spanner Omni 導入・`spannercg.json` 追加・`.gitignore` `.spannercg/` 除外・Antigravity MCP 連携** |
 | **Drop 144** | 2026-12-24 | **`[DP]`/`[FM]` `/quality` へ属性別・優先順位別 Matrix 表、時系列推移折れ線グラフ（5 時点）、MECE 4区分×6品質階層 積み上げ面グラフを追加 & 本番反映（本番 DB 除外）** |
@@ -161,6 +162,11 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 147】`[DP]`/`[GI]`/`[FM]` `AGENTS.md` に SpannerCG / ローカル Spanner Omni 活用規約（4.3 節）を追加（2026-12-25）
+- **主な変更対象**: `AGENTS.md`, `DROPS.md`
+- **到達成果**:
+  1. 全セッションで構築済みの SpannerCG コードグラフ（`spannercg.json` / ローカル Spanner Omni `localhost:15000` / グローバル `mcp_config.json` `--path D:\dev\Giin`）を確実に活用するため、`AGENTS.md` §4.3 として探索時の `spannercg_explore` 優先利用（英語シンボル・ファイル名指定）・`spannercg sync` 差分同期・共有 `spannercg-omni` コンテナ保護および WSL2 停止時復旧手順を明文化。
 
 ### 【Drop 146】`[DP]`/`[FM]` 任意 Wave 3C ローカル再 OCR＋`f13.expense_grand_total` 膨張ガード＋L2 カスケード（2026-12-25）
 - **主な変更対象**: `pipeline/base_db/reconcile_summary.py`, `scripts/reocr_100m_targets.py`, `testing/dp/test_cr_ba_05_l0_preprocessing.py`, `seijishikin_summary.js`, `data/giin/member_name_db.json`, `data/quality_priority_matrix_history.json`, `TRACKS.md`, `DROPS.md`（**外部 API コスト `\$0`・本番デプロイなし・`R7_verified.json` `1,485` 件除外**）

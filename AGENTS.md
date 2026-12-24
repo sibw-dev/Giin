@@ -102,6 +102,14 @@ AI による推測補完・暗黙フォールバックによるデータ汚染�
 5. **本番デプロイの既定範囲（本番 DB 除外）**: 通常、ユーザーが「本番デプロイ」と指示した場合は、本番 DB（Cloudflare リモート D1）への書込・シードを含まない Workers・静的アセットのみのデプロイ（`fundmesh/` の `npm run deploy` / `npm run deploy:no-db`）として扱う。リモート D1 への投入（`seed_d1.py --remote` / `--remote --diff`）は、ユーザーが本番 DB 反映を明示的に指示した場合にのみ実行すること。
 6. **Git Push 後の GitHub Actions CI 自動テスト結果確認（必須）**: `origin/main`（または PR ブランチ）へ `git push` した後は、`gh run list --repo sibw-dev/Giin --workflow ci-tests.yml --limit 1` および `gh run watch <run_id> --repo sibw-dev/Giin --exit-status` で `ci-tests.yml` の実行結果（`test` / `fundmesh` 両ジョブ）を確認し、失敗時は `gh run view <run_id> --log-failed` で原因を特定・解消してから完了報告すること。
 
+### 4.3 コードベース探索（SpannerCG / ローカル Spanner Omni 活用規約）
+
+本リポジトリは `spannercg.json`（`sibw-dev/Giin`）およびローカル Spanner Omni（`localhost:15000` / `spannercg-omni` コンテナ）でコードグラフを構築済みであり、Antigravity のグローバル MCP 設定（`mcp_config.json`、`--path D:\dev\Giin`）により全セッションから利用可能である。
+
+1. **探索時の優先利用**: アーキテクチャ調査・関数/クラス定義・呼び出し元・影響範囲・関連テストの特定時は、複数回のファイル検索や全行読込を行う前に MCP ツール `spannercg_explore` を優先使用する（クエリは日本語自然文ではなく、シンボル名・ファイル名・英語キーワードで指定すること）。
+2. **インデックス差分同期**: ファイル追加・移動・大幅なリファクタリング後は、必要に応じて `spannercg sync` でローカル Spanner Omni のグラフを差分更新する（`spannercg.json` の `repoId` で自動バインド）。
+3. **共有コンテナ保護と停止時の復旧**: `spannercg-omni` コンテナは他セッションと共有されるため無断停止・削除しないこと。`ECONNREFUSED` 時は WSL2 `Ubuntu` のアイドル停止が原因のため、`Start-Process wsl -ArgumentList "-d Ubuntu -- sleep infinity" -WindowStyle Hidden` で起動する（コンテナは `--restart unless-stopped` により自動起動）。利用不可時は通常のファイル読込・検索へフォールバックする。
+
 ---
 
 ## 5. DB エクスポート CSV フォーマット標準規約
