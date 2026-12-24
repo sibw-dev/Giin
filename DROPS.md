@@ -172,7 +172,9 @@
   3. **スマホナビ見切れ解消**: `RouteNav.tsx` で `sm`（640px）未満を幅いっぱい等幅 4 タブ・アイコン非表示・`text-[11px]` とし、`375×812` の全 4 ルートで 1 行収まりを確認。
   4. **上部メニュー折りたたみ（全 4 ページ共通）**: `useHeaderCollapsed()`（`localStorage`: `mekuru_header_collapsed`）を追加。折りたたみ時は 1 行（ロゴ・`メクル（Mekuru）`・展開ボタン、資金フローのみデータ品質ページへの ⚠ ボタン付）へ縮小し、リロード後も状態を保持。
   5. **読込統計の最下部移動**: 資金フローページの `読込済 (全体俯瞰 (Tier 1)): Nノード / Mエッジ` をヘッダーから外し、`#load-stats-footer` として画面最下部中央へ薄く表示。
-  6. **検証**: Vitest **10 ファイル / 50 テスト合格**、`npm run build` Exit `0`、`testing/run_test_suite.py --scope giin` **Gate 1〜4 合格**、ローカルブラウザ検証（デスクトップ `1280×800`・スマホ `375×812`・全 4 ルート・コンソール/HTTP エラー 0 件）。本番反映（Version ID / Pages URL）は後続コミットで追記。
+  6. **検証・本番反映**: Vitest **10 ファイル / 50 テスト合格**、`npm run build` Exit `0`、`testing/run_test_suite.py --scope giin` **Gate 1〜4 合格**、ローカルブラウザ検証（デスクトップ `1280×800`・スマホ `375×812`・全 4 ルート・コンソール/HTTP エラー 0 件）、GitHub Actions `ci-tests.yml`（Run ID `51685770425`）両ジョブ合格。本番デプロイ（**本番 D1 操作ゼロ**）:
+     - **FundMesh (`https://fundmesh.sibw.dev/`)**: Current Version ID **`0efd8e04-a27a-4bd0-93da-66305cf5b5f5`**（`verify:public`: 173 ファイル / 個人匿名化 132,507 件確認、`/assets/index-CGrmJLl8.js` 配信・API キー埋込確認済）
+     - **Giin (`https://giin.sibw.dev/`)**: Cloudflare Pages **`https://cea9e82a.giin-sibw.pages.dev`**（8 ファイル / 2.79 MiB）
 
 ### 【Drop 147】`[DP]`/`[GI]`/`[FM]` `AGENTS.md` に SpannerCG / ローカル Spanner Omni 活用規約（4.3 節）を追加（2026-12-25）
 - **主な変更対象**: `AGENTS.md`, `DROPS.md`
