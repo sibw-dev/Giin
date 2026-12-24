@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   Loader2,
   Moon,
@@ -25,6 +27,7 @@ import {
 } from '../lib/donorAnalytics';
 import { formatYen, getPartyFormalName } from '../lib/format';
 import { RouteNav } from './RouteNav';
+import { HEADER_BRAND_TITLE, useHeaderCollapsed } from '../lib/useHeaderCollapsed';
 
 interface DonorAnalyticsViewProps {
   years: MetaYear[];
@@ -98,6 +101,7 @@ export const DonorAnalyticsView: React.FC<DonorAnalyticsViewProps> = ({
   const [metricMode, setMetricMode] = useState<DonorMetricMode>(initial.metricMode);
   const [colorMode, setColorMode] = useState<'color' | 'mono'>(initial.colorMode);
   const [sortBy, setSortBy] = useState<DonorPartyCompareSort>(initial.sortBy);
+  const [headerCollapsed, setHeaderCollapsed] = useHeaderCollapsed();
 
   const [data, setData] = useState<DonorAnalyticsPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -335,69 +339,129 @@ export const DonorAnalyticsView: React.FC<DonorAnalyticsViewProps> = ({
         style={{ borderColor: 'var(--border-color)' }}
       >
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <a
-              href="/"
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                e.preventDefault();
-                onNavigate('flow');
-              }}
-              className="flex items-center gap-2.5 shrink-0"
-            >
-              <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow">
-                <Network className="w-4 h-4" />
-              </div>
-              <div>
-                <div className="font-bold text-sm leading-tight tracking-tight">
-                  政治資金フロー可視化ツール
-                </div>
-                <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                  政治資金 寄附者分析
-                </div>
-              </div>
-            </a>
-            <RouteNav activeRoute="donors" onNavigate={onNavigate} />
-          </div>
-
-          <div className="flex items-center gap-2 text-xs">
-            {years.length > 0 && (
-              <select
-                value={fiscalYear}
-                onChange={(e) => onChangeFiscalYear(e.target.value)}
-                className="px-2 py-1.5 rounded-lg border text-xs cursor-pointer"
-                style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)', color: 'var(--text-primary)' }}
-                aria-label="対象年度"
+          {headerCollapsed ? (
+            <div className="w-full flex items-center justify-between gap-2">
+              <a
+                href="/"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  onNavigate('flow');
+                }}
+                className="flex items-center gap-2 min-w-0"
               >
-                {years.map((y) => (
-                  <option key={y.fiscal_year} value={y.fiscal_year}>
-                    {y.label}
-                  </option>
-                ))}
-              </select>
-            )}
-            <a
-              href="https://giin.sibw.dev/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border hover:opacity-80 transition-opacity"
-              style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
-              title="国会議員ダッシュボード (Giin) を開く"
-            >
-              <span>Giin</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              title="テーマ切替"
-              aria-label="テーマ切替"
-              className="p-1.5 rounded-lg border hover:bg-slate-500/20 transition-colors cursor-pointer"
-              style={{ borderColor: 'var(--border-color)' }}
-            >
-              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-          </div>
+                <div className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow shrink-0">
+                  <Network className="w-4 h-4" />
+                </div>
+                <span className="font-bold text-sm leading-tight tracking-tight truncate">
+                  {HEADER_BRAND_TITLE}
+                </span>
+              </a>
+              <button
+                id="toggle-header-collapse"
+                type="button"
+                onClick={() => setHeaderCollapsed(false)}
+                aria-label="メニューを開く"
+                aria-expanded={false}
+                title="メニューを開く"
+                className="p-1.5 rounded-lg border hover:bg-slate-500/20 transition-colors cursor-pointer shrink-0"
+                style={{ borderColor: 'var(--border-color)' }}
+              >
+                <ChevronDown className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto min-w-0">
+                <div className="flex items-center justify-between gap-2 w-full sm:w-auto">
+                  <a
+                    href="/"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      onNavigate('flow');
+                    }}
+                    className="flex items-center gap-2.5 shrink-0 min-w-0"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow shrink-0">
+                      <Network className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm leading-tight tracking-tight truncate">
+                        {HEADER_BRAND_TITLE}
+                      </div>
+                      <div className="text-[11px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                        政治資金 寄附者分析
+                      </div>
+                    </div>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setHeaderCollapsed(true)}
+                    aria-label="メニューをたたむ"
+                    aria-expanded={true}
+                    title="メニューをたたむ"
+                    className="sm:hidden p-1.5 rounded-lg border hover:bg-slate-500/20 transition-colors cursor-pointer shrink-0"
+                    style={{ borderColor: 'var(--border-color)' }}
+                  >
+                    <ChevronUp className="w-4 h-4" />
+                  </button>
+                </div>
+                <RouteNav activeRoute="donors" onNavigate={onNavigate} />
+              </div>
+
+              <div className="flex items-center gap-2 text-xs">
+                {years.length > 0 && (
+                  <select
+                    value={fiscalYear}
+                    onChange={(e) => onChangeFiscalYear(e.target.value)}
+                    className="px-2 py-1.5 rounded-lg border text-xs cursor-pointer"
+                    style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)', color: 'var(--text-primary)' }}
+                    aria-label="対象年度"
+                  >
+                    {years.map((y) => (
+                      <option key={y.fiscal_year} value={y.fiscal_year}>
+                        {y.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <a
+                  href="https://giin.sibw.dev/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border hover:opacity-80 transition-opacity"
+                  style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
+                  title="国会議員ダッシュボード (Giin) を開く"
+                >
+                  <span>Giin</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+                <button
+                  type="button"
+                  onClick={onToggleTheme}
+                  title="テーマ切替"
+                  aria-label="テーマ切替"
+                  className="p-1.5 rounded-lg border hover:bg-slate-500/20 transition-colors cursor-pointer"
+                  style={{ borderColor: 'var(--border-color)' }}
+                >
+                  {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                </button>
+                <button
+                  id="toggle-header-collapse"
+                  type="button"
+                  onClick={() => setHeaderCollapsed(true)}
+                  aria-label="メニューをたたむ"
+                  aria-expanded={true}
+                  title="メニューをたたむ"
+                  className="hidden sm:inline-flex p-1.5 rounded-lg border hover:bg-slate-500/20 transition-colors cursor-pointer"
+                  style={{ borderColor: 'var(--border-color)' }}
+                >
+                  <ChevronUp className="w-4 h-4" />
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </header>
 

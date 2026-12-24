@@ -63,16 +63,12 @@ function readInitialUrlState(): { filters: FilterState; initialNodeId: string | 
   }
   const params = new URLSearchParams(window.location.search);
   const year = (params.get('year') || '').trim();
-  const party = (params.get('party') || '').trim();
-  const flow = (params.get('flow') || '').trim();
   const minRaw = Number(params.get('min') || 0);
   const node = (params.get('node') || '').trim() || null;
   return {
     filters: {
       ...INITIAL_FILTERS,
       fiscalYear: year || INITIAL_FILTERS.fiscalYear,
-      party: party || INITIAL_FILTERS.party,
-      flowFilter: flow === 'income' || flow === 'expense' ? flow : 'all',
       minAmount: Number.isFinite(minRaw) && minRaw > 0 ? minRaw : 0,
     },
     initialNodeId: node,
@@ -128,7 +124,6 @@ export const App: React.FC = () => {
   });
 
   const [years, setYears] = useState<MetaYear[]>([]);
-  const [parties, setParties] = useState<Array<{ party_name: string; color: string; node_count: number }>>([]);
   const [filters, setFilters] = useState<FilterState>(() => initialUrlRef.current.filters);
 
   const graphRef = useRef<MultiDirectedGraph>(new MultiDirectedGraph());
@@ -183,7 +178,7 @@ export const App: React.FC = () => {
     setHighlightedPeerId(null);
   }, [selectedNodeId]);
 
-  // Sync URL query parameters (year, party, flow, min, node) without cluttering history
+  // Sync URL query parameters (year, min, node) without cluttering history
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (route !== 'flow') return;
@@ -191,12 +186,6 @@ export const App: React.FC = () => {
     const params = new URLSearchParams();
     if (filters.fiscalYear && filters.fiscalYear !== INITIAL_FILTERS.fiscalYear) {
       params.set('year', filters.fiscalYear);
-    }
-    if (filters.party && filters.party !== 'all') {
-      params.set('party', filters.party);
-    }
-    if (filters.flowFilter && filters.flowFilter !== 'all') {
-      params.set('flow', filters.flowFilter);
     }
     if (filters.minAmount > 0) {
       params.set('min', String(filters.minAmount));
@@ -210,7 +199,7 @@ export const App: React.FC = () => {
     if (nextUrl !== currentUrl) {
       window.history.replaceState(null, '', nextUrl);
     }
-  }, [route, filters.fiscalYear, filters.party, filters.flowFilter, filters.minAmount, selectedNodeId]);
+  }, [route, filters.fiscalYear, filters.minAmount, selectedNodeId]);
 
   // Global keyboard shortcuts: '/' or Ctrl/Cmd+K -> focus search, Esc -> close DetailPopup
   useEffect(() => {
@@ -248,7 +237,6 @@ export const App: React.FC = () => {
     fetchMeta()
       .then((meta) => {
         setYears(meta.years);
-        setParties(meta.parties);
         if (meta.years.length > 0 && !meta.years.some((y) => y.fiscal_year === filters.fiscalYear)) {
           setFilters((f) => ({ ...f, fiscalYear: meta.years[0].fiscal_year }));
         }
@@ -636,10 +624,8 @@ export const App: React.FC = () => {
     <div className="w-screen h-screen relative overflow-hidden">
       <HeaderBar
         years={years}
-        parties={parties}
         filters={filters}
         theme={theme}
-        loadedStats={loadedStats}
         activeRoute={route}
         onNavigate={navigate}
         onChangeFilters={(patch) => {
@@ -806,6 +792,15 @@ export const App: React.FC = () => {
             凡例を表示
           </button>
         )}
+      </div>
+
+      {/* Subtle bottom-center load statistics */}
+      <div
+        id="load-stats-footer"
+        className="fixed bottom-1 left-1/2 -translate-x-1/2 z-10 text-[10px] whitespace-nowrap pointer-events-none select-none"
+        style={{ color: 'var(--text-secondary)', opacity: 0.6 }}
+      >
+        {`${loadedStats.isLoading ? '読込中' : '読込済'} (${loadedStats.stage}): ${loadedStats.nodes.toLocaleString()}ノード / ${loadedStats.edges.toLocaleString()}エッジ`}
       </div>
     </div>
   );

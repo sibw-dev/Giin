@@ -8,6 +8,7 @@ import type { DataQualityPayload, QualityOrgCoverageRow } from '../../types/grap
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  window.localStorage.clear();
 });
 
 const mkCov = (
@@ -310,6 +311,34 @@ describe('DataQualityView smoke tests', () => {
     expect(undigToggle.checked).toBe(true);
     fireEvent.click(undigToggle);
     expect(undigToggle.checked).toBe(false);
+  });
+
+  it('renders Mekuru brand title and collapses/expands the top header menu', async () => {
+    vi.spyOn(api, 'fetchDataQuality').mockResolvedValue(samplePayload);
+    render(
+      <DataQualityView
+        years={[{ fiscal_year: 'R7', label: '令和7年', org_count: 100, node_count: 500, edge_count: 800, total_income: 1000, total_expense: 900 }]}
+        fiscalYear="R7"
+        theme="dark"
+        onChangeFiscalYear={() => {}}
+        onToggleTheme={() => {}}
+        onNavigate={() => {}}
+      />
+    );
+
+    expect(await screen.findByText('メクル（Mekuru）')).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'コンテンツ切替' })).toBeTruthy();
+
+    const collapseBtn = document.getElementById('toggle-header-collapse')!;
+    expect(collapseBtn).toBeTruthy();
+    fireEvent.click(collapseBtn);
+    expect(screen.queryByRole('navigation', { name: 'コンテンツ切替' })).toBeNull();
+    expect(window.localStorage.getItem('mekuru_header_collapsed')).toBe('1');
+
+    const expandBtn = document.getElementById('toggle-header-collapse')!;
+    fireEvent.click(expandBtn);
+    expect(screen.getByRole('navigation', { name: 'コンテンツ切替' })).toBeTruthy();
+    expect(window.localStorage.getItem('mekuru_header_collapsed')).toBe('0');
   });
 
   it('renders an error message when fetchDataQuality fails', async () => {

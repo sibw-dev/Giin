@@ -1778,7 +1778,7 @@ function buildModalDonorSection(member, requestedYear = null) {
                 <span class="modal-finance-sub">FundMesh へ移行</span>
             </div>
             <div class="modal-donor-link-card">
-                <p class="modal-donor-link-desc">寄附者区分・職業・都道府県の集計分析は、政治資金フロー可視化ツール（FundMesh）で公開しています。</p>
+                <p class="modal-donor-link-desc">寄附者区分・職業・都道府県の集計分析は、メクル（Mekuru） — 政治資金フロー可視化で公開しています。</p>
                 <a href="${escapeHtml(donorUrl)}" target="_blank" rel="noopener noreferrer" class="modal-external-link">寄附者分析を開く ↗</a>
             </div>
         </section>

@@ -4,13 +4,12 @@ import type { AppRoute, FilterState, GraphNodeRow, MetaYear, ThemeMode } from '.
 import { isSearchIndexReady, preloadSearchIndex, searchNodes } from '../lib/api';
 import { formatNodeSubline, formatYenCompact, getNodeTypeLabel, getPartyFormalName, isPartyHqNode } from '../lib/format';
 import { RouteNav } from './RouteNav';
+import { HEADER_BRAND_TAGLINE, HEADER_BRAND_TITLE, useHeaderCollapsed } from '../lib/useHeaderCollapsed';
 
 interface HeaderBarProps {
   years: MetaYear[];
-  parties: Array<{ party_name: string; color: string; node_count: number }>;
   filters: FilterState;
   theme: ThemeMode;
-  loadedStats: { nodes: number; edges: number; stage: string; isLoading: boolean };
   onChangeFilters: (patch: Partial<FilterState>) => void;
   onResetFilters?: () => void;
   onToggleTheme: () => void;
@@ -22,10 +21,8 @@ interface HeaderBarProps {
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
   years,
-  parties,
   filters,
   theme,
-  loadedStats,
   onChangeFilters,
   onResetFilters,
   onToggleTheme,
@@ -42,15 +39,13 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const [hasSearched, setHasSearched] = useState(false);
   const [open, setOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(true);
+  const [collapsed, setCollapsed] = useHeaderCollapsed();
   const headerRef = useRef<HTMLElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const debounceTimerRef = useRef<number | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
 
   const activeFilterCount =
-    (filters.party !== 'all' ? 1 : 0) +
-    (filters.flowFilter !== 'all' ? 1 : 0) +
-    (filters.flowFilter !== 'income' && filters.expenseCategoryFilter !== 'all' ? 1 : 0) +
     (filters.minAmount > 0 ? 1 : 0) +
     (!filters.showIndividuals ? 1 : 0) +
     (!filters.showEdges ? 1 : 0);
@@ -73,7 +68,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
       ro.disconnect();
       window.removeEventListener('resize', report);
     };
-  }, [onHeightChange]);
+  }, [onHeightChange, collapsed]);
 
   const runSearchNow = useCallback(
     async (rawQuery: string) => {
@@ -168,30 +163,82 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
       ref={headerRef}
       className="fixed top-3 left-3 right-3 z-30 glass-panel rounded-2xl px-4 py-2 shadow-xl flex flex-col gap-2"
     >
-      {/* Top 1-row bar: Title | Search | Compact Actions */}
-      <div className="flex flex-wrap items-center gap-3 justify-between">
-        {/* Product Title & Route Nav */}
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
-          <div className="flex items-center gap-2.5 shrink-0">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow">
+      {collapsed ? (
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow shrink-0">
               <Network className="w-4 h-4" />
             </div>
-            <div>
-              <div className="font-bold text-sm leading-tight tracking-tight">
-                政治資金フロー可視化ツール
-              </div>
-              <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                {loadedStats.isLoading
-                  ? `読込中 (${loadedStats.stage}): ${loadedStats.nodes.toLocaleString()}ノード / ${loadedStats.edges.toLocaleString()}エッジ`
-                  : `読込済 (${loadedStats.stage}): ${loadedStats.nodes.toLocaleString()}ノード / ${loadedStats.edges.toLocaleString()}エッジ`}
-              </div>
-            </div>
+            <span className="font-bold text-sm leading-tight tracking-tight truncate">
+              {HEADER_BRAND_TITLE}
+            </span>
           </div>
-          <RouteNav activeRoute={activeRoute} onNavigate={onNavigate} />
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => onNavigate('quality')}
+              title="データ調整中（データ品質ページへ）"
+              aria-label="データ調整中（データ品質ページへ）"
+              className="p-1.5 rounded-lg border hover:opacity-80 transition-opacity cursor-pointer"
+              style={{
+                backgroundColor: 'var(--notice-bg)',
+                borderColor: 'var(--notice-border)',
+                color: 'var(--notice-text)',
+              }}
+            >
+              <AlertTriangle className="w-3.5 h-3.5" />
+            </button>
+            <button
+              id="toggle-header-collapse"
+              type="button"
+              onClick={() => setCollapsed(false)}
+              aria-label="メニューを開く"
+              aria-expanded={false}
+              title="メニューを開く"
+              className="p-1.5 rounded-lg border hover:bg-slate-500/20 transition-colors cursor-pointer"
+              style={{ borderColor: 'var(--border-color)', color: 'var(--text-primary)' }}
+            >
+              <ChevronDown className="w-4 h-4" />
+            </button>
+          </div>
         </div>
+      ) : (
+        <>
+          {/* Top 1-row bar: Title | Search | Compact Actions */}
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 justify-between">
+            {/* Product Title & Route Nav */}
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto min-w-0">
+              <div className="flex items-center justify-between gap-2 w-full sm:w-auto">
+                <div className="flex items-center gap-2.5 shrink-0 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow shrink-0">
+                    <Network className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-bold text-sm leading-tight tracking-tight truncate">
+                      {HEADER_BRAND_TITLE}
+                    </div>
+                    <div className="text-[11px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                      {HEADER_BRAND_TAGLINE}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCollapsed(true)}
+                  aria-label="メニューをたたむ"
+                  aria-expanded={true}
+                  title="メニューをたたむ"
+                  className="sm:hidden p-1.5 rounded-lg border hover:bg-slate-500/20 transition-colors cursor-pointer shrink-0"
+                  style={{ borderColor: 'var(--border-color)' }}
+                >
+                  <ChevronUp className="w-4 h-4" />
+                </button>
+              </div>
+              <RouteNav activeRoute={activeRoute} onNavigate={onNavigate} />
+            </div>
 
-        {/* Search Box */}
-        <div ref={boxRef} className="relative flex-1 min-w-[200px] max-w-[380px]">
+            {/* Search Box */}
+            <div ref={boxRef} className="relative flex-1 w-full sm:w-auto min-w-[200px] sm:max-w-[380px]">
         <div className="relative flex items-center">
           <Search className="w-4 h-4 absolute left-2.5 opacity-60 pointer-events-none" />
           <input
@@ -367,6 +414,19 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           >
             {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
+
+          <button
+            id="toggle-header-collapse"
+            type="button"
+            onClick={() => setCollapsed(true)}
+            aria-label="メニューをたたむ"
+            aria-expanded={true}
+            title="メニューをたたむ"
+            className="hidden sm:inline-flex p-1.5 rounded-lg border hover:bg-slate-500/20 transition-colors cursor-pointer"
+            style={{ borderColor: 'var(--border-color)' }}
+          >
+            <ChevronUp className="w-4 h-4" />
+          </button>
         </div>
       </div>
 
@@ -391,53 +451,6 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               </option>
             ))}
           </select>
-
-          <select
-            id="filter-party"
-            value={filters.party}
-            onChange={(e) => onChangeFilters({ party: e.target.value })}
-            className="px-2 py-1.5 rounded-lg border text-xs cursor-pointer"
-            style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)', color: 'var(--text-primary)' }}
-            aria-label="政党フィルタ"
-          >
-            <option value="all">全政党</option>
-            {parties.map((p) => (
-              <option key={p.party_name} value={p.party_name}>
-                {p.party_name} ({p.node_count})
-              </option>
-            ))}
-          </select>
-
-          <select
-            id="filter-flow"
-            value={filters.flowFilter}
-            onChange={(e) => onChangeFilters({ flowFilter: e.target.value as FilterState['flowFilter'] })}
-            className="px-2 py-1.5 rounded-lg border text-xs cursor-pointer"
-            style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)', color: 'var(--text-primary)' }}
-            aria-label="収支フィルタ"
-          >
-            <option value="all">収入・支出 すべて</option>
-            <option value="income">収入のみ</option>
-            <option value="expense">支出のみ</option>
-          </select>
-
-          {filters.flowFilter !== 'income' && (
-            <select
-              id="filter-expense-category"
-              value={filters.expenseCategoryFilter}
-              onChange={(e) =>
-                onChangeFilters({ expenseCategoryFilter: e.target.value as FilterState['expenseCategoryFilter'] })
-              }
-              className="px-2 py-1.5 rounded-lg border text-xs cursor-pointer"
-              style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)', color: 'var(--text-primary)' }}
-              aria-label="支出区分フィルタ"
-            >
-              <option value="all">支出区分: すべて</option>
-              <option value="donation">寄附・交付金</option>
-              <option value="political">政治活動費</option>
-              <option value="operating">経常経費</option>
-            </select>
-          )}
 
           <select
             id="filter-min-amount"
@@ -520,6 +533,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           で確認できます。
         </span>
       </div>
+        </>
+      )}
     </header>
   );
 };

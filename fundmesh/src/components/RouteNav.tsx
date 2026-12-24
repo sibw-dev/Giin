@@ -18,7 +18,7 @@ export const RouteNav: React.FC<RouteNavProps> = ({ activeRoute, onNavigate }) =
   return (
     <nav
       aria-label="コンテンツ切替"
-      className="inline-flex items-center p-0.5 rounded-xl border gap-0.5 shrink-0"
+      className="flex items-center p-0.5 rounded-xl border gap-0.5 w-full sm:w-auto overflow-x-auto"
       style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)' }}
     >
       {NAV_ITEMS.map(({ route, href, label, icon: Icon }) => {
@@ -33,14 +33,14 @@ export const RouteNav: React.FC<RouteNavProps> = ({ activeRoute, onNavigate }) =
               e.preventDefault();
               onNavigate(route);
             }}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+            className={`flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 px-1.5 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap ${
               isActive
                 ? 'bg-blue-600 text-white shadow-sm'
                 : 'hover:bg-slate-500/15'
             }`}
             style={!isActive ? { color: 'var(--text-secondary)' } : undefined}
           >
-            <Icon className="w-3.5 h-3.5" />
+            <Icon className="w-3.5 h-3.5 hidden sm:block" />
             <span>{label}</span>
           </a>
         );

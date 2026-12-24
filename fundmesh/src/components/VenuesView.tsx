@@ -9,6 +9,8 @@ import {
 } from '@vis.gl/react-google-maps';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   ExternalLink,
   MapPin,
@@ -38,6 +40,7 @@ import {
   type VenueSortKey,
 } from '../lib/venues';
 import { RouteNav } from './RouteNav';
+import { HEADER_BRAND_TITLE, useHeaderCollapsed } from '../lib/useHeaderCollapsed';
 
 interface VenuesViewProps {
   years: MetaYear[];
@@ -111,6 +114,7 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
   });
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [limit, setLimit] = useState<number>(50);
+  const [headerCollapsed, setHeaderCollapsed] = useHeaderCollapsed();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -199,48 +203,100 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
       {/* Top Bar */}
       <header className="sticky top-0 z-30 glass-panel border-b px-4 py-2.5 shadow-sm">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-amber-600 text-white flex items-center justify-center shadow">
-                <UtensilsCrossed className="w-4 h-4" />
-              </div>
-              <div>
-                <div className="font-bold text-sm leading-tight">政治資金フロー可視化ツール</div>
-                <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                  会合・飲食店ランキング＆マップ
+          {headerCollapsed ? (
+            <div className="w-full flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-amber-600 text-white flex items-center justify-center shadow shrink-0">
+                  <UtensilsCrossed className="w-4 h-4" />
                 </div>
+                <span className="font-bold text-sm leading-tight truncate">
+                  {HEADER_BRAND_TITLE}
+                </span>
               </div>
+              <button
+                id="toggle-header-collapse"
+                type="button"
+                onClick={() => setHeaderCollapsed(false)}
+                aria-label="メニューを開く"
+                aria-expanded={false}
+                title="メニューを開く"
+                className="p-1.5 rounded-lg border hover:bg-slate-500/15 cursor-pointer shrink-0"
+                style={{ borderColor: 'var(--border-color)' }}
+              >
+                <ChevronDown className="w-4 h-4" />
+              </button>
             </div>
-            <RouteNav activeRoute="venues" onNavigate={onNavigate} />
-          </div>
-          <div className="flex items-center gap-2">
-            <select
-              value={fiscalYear}
-              onChange={(e) => onChangeYear(e.target.value)}
-              aria-label="対象年度"
-              className="px-2.5 py-1.5 rounded-lg border text-xs outline-none cursor-pointer"
-              style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)', color: 'var(--text-primary)' }}
-            >
-              {years.length > 0 ? (
-                years.map((y) => (
-                  <option key={y.fiscal_year} value={y.fiscal_year}>
-                    {y.label}
-                  </option>
-                ))
-              ) : (
-                <option value="R7">令和7年</option>
-              )}
-            </select>
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label="テーマ切替"
-              className="p-2 rounded-lg border hover:bg-slate-500/15 cursor-pointer"
-              style={{ borderColor: 'var(--border-color)' }}
-            >
-              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-          </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto min-w-0">
+                <div className="flex items-center justify-between gap-2 w-full sm:w-auto">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-amber-600 text-white flex items-center justify-center shadow shrink-0">
+                      <UtensilsCrossed className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm leading-tight truncate">{HEADER_BRAND_TITLE}</div>
+                      <div className="text-[11px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                        会合・飲食店ランキング＆マップ
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHeaderCollapsed(true)}
+                    aria-label="メニューをたたむ"
+                    aria-expanded={true}
+                    title="メニューをたたむ"
+                    className="sm:hidden p-1.5 rounded-lg border hover:bg-slate-500/15 cursor-pointer shrink-0"
+                    style={{ borderColor: 'var(--border-color)' }}
+                  >
+                    <ChevronUp className="w-4 h-4" />
+                  </button>
+                </div>
+                <RouteNav activeRoute="venues" onNavigate={onNavigate} />
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={fiscalYear}
+                  onChange={(e) => onChangeYear(e.target.value)}
+                  aria-label="対象年度"
+                  className="px-2.5 py-1.5 rounded-lg border text-xs outline-none cursor-pointer"
+                  style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)', color: 'var(--text-primary)' }}
+                >
+                  {years.length > 0 ? (
+                    years.map((y) => (
+                      <option key={y.fiscal_year} value={y.fiscal_year}>
+                        {y.label}
+                      </option>
+                    ))
+                  ) : (
+                    <option value="R7">令和7年</option>
+                  )}
+                </select>
+                <button
+                  type="button"
+                  onClick={onToggleTheme}
+                  aria-label="テーマ切替"
+                  className="p-2 rounded-lg border hover:bg-slate-500/15 cursor-pointer"
+                  style={{ borderColor: 'var(--border-color)' }}
+                >
+                  {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                </button>
+                <button
+                  id="toggle-header-collapse"
+                  type="button"
+                  onClick={() => setHeaderCollapsed(true)}
+                  aria-label="メニューをたたむ"
+                  aria-expanded={true}
+                  title="メニューをたたむ"
+                  className="hidden sm:inline-flex p-1.5 rounded-lg border hover:bg-slate-500/15 cursor-pointer"
+                  style={{ borderColor: 'var(--border-color)' }}
+                >
+                  <ChevronUp className="w-4 h-4" />
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </header>
 
