@@ -504,3 +504,19 @@ class AbrAndNtaWebApiTest(unittest.TestCase):
                 self.assertEqual(out.cleaned_text, exp_clean, msg=f"cleaned mismatch for {raw}")
         finally:
             resolver.close()
+
+    def test_address_ocr_precorrection_edge_cases(self):
+        from pipeline.cleansing.address import prepare_abr_input
+
+        cases = [
+            ("港区南靑山7-3-6南靑山HYビル7階", "港区南青山7-3-6南青山HYビル7階"),
+            ("中央区睛海4-7-4クロスドック晴海6F", "中央区晴海4-7-4クロスドック晴海6F"),
+            ("中央区日本橋石町4-3-11", "中央区日本橋本石町4-3-11"),
+            ("中央区箱崎町5-4", "中央区日本橋箱崎町5-4"),
+            ("中央区E本橋小伝馬町17-14", "中央区日本橋小伝馬町17-14"),
+            ("1 東京都港区赤坂3-17-7門田ビル2F", "東京都港区赤坂3-17-7門田ビル2F"),
+            ("東喜喜港区赤坂3-17-10", "東京都港区赤坂3-17-10"),
+        ]
+        for raw, expected_abr_in in cases:
+            _pre, _postal, _comp, abr_in = prepare_abr_input(raw)
+            self.assertEqual(abr_in, expected_abr_in, msg=f"abr_in mismatch for {raw!r}")

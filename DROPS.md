@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 154）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 155）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 155** | 2026-12-25 | **`[DP]`/`[FM]` 住所 OCR/旧字体エッジケース補正（`靑→青`・`睛海→晴海`・`東喜喜→東京都`・先頭孤立数字除去等）＋L2 `45` 行追加修復・`dining_venues` 他県誤変換ゼロ化（`67 → 0` 件）& 本番反映（本番 DB 除外）** |
 | **Drop 154** | 2026-12-25 | **`[DP]` Muse 実務 SOP v2 出力形式補足（`status`/`source_pages`/`checks` 互換拡張・`needs_part2` Tier 2 スキップ）& `Description` シート再同期（`89 → 91` 件・青森/鹿児島印字変種追加）（コスト `\$0`）** |
 | **Drop 153** | 2026-12-25 | **`[DP]`/`[FM]` ABR 都道府県省略区名（`港区`/`中央区`/`北区`）東京判別ガード実装＋`base.db` L2 `3,527` 行修復・`dining_venues` 再生成（他県誤変換 `67 → 1` 件）& 本番反映（本番 DB 除外）** |
 | **Drop 152** | 2026-12-25 | **`[DP]`/`[FM]` Phase 4 Wave 2：P6 `資金管理団体` `875` 件 Batch API 検証（`571` 件自動反映［案 A 昇格 `47`］・`304` 件 Muse `1258〜1561` 行送付・`identity_fail=0`・実費 `\$7.675941`・`0円完全一致 70.6%` 突破／P6 `22.5% → 7.8%`）** |
@@ -169,6 +170,13 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 155】`[DP]`/`[FM]` 住所 OCR/旧字体エッジケース補正 & L2 `45` 行追加修復・`dining_venues` 他県誤変換ゼロ化・本番反映（2026-12-25）
+- **主な変更対象**: `pipeline/cleansing/address.py`, `scripts/repair_bare_ward_addresses.py`, `testing/dp/test_abr_and_nta_api.py`, `DROPS.md`, `TRACKS.md`（**本番 D1 操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **決定的 OCR / 旧字体補正ルール追加（`pipeline/cleansing/address.py`）**: 旧字体 `靑`（U+9751）→ `青` 正規化、先頭孤立数字除去（`1 東京都港区...`）、および決定的 OCR 補正 7 ルール（`東喜喜→東京都`、`睛海→晴海`、`E本橋→日本橋`、`箱崎町→日本橋箱崎町`、`日本橋石町→日本橋本石町`、`日本橋大社馬町→日本橋大伝馬町`、`日本橋法形町→日本橋人形町`）を追加。
+  2. **L2 追加修復・Stage 4 再構築**: `scripts/repair_bare_ward_addresses.py` を拡張し、`base.db` 候補 `728` 行から **`45` 行**を追加修復（`form_01_cover: 2`, `form_07_donations: 4`, `form_14_ordinary_expenses: 13`, `form_15_political_expenses: 26`）。Stage 4 再構築（`142.49s`）で **`dining_venues` の東京23区→他県政令市区誤変換を `0` 件化**（`67 → 1 → 0` 件、`ビアンクレール`・`炬屋`・`ちゃんこ玉海力赤坂店` すべて `東京都`・東京座標へ修正、`1,977 / 2,027` 店地図プロット済）、`core_expense_lines` `大阪府大阪市港区`＋東京港区町名 **`0` 行**（`1,194 → 3 → 0` 行）。
+  3. **検証・本番反映**: `test_abr_and_nta_api.py`＋`test_dining_venues.py` **`11/11` 合格**、`https://fundmesh.sibw.dev/` へ本番 D1 操作なしでデプロイ。
 
 ### 【Drop 154】`[DP]` Muse 実務 SOP v2 出力形式補足 & `Description` シート再同期（2026-12-25）
 - **主な変更対象**: `pipeline/gemini_summary_verifier.py`, `pipeline/cleansing/dictionaries/prefecture_format_notes.json`, `testing/dp/test_gemini_summary_verifier.py`, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0` / 本番デプロイなし**）

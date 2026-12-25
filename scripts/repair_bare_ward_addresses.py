@@ -22,7 +22,7 @@ from pipeline.cleansing import AbrGeocoderResolver, clean_address
 from pipeline.cleansing.address import prepare_abr_input
 from pipeline.paths import get_default_base_db
 
-_AMBIGUOUS_WARDS = ("港区", "中央区", "北区")
+_AMBIGUOUS_WARDS = ("港区", "中央区", "北区", "東京都")
 
 # (table_name, raw_col, clean_col, key_col, pref_col)
 _TARGET_TABLES: List[Tuple[str, str, str, Optional[str], str]] = [
@@ -71,7 +71,8 @@ def repair_bare_ward_addresses(
                 SELECT {pk_col} AS _pk, {raw_col} AS _raw, {clean_col} AS _clean, {pref_col} AS _pref{sel_key}
                   FROM {tbl}
                  WHERE COALESCE({pref_col}, '') != '東京都'
-                   AND ({raw_col} LIKE '%港区%' OR {raw_col} LIKE '%中央区%' OR {raw_col} LIKE '%北区%')
+                   AND ({raw_col} LIKE '%港区%' OR {raw_col} LIKE '%中央区%' OR {raw_col} LIKE '%北区%'
+                        OR {raw_col} LIKE '%靑%' OR {raw_col} LIKE '%睛海%' OR {raw_col} LIKE '%東喜喜%')
                 """
             ).fetchall()
 

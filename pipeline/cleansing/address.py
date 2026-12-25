@@ -64,7 +64,7 @@ _ISHIKAWA_IROHA_MARKERS: Tuple[str, ...] = (
 _LEAD_AMT_DATE_NOISE_RE = re.compile(r"^[\d,.]+(?:R|令和)\d+/[0-9Il|]+/[0-9Il|]+")
 _LEAD_LABEL_NOISE_RE = re.compile(r"^(?:主たる事務所の所在地|事務所の所在地|事務局?|所在地)[:：]?")
 _LEAD_PUNCT_NOISE_RE = re.compile(r"^[,.;:、。・;~〜*＊'`]+")
-_LEAD_STRAY_KANJI_PREF_RE = re.compile(r"^[一-龥]((?:東京都|北海道|(?:京都|大阪)府|[一-龥]{2,3}県).{2,})$")
+_LEAD_STRAY_KANJI_PREF_RE = re.compile(r"^[一-龥\d]((?:東京都|北海道|(?:京都|大阪)府|[一-龥]{2,3}県).{2,})$")
 _BLDG_PAREN_CORRUPT_RE = re.compile(r"ビ[)）][VＶ~〜1iIlレル]?")
 _DIET_BLDG_1_RE = re.compile(r"^衆議院第一議員会館")
 _DIET_BLDG_2_RE = re.compile(r"^衆議院第[二ニ]議員会館")
@@ -85,6 +85,13 @@ _PREF_AND_MUNI_OCR_RULES: Tuple[Tuple[re.Pattern[str], Any], ...] = (
     (re.compile(r"^京都行(?=.{2,})"), "京都府"),
     (re.compile(r"^北海道市(?=(?:中央|北|東|白石|豊平|南|西|厚別|手稲|清田)区)"), "北海道札幌市"),
     # 6. Municipality / ward OCR misreads & unique 1-char clipped municipalities
+    (re.compile(r"^東喜喜(?=.{2,})"), "東京都"),
+    (re.compile(r"(?<=中央区)睛海"), "晴海"),
+    (re.compile(r"(?<=中央区)E本橋"), "日本橋"),
+    (re.compile(r"(?<=中央区)箱崎町"), "日本橋箱崎町"),
+    (re.compile(r"(?<=中央区)日本橋石町"), "日本橋本石町"),
+    (re.compile(r"(?<=中央区)日本橋大社馬町"), "日本橋大伝馬町"),
+    (re.compile(r"(?<=中央区)日本橋法形町"), "日本橋人形町"),
     (re.compile(r"^(?:東京都)?(?:二代田区|代田区|十代出区|千代[日玉]区)"), "東京都千代田区"),
     (re.compile(r"(?<=千代田区)水田町"), "永田町"),
     (re.compile(r"^(?:東京都)?文頁区"), "東京都文京区"),
@@ -139,6 +146,9 @@ def correct_address_ocr_errors(compact_addr: str) -> str:
     s = compact_addr or ""
     if not s:
         return s
+
+    # Normalize kyujitai '靑' (U+9751) to '青' (U+9752) for ABR matching (e.g. 南靑山 / 北靑山)
+    s = s.replace("靑", "青")
 
     # 1. Strip leading adjacent-column / label / punctuation / single-kanji noise
     s = _LEAD_AMT_DATE_NOISE_RE.sub("", s)
