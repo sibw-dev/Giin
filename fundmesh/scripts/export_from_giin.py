@@ -358,19 +358,26 @@ def _classify_counterparty(
 def load_existing_layout_from_sqlite(
     sqlite_path: str,
     fiscal_year: str,
+    *,
+    ledger_path: Optional[str] = None,
 ) -> Dict[str, Tuple[float, float]]:
-    """既存ローカル Miniflare SQLite の entity_search から (node_id -> (x, y)) を読み込む。"""
+    """既存ローカル台帳 (ledger_layout) と Miniflare SQLite (entity_search) から (node_id -> (x, y)) を読み込む。"""
+    coords: Dict[str, Tuple[float, float]] = {}
+    if ledger_path:
+        coords.update(d1_ledger.load_layout_coords(ledger_path, fiscal_year))
     if not sqlite_path or not os.path.isfile(sqlite_path):
-        return {}
+        return coords
     conn = sqlite3.connect(f'file:{sqlite_path}?mode=ro', uri=True)
     try:
         rows = conn.execute(
             'SELECT node_id, x, y FROM entity_search WHERE fiscal_year = ?',
             (str(fiscal_year),),
         ).fetchall()
-        return {str(nid): (float(x), float(y)) for nid, x, y in rows}
+        for nid, x, y in rows:
+            coords[str(nid)] = (float(x), float(y))
+        return coords
     except sqlite3.Error:
-        return {}
+        return coords
     finally:
         conn.close()
 
@@ -388,10 +395,20 @@ def apply_radial_layout(
     cached_coords: Dict[str, Tuple[float, float]] = {}
     reuse_active = False
     if reuse_layout_coords and nodes:
-        hit = sum(1 for nid in nodes if nid in reuse_layout_coords)
-        if hit >= int(len(nodes) * 0.9):
+        eligible_nids = [
+            nid for nid, nd in nodes.items()
+            if nd.get('node_type') not in ('other_income', 'other_expense')
+        ]
+        denom = len(eligible_nids) if eligible_nids else len(nodes)
+        hit = sum(1 for nid in (eligible_nids or nodes) if nid in reuse_layout_coords)
+        if denom > 0 and hit >= int(denom * 0.9):
             cached_coords = reuse_layout_coords
             reuse_active = True
+        else:
+            print(
+                f'[WARN][REUSE-LAYOUT] hit_rate={hit:,}/{denom:,} (<90%); '
+                'falling back to full radial layout recomputation'
+            )
     def _is_hq(n: Dict[str, Any]) -> bool:
         return int(n.get('is_party_hq') or 0) == 1
 
@@ -3908,6 +3925,9 @@ def main():
     out_dir = args.out_dir or os.path.join(BASE_DIR, 'migrations', default_batch_sub)
     static_dir = args.static_dir or os.path.join(BASE_DIR, 'public', 'data')
 
+    if args.target == 'local' and use_diff and local_sqlite_path and os.path.exists(ledger_path):
+        d1_ledger.ensure_local_ledger_v2_from_sqlite(ledger_path, local_sqlite_path, target=args.target)
+
     def _open_ro_conn() -> sqlite3.Connection:
         try:
             c = sqlite3.connect(f'file:{db_path}?mode=ro', uri=True)
@@ -3927,7 +3947,11 @@ def main():
         for fy in [y.strip() for y in args.years.split(',') if y.strip()]:
             reuse_coords: Optional[Dict[str, Tuple[float, float]]] = None
             if args.reuse_layout and local_sqlite_path:
-                reuse_coords = load_existing_layout_from_sqlite(local_sqlite_path, fy)
+                reuse_coords = load_existing_layout_from_sqlite(
+                    local_sqlite_path,
+                    fy,
+                    ledger_path=ledger_path,
+                )
                 if reuse_coords:
                     print(f'[{fy}][REUSE-LAYOUT] cached_coords={len(reuse_coords):,}')
 
@@ -4108,6 +4132,14 @@ def main():
             f'[D1][{args.target}] entity_search={len(search_rows):,}, node_bundles={len(bundle_rows):,}, '
             f'est_writes={len(metas) + len(search_rows) + len(bundle_rows):,}, batches={sql_count}'
         )
+        if args.target == 'local' and os.path.exists(ledger_path):
+            nodes_by_fy: Dict[str, List[Tuple[str, float, float]]] = defaultdict(list)
+            for nd in all_nodes:
+                nodes_by_fy[str(nd['fiscal_year'])].append(
+                    (str(nd['node_id']), float(nd['x']), float(nd['y']))
+                )
+            for fy_key, items in nodes_by_fy.items():
+                d1_ledger.save_layout_coords(ledger_path, fy_key, items)
 
     static_files = write_static_snapshots(
         metas,

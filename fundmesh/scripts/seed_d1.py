@@ -249,7 +249,7 @@ def _run_fast_local_diff_sqlite(
     t0 = time.time()
     total_rows = 0
     applied_deltas: List[Dict[str, Any]] = []
-    conn = sqlite3.connect(sqlite_path, timeout=15)
+    conn = sqlite3.connect(sqlite_path, timeout=30.0)
     try:
         tables = {
             str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
@@ -262,7 +262,8 @@ def _run_fast_local_diff_sqlite(
             )
         conn.execute('PRAGMA synchronous=OFF')
         conn.execute('PRAGMA temp_store=MEMORY')
-        conn.execute('PRAGMA cache_size=-100000')
+        conn.execute('PRAGMA cache_size=-1048576')
+        conn.execute('PRAGMA wal_autocheckpoint=0')
         orig_journal = str((conn.execute('PRAGMA journal_mode').fetchone() or ['WAL'])[0] or 'WAL').upper()
         conn.execute('PRAGMA journal_mode=MEMORY')
         try:
@@ -294,10 +295,11 @@ def _run_fast_local_diff_sqlite(
         finally:
             restore_mode = 'WAL' if orig_journal == 'WAL' else orig_journal
             try:
+                conn.execute('PRAGMA wal_autocheckpoint=1000')
                 conn.execute(f'PRAGMA journal_mode={restore_mode}')
             except sqlite3.Error:
                 pass
-        conn.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+        _checkpoint_wal_safely(conn)
     finally:
         conn.close()
 
@@ -355,6 +357,77 @@ def _search_row_tuple(r: Dict[str, Any]) -> Tuple[Any, ...]:
     )
 
 
+_RECREATE_SEARCH_AND_BUNDLES_STMTS = (
+    'DROP TABLE IF EXISTS node_bundles',
+    'DROP TABLE IF EXISTS entity_search',
+    """CREATE TABLE IF NOT EXISTS entity_search (
+        fiscal_year TEXT NOT NULL,
+        neg_volume INTEGER NOT NULL,
+        node_id TEXT NOT NULL,
+        node_type TEXT NOT NULL,
+        label TEXT NOT NULL,
+        party_name TEXT NOT NULL DEFAULT '',
+        color TEXT NOT NULL DEFAULT '#64748B',
+        x REAL NOT NULL DEFAULT 0,
+        y REAL NOT NULL DEFAULT 0,
+        size REAL NOT NULL DEFAULT 4,
+        total_in INTEGER NOT NULL DEFAULT 0,
+        total_out INTEGER NOT NULL DEFAULT 0,
+        total_volume INTEGER NOT NULL DEFAULT 0,
+        lod_tier INTEGER NOT NULL DEFAULT 3,
+        org_category TEXT NOT NULL DEFAULT '',
+        is_fund_management_org INTEGER NOT NULL DEFAULT 0,
+        is_diet_member_related_org INTEGER NOT NULL DEFAULT 0,
+        law_clause TEXT NOT NULL DEFAULT '',
+        prefecture TEXT NOT NULL DEFAULT '',
+        occupation TEXT NOT NULL DEFAULT '',
+        diet_member_id TEXT NOT NULL DEFAULT '',
+        house TEXT NOT NULL DEFAULT '',
+        source_pdf_name TEXT NOT NULL DEFAULT '',
+        source_pdf_url TEXT NOT NULL DEFAULT '',
+        report_uid INTEGER NOT NULL DEFAULT 0,
+        has_report INTEGER NOT NULL DEFAULT 0,
+        is_party_hq INTEGER NOT NULL DEFAULT 0,
+        incumbency_status TEXT NOT NULL DEFAULT '',
+        leaf_bundle_json TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (fiscal_year, neg_volume, node_id)
+    ) WITHOUT ROWID""",
+    """CREATE TABLE IF NOT EXISTS node_bundles (
+        fiscal_year TEXT NOT NULL,
+        node_id TEXT NOT NULL,
+        bundle_json TEXT NOT NULL,
+        PRIMARY KEY (fiscal_year, node_id)
+    ) WITHOUT ROWID""",
+    'DELETE FROM meta_years',
+)
+
+
+def _checkpoint_wal_safely(conn: sqlite3.Connection) -> None:
+    try:
+        row = conn.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()
+        if row and int(row[0] or 0) != 0:
+            conn.execute('PRAGMA wal_checkpoint(PASSIVE)')
+    except sqlite3.Error:
+        try:
+            conn.execute('PRAGMA wal_checkpoint(PASSIVE)')
+        except sqlite3.Error:
+            pass
+
+
+def _has_diff_changes(diff_plan: Dict[str, Any]) -> bool:
+    return any(
+        bool(diff_plan.get(k))
+        for k in (
+            'delete_bundle_keys',
+            'delete_search_keys',
+            'upsert_bundles',
+            'upsert_search',
+            'delete_years',
+            'upsert_metas',
+        )
+    )
+
+
 def apply_direct_local_sqlite(
     sqlite_path: str,
     *,
@@ -370,9 +443,27 @@ def apply_direct_local_sqlite(
         raise FileNotFoundError(f'Local Miniflare D1 SQLite file not found: {sqlite_path}')
 
     t0 = time.perf_counter()
+    if diff_plan is not None and not _has_diff_changes(diff_plan):
+        ro = sqlite3.connect(f'file:{sqlite_path}?mode=ro', uri=True, timeout=30.0)
+        try:
+            tables = {
+                str(r[0]) for r in ro.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+            }
+            missing = [t for t in ('meta_years', 'entity_search', 'node_bundles') if t not in tables]
+            if missing:
+                raise RuntimeError(
+                    f'[FAIL-FAST] Local D1 SQLite is missing required table(s): {", ".join(missing)}. '
+                    'Run a full --fast-local seed first.'
+                )
+        finally:
+            ro.close()
+        elapsed = time.perf_counter() - t0
+        print(f'  [DIRECT-LOCAL-SQLITE] 差分なし (upserts=0, deletes=0, {elapsed:.2f}s)')
+        return {'applied_rows': 0, 'upserts': 0, 'deletes': 0}
+
     upserts = 0
     deletes = 0
-    conn = sqlite3.connect(sqlite_path, timeout=15)
+    conn = sqlite3.connect(sqlite_path, timeout=30.0)
     try:
         tables = {
             str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
@@ -385,48 +476,62 @@ def apply_direct_local_sqlite(
             )
         conn.execute('PRAGMA synchronous=OFF')
         conn.execute('PRAGMA temp_store=MEMORY')
-        conn.execute('PRAGMA cache_size=-100000')
+        conn.execute('PRAGMA cache_size=-1048576')
+        conn.execute('PRAGMA wal_autocheckpoint=0')
         orig_journal = str((conn.execute('PRAGMA journal_mode').fetchone() or ['WAL'])[0] or 'WAL').upper()
         conn.execute('PRAGMA journal_mode=MEMORY')
         try:
             with conn:
                 if diff_plan is not None:
-                    del_b = [(str(fy), str(nid)) for fy, nid in (diff_plan.get('delete_bundle_keys') or [])]
+                    del_b = sorted(
+                        (str(fy), str(nid)) for fy, nid in (diff_plan.get('delete_bundle_keys') or [])
+                    )
                     if del_b:
                         conn.executemany('DELETE FROM node_bundles WHERE fiscal_year = ? AND node_id = ?', del_b)
                         deletes += len(del_b)
-                    del_s = [(str(fy), int(nv), str(nid)) for fy, nv, nid in (diff_plan.get('delete_search_keys') or [])]
+                    del_s = sorted(
+                        (str(fy), int(nv), str(nid)) for fy, nv, nid in (diff_plan.get('delete_search_keys') or [])
+                    )
                     if del_s:
                         conn.executemany(
                             'DELETE FROM entity_search WHERE fiscal_year = ? AND neg_volume = ? AND node_id = ?',
                             del_s,
                         )
                         deletes += len(del_s)
-                    up_b = [
-                        (str(b['fiscal_year']), str(b['node_id']), str(b['bundle_json']))
-                        for b, _h in (diff_plan.get('upsert_bundles') or [])
-                    ]
+                    up_b = sorted(
+                        (
+                            (str(b['fiscal_year']), str(b['node_id']), str(b['bundle_json']))
+                            for b, _h in (diff_plan.get('upsert_bundles') or [])
+                        ),
+                        key=lambda t: (t[0], t[1]),
+                    )
                     if up_b:
                         conn.executemany(
                             'INSERT OR REPLACE INTO node_bundles (fiscal_year, node_id, bundle_json) VALUES (?, ?, ?)',
                             up_b,
                         )
                         upserts += len(up_b)
-                    up_s = [_search_row_tuple(r) for r, _h in (diff_plan.get('upsert_search') or [])]
+                    up_s = sorted(
+                        (_search_row_tuple(r) for r, _h in (diff_plan.get('upsert_search') or [])),
+                        key=lambda t: (t[0], t[1], t[2]),
+                    )
                     if up_s:
                         conn.executemany(_SEARCH_INSERT_SQL, up_s)
                         upserts += len(up_s)
-                    del_y = [(str(fy),) for fy in (diff_plan.get('delete_years') or [])]
+                    del_y = sorted((str(fy),) for fy in (diff_plan.get('delete_years') or []))
                     if del_y:
                         conn.executemany('DELETE FROM meta_years WHERE fiscal_year = ?', del_y)
                         deletes += len(del_y)
-                    up_m = [
+                    up_m = sorted(
                         (
-                            str(m['fiscal_year']), str(m['label']), int(m['org_count']), int(m['node_count']),
-                            int(m['edge_count']), int(m['total_income']), int(m['total_expense']),
-                        )
-                        for m, _h in (diff_plan.get('upsert_metas') or [])
-                    ]
+                            (
+                                str(m['fiscal_year']), str(m['label']), int(m['org_count']), int(m['node_count']),
+                                int(m['edge_count']), int(m['total_income']), int(m['total_expense']),
+                            )
+                            for m, _h in (diff_plan.get('upsert_metas') or [])
+                        ),
+                        key=lambda t: t[0],
+                    )
                     if up_m:
                         conn.executemany(
                             'INSERT OR REPLACE INTO meta_years '
@@ -436,39 +541,55 @@ def apply_direct_local_sqlite(
                         )
                         upserts += len(up_m)
                 else:
-                    conn.execute('DELETE FROM node_bundles')
-                    conn.execute('DELETE FROM entity_search')
-                    conn.execute('DELETE FROM meta_years')
+                    # Recreate WITHOUT ROWID tables sequentially inside a single transaction (preserves ocr_feedback)
+                    for stmt in _RECREATE_SEARCH_AND_BUNDLES_STMTS:
+                        conn.execute(stmt)
                     if bundle_rows:
+                        bundle_tuples = sorted(
+                            (
+                                (str(b['fiscal_year']), str(b['node_id']), str(b['bundle_json']))
+                                for b in bundle_rows
+                            ),
+                            key=lambda t: (t[0], t[1]),
+                        )
                         conn.executemany(
                             'INSERT OR REPLACE INTO node_bundles (fiscal_year, node_id, bundle_json) VALUES (?, ?, ?)',
-                            [(str(b['fiscal_year']), str(b['node_id']), str(b['bundle_json'])) for b in bundle_rows],
+                            bundle_tuples,
                         )
-                        upserts += len(bundle_rows)
+                        upserts += len(bundle_tuples)
                     if search_rows:
-                        conn.executemany(_SEARCH_INSERT_SQL, [_search_row_tuple(r) for r in search_rows])
-                        upserts += len(search_rows)
+                        search_tuples = sorted(
+                            (_search_row_tuple(r) for r in search_rows),
+                            key=lambda t: (t[0], t[1], t[2]),
+                        )
+                        conn.executemany(_SEARCH_INSERT_SQL, search_tuples)
+                        upserts += len(search_tuples)
                     if metas:
-                        conn.executemany(
-                            'INSERT OR REPLACE INTO meta_years '
-                            '(fiscal_year, label, org_count, node_count, edge_count, total_income, total_expense) '
-                            'VALUES (?, ?, ?, ?, ?, ?, ?)',
-                            [
+                        meta_tuples = sorted(
+                            (
                                 (
                                     str(m['fiscal_year']), str(m['label']), int(m['org_count']), int(m['node_count']),
                                     int(m['edge_count']), int(m['total_income']), int(m['total_expense']),
                                 )
                                 for m in metas
-                            ],
+                            ),
+                            key=lambda t: t[0],
                         )
-                        upserts += len(metas)
+                        conn.executemany(
+                            'INSERT OR REPLACE INTO meta_years '
+                            '(fiscal_year, label, org_count, node_count, edge_count, total_income, total_expense) '
+                            'VALUES (?, ?, ?, ?, ?, ?, ?)',
+                            meta_tuples,
+                        )
+                        upserts += len(meta_tuples)
         finally:
             restore_mode = 'WAL' if orig_journal == 'WAL' else orig_journal
             try:
+                conn.execute('PRAGMA wal_autocheckpoint=1000')
                 conn.execute(f'PRAGMA journal_mode={restore_mode}')
             except sqlite3.Error:
                 pass
-        conn.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+        _checkpoint_wal_safely(conn)
     finally:
         conn.close()
 
@@ -531,11 +652,12 @@ def _run_fast_local_sqlite(
         sys.exit(1)
 
     t0 = time.time()
-    conn = sqlite3.connect(sqlite_path, timeout=15)
+    conn = sqlite3.connect(sqlite_path, timeout=30.0)
     try:
         conn.execute('PRAGMA synchronous=OFF')
         conn.execute('PRAGMA temp_store=MEMORY')
-        conn.execute('PRAGMA cache_size=-100000')
+        conn.execute('PRAGMA cache_size=-1048576')
+        conn.execute('PRAGMA wal_autocheckpoint=0')
         orig_journal = str((conn.execute('PRAGMA journal_mode').fetchone() or ['WAL'])[0] or 'WAL').upper()
         conn.execute('PRAGMA journal_mode=MEMORY')
         try:
@@ -561,6 +683,7 @@ def _run_fast_local_sqlite(
         finally:
             restore_mode = 'WAL' if orig_journal == 'WAL' else orig_journal
             try:
+                conn.execute('PRAGMA wal_autocheckpoint=1000')
                 conn.execute(f'PRAGMA journal_mode={restore_mode}')
             except sqlite3.Error:
                 pass
@@ -571,7 +694,7 @@ def _run_fast_local_sqlite(
             free_cnt = int((conn.execute('PRAGMA freelist_count').fetchone() or [0])[0] or 0)
             if page_cnt > 0 and free_cnt * 10 > page_cnt:
                 conn.execute('VACUUM')
-        conn.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+        _checkpoint_wal_safely(conn)
     finally:
         conn.close()
     try:

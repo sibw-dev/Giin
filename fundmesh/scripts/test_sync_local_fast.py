@@ -418,6 +418,155 @@ class SyncLocalFastTest(unittest.TestCase):
                 self.assertNotIn('--reuse-layout', out2)
                 self.assertIn('seed_d1.py', out2)
 
+    def test_reuse_layout_ignores_synthetic_other_nodes_and_caches_layout(self):
+        def _mk_node(nid, ntype, party='', vol=100_000, hq=0, has_rep=1, tier=1):
+            return {
+                'node_id': nid, 'node_type': ntype, 'party_name': party, 'total_volume': vol,
+                'total_in': vol // 2, 'total_out': vol // 2, 'is_party_hq': hq,
+                'has_report': has_rep, 'lod_tier': tier, 'org_category': '政党の支部' if ntype == 'organization' else '',
+                'x': 0.0, 'y': 0.0, 'size': 10.0,
+            }
+
+        nodes = {'p1': _mk_node('p1', 'party', '自民', 10_000_000, hq=1)}
+        for i in range(19):
+            nodes[f'org:{i}'] = _mk_node(f'org:{i}', 'organization', '自民', 500_000 - i * 1000)
+        # 5 synthetic nodes = 20% of total (previously caused hit/len(nodes) = 80% < 90% silent disable!)
+        for i in range(3):
+            nodes[f'org:{i}#other_in'] = _mk_node(f'org:{i}#other_in', 'other_income', '', 10_000, has_rep=0, tier=3)
+        for i in range(2):
+            nodes[f'org:{i}#other_out'] = _mk_node(f'org:{i}#other_out', 'other_expense', '', 10_000, has_rep=0, tier=3)
+
+        puid = {'自民': 'p1'}
+        export_from_giin.apply_radial_layout(nodes, {}, {}, puid)
+        searchable_only_cache = {
+            nid: (nd['x'], nd['y'])
+            for nid, nd in nodes.items()
+            if nd['node_type'] not in ('other_income', 'other_expense')
+        }
+        full_cache = {nid: (nd['x'], nd['y']) for nid, nd in nodes.items()}
+
+        # Mutate coords before re-running layout with entity_search-only cache
+        for nd in nodes.values():
+            nd['x'] = -999.0
+            nd['y'] = -999.0
+        export_from_giin.apply_radial_layout(nodes, {}, {}, puid, reuse_layout_coords=searchable_only_cache)
+        for nid, (cx, cy) in searchable_only_cache.items():
+            self.assertEqual((nodes[nid]['x'], nodes[nid]['y']), (cx, cy))
+
+        # Round-trip full cache (including #other_in / #other_out) via d1_ledger.ledger_layout
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger_path = os.path.join(tmp, 'd1_ledger_local.sqlite')
+            d1_ledger.write_full_ledger_snapshot(ledger_path, [], [], [], target='local')
+            d1_ledger.save_layout_coords(
+                ledger_path,
+                'R7',
+                [(nid, cx, cy) for nid, (cx, cy) in full_cache.items()],
+            )
+            loaded = export_from_giin.load_existing_layout_from_sqlite('', 'R7', ledger_path=ledger_path)
+            self.assertEqual(loaded, full_cache)
+            # Preserved across write_full_ledger_snapshot
+            d1_ledger.write_full_ledger_snapshot(ledger_path, [], [], [], target='local')
+            self.assertEqual(d1_ledger.load_layout_coords(ledger_path, 'R7'), full_cache)
+
+    def test_ledger_v1_compat_and_v2_auto_upgrade_from_local_sqlite(self):
+        metas = [{'fiscal_year': 'R7', 'label': '2025年', 'org_count': 1, 'node_count': 1, 'edge_count': 0, 'total_income': 100, 'total_expense': 50}]
+        search_rows = [{
+            'fiscal_year': 'R7', 'neg_volume': -150, 'node_id': 'org:1', 'node_type': 'organization',
+            'label': 'テスト団体', 'party_name': '自民', 'color': '#3B82F6', 'x': 12.34, 'y': -56.78, 'size': 9.5,
+            'total_in': 100, 'total_out': 50, 'total_volume': 150, 'lod_tier': 1,
+            'org_category': '政党の支部', 'is_fund_management_org': 0, 'is_diet_member_related_org': 1,
+            'law_clause': '1', 'prefecture': '東京都', 'occupation': '', 'diet_member_id': '001', 'house': '衆',
+            'source_pdf_name': 'a.pdf', 'source_pdf_url': 'https://example.com/a.pdf', 'report_uid': 10, 'has_report': 1,
+            'is_party_hq': 0, 'incumbency_status': '現職', 'leaf_bundle_json': '[["x"]]',
+        }]
+        bundle_rows = [{'fiscal_year': 'R7', 'node_id': 'org:1', 'bundle_json': '[["org:1"],[],[],[],[],[]]'}]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1) Legacy v1 ledger (no hash_version meta row) stays 100% compatible with compute_diff
+            v1_ledger = os.path.join(tmp, 'd1_ledger.sqlite')
+            conn = sqlite3.connect(v1_ledger)
+            try:
+                d1_ledger.init_ledger(conn)
+                with conn:
+                    conn.execute("INSERT INTO ledger_meta VALUES ('target', 'public')")
+                    conn.execute(
+                        'INSERT INTO ledger_years VALUES (?, ?)',
+                        ('R7', d1_ledger.hash_meta_row(metas[0], version='1')),
+                    )
+                    conn.execute(
+                        'INSERT INTO ledger_search VALUES (?, ?, ?, ?)',
+                        ('R7', 'org:1', -150, d1_ledger.hash_search_row(search_rows[0], version='1')),
+                    )
+                    conn.execute(
+                        'INSERT INTO ledger_bundles VALUES (?, ?, ?)',
+                        ('R7', 'org:1', d1_ledger.hash_bundle_row(bundle_rows[0], version='1')),
+                    )
+            finally:
+                conn.close()
+
+            diff_v1 = d1_ledger.compute_diff(v1_ledger, metas, search_rows, bundle_rows)
+            self.assertEqual(diff_v1['hash_version'], '1')
+            self.assertEqual(diff_v1['summary']['upsert_metas'], 0)
+            self.assertEqual(diff_v1['summary']['upsert_search'], 0)
+            self.assertEqual(diff_v1['summary']['upsert_bundles'], 0)
+
+            # 2) Auto-upgrade v1 local ledger -> v2 directly from Miniflare SQLite (preserving ledger_layout)
+            local_sqlite = os.path.join(tmp, 'local.sqlite')
+            init_sql = os.path.join(_SCRIPT_DIR, '..', 'migrations', '0001_init.sql')
+            sconn = sqlite3.connect(local_sqlite)
+            try:
+                with open(init_sql, 'r', encoding='utf-8') as f:
+                    sconn.executescript(f.read())
+                sconn.commit()
+            finally:
+                sconn.close()
+            seed_d1.apply_direct_local_sqlite(
+                local_sqlite, metas=metas, search_rows=search_rows, bundle_rows=bundle_rows, diff_plan=None
+            )
+            d1_ledger.save_layout_coords(v1_ledger, 'R7', [('org:1#other_in', 7.25, -8.5)])
+            upgraded = d1_ledger.ensure_local_ledger_v2_from_sqlite(v1_ledger, local_sqlite, target='local')
+            self.assertTrue(upgraded)
+            # Second call is a no-op
+            self.assertFalse(d1_ledger.ensure_local_ledger_v2_from_sqlite(v1_ledger, local_sqlite, target='local'))
+            # Layout preserved
+            self.assertEqual(d1_ledger.load_layout_coords(v1_ledger, 'R7'), {'org:1#other_in': (7.25, -8.5)})
+            # Diff against v2 ledger is zero on identical data
+            diff_v2 = d1_ledger.compute_diff(v1_ledger, metas, search_rows, bundle_rows)
+            self.assertEqual(diff_v2['hash_version'], '2')
+            self.assertEqual(diff_v2['summary']['upsert_metas'], 0)
+            self.assertEqual(diff_v2['summary']['upsert_search'], 0)
+            self.assertEqual(diff_v2['summary']['upsert_bundles'], 0)
+
+    def test_zero_diff_direct_local_sqlite_skips_writes_and_orjson_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sqlite_path = os.path.join(tmp, 'local.sqlite')
+            init_sql = os.path.join(_SCRIPT_DIR, '..', 'migrations', '0001_init.sql')
+            conn = sqlite3.connect(sqlite_path)
+            try:
+                with open(init_sql, 'r', encoding='utf-8') as f:
+                    conn.executescript(f.read())
+                conn.commit()
+            finally:
+                conn.close()
+
+            empty_plan = {
+                'upsert_metas': [], 'delete_years': [],
+                'upsert_search': [], 'delete_search_keys': [],
+                'upsert_bundles': [], 'delete_bundle_keys': [],
+            }
+            mtime_before = os.stat(sqlite_path).st_mtime_ns
+            res = seed_d1.apply_direct_local_sqlite(
+                sqlite_path, metas=[], search_rows=[], bundle_rows=[], diff_plan=empty_plan
+            )
+            self.assertEqual(res, {'applied_rows': 0, 'upserts': 0, 'deletes': 0})
+            self.assertEqual(os.stat(sqlite_path).st_mtime_ns, mtime_before)
+
+        # Verify stdlib fallback when orjson is unavailable (Ubuntu CI environment)
+        payload = {'k': '日本語', 'n': [1, 2, 3]}
+        with mock.patch.object(export_from_giin, 'orjson', None):
+            self.assertEqual(export_from_giin._dumps_compact_str(payload), '{"k":"日本語","n":[1,2,3]}')
+            self.assertEqual(export_from_giin._dumps_compact_bytes(payload), '{"k":"日本語","n":[1,2,3]}'.encode('utf-8'))
+
 
 if __name__ == '__main__':
     unittest.main()

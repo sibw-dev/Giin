@@ -25,3 +25,6 @@ openvino
 
 # オプション: Embedding 名寄せ候補提示 (pipeline/entity_resolution/) 用
 tokenizers
+
+# オプション: FundMesh JSON シリアライズ高速化 (fundmesh/scripts/export_from_giin.py) 用
+orjson

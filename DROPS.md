@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 168）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 169）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 169** | 2026-12-25 | **`[FM]`/`[DP]` ローカル FundMesh 同期高速化 第2弾（対策 A+B+C：`--reuse-layout` 閾値バグ修正＋`ledger_layout` 全 254,186 ノード座標キャッシュ・`orjson` 導入＋台帳 `v2` ゼロ JSON 高速ハッシュ／旧 `v1` 互換・Miniflare SQLite `1 GiB` キャッシュ＆PK整列＆ゼロ差分スキップ）— `1,034.82s → 34.99s`（29.6 倍高速化）・コスト `\$0`** |
 | **Drop 168** | 2026-12-25 | **`[DP]`/`[FM]` `政党の支部` 未データ化 `1→0 (100.0%)`（`build_r7_org_catalog.py` 非 R7 年度 PDF スキップ）・`資金管理団体` 調整中 `3→0 (0.0%)`（表紙誤読修正）・`政党の支部` 調整中 `14→4 (0.1%)`（残全件原本不整合）・`その他の政治団体（総務省）` 調整中 `49→0 (0.0%)`（全 49 冊 6 恒等式一致化・`0円完全一致 18,505 / 21,283 (86.9%)`・コスト `\$0`）** |
 | **Drop 167** | 2026-12-25 | **`[DP]`/`[FM]` `政治資金団体` 残余 27 ペア徹底解消（`_KOKUMIN_SEIJI_KYOKAI_RE` 先頭アンカー化・`_EntityIndex` `SequenceMatcher >= 0.55` 衝突遮断・`exact_org_eid` 優先・和文月日 L2 **`598` 行復元**・`u9410`＋送金側 6 冊原本目視修復）＋新規データ化 `10` 冊 `form_02`/`form_13` 完全一致化（**`21/21` 全冊 `0円完全一致`・全体 `18,443 / 21,283 (86.7%)`・`matched 3,531 → 3,570`・`政治資金団体 matched 76 → 92`／要解消 `27 → 16`・コスト `\$0`**）** |
 | **Drop 166** | 2026-12-25 | **`[DP]`/`[FM]` `政治資金団体` 団体間突合ペア抜本解消（`form_14/15` 汎用 `raw_text` 復元で相手先 `33,177` 行・日付 `34,072` 行・金額 `11,823` 行回復、`国民政治協会` 都道府県支部統合、`法人その他の団体` 非政治団体除外、原本目視修復、未データ化相手先 `21` PDF `280` 頁ローカル OCR → **全体 `matched 2,778 → 3,531` `+753`・`政治資金団体 matched 29 → 76`・要解消 `72 → 27` `-62.5%`・`counterparty_missing 34 → 2`・コスト `\$0`**）** |
@@ -183,6 +184,18 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 169】`[FM]`/`[DP]` ローカル FundMesh 同期高速化 第2弾（対策 A+B+C：`1,034.82s → 34.99s`・29.6 倍高速化）（2026-12-25）
+- **主な変更対象**: `fundmesh/scripts/d1_ledger.py`, `fundmesh/scripts/export_from_giin.py`, `fundmesh/scripts/seed_d1.py`, `fundmesh/scripts/test_sync_local_fast.py`, `requirements.txt`, `THIRD_PARTY_LICENSES.md`, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0`・Muse シート書込ゼロ・本番デプロイなし・リモート D1 操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **対策 A（`--reuse-layout` 閾値バグ修正＋全ノード座標キャッシュ）**: `apply_radial_layout()` が合成ノード（`other_income`/`other_expense` `11.0%`）を分母に含めて `89.0% < 90.0%` で無音無効化していた不具合を修正し、分母を `entity_search` 対象ノード限定へ是正（`90%` 未達時は `[WARN][REUSE-LAYOUT]` 出力）。あわせて `d1_ledger.py` に `ledger_layout` テーブル（`d1_ledger_local.sqlite` 内包・`*.sqlite*` Git 除外）を追加し、`#other_in`/`#other_out` 含む全 `254,186` ノード座標を永続キャッシュ化。
+  2. **対策 B（`orjson` 導入＋ゼロ JSON 高速 `v2` ハッシュ台帳・`v1` 後方互換）**: `.venv` に `orjson`（`3.13.0`, `Apache-2.0 OR MIT`）を導入し、`requirements.txt`・`THIRD_PARTY_LICENSES.md` へオプション記載（CI 環境の標準ライブラリ互換のため `try/except ImportError` 維持）。`d1_ledger.py` の既定ハッシュを長さプレフィックス UTF-8 `sha256`（`LEDGER_HASH_VERSION = '2'`・標準ライブラリのみ・二重 `json.dumps` 廃止）へ刷新し、旧 `v1` 台帳（リモート用 `d1_ledger.sqlite`）は `ledger_meta.hash_version` 検知で完全互換維持。ローカル用は `ensure_local_ledger_v2_from_sqlite()` で Miniflare SQLite から **`3.98s`** で `v2` へ自動アップグレード（誤差分 `0` 件）。
+  3. **対策 C（906 MB `WITHOUT ROWID` SQLite キャッシュ・PK整列・ゼロ差分スキップ）**: `seed_d1.py`（`apply_direct_local_sqlite` / `_run_fast_local_diff_sqlite` / `_run_fast_local_sqlite`）で `timeout=30.0`・`PRAGMA cache_size=-1048576`（1 GiB）・`PRAGMA wal_autocheckpoint=0`（終了時 `1000` 復帰＋安全チェックポイント）、全 `executemany()` 入力の `WITHOUT ROWID` PK 順ソート、差分 0 件時の書込／チェックポイント完全スキップ、およびフル再構築時の `entity_search`/`node_bundles` `DROP`+再作成（`ocr_feedback` 非破壊保持・単一トランザクション `conn.execute()`）を実装。
+  4. **実測ベンチマーク（ローカル `data/political_funds_public.db` + 906 MB Miniflare SQLite・Port `8012` 稼働中）**:
+     - Drop 167 基準: `928.58s` ／ Drop 168 基準: **`1,034.82s`**
+     - **Run 1**（初回 `v1 → v2` 台帳自動アップグレード `3.98s`＋`ledger_layout` 初回保存込）: **`72.86s`**（**14.2 倍高速化**・ゼロ差分）
+     - **Run 2**（定常状態 `cached_coords=254,186`・`v2` 台帳・`orjson`）: **`34.99s`**（`export=34.95s`, `seed_d1=0.00s`, `dist=0.04s`・**29.6 倍高速化** / `applied=0` / `skipped=165/167`）
+  5. **検証結果**: FundMesh Python **`64/64 OK`（`0.997s`・`orjson=None` 互換テスト含む）**、Vitest **`50/50 OK`**、`tsc -b && vite build` 成功、`testing/run_test_suite.py --skip-live-abr` **Gate 1〜4 全合格（`45.08s`・179 ファイル構文検証）**、Port `8012` `/data/data_quality_R7.json`・`/api/search?fy=R7&q=自由民主` とも HTTP `200` 確認済。
 
 ### 【Drop 168】`[DP]`/`[FM]` `政党の支部` 未データ化ゼロ化・`資金管理団体`／`その他の政治団体（総務省）` 調整中完全ゼロ化（2026-12-25）
 - **主な変更対象**: `scripts/build_r7_org_catalog.py`, `testing/dp/test_r7_org_catalog.py`, `seijishikin_overrides/R7_verified.json`, `seijishikin_summary.js`, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0`・Muse シート書込ゼロ・本番デプロイなし・リモート D1 操作ゼロ**）

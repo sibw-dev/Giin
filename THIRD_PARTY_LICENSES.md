@@ -25,6 +25,7 @@
 | `PyYAML` | MIT | https://pyyaml.org/ | |
 | `onnxruntime` / `onnxruntime-directml` | MIT | https://onnxruntime.ai/ | Windows DirectML 環境では `onnxruntime-directml` を利用 |
 | `tokenizers` | Apache-2.0 | https://github.com/huggingface/tokenizers | オプション（Embedding 名寄せ候補提示用） |
+| `orjson` | Apache-2.0 OR MIT | https://github.com/ijl/orjson | オプション（FundMesh 空間タイル・Compact D1 JSON シリアライズ高速化用） |
 | `certifi` | MPL-2.0 | https://github.com/certifi/python-certifi | 推移的依存（無改変利用） |
 | `tqdm` | MPL-2.0 AND MIT | https://tqdm.github.io/ | 推移的依存（無改変利用） |
 
