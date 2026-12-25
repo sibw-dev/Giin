@@ -1076,12 +1076,73 @@ class TestGeminiSummaryVerifier(unittest.TestCase):
 
     def test_prefecture_format_notes_includes_new_description_entries(self) -> None:
         notes = load_prefecture_format_notes()
-        self.assertGreaterEqual(int(notes.get("total_entries") or 0), 91)
+        self.assertGreaterEqual(int(notes.get("total_entries") or 0), 95)
         by_pref = notes.get("by_prefecture") or {}
         aomori_keys = {e.get("key") for e in by_pref.get("青森県") or []}
         kagoshima_keys = {e.get("key") for e in by_pref.get("鹿児島県") or []}
+        toyama_keys = {e.get("key") for e in by_pref.get("富山県") or []}
+        osaka_keys = {e.get("key") for e in by_pref.get("大阪府") or []}
+        chiba_keys = {e.get("key") for e in by_pref.get("千葉県") or []}
+        tokushima_keys = {e.get("key") for e in by_pref.get("徳島県") or []}
         self.assertIn("aomori_format_print", aomori_keys)
         self.assertIn("kagoshima_format_14_print", kagoshima_keys)
+        self.assertIn("toyama_print_format", toyama_keys)
+        self.assertIn("osaka_online_print_format", osaka_keys)
+        self.assertIn("chiba_print_format_nocode", chiba_keys)
+        self.assertIn("tokushima_dot_format", tokushima_keys)
+
+    def test_select_targets_filters_by_org_category(self) -> None:
+        import argparse
+        from scripts.verify_reports_gemini import _select_targets
+
+        conn = sqlite3.connect(":memory:")
+        conn.executescript("""
+            CREATE TABLE entities (unique_entity_id TEXT PRIMARY KEY, canonical_name TEXT, prefecture TEXT);
+            CREATE TABLE organizations (
+                unique_entity_id TEXT PRIMARY KEY,
+                org_category TEXT,
+                is_fund_management_org INTEGER,
+                is_diet_member_related_org INTEGER
+            );
+            CREATE TABLE reports (
+                report_uid INTEGER PRIMARY KEY,
+                org_unique_entity_id TEXT,
+                source_pdf_name TEXT,
+                pdf_url TEXT,
+                income_current_year INTEGER,
+                dues_amount INTEGER,
+                donation_individual INTEGER,
+                donation_corp INTEGER,
+                donation_political_org INTEGER,
+                donation_anonymous INTEGER,
+                business_income_total INTEGER,
+                loan_income_total INTEGER,
+                grant_income_total INTEGER,
+                other_income_total INTEGER,
+                total_expense INTEGER,
+                ordinary_expense_total INTEGER,
+                political_expense_total INTEGER
+            );
+            INSERT INTO entities VALUES ('E1', 'Branch 1', '東京都'), ('E2', 'Other 1', '大阪府');
+            INSERT INTO organizations VALUES ('E1', '政党の支部', 0, 0), ('E2', 'その他の政治団体', 0, 0);
+            INSERT INTO reports VALUES
+                (1, 'E1', 'b1.pdf', 'http://ex/1', 1000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 500, 500, 0),
+                (2, 'E2', 'o1.pdf', 'http://ex/2', 2000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 500, 500, 0);
+        """)
+        args = argparse.Namespace(
+            uids="",
+            exclude_verified=False,
+            fund_management_only=False,
+            diet_related_only=False,
+            org_category="政党の支部",
+            min_diff=1,
+            max_diff=None,
+            limit=0,
+        )
+        with tempfile.TemporaryDirectory() as td:
+            res = _select_targets(conn, Path(td) / "missing.json", args)
+        self.assertEqual([r["report_uid"] for r in res], [1])
+        self.assertEqual(res[0]["canonical_name"], "Branch 1")
 
 
 if __name__ == "__main__":

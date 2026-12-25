@@ -177,6 +177,9 @@ def _select_targets(
         where.append("COALESCE(o.is_fund_management_org, 0) = 1")
     if args.diet_related_only:
         where.append("COALESCE(o.is_diet_member_related_org, 0) = 1")
+    if getattr(args, "org_category", None):
+        where.append("o.org_category = ?")
+        params.append(str(args.org_category).strip())
     where_sql = f"WHERE {' AND '.join(where)}" if where else ""
 
     sql = f"""
@@ -855,6 +858,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--uids", default="")
     parser.add_argument("--diet-related-only", action="store_true")
     parser.add_argument("--fund-management-only", action="store_true")
+    parser.add_argument("--org-category", default=None, help="Filter organizations by MECE org_category (e.g. 政党の支部)")
     parser.add_argument("--min-diff", type=int, default=1)
     parser.add_argument("--max-diff", type=int, default=None)
     parser.add_argument("--limit", type=int, default=0)

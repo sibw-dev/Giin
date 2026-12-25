@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 156）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 157）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 157** | 2026-12-25 | **`[DP]` Muse `Description` 新規様式 4 件取り込み（`91 → 95` 件：富山・大阪電子申請・千葉符号なし・徳島点線）& `verify_reports_gemini.py` `--org-category` フィルタ追加（Wave 3 見積り整備・コスト `\$0`）** |
 | **Drop 156** | 2026-12-25 | **`[DP]`/`[FM]` Muse シート更新分 `370` 件反映（`1191〜1561` 行中心・`identity_failed=0`）→ P3 `国会議員関係政治団体` 調整中完全ゼロ化（`0 / 2,813`）・P6 `資金管理団体` `2 / 3,897 (0.1%)`・`0円完全一致 72.3%`・団体調整中 `6,000` 割れ（`5,848 / 20,714`）（コスト `\$0`・ローカル FundMesh 同期済）** |
 | **Drop 155** | 2026-12-25 | **`[DP]`/`[FM]` 住所 OCR/旧字体エッジケース補正（`靑→青`・`睛海→晴海`・`東喜喜→東京都`・先頭孤立数字除去等）＋L2 `45` 行追加修復・`dining_venues` 他県誤変換ゼロ化（`67 → 0` 件）& 本番反映（本番 DB 除外）** |
 | **Drop 154** | 2026-12-25 | **`[DP]` Muse 実務 SOP v2 出力形式補足（`status`/`source_pages`/`checks` 互換拡張・`needs_part2` Tier 2 スキップ）& `Description` シート再同期（`89 → 91` 件・青森/鹿児島印字変種追加）（コスト `\$0`）** |
@@ -171,6 +172,13 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 157】`[DP]` Muse `Description` 新規様式 4 件取り込み（`91 → 95` 件）& `--org-category` フィルタ追加（2026-12-25）
+- **主な変更対象**: `pipeline/cleansing/dictionaries/prefecture_format_notes.json`, `scripts/verify_reports_gemini.py`, `testing/dp/test_gemini_summary_verifier.py`, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0` / 本番デプロイなし**）
+- **到達成果・定量数値**:
+  1. **`Description` タブ再同期（`--sync-pref-notes`）**: **`91 → 95` エントリ**（`47` 自治体維持・既存削除/変更なし）。新規 4 件を取り込み: `toyama_print_format`（富山県・行1284/1286/1294）、`osaka_online_print_format`（大阪府・行1328）、`chiba_print_format_nocode`（千葉県・行1299）、`tokushima_dot_format`（徳島県・行1506）。
+  2. **`--org-category` 対象抽出フィルタ追加（`scripts/verify_reports_gemini.py`）**: Phase 4 Wave 3（P4 `政党の支部`）の Batch API 実行準備として `--org-category` を `_select_targets` / CLI 引数に追加し、`--estimate-only` 動作確認（未反映 `3,060` 報告書［既反映 `11` 件除外］・`8,461` 頁）。
+  3. **検証結果**: `testing/dp/test_gemini_summary_verifier.py` **`17/17` OK**（`0.061s`）、`testing/run_test_suite.py --skip-live-abr` **`scope=all` PASS**（`18.06s`）。
 
 ### 【Drop 156】`[DP]`/`[FM]` Muse シート更新分 `370` 件反映（P3 完全ゼロ化・P6 `0.1%`・`0円完全一致 72.3%`）& ローカル FundMesh 同期（2026-12-25）
 - **主な変更対象**: `seijishikin_overrides/R7_verified.json`, `seijishikin_summary.js`, `data/giin/member_name_db.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0` / 本番デプロイなし・リモート D1 操作ゼロ**）
