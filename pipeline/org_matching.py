@@ -61,7 +61,10 @@ _JP_CHAR_CLS = r"\u3005\u3006\u3040-\u309f\u30a0-\u30ff\u31f0-\u31ff\u4e00-\u9ff
 _JP_OCR_SPACE_RE_1 = re.compile(rf"(?<=[{_JP_CHAR_CLS}0-9])[\s\u3000]+(?=[{_JP_CHAR_CLS}])")
 _JP_OCR_SPACE_RE_2 = re.compile(r"(?<=第)[\s\u3000]+(?=\d)")
 _OCR_PARTY_KAKU_RE = re.compile(
-    r"(自由民主|立憲民主|国民民主|日本共産|社会民主|公明|参政|日本保守|自民|社民)覚"
+    r"(自由民主|立憲民主|国民民主|日本共産|社会民主|公明|参政|日本保守|自民|社民|未来創造|[\u4e00-\u9fff]{2,4}創造)覚"
+)
+_OCR_NIHON_KIKU_RE = re.compile(
+    r"日木(?=(?:養豚|商工|商丁|医師|歯科|薬剤|看護|建設|不動産|薬業|行政書士|司法書士|税理士))"
 )
 _OCR_FORM_HEADER_LEAK_RE = re.compile(
     r"^.*?(?:支出を受けた者の氏名|寄附者の氏名)\s*[（(]団体にあっては[、,\s]*その名称[）)]\s*"
@@ -118,7 +121,7 @@ _KANSUJI_OCR_1_RE = re.compile(r"([二三四五六七八九])一([一二三四�
 _KANSUJI_OCR_2_RE = re.compile(r"第一([二三四五六七八九])(?=(?:選挙|区|支|総|比))")
 _KANSUJI_OCR_3_RE = re.compile(r"第([二三四五六七八九])([一二三四五六七八九])(?=(?:選挙|区|支|総|比))")
 _KANSUJI_OCR_4_RE = re.compile(r"第([二三四五六七八九])一(?=(?:支部|総支部))")
-_RECONCILE_NOISE_RE = re.compile(r"[\s\u3000\u200b\u200c\u200d\ufeff、,\.。・\*」\)）\(（!]+")
+_RECONCILE_NOISE_RE = re.compile(r"[\s\u3000\u200b\u200c\u200d\ufeff、,\.。・\*」\)）\(（!\-－ー―‐]+")
 _RECONCILE_SENKYOKU_RE = re.compile(r"(?:選挙|連挙|選拳|選局|陸挙)(?=(?:区|支|総))")
 
 
@@ -305,7 +308,9 @@ def normalize_political_org_ocr_name(text: Optional[str]) -> str:
     s = _OCR_KOMEI_FULL_RE.sub("公明党", s)
     s = _OCR_SANSEI_FULL_RE.sub("参政党", s)
     s = _OCR_JCP_FULL_RE.sub("日本共産党", s)
+    s = s.replace("覚注創造覚", "未来創造党")
     s = _OCR_PARTY_KAKU_RE.sub(r"\1党", s)
+    s = _OCR_NIHON_KIKU_RE.sub("日本", s)
     s = s.replace("總支部", "総支部")
     s = s.replace("總連合", "総連合")
     s = s.replace("連合金", "連合会")

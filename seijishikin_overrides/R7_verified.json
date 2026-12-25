@@ -130745,5 +130745,28 @@
     "ordinary_expense_total": 0,
     "political_expense_total": 0,
     "note": "原本PDF目視確定・1円完全一致 (2026-12-25) / Wave 3D"
+  },
+  "2025_埼玉県_あけど亮太後援会-明新会-.pdf": {
+    "report_uid": 15588,
+    "name": "あけど亮太後援会-明新会-",
+    "carried_over_prev": 3411467,
+    "income_current_year": 3000000,
+    "income_total": 6411467,
+    "expenditure_total": 2227625,
+    "carried_over_next": 4183842,
+    "dues_amount": 0,
+    "donation_individual": 0,
+    "donation_corp": 0,
+    "donation_political_org": 3000000,
+    "donation_subtotal": 3000000,
+    "donation_anonymous": 0,
+    "donation_total": 3000000,
+    "business_income_total": 0,
+    "loan_income_total": 0,
+    "grant_income_total": 0,
+    "other_income_total": 0,
+    "ordinary_expense_total": 0,
+    "political_expense_total": 2227625,
+    "note": "原本PDF(その2/7/13)目視確定・1円完全一致 (2026-12-25) / Drop 165"
   }
 }

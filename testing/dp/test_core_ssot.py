@@ -1470,6 +1470,65 @@ class TestCoreSsot(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_drop165_form17_cascade_guard_amount_cells_and_org_keys(self) -> None:
+        from pipeline.base_db.metadata import resolve_report_page_forms
+        from pipeline.forms.amount_cells import extract_row_amount_candidates, join_split_amount_cells
+        from pipeline.org_matching import build_political_org_reconcile_key, normalize_political_org_ocr_name
+        from pipeline.core_etl import _is_ditto_token
+
+        # 1. resolve_report_page_forms must NOT cascade 7 -> 17 after a false form=10 page
+        pages = [
+            {"part_no": 1, "page_no": 1, "detected_form_no": 1, "row_form_no": None, "is_attachment": 0, "has_rows": False, "raw_text_hint": "表紙"},
+            {"part_no": 1, "page_no": 2, "detected_form_no": 2, "row_form_no": None, "is_attachment": 0, "has_rows": True, "raw_text_hint": "収支の総括表"},
+            {"part_no": 1, "page_no": 3, "detected_form_no": 10, "row_form_no": None, "is_attachment": 0, "has_rows": True, "raw_text_hint": "政治資金パーティー"},
+        ]
+        for pno in range(4, 24):
+            pages.append({
+                "part_no": 1, "page_no": pno, "detected_form_no": 7, "row_form_no": None,
+                "is_attachment": 0, "has_rows": True, "raw_text_hint": "(7) 寄附の内訳 その他の寄附",
+            })
+        pages.extend([
+            {"part_no": 1, "page_no": 24, "detected_form_no": 13, "row_form_no": None, "is_attachment": 0, "has_rows": True, "raw_text_hint": "(13) 支出の総括表"},
+            {"part_no": 1, "page_no": 25, "detected_form_no": 15, "row_form_no": None, "is_attachment": 0, "has_rows": True, "raw_text_hint": "(15) 政治活動費の内訳"},
+            {"part_no": 1, "page_no": 26, "detected_form_no": 17, "row_form_no": None, "is_attachment": 0, "has_rows": False, "raw_text_hint": "(17) 資産等の有無 土地 建物 預金"},
+            {"part_no": 1, "page_no": 27, "detected_form_no": 20, "row_form_no": None, "is_attachment": 0, "has_rows": False, "raw_text_hint": "宣誓書"},
+        ])
+        resolved = resolve_report_page_forms(pages)
+        self.assertEqual(resolved.count(7), 20)
+        self.assertEqual(resolved.count(17), 1)
+        self.assertEqual(resolved[-4:], [13, 15, 17, 20])
+
+        # 2. 3-digit delimited grid >=4-digit cell handling
+        self.assertEqual(join_split_amount_cells(["1 8 0 1", "0 0 0"]), 80000)
+        self.assertEqual(join_split_amount_cells(["1.4 2 4", "P 0 0 0"]), 24000)
+        self.assertEqual(join_split_amount_cells(["1 110 1", "0 0 0"]), 110000)
+        self.assertEqual(join_split_amount_cells(["1 12 0 1", "0 0 0"]), 20000)
+        self.assertEqual(join_split_amount_cells(["213 1", "9 4 7"]), 213947)
+        self.assertEqual(join_split_amount_cells(["7", "1 0 0 0", "0 0 0"]), 7000000)
+        self.assertEqual(join_split_amount_cells(["2 0 6 9", "3 7 3"]), 2069373)
+        self.assertEqual(join_split_amount_cells(["2 3 6 5 1", "6 1 8"]), 23651618)
+        self.assertIn(80000, extract_row_amount_candidates(["1 8 0 1", "0 0 0"]))
+
+        # 3. Hyphen reconcile key, party 覚->党 OCR rule, and ASCII ditto tokens
+        self.assertEqual(
+            build_political_org_reconcile_key("あけど亮太後援会-明新会-"),
+            build_political_org_reconcile_key("あけど亮太後援会明新会"),
+        )
+        self.assertEqual(normalize_political_org_ocr_name("未来創造覚"), "未来創造党")
+        self.assertEqual(normalize_political_org_ocr_name("日木養豚振興政治連盟"), "日本養豚振興政治連盟")
+        self.assertTrue(_is_ditto_token("II"))
+        self.assertTrue(_is_ditto_token("FF"))
+        self.assertTrue(_is_ditto_token("ff"))
+
+        # 4. _recover_legacy_detail_fields_from_raw restores "〃" on form_15 ditto rows when payer is None
+        from pipeline.base_db.inserters import _recover_legacy_detail_fields_from_raw
+        rec_payer, _rec_amt, _rec_dstr, rec_addr, _rec_occ, _rec_item, rec_stale = _recover_legacy_detail_fields_from_raw(
+            15, 'II | 120,000,000 | 令和7年6月16日 | II | II', None, 120000000, '令和7年6月16日', None, None, 'II'
+        )
+        self.assertEqual(rec_payer, "〃")
+        self.assertEqual(rec_addr, "〃")
+        self.assertTrue(rec_stale)
+
 
 if __name__ == "__main__":
     unittest.main()

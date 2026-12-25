@@ -401,6 +401,16 @@ def resolve_report_page_forms(pages_info: Sequence[Dict[str, Any]]) -> List[Opti
                 )
                 if has_later_15_or_16 or (i > 0 and any(k in raw_hints[i - 1] for k in ("政治活動費", "その他の支出"))):
                     chosen_fn = None
+        # Guard against その17 false assignment on income/expense detail pages lacking asset summary markers
+        if chosen_fn == 17:
+            has_detail_marker = any(
+                k in hint for k in ("寄附", "その他の寄附", "寄附者の区分", "支出を受けた者", "政治活動費の内訳", "経常経費の内訳")
+            )
+            has_asset_marker = any(
+                k in hint for k in ("資産等の", "土地", "建物", "預金", "金銭信託", "敷金", "施設の利用権", "借入金")
+            )
+            if has_detail_marker and not has_asset_marker:
+                chosen_fn = None
         ord_val = _form_to_ordinal(chosen_fn)
         if ord_val == 1:
             ord_val = None
@@ -409,25 +419,10 @@ def resolve_report_page_forms(pages_info: Sequence[Dict[str, Any]]) -> List[Opti
                 weight += 1
             candidates[i] = (ord_val, weight)
 
-    # Digit recovery: after >=10, single-digit misread d (e.g. 7 for 17) is promoted to 10+d ONLY if monotonic (>= last_ord)
-    last_ord = 1
-    for i in range(n):
-        if resolved[i] is not None:
-            if resolved[i] >= 1:
-                last_ord = resolved[i]
-            continue
-        cand = candidates[i]
-        if cand is None:
-            continue
-        ord_val, wt = cand
-        if last_ord >= 10 and 2 <= ord_val <= 9 and ord_val < last_ord and last_ord <= (10 + ord_val) <= 20:
-            promoted = 10 + ord_val
-            candidates[i] = (promoted, wt)
-            ord_val = promoted
-        if ord_val >= last_ord:
-            last_ord = ord_val
-
     # Longest Non-Decreasing Subsequence (DP) over i > 0 valid candidates (2..22)
+    # NOTE: Do NOT mutate single-digit candidates (e.g. 7 -> 17) before DP; a single
+    # false form=10 page early in a multi-part report would cascade 7->17 across
+    # hundreds of genuine その7 pages and clamp the entire rest of the report.
     valid_indices = [i for i in range(1, n) if resolved[i] is None and candidates[i] is not None]
     if valid_indices:
         m = len(valid_indices)
@@ -477,6 +472,20 @@ def resolve_report_page_forms(pages_info: Sequence[Dict[str, Any]]) -> List[Opti
         part_no = int(p.get("part_no") or 1)
         page_no = int(p.get("page_no") or 1)
         nxt = next_ord_arr[i]
+
+        # Post-DP isolated single-digit recovery (e.g. 8->18, 9->19, 7->17 only with asset vocab)
+        orig_cand = candidates[i][0] if candidates[i] is not None else None
+        if (
+            orig_cand is not None
+            and 2 <= orig_cand <= 9
+            and prev_ord >= 13
+            and prev_ord <= (10 + orig_cand) <= nxt
+        ):
+            promoted = 10 + orig_cand
+            if promoted != 17 or any(k in raw_hints[i] for k in ("資産", "土地", "建物", "預金", "借入金", "有無")):
+                resolved[i] = promoted
+                prev_ord = promoted
+                continue
 
         if part_no == 1 and page_no == 2 and (has_rows_list[i] or "収支" in raw_hints[i] or "繰越" in raw_hints[i]) and nxt >= 2:
             resolved[i] = 2

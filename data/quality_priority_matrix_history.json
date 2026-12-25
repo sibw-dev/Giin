@@ -969,9 +969,9 @@
           "matched_orgs": 13,
           "adjusting_orgs": 0,
           "adjusting_rate": 0.0,
-          "reconcil_total_pairs": 2034,
-          "reconcil_matched_pairs": 186,
-          "reconcil_actionable_pairs": 1644
+          "reconcil_total_pairs": 2021,
+          "reconcil_matched_pairs": 177,
+          "reconcil_actionable_pairs": 1657
         },
         {
           "priority_rank": 2,
@@ -985,9 +985,9 @@
           "matched_orgs": 3,
           "adjusting_orgs": 0,
           "adjusting_rate": 0.0,
-          "reconcil_total_pairs": 91,
-          "reconcil_matched_pairs": 1,
-          "reconcil_actionable_pairs": 15
+          "reconcil_total_pairs": 186,
+          "reconcil_matched_pairs": 29,
+          "reconcil_actionable_pairs": 72
         },
         {
           "priority_rank": 3,
@@ -1001,9 +1001,9 @@
           "matched_orgs": 2813,
           "adjusting_orgs": 0,
           "adjusting_rate": 0.0,
-          "reconcil_total_pairs": 14533,
-          "reconcil_matched_pairs": 1427,
-          "reconcil_actionable_pairs": 6708
+          "reconcil_total_pairs": 14540,
+          "reconcil_matched_pairs": 1436,
+          "reconcil_actionable_pairs": 6706
         },
         {
           "priority_rank": 4,
@@ -1017,25 +1017,25 @@
           "matched_orgs": 7886,
           "adjusting_orgs": 14,
           "adjusting_rate": 0.2,
-          "reconcil_total_pairs": 21099,
-          "reconcil_matched_pairs": 2122,
-          "reconcil_actionable_pairs": 13369
+          "reconcil_total_pairs": 21136,
+          "reconcil_matched_pairs": 2129,
+          "reconcil_actionable_pairs": 13398
         },
         {
           "priority_rank": 5,
           "key": "transacting_with_p1_4",
           "label": "上記 1〜4 いずれかと資金授受のある政治団体 (1〜4除く)",
-          "total_orgs": 8699,
+          "total_orgs": 8736,
           "zero_excluded_orgs": null,
-          "undigitized_orgs": 6281,
+          "undigitized_orgs": 6307,
           "coverage_rate": 27.8,
-          "digitized_orgs": 2418,
-          "matched_orgs": 1821,
-          "adjusting_orgs": 597,
+          "digitized_orgs": 2429,
+          "matched_orgs": 1829,
+          "adjusting_orgs": 600,
           "adjusting_rate": 24.7,
-          "reconcil_total_pairs": 17613,
-          "reconcil_matched_pairs": 1269,
-          "reconcil_actionable_pairs": 10426
+          "reconcil_total_pairs": 17680,
+          "reconcil_matched_pairs": 1290,
+          "reconcil_actionable_pairs": 10480
         },
         {
           "priority_rank": 6,
@@ -1049,9 +1049,9 @@
           "matched_orgs": 3896,
           "adjusting_orgs": 1,
           "adjusting_rate": 0.0,
-          "reconcil_total_pairs": 7840,
-          "reconcil_matched_pairs": 821,
-          "reconcil_actionable_pairs": 2705
+          "reconcil_total_pairs": 7846,
+          "reconcil_matched_pairs": 828,
+          "reconcil_actionable_pairs": 2703
         },
         {
           "priority_rank": 7,
@@ -1065,9 +1065,9 @@
           "matched_orgs": 738,
           "adjusting_orgs": 49,
           "adjusting_rate": 6.2,
-          "reconcil_total_pairs": 6975,
-          "reconcil_matched_pairs": 477,
-          "reconcil_actionable_pairs": 2954
+          "reconcil_total_pairs": 6985,
+          "reconcil_matched_pairs": 484,
+          "reconcil_actionable_pairs": 2955
         },
         {
           "priority_rank": 8,
@@ -1081,9 +1081,9 @@
           "matched_orgs": 9236,
           "adjusting_orgs": 2775,
           "adjusting_rate": 23.1,
-          "reconcil_total_pairs": 11124,
-          "reconcil_matched_pairs": 1446,
-          "reconcil_actionable_pairs": 6367
+          "reconcil_total_pairs": 11149,
+          "reconcil_matched_pairs": 1467,
+          "reconcil_actionable_pairs": 6369
         }
       ],
       "mece_rows": [
@@ -1105,9 +1105,9 @@
           "key": "political_fund_org",
           "label": "政治資金団体",
           "has_reconcil_split": true,
-          "verified_full": 0,
+          "verified_full": 1,
           "matched_no_unmatch": 1,
-          "matched_has_unmatch": 2,
+          "matched_has_unmatch": 1,
           "adjusting": 0,
           "zero_excluded": 0,
           "undigitized": 0,
@@ -1118,9 +1118,9 @@
           "key": "party_branch",
           "label": "政党の支部",
           "has_reconcil_split": true,
-          "verified_full": 352,
-          "matched_no_unmatch": 1893,
-          "matched_has_unmatch": 5641,
+          "verified_full": 359,
+          "matched_no_unmatch": 1875,
+          "matched_has_unmatch": 5652,
           "adjusting": 14,
           "zero_excluded": 245,
           "undigitized": 0,
@@ -1131,9 +1131,9 @@
           "key": "other_org",
           "label": "その他の政治団体",
           "has_reconcil_split": true,
-          "verified_full": 641,
-          "matched_no_unmatch": 6695,
-          "matched_has_unmatch": 2638,
+          "verified_full": 647,
+          "matched_no_unmatch": 6691,
+          "matched_has_unmatch": 2636,
           "adjusting": 2824,
           "zero_excluded": 3384,
           "undigitized": 29263,

@@ -381,34 +381,114 @@ def join_split_amount_cells(cells: List[str], allow_zero: bool = False) -> Optio
         cleaned_raw_kept: List[str] = []
         for idx, (d, raw_c) in enumerate(zip(joined_digits, raw_cells_kept)):
             if len(d) > 3:
+                norm_rc = unicodedata.normalize("NFKC", raw_c)
                 if idx > 0 and d.startswith("000"):
                     d = "000"
                 elif (
                     len(d) == 4
                     and idx == len(joined_digits) - 1
                     and bool(cleaned_boxes)
-                    and re.fullmatch(r"[\s\|]*\d{3}\s+[1Iｌ][\s\|]*", unicodedata.normalize("NFKC", raw_c))
+                    and re.fullmatch(r"[\s\|]*\d{3}\s+[1Iｌ][\s\|]*", norm_rc)
                 ):
                     d = d[:3]
+                elif (
+                    idx < len(joined_digits) - 1
+                    and bool(cleaned_boxes)
+                    and not re.fullmatch(r"\s*\d{1,2}\.\d{2}\s*", norm_rc)
+                ):
+                    # Preserve middle 3-digit box corrupted by vertical divider '1' (prevents ÷1000 collapse!)
+                    if len(d) == 4 and "1" in d:
+                        if d[0] == "1":
+                            d = d[1:]
+                        elif d[-1] == "1":
+                            d = d[:3]
+                        elif "10" in d:
+                            d = d.replace("10", "0", 1)
+                        else:
+                            d = d.replace("1", "", 1)
+                    elif len(d) == 5 and d.count("1") >= 2:
+                        d_mid = d[1:-1] if (d[0] == "1" and d[-1] == "1") else d
+                        while len(d_mid) > 3 and "1" in d_mid:
+                            if d_mid[0] == "1":
+                                d_mid = d_mid[1:]
+                            elif d_mid[-1] == "1":
+                                d_mid = d_mid[:-1]
+                            elif "10" in d_mid:
+                                d_mid = d_mid.replace("10", "0", 1)
+                            else:
+                                d_mid = d_mid.replace("1", "", 1)
+                        if len(d_mid) <= 3:
+                            d = d_mid
+                        else:
+                            continue
+                    else:
+                        continue
+                elif idx == len(joined_digits) - 2 and len(joined_digits[-1]) == 3 and not cleaned_boxes:
+                    m_tail_sp = re.search(
+                        r"\d+[,\.]\d\s+([1-9](?:\s+\d){0,2})\s*$",
+                        norm_rc,
+                    )
+                    if m_tail_sp:
+                        d = re.sub(r"\s+", "", m_tail_sp.group(1))
+                    elif (
+                        len(d) == 5
+                        and re.fullmatch(r"[\s\|]*[1Iｌ]\s+1\d\s+\d\s+[1Iｌ][\s\|]*", norm_rc)
+                    ):
+                        # e.g. '1 12 0 1' | '0 0 0' -> '20' (20,000)
+                        d = d[2:-1]
+                    elif (
+                        len(d) == 5
+                        and d[0] == "1"
+                        and d[-1] == "1"
+                        and re.fullmatch(r"[\s\|]*[1Iｌ]\s+\d[\d\s]*[1Iｌ][\s\|]*", norm_rc)
+                    ):
+                        # e.g. '1 110 1' | '0 0 0' -> '110' (110,000)
+                        d = d[1:-1]
+                    elif (
+                        len(d) == 4
+                        and d[0] == "1"
+                        and d[-1] == "1"
+                        and d != "1111"
+                        and re.fullmatch(r"[\s\|]*[1Iｌ](?:\s*\d){2}\s+[1Iｌ][\s\|]*", norm_rc)
+                    ):
+                        # e.g. '1 8 0 1' / '13 5 1' / '11 3 1' | '0 0 0' -> '80' / '35' / '13'
+                        d = d[1:-1]
+                    elif (
+                        len(d) == 4
+                        and d[0] not in ("1", "4")
+                        and re.fullmatch(r"[\s\|]*\d[\d\s]*\s+[1Iｌ][\s\|]*", norm_rc)
+                    ):
+                        # e.g. '213 1' | '9 4 7' -> '213' (213,947)
+                        d = d[:3]
+                    elif (
+                        len(d) == 4
+                        and d[0] in ("1", "4")
+                        and set(d) != {"1"}
+                    ):
+                        # Wait: if '179 1' (3-digit chunk + space + 1), strip right border '1' instead of left '1'
+                        if re.fullmatch(r"[\s\|]*\d{3}\s+[1Iｌ][\s\|]*", norm_rc):
+                            d = d[:3]
+                        else:
+                            d = d[1:]
+                    elif (
+                        len(d) in (4, 5)
+                        and set(d) != {"1"}
+                        and re.fullmatch(r"[\s\|]*[1-9](?:\s+\d){3,4}[\s\|]*", norm_rc)
+                    ):
+                        # Fused multi-box '百万 + 千' without '|', e.g. '2 0 6 9' | '3 7 3' -> 2,069,373
+                        cleaned_boxes.extend([d[:-3], d[-3:]])
+                        cleaned_raw_kept.extend([raw_c, raw_c])
+                        continue
+                    else:
+                        continue
                 elif (
                     len(d) == 4
                     and d[0] in ("1", "4")
                     and set(d) != {"1"}
-                    and (
-                        (idx == len(joined_digits) - 2 and len(joined_digits[-1]) == 3 and not cleaned_boxes)
-                        or (idx == len(joined_digits) - 1 and bool(cleaned_boxes))
-                    )
+                    and idx == len(joined_digits) - 1
+                    and bool(cleaned_boxes)
                 ):
                     d = d[1:]
-                elif idx == len(joined_digits) - 2 and len(joined_digits[-1]) == 3:
-                    m_tail_sp = re.search(
-                        r"\d+[,\.]\d\s+([1-9](?:\s+\d){0,2})\s*$",
-                        unicodedata.normalize("NFKC", raw_c),
-                    )
-                    if m_tail_sp:
-                        d = re.sub(r"\s+", "", m_tail_sp.group(1))
-                    else:
-                        continue
                 elif (
                     len(d) == 6
                     and idx == len(joined_digits) - 1
@@ -866,10 +946,21 @@ def extract_row_amount_candidates(
                 rem = (alt_first + "".join(boxes[1:])).lstrip("0")
                 if rem:
                     _add(int(rem))
-    elif len(boxes) >= 2 and len(boxes[0]) == 4 and len(boxes[1]) == 3 and boxes[0].startswith(("1", "4")) and set(boxes[0]) != {"1"}:
-        rem4 = (boxes[0][1:] + "".join(boxes[1:])).lstrip("0")
-        if rem4:
-            _add(int(rem4))
+    elif len(boxes) >= 2 and len(boxes[0]) in (4, 5) and len(boxes[1]) == 3 and set(boxes[0]) != {"1"}:
+        b0 = boxes[0]
+        tail_b = "".join(boxes[1:])
+        for cand_hi in (
+            b0[1:-1] if (b0.startswith("1") and b0.endswith("1") and len(b0) >= 4) else "",
+            b0[2:-1] if (b0.startswith("11") and b0.endswith("1") and len(b0) == 5) else "",
+            (b0[1] + b0[3]) if (len(b0) == 5 and b0.startswith("1") and b0.endswith("1") and b0[2] == "1") else "",
+            b0[1:] if b0.startswith(("1", "4")) else "",
+            b0[:3] if (len(b0) == 4 and b0.endswith("1")) else "",
+            b0,
+        ):
+            if cand_hi:
+                rem_hi_cand = (cand_hi + tail_b).lstrip("0")
+                if rem_hi_cand:
+                    _add(int(rem_hi_cand))
     elif (
         include_summary_trims
         and len(boxes) >= 2

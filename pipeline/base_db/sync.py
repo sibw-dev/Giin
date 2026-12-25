@@ -332,6 +332,20 @@ def sync_batch_db_to_base_db(
             resolved_forms = resolve_report_page_forms(flat_pages)
             s2_total_expense_for_report: Optional[int] = None
 
+            cached_f01: Optional[Dict[str, Any]] = None
+            cached_f02: Optional[Dict[str, Any]] = None
+            cached_f13: Optional[Dict[str, Any]] = None
+            if ocr_engine is None and only_forms_set is None:
+                _r01 = t_conn.execute("SELECT * FROM form_01_cover WHERE report_uid = ?", (report_uid,)).fetchone()
+                if _r01 is not None:
+                    cached_f01 = dict(_r01)
+                _r02 = t_conn.execute("SELECT * FROM form_02_summary WHERE report_uid = ?", (report_uid,)).fetchone()
+                if _r02 is not None:
+                    cached_f02 = dict(_r02)
+                _r13 = t_conn.execute("SELECT * FROM form_13_expense_summary WHERE report_uid = ?", (report_uid,)).fetchone()
+                if _r13 is not None:
+                    cached_f13 = dict(_r13)
+
             if only_forms_set is not None:
                 if 2 not in only_forms_set:
                     for page_entry, form_no in zip(flat_pages, resolved_forms):
@@ -373,8 +387,8 @@ def sync_batch_db_to_base_db(
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(file_id, page_no) DO UPDATE SET
                         form_no=CASE
-                            WHEN excluded.form_no IS NOT NULL AND excluded.form_no > 0
-                                 AND NOT (page_jobs.page_no = 1 AND page_jobs.form_no = 1 AND excluded.form_no = 15)
+                            WHEN excluded.form_no IS NOT NULL
+                                 AND NOT (page_jobs.page_no = 1 AND page_jobs.form_no = 1 AND excluded.form_no IN (0, 15))
                             THEN excluded.form_no
                             ELSE COALESCE(NULLIF(page_jobs.form_no, 0), excluded.form_no)
                         END,
@@ -467,6 +481,9 @@ def sync_batch_db_to_base_db(
                                 "UPDATE base_reports SET org_entity_id = ? WHERE report_uid = ? AND COALESCE(org_entity_id, '') = ''",
                                 (org_eid, report_uid),
                             )
+                    if cached_f01 is not None and ocr_engine is None and not jb_struct:
+                        if not cover_data.get("representative_name_raw") and cached_f01.get("representative_name_raw"):
+                            cover_data = dict(cached_f01)
                     _insert_cover_row(t_conn, report_uid, base_file_id, base_job_id, pno, cover_data, now)
                     stats["fixed_forms"] += 1
 
@@ -488,6 +505,11 @@ def sync_batch_db_to_base_db(
                         ]
                         fb_txt = "\n".join(str(pr.get("raw_text") or "") for pr in p_rows if pr.get("raw_text"))
                         s2_data = parse_son2_summary_structured(synth_grid, fallback_text=fb_txt)
+                    if cached_f02 is not None and ocr_engine is None and not jb_struct:
+                        _new_ok = bool(s2_data.get("total_income") is not None and not _pkg.validate_form02_consistency(s2_data))
+                        _old_ok = bool(cached_f02.get("total_income") is not None and not _pkg.validate_form02_consistency(cached_f02))
+                        if (_old_ok and not _new_ok) or (cached_f02.get("total_income") is not None and s2_data.get("total_income") is None):
+                            s2_data = dict(cached_f02)
                     if s2_data.get("total_expense") is not None:
                         s2_total_expense_for_report = int(s2_data["total_expense"])
                     lv = "prefecture" if meta["jurisdiction_type"] == "prefecture" else "national"
@@ -516,6 +538,11 @@ def sync_batch_db_to_base_db(
                         s13_data = parse_son13_expense_summary_structured(synth_grid, fallback_text=fb_txt)
                     if hasattr(_forms_mod, "reconcile_son13_with_summary2"):
                         _forms_mod.reconcile_son13_with_summary2(s13_data, s2_total_expense_for_report)
+                    if cached_f13 is not None and ocr_engine is None and not jb_struct:
+                        _n13_ok = bool(s13_data.get("expense_grand_total") is not None and not _pkg.validate_form13_consistency(s13_data))
+                        _o13_ok = bool(cached_f13.get("expense_grand_total") is not None and not _pkg.validate_form13_consistency(cached_f13))
+                        if (_o13_ok and not _n13_ok) or (cached_f13.get("expense_grand_total") is not None and s13_data.get("expense_grand_total") is None):
+                            s13_data = dict(cached_f13)
                     s13_flags = _insert_expense_summary13_row(t_conn, report_uid, base_file_id, base_job_id, pno, s13_data, now)
                     if s13_flags:
                         t_conn.execute("UPDATE page_jobs SET needs_review = 1 WHERE job_id = ?", (base_job_id,))
@@ -633,6 +660,23 @@ def sync_batch_db_to_base_db(
                     for r_idx, pr in enumerate(p_rows):
                         _insert_detail_row(t_conn, form_no, report_uid, base_file_id, base_job_id, pno, r_idx, pr, now, page_category=page_cat, hint_prefecture=_hint_pref, address_resolver=address_resolver)
                         stats["detail_rows"] += 1
+
+            # Restore cached summaries if ocr_engine=None re-sync did not re-emit them
+            if ocr_engine is None and only_forms_set is None:
+                for _tbl_c, _row_c in (
+                    ("form_01_cover", cached_f01),
+                    ("form_02_summary", cached_f02),
+                    ("form_13_expense_summary", cached_f13),
+                ):
+                    if _row_c is not None:
+                        _cnt_c = t_conn.execute(f"SELECT COUNT(*) FROM {_tbl_c} WHERE report_uid = ?", (report_uid,)).fetchone()[0]
+                        if _cnt_c == 0:
+                            _cols_c = list(_row_c.keys())
+                            _ph_c = ",".join("?" for _ in _cols_c)
+                            t_conn.execute(
+                                f"INSERT OR REPLACE INTO {_tbl_c}({','.join(_cols_c)}) VALUES ({_ph_c})",
+                                tuple(_row_c[k] for k in _cols_c),
+                            )
 
             _pkg._reconcile_report_cross_forms(t_conn, report_uid, politician_map=politician_map)
             if r_idx % commit_batch_size == 0:

@@ -319,6 +319,173 @@ def _insert_expense_summary13_row(
     return flags
 
 
+def _parse_compact_reiwa_date(cell: str) -> Optional[str]:
+    """Parse compact Reiwa date cell tokens like '7 6 26', '752', '71215', '712 4', '7/10 21', '7 120'."""
+    s = unicodedata.normalize("NFKC", cell or "").strip()
+    if not s or not re.fullmatch(r"[\d\s/\.]+", s):
+        return None
+    m_sp = re.fullmatch(r"([5-8])[\s/\.]+(\d{1,2})[\s/\.]+(\d{1,2})", s)
+    if m_sp:
+        mo, dy = int(m_sp.group(2)), int(m_sp.group(3))
+        if 1 <= mo <= 12 and 1 <= dy <= 31:
+            return f"R{m_sp.group(1)}/{mo}/{dy}"
+    # e.g. '712 4' or '7/10 21' or '7 120'
+    m_2 = re.fullmatch(r"([5-8])[\s/\.]?(\d{1,2})[\s/\.]+(\d{1,2})", s)
+    if m_2:
+        mo, dy = int(m_2.group(2)), int(m_2.group(3))
+        if 1 <= mo <= 12 and 1 <= dy <= 31:
+            return f"R{m_2.group(1)}/{mo}/{dy}"
+    m_2b = re.fullmatch(r"([5-8])[\s/\.]+(\d{3})", s)
+    if m_2b:
+        digs = m_2b.group(2)
+        for split_i in (1, 2):
+            mo, dy = int(digs[:split_i]), int(digs[split_i:])
+            if 1 <= mo <= 12 and 1 <= dy <= 31:
+                return f"R{m_2b.group(1)}/{mo}/{dy}"
+    # e.g. '752' or '71215' or '7120' or '71020'
+    digs_only = re.sub(r"\D", "", s)
+    if len(digs_only) in (3, 4, 5) and digs_only[0] in ("5", "6", "7", "8"):
+        yr = digs_only[0]
+        rest = digs_only[1:]
+        if len(rest) == 2:
+            mo, dy = int(rest[0]), int(rest[1])
+            if 1 <= mo <= 9 and 1 <= dy <= 9:
+                return f"R{yr}/{mo}/{dy}"
+        elif len(rest) == 4:
+            mo, dy = int(rest[:2]), int(rest[2:])
+            if 10 <= mo <= 12 and 1 <= dy <= 31:
+                return f"R{yr}/{mo}/{dy}"
+        elif len(rest) == 3:
+            # prefer 1-digit month when second part is valid day >= 10 unless month is 10..12
+            cands_md = []
+            m1, d1 = int(rest[:1]), int(rest[1:])
+            if 1 <= m1 <= 9 and 10 <= d1 <= 31:
+                cands_md.append((m1, d1))
+            m2, d2 = int(rest[:2]), int(rest[2:])
+            if 10 <= m2 <= 12 and 1 <= d2 <= 9:
+                cands_md.append((m2, d2))
+            if len(cands_md) == 1:
+                return f"R{yr}/{cands_md[0][0]}/{cands_md[0][1]}"
+            if cands_md:
+                # e.g. '120' -> 1/20 rather than 12/0; '115' -> 11/5 or 1/15 ambiguous, pick 1/15
+                return f"R{yr}/{cands_md[0][0]}/{cands_md[0][1]}"
+    return None
+
+
+def _recover_legacy_detail_fields_from_raw(
+    form_no: int,
+    raw_t: Optional[str],
+    payer: Optional[str],
+    amt: Optional[int],
+    dstr: Optional[str],
+    addr: Optional[str],
+    occ: Optional[str],
+    item: Optional[str],
+) -> Tuple[Optional[str], Optional[int], Optional[str], Optional[str], Optional[str], Optional[str], bool]:
+    """Deterministically repair shifted/leaked payer or truncated amount/date from pipe-delimited raw_text.
+
+    Returns (payer, amt, dstr, addr, occ, item, entity_fields_stale).
+    """
+    if not raw_t or "|" not in str(raw_t):
+        return payer, amt, dstr, addr, occ, item, False
+    from ..forms import join_split_amount_cells
+
+    norm_rt = unicodedata.normalize("NFKC", str(raw_t))
+    rt_comp = re.sub(r"[\s\u3000]+", "", norm_rt)
+    parts = [p.strip() for p in norm_rt.split("|") if p.strip()]
+    if len(parts) < 3:
+        return payer, amt, dstr, addr, occ, item, False
+    stale = False
+    payer_comp = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", str(payer or "")))
+
+    if form_no == 15:
+        # Layout: purpose... | amount... | date | payee_name | address [| remarks]
+        dt_idx = -1
+        for idx_p, p in enumerate(parts):
+            if idx_p >= 1 and (_DATE_CELL_RE.search(p) or _parse_compact_reiwa_date(p)):
+                dt_idx = idx_p
+                break
+        if dt_idx >= 1 and dt_idx + 1 < len(parts):
+            raw_payee = parts[dt_idx + 1].strip()
+            raw_payee_comp = re.sub(r"[\s\u3000]+", "", raw_payee)
+            if (
+                raw_payee
+                and raw_payee not in ('"', "〃", "”", "“", "II", "FF", "ff", "ll", "!!")
+                and re.search(r"[\u3040-\u9fffA-Za-z]", raw_payee)
+                and not re.fullmatch(r"[\d\-－ー丁目番号階F]+", raw_payee_comp)
+                and (not payer_comp or payer_comp not in rt_comp)
+            ):
+                payer = raw_payee
+                if dt_idx + 2 < len(parts):
+                    addr = parts[dt_idx + 2].strip()
+                stale = True
+            elif not payer_comp and raw_payee in ('"', "〃", "”", "“", "II", "FF", "ff", "ll", "!!"):
+                payer = "〃"
+                if dt_idx + 2 < len(parts) and not addr and parts[dt_idx + 2].strip() in ('"', "〃", "”", "“", "II", "FF", "ff", "ll", "!!"):
+                    addr = "〃"
+                stale = True
+        return payer, amt, dstr, addr, occ, item, stale
+
+    if form_no == 7:
+        # Layout: donor_name | [unit_hdr |] amount_cells... | date | address | rep_or_occ
+        col0 = parts[0].strip()
+        col0_is_name = (
+            bool(col0)
+            and col0 not in ('"', "〃", "”", "“", "II", "FF", "ff", "ll")
+            and not re.fullmatch(r"\d{1,3}\.?", col0)
+            and not any(k in col0 for k in ("小計", "合計", "その他の寄附"))
+            and bool(re.search(r"[\u3040-\u9fffA-Za-z]", col0))
+        )
+        col_last = parts[-1].strip()
+        col_last_comp = re.sub(r"[\s\u3000]+", "", col_last)
+        # Find date column index
+        dt_idx = -1
+        for idx_p in range(1, len(parts)):
+            p = parts[idx_p]
+            if re.search(r"^(?:十億|百万|千円|千|円|万|億|\s)+$", p):
+                continue
+            if _DATE_CELL_RE.search(p) or _parse_compact_reiwa_date(p):
+                if idx_p >= 2:
+                    dt_idx = idx_p
+                    break
+        if dt_idx >= 2 and col0_is_name:
+            if (not payer_comp) or (payer_comp not in rt_comp) or (payer_comp == col_last_comp and col0 != col_last):
+                payer = col0
+                if dt_idx + 1 < len(parts):
+                    addr = parts[dt_idx + 1].strip()
+                if dt_idx + 2 < len(parts):
+                    occ = parts[dt_idx + 2].strip()
+                stale = True
+            if not dstr:
+                rec_d = _parse_compact_reiwa_date(parts[dt_idx])
+                if rec_d:
+                    dstr = rec_d
+            # Re-parse amount cells strictly between col 0 and dt_idx (strip header words like '十億百万', '千円')
+            raw_amt_cells = []
+            for p in parts[1:dt_idx]:
+                pc = re.sub(r"(?:十億|百万|千円|千|円|万|億)", "", p).strip()
+                if pc:
+                    raw_amt_cells.append(pc)
+            if raw_amt_cells:
+                # Plain single 4..9 digit integer (e.g. '300000', '500000', '100000', '80000') truncated by x10 in batch.db
+                if len(raw_amt_cells) == 1 and re.fullmatch(r"\d{4,9}", raw_amt_cells[0]):
+                    plain_v = int(raw_amt_cells[0])
+                    if amt is None or (amt > 0 and plain_v == amt * 10):
+                        amt = plain_v
+                elif len(raw_amt_cells) == 2 and re.fullmatch(r"\d{1,2}", raw_amt_cells[0]) and re.fullmatch(r"\d{6}", raw_amt_cells[1]):
+                    # e.g. '2' | '500000' -> 2,500,000
+                    mv = int(raw_amt_cells[0] + raw_amt_cells[1])
+                    if amt is None or amt < mv:
+                        amt = mv
+                elif amt is None:
+                    jv = join_split_amount_cells(raw_amt_cells, allow_zero=False)
+                    if jv is not None and jv > 0:
+                        amt = jv
+        return payer, amt, dstr, addr, occ, item, stale
+
+    return payer, amt, dstr, addr, occ, item, stale
+
+
 def _insert_detail_row(
     base_conn: sqlite3.Connection,
     form_no: int,
@@ -352,7 +519,6 @@ def _insert_detail_row(
             cflags = json.dumps(cur_flags, ensure_ascii=False)
     item = _clean_val(r.get("item_name"))
     dstr = _clean_val(r.get("date_str"))
-    diso = _parse_era_to_iso(dstr)
     payer = _clean_val(r.get("payer_or_payee"))
     addr = _clean_val(r.get("address"))
     occ = _clean_val(r.get("occupation"))
@@ -363,6 +529,22 @@ def _insert_detail_row(
     akey = _clean_val(r.get("address_entity_key"))
     pcode = _clean_val(r.get("postal_code"))
     pref = _clean_val(r.get("prefecture"))
+    cocc = _clean_val(r.get("cleaned_occupation"))
+    eid = _clean_val(r.get("entity_id"))
+    if form_no in (7, 15) and _classify_row_kind(r, ("detail", "page_subtotal", "other_aggregate", "total")) == "detail":
+        payer, amt, dstr, addr, occ, item, _stale_ent = _recover_legacy_detail_fields_from_raw(
+            form_no, raw_t, payer, int(amt) if amt is not None else None, dstr, addr, occ, item
+        )
+        if _stale_ent:
+            cname = None
+            nkey = None
+            caddr = None
+            akey = None
+            pcode = None
+            pref = None
+            cocc = None
+            eid = None
+    diso = _parse_era_to_iso(dstr)
     if form_no not in (3, 6) and not pref and (caddr or addr):
         raw_addr_src = str(caddr or addr).strip()
         for pname in PREF_CODE_TO_NAME.values():
