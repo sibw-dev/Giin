@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 import sqlite3
 import time
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 import unicodedata
 
 from giin import member_name_db as mndb
@@ -960,6 +960,10 @@ def _is_non_entity_reference_name(name: str) -> bool:
         vowels = sum(1 for ch in comp if ch in "AEIOU")
         if vowels / len(comp) < 0.25:
             return True
+    if comp in ("その14", "の14", "その15", "の15", "その16", "の16") or (
+        comp.startswith(("その15", "その16")) and len(comp) <= 16
+    ):
+        return True
     return bool(_SUBTOTAL_OR_SHEET_NOISE_RE.match(comp))
 
 
@@ -1043,6 +1047,26 @@ class _EntityIndex:
             return False
         k_line = _reconcile_key_cached(name)
         k_ent = _reconcile_key_cached(cand_cname)
+        if k_line and k_ent and k_line != k_ent:
+            # Structural conflict guards: never reuse stale entity_id across prefectures, ordinals, houses, or parties
+            p_line = _extract_pref47_name(k_line)
+            p_ent = _extract_pref47_name(k_ent)
+            if p_line and p_ent and p_line != p_ent:
+                return False
+            o_line = _extract_ordinal_numbers(k_line)
+            o_ent = _extract_ordinal_numbers(k_ent)
+            if o_line and o_ent and o_line != o_ent:
+                return False
+            if o_line and not o_ent and k_ent.endswith(_TRANSFER_NON_ORDINAL_SUFFIXES):
+                return False
+            if o_ent and not o_line and k_line.endswith(_TRANSFER_NON_ORDINAL_SUFFIXES):
+                return False
+            if ("衆" in k_line and "参" in k_ent) or ("参" in k_line and "衆" in k_ent):
+                return False
+            pt_line, _ = pfdb.infer_party_from_text(k_line)
+            pt_ent, _ = pfdb.infer_party_from_text(k_ent)
+            if pt_line and pt_ent and pt_line != pt_ent:
+                return False
         if k_line and k_ent and k_line != k_ent and k_line not in k_ent and k_ent not in k_line:
             common = sum(1 for ch in set(k_line) if ch in k_ent)
             if common <= 1:
@@ -3667,6 +3691,10 @@ _PAGE_REF_ADDR_RE = re.compile(r"^['`.*・,、\-\s]*\d{1,4}(?:\s+\d{1,2})?\s*$")
 _EXTRA_NON_PERSON_ORG_KEYWORDS: Tuple[str, ...] = (
     "総支部", "連合", "委員会", "基金", "財団", "社団", "組合", "協同", "法人",
 )
+_FORM16_GENERIC_PURP_SET: FrozenSet[str] = frozenset((
+    "", "寄附金", "寄付金", "寄附交付金", "寄付交付金", "寄附・交付金", "寄付・交付金", "本部・支部交付金", "交付金",
+))
+_TRUNC_ORG_FRAG_RE = re.compile(r"(?:選挙)?区支部|総支部|支部|支部連合会|連合会")
 
 
 def deduplicate_form16_and_grant_duplicates(
@@ -3686,7 +3714,7 @@ def deduplicate_form16_and_grant_duplicates(
     try:
         rows_15_16 = conn.execute(
             """
-            SELECT e.line_uid, e.report_uid, e.form_no, e.amount, e.transaction_date,
+            SELECT e.line_uid, e.report_uid, e.form_no, e.amount, e.transaction_date, e.payee_name,
                    COALESCE(ec_rec.unique_entity_id, ec_pay.unique_entity_id, '') AS tgt_ueid
               FROM core_expense_lines e
               JOIN core_reports r ON r.report_uid = e.report_uid
@@ -3703,40 +3731,58 @@ def deduplicate_form16_and_grant_duplicates(
         ).fetchall()
 
         f15_dates: Dict[Tuple[int, str, int], Counter[str]] = defaultdict(Counter)
-        f16_rows: List[Tuple[str, int, str, int, str]] = []
+        f15_unconsumed_by_ramt_dt: Dict[Tuple[int, int, str], List[Tuple[str, str]]] = defaultdict(list)
+        f16_rows: List[Tuple[str, int, str, int, str, str]] = []
         for r in rows_15_16:
             ruid = int(r["report_uid"])
             tgt = str(r["tgt_ueid"])
             amt = int(r["amount"])
-            dt = str(r["transaction_date"] or "").strip()
+            raw_dt = str(r["transaction_date"] or "").strip()
+            norm_dt = pfdb.normalize_and_validate_date(raw_dt) or raw_dt
+            pname = str(r["payee_name"] or "").strip()
             if int(r["form_no"]) == 15:
-                f15_dates[(ruid, tgt, amt)][dt] += 1
+                f15_dates[(ruid, tgt, amt)][norm_dt] += 1
+                if norm_dt:
+                    f15_unconsumed_by_ramt_dt[(ruid, amt, norm_dt)].append((tgt, pname))
             else:
-                f16_rows.append((str(r["line_uid"]), ruid, tgt, amt, dt))
+                f16_rows.append((str(r["line_uid"]), ruid, tgt, amt, norm_dt, pname))
+
+        def _consume_f15_pool(ruid: int, tgt: str, amt: int, dt: str) -> None:
+            if not dt:
+                return
+            pool = f15_unconsumed_by_ramt_dt.get((ruid, amt, dt))
+            if not pool:
+                return
+            for idx_p, (ptgt, _pname) in enumerate(pool):
+                if ptgt == tgt:
+                    pool.pop(idx_p)
+                    break
 
         delete_uids: List[str] = []
-        # Phase A Pass 1: exact (report_uid, tgt_ueid, amount, non-empty date) 1-to-1 match
-        f16_rem: List[Tuple[str, int, str, int, str]] = []
-        for luid, ruid, tgt, amt, dt in f16_rows:
+        # Phase A Pass 1: exact (report_uid, tgt_ueid, amount, non-empty normalized date) 1-to-1 match
+        f16_rem: List[Tuple[str, int, str, int, str, str]] = []
+        for luid, ruid, tgt, amt, dt, pname in f16_rows:
             ctr = f15_dates.get((ruid, tgt, amt))
             if dt and ctr and ctr[dt] > 0:
                 ctr[dt] -= 1
+                _consume_f15_pool(ruid, tgt, amt, dt)
                 delete_uids.append(luid)
             else:
-                f16_rem.append((luid, ruid, tgt, amt, dt))
+                f16_rem.append((luid, ruid, tgt, amt, dt, pname))
         # Phase A Pass 2: remaining same (report_uid, tgt_ueid, amount) regardless of blank/noisy date
-        for luid, ruid, tgt, amt, _dt in f16_rem:
+        f16_rem2: List[Tuple[str, int, str, int, str, str]] = []
+        for luid, ruid, tgt, amt, dt, pname in f16_rem:
             ctr = f15_dates.get((ruid, tgt, amt))
             if ctr:
                 pick = next((k for k, v in ctr.items() if v > 0), None)
                 if pick is not None:
                     ctr[pick] -= 1
+                    _consume_f15_pool(ruid, tgt, amt, pick)
                     delete_uids.append(luid)
-
-        stats["form16_overlap_deleted"] = len(delete_uids)
+                    continue
+            f16_rem2.append((luid, ruid, tgt, amt, dt, pname))
 
         # Phase B: detect misclassified その16 pages sitting inside form_15_political_expenses
-        deleted_set = set(delete_uids)
         pol_org_uids: Set[str] = {
             str(r[0])
             for r in conn.execute(
@@ -3762,23 +3808,46 @@ def deduplicate_form16_and_grant_duplicates(
             if r[0]
         }
 
+        # Phase A Pass 3: truncated generic form_16 fragment dedup (e.g. '区支部' matching unconsumed '自由民主党北海道第八選挙区支部')
+        for luid, ruid, _tgt, amt, dt, pname in f16_rem2:
+            if not dt or not pname or not _TRUNC_ORG_FRAG_RE.fullmatch(pname):
+                continue
+            pool = f15_unconsumed_by_ramt_dt.get((ruid, amt, dt))
+            if not pool:
+                continue
+            hit_idx: Optional[int] = None
+            for idx_p, (ptgt, ppname) in enumerate(pool):
+                if ptgt in pol_org_uids and ppname.endswith(pname) and len(ppname) > len(pname):
+                    hit_idx = idx_p
+                    break
+            if hit_idx is not None:
+                pool.pop(hit_idx)
+                delete_uids.append(luid)
+
+        stats["form16_overlap_deleted"] = len(delete_uids)
+        deleted_set = set(delete_uids)
+
         has_f15_tbl = bool(
             conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='form_15_political_expenses'").fetchone()
         )
         if has_f15_tbl and pol_org_uids:
-            f15_meta_by_id: Dict[int, Tuple[int, int, str]] = {}
+            has_purp_col = pfdb.has_column(conn, "form_15_political_expenses", "purpose_raw")
+            purp_sel = "purpose_raw" if has_purp_col else "'' AS purpose_raw"
+            f15_meta_by_id: Dict[int, Tuple[int, int, str, str]] = {}
             for mr in conn.execute(
-                "SELECT id, file_id, page_no, address_raw FROM form_15_political_expenses WHERE row_kind = 'detail'"
+                f"SELECT id, file_id, page_no, address_raw, {purp_sel} FROM form_15_political_expenses WHERE row_kind = 'detail'"
             ).fetchall():
                 if mr["file_id"] is None or mr["page_no"] is None:
                     continue
+                purp_clean = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", str(mr["purpose_raw"] or "")))
                 f15_meta_by_id[int(mr["id"])] = (
                     int(mr["file_id"]),
                     int(mr["page_no"]),
                     str(mr["address_raw"] or "").strip(),
+                    purp_clean,
                 )
 
-            pages_by_report: Dict[int, Dict[Tuple[int, int], List[Tuple[str, str, int, str, bool]]]] = defaultdict(
+            pages_by_report: Dict[int, Dict[Tuple[int, int], List[Tuple[str, str, int, str, bool, str]]]] = defaultdict(
                 lambda: defaultdict(list)
             )
             for r in rows_15_16:
@@ -3796,34 +3865,49 @@ def deduplicate_form16_and_grant_duplicates(
                 meta = f15_meta_by_id.get(int(parts[1]))
                 if meta is None:
                     continue
-                fid, pno, addr_raw = meta
+                fid, pno, addr_raw, purp_clean = meta
                 is_page_ref = bool(addr_raw and _PAGE_REF_ADDR_RE.match(addr_raw))
+                raw_dt = str(r["transaction_date"] or "").strip()
+                norm_dt = pfdb.normalize_and_validate_date(raw_dt) or raw_dt
                 pages_by_report[int(r["report_uid"])][(fid, pno)].append(
-                    (luid, tgt, int(r["amount"]), str(r["transaction_date"] or "").strip(), is_page_ref)
+                    (luid, tgt, int(r["amount"]), norm_dt, is_page_ref, purp_clean)
                 )
 
             f15_dup_uids: List[str] = []
             for _ruid, pmap in pages_by_report.items():
                 seen_dt: Counter[Tuple[str, int, str]] = Counter()
                 seen_nodt: Counter[Tuple[str, int]] = Counter()
+                seen_tgt_dt: Counter[Tuple[str, str]] = Counter()
+                seen_tgt: Counter[str] = Counter()
+                seen_purps: Dict[Tuple[str, int, str], Set[str]] = defaultdict(set)
                 for (_fid, _pno) in sorted(pmap.keys()):
                     prows = pmap[(_fid, _pno)]
                     tot_p = len(prows)
                     page_ref_cnt = sum(1 for x in prows if x[4])
+                    null_purp_cnt = sum(1 for x in prows if not x[5])
+                    all_null_purp = null_purp_cnt == tot_p
+                    all_generic_purp = all(x[5] in _FORM16_GENERIC_PURP_SET for x in prows)
+
                     # Copy counters for strict 1-to-1 matching against earlier pages ONLY (never self-dedup on same page)
                     tmp_dt_used: Counter[Tuple[str, int, str]] = Counter()
                     tmp_nodt_used: Counter[Tuple[str, int]] = Counter()
                     matched_luids: List[str] = []
-                    for luid, tgt, amt, dt, is_pref in prows:
+                    has_purp_switch = False
+                    for luid, tgt, amt, dt, is_pref, purp in prows:
                         k_dt = (tgt, amt, dt)
                         k_nd = (tgt, amt)
                         if dt and seen_dt[k_dt] - tmp_dt_used[k_dt] > 0:
                             tmp_dt_used[k_dt] += 1
                             tmp_nodt_used[k_nd] += 1
                             matched_luids.append(luid)
-                        elif (not dt or is_pref) and seen_nodt[k_nd] - tmp_nodt_used[k_nd] > 0:
+                            earlier_ps = seen_purps.get(k_dt)
+                            if (not purp) or (earlier_ps and any(ep and ep != purp for ep in earlier_ps)):
+                                has_purp_switch = True
+                        elif (not dt or is_pref or all_null_purp) and seen_nodt[k_nd] - tmp_nodt_used[k_nd] > 0:
                             tmp_nodt_used[k_nd] += 1
                             matched_luids.append(luid)
+                            if not purp:
+                                has_purp_switch = True
 
                     is_mis_page = (
                         len(matched_luids) >= 3
@@ -3831,19 +3915,42 @@ def deduplicate_form16_and_grant_duplicates(
                             len(matched_luids) * 2 >= tot_p
                             or (page_ref_cnt >= 2 and page_ref_cnt * 2 >= tot_p)
                         )
+                    ) or (
+                        1 <= tot_p <= 2
+                        and len(matched_luids) == tot_p
+                        and all_generic_purp
+                        and has_purp_switch
                     )
                     if is_mis_page:
                         stats["misclassified_pages"] += 1
-                        f15_dup_uids.extend(matched_luids)
                         matched_set_p = set(matched_luids)
-                        for luid, tgt, amt, dt, _is_pref in prows:
-                            if luid not in matched_set_p:
+                        dropped_p: Set[str] = set(matched_luids)
+                        f15_dup_uids.extend(matched_luids)
+                        # Corrupted-amount duplicate sweep on confirmed misclassified その16 page
+                        for luid, tgt, amt, dt, is_pref, _purp in prows:
+                            if luid in matched_set_p:
+                                continue
+                            if (dt and seen_tgt_dt[(tgt, dt)] > 0) or (is_pref and seen_tgt[tgt] > 0):
+                                f15_dup_uids.append(luid)
+                                dropped_p.add(luid)
+                        for luid, tgt, amt, dt, _is_pref, purp in prows:
+                            if luid not in dropped_p:
                                 seen_dt[(tgt, amt, dt)] += 1
                                 seen_nodt[(tgt, amt)] += 1
+                                if dt:
+                                    seen_tgt_dt[(tgt, dt)] += 1
+                                seen_tgt[tgt] += 1
+                                if purp:
+                                    seen_purps[(tgt, amt, dt)].add(purp)
                     else:
-                        for _luid, tgt, amt, dt, _is_pref in prows:
+                        for _luid, tgt, amt, dt, _is_pref, purp in prows:
                             seen_dt[(tgt, amt, dt)] += 1
                             seen_nodt[(tgt, amt)] += 1
+                            if dt:
+                                seen_tgt_dt[(tgt, dt)] += 1
+                            seen_tgt[tgt] += 1
+                            if purp:
+                                seen_purps[(tgt, amt, dt)].add(purp)
 
             stats["form15_misclassified_f16_deleted"] = len(f15_dup_uids)
             delete_uids.extend(f15_dup_uids)

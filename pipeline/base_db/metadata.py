@@ -540,7 +540,11 @@ def _classify_row_kind(row: Dict[str, Any], allowed: Sequence[str] = ("detail", 
     nm_comp = re.sub(r"[\s\|｜]+", "", unicodedata.normalize("NFKC", str(row.get("payer_or_payee") or "")))
     if (
         "page_subtotal" in allowed
-        and (_SUBTOTAL_FOOTER_DETAIL_RE.search(nm_comp) or _SUBTOTAL_FOOTER_DETAIL_RE.search(comp))
+        and (
+            _SUBTOTAL_FOOTER_DETAIL_RE.search(nm_comp)
+            or _SUBTOTAL_FOOTER_DETAIL_RE.search(comp)
+            or (not row.get("date_str") and re.fullmatch(r"(?:そ)?の1[456]", nm_comp))
+        )
     ):
         return "page_subtotal"
     explicit = row.get("row_kind")

@@ -434,6 +434,13 @@ _VERTICAL_RULE_3GRP_RE = re.compile(
 _AMBIG_BAR_DATE_RE = re.compile(r"^([5-8])\s+111\s+(\d{1,2})$")
 
 
+_VERTICAL_RULE_3GRP_11X_RE = re.compile(
+    r"\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*(?:R\s*[5-8]|令\s*和?\s*[5-8]|202[3-6]|[5-8][1lI]?\s*[./年\-\s]\s*\d{1,2})"
+)
+_VR_CELL_UNIT_PREFIX_RE = re.compile(r"^(?:十億|千億|百万|万百|白万|百百|千円|千|円|万|億|干|チ)\s*")
+_VR_SPACED_11D_RE = re.compile(r"(?:1\s+1\s*[2-9]|11\s+[2-9])")
+
+
 def repair_vertical_rule_amount_from_raw_text(
     raw_text: Optional[str],
     cur_amt: Optional[int],
@@ -444,7 +451,16 @@ def repair_vertical_rule_amount_from_raw_text(
     norm_rt = unicodedata.normalize("NFKC", str(raw_text))
     cur_s = str(int(cur_amt))
 
-    m4 = _VERTICAL_RULE_4GRP_RE.search(norm_rt)
+    # Pre-normalize pipe cells: strip leading unit headers and stray dots/commas inside numeric cells
+    norm_cells: List[str] = []
+    for raw_c in norm_rt.split("|"):
+        c = _VR_CELL_UNIT_PREFIX_RE.sub("", raw_c.strip()).strip()
+        if c and re.search(r"\d", c) and re.fullmatch(r"[\d\s,\.]+", c):
+            c = re.sub(r"\s+", " ", c.replace(".", " ").replace(",", " ")).strip()
+        norm_cells.append(c)
+    clean_rt = " | ".join(norm_cells)
+
+    m4 = _VERTICAL_RULE_4GRP_RE.search(clean_rt)
     if m4:
         g1 = re.sub(r"\s+", "", m4.group(1))
         g2 = re.sub(r"\s+", "", m4.group(2))
@@ -453,15 +469,15 @@ def repair_vertical_rule_amount_from_raw_text(
         # Case A: | 1 1 1 | 2 | 0 0 0 | 0 0 0 | R7/4/25 -> 2,000,000
         if re.fullmatch(r"1{2,4}", g1) and cur_s.startswith(g1):
             val = int(g2 + g3 + g4)
-            if val > 0:
+            if 0 < val < cur_amt:
                 return val
         # Case B: | 1 | 1 1 1 | 1 1 0 | 0 0 0 | R7/2/17 -> 110,000
         if cur_amt >= 100_000_000 and g1 == "1" and re.fullmatch(r"1{2,3}", g2) and cur_s.startswith(g1 + g2):
             val = int(g3 + g4)
-            if val > 0:
+            if 0 < val < cur_amt:
                 return val
 
-    m3 = _VERTICAL_RULE_3GRP_RE.search(norm_rt)
+    m3 = _VERTICAL_RULE_3GRP_RE.search(clean_rt)
     if m3 and cur_amt >= 100_000_000:
         g1 = re.sub(r"\s+", "", m3.group(1))
         g2 = re.sub(r"\s+", "", m3.group(2))
@@ -469,8 +485,29 @@ def repair_vertical_rule_amount_from_raw_text(
         # Do NOT strip when g2 is '111' (e.g. actual 111,200 where vertical rules fused into '1 1 1 1')
         if re.fullmatch(r"1{4,}", g1) and g2 != "111" and cur_s.startswith(g1):
             val = int(g2 + g3)
-            if val > 0:
+            if 0 < val < cur_amt:
                 return val
+
+    # 3-group 9-digit '1 1 1 | g2 | g3' and spaced '1 1d | g2 | g3' (d in 2..9)
+    if cur_amt >= 100_000_000 and len(cur_s) == 9:
+        m3x = _VERTICAL_RULE_3GRP_11X_RE.search(clean_rt)
+        if m3x:
+            raw_g1 = m3x.group(1).strip()
+            g1 = re.sub(r"\s+", "", raw_g1)
+            g2 = re.sub(r"\s+", "", m3x.group(2))
+            g3 = re.sub(r"\s+", "", m3x.group(3))
+            # Case C: 1 1 1 | g2 | g3 -> int(g2+g3), or 1,000,000 when g2==g3=='000' (PNG-verified)
+            if g1 == "111" and cur_s.startswith("111"):
+                tail_val = int(g2 + g3)
+                val = tail_val if tail_val > 0 else 1_000_000
+                if 0 < val < cur_amt:
+                    return val
+            # Case D: spaced 1 1d | g2 | g3 (d in 2..9) -> int(d + g2 + g3); never touch compact '115'
+            if g1.startswith("11") and g1[2] in "23456789" and cur_s.startswith(g1):
+                if _VR_SPACED_11D_RE.fullmatch(raw_g1):
+                    val = int(g1[2] + g2 + g3)
+                    if 0 < val < cur_amt:
+                        return val
     return cur_amt
 
 

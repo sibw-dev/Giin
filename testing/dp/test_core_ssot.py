@@ -1985,6 +1985,168 @@ class TestCoreSsot(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_drop171_entity_guards_vr3grp_dedup_and_ocr_fixes(self) -> None:
+        from pipeline.base_db.inserters import repair_vertical_rule_amount_from_raw_text
+        from pipeline.base_db.metadata import _classify_row_kind
+        from pipeline.core_etl import (
+            _EntityIndex,
+            _is_non_entity_reference_name,
+            deduplicate_form16_and_grant_duplicates,
+        )
+        from pipeline.org_matching import normalize_political_org_ocr_name
+
+        # 1. Extended vertical-rule 4-group (unit-header/dot) & 3-group (1 1 1 / spaced 1 1d) repairs
+        self.assertEqual(
+            repair_vertical_rule_amount_from_raw_text("支出 | 十億 1 1 1 | 百万 6 | 干 7 8 2 | 円 2 9 6 | R7/4/25 | テスト", 1116782296),
+            6_782_296,
+        )
+        self.assertEqual(
+            repair_vertical_rule_amount_from_raw_text("支出 | 1. 1 1 | 1 | 0 0 0 | 0 0 0 | R7/4/25 | テスト", 1111000000),
+            1_000_000,
+        )
+        self.assertEqual(
+            repair_vertical_rule_amount_from_raw_text("支部交付金 | 1 1 1 | 6 5 0 | 0 0 0 | R7/5/1 | テスト", 111650000),
+            650_000,
+        )
+        self.assertEqual(
+            repair_vertical_rule_amount_from_raw_text("支部政党交付金 | 1 11 | 0 0 0 | 0 0 0 | R7/6/25 | テスト", 111000000),
+            1_000_000,
+        )
+        self.assertEqual(
+            repair_vertical_rule_amount_from_raw_text("支部交付金 | 1 12 | 1 6 9 | 5 1 0 | R7/6/25 | テスト", 112169510),
+            2_169_510,
+        )
+        self.assertEqual(
+            repair_vertical_rule_amount_from_raw_text("支部交付金 | 1 1 5 | 0 0 0 | 0 0 0 | R7/6/25 | テスト", 115000000),
+            5_000_000,
+        )
+        # Compact '115' (no internal whitespace) MUST NOT be stripped!
+        self.assertEqual(
+            repair_vertical_rule_amount_from_raw_text("支部交付金 | 115 | 0 0 0 | 0 0 0 | R7/6/25 | テスト", 115000000),
+            115_000_000,
+        )
+
+        # 2. OCR normalization (連合令/連合合/garbage tails/zero-width) & place-name protection
+        self.assertEqual(normalize_political_org_ocr_name("国民民主党香川県総支部連合令"), "国民民主党香川県総支部連合会")
+        self.assertEqual(normalize_political_org_ocr_name("国民民主党和歌山県総支部連合合"), "国民民主党和歌山県総支部連合会")
+        self.assertEqual(normalize_political_org_ocr_name("日本維新の会大阪府総支部口上砿ガハ人大白白鉛上角"), "日本維新の会大阪府総支部")
+        self.assertEqual(normalize_political_org_ocr_name("日本維新の会衆議院大阪府第16選挙区支部製造館町の人"), "日本維新の会衆議院大阪府第16選挙区支部")
+        self.assertEqual(normalize_political_org_ocr_name("れいわ新選組衆議院岐阜県第3区総支部\u200b"), "れいわ新選組衆議院岐阜県第3区総支部")
+        self.assertEqual(normalize_political_org_ocr_name("立憲民主党埼玉県第3区総支部{"), "立憲民主党埼玉県第3区総支部")
+        self.assertEqual(normalize_political_org_ocr_name("大分県目田市"), "大分県目田市")
+
+        # 3. Form-title header leak guards
+        self.assertTrue(_is_non_entity_reference_name("の15"))
+        self.assertTrue(_is_non_entity_reference_name("その15"))
+        self.assertEqual(_classify_row_kind({"row_kind": "detail", "payer_or_payee": "の15", "amount": 100}), "page_subtotal")
+        self.assertEqual(_classify_row_kind({"row_kind": "detail", "payer_or_payee": "その15", "date_str": "R7/1/1", "amount": 100}), "detail")
+
+        # 4. _EntityIndex structural conflict guards
+        conn = sqlite3.connect(":memory:")
+        try:
+            init_base_db_schema(conn)
+            init_core_schema(conn)
+            e_hokkaido = register_or_get_entity(conn, entity_type="political_org", canonical_name="参政党北海道支部連合会", entity_key="参政党北海道支部連合会", pref_code="01")
+            e_ldp_1 = register_or_get_entity(conn, entity_type="political_org", canonical_name="自由民主党東京都第一選挙区支部", entity_key="自由民主党東京都第一選挙区支部", pref_code="13")
+            e_ldp_hq = register_or_get_entity(conn, entity_type="political_org", canonical_name="自由民主党東京都支部連合会", entity_key="自由民主党東京都支部連合会", pref_code="13")
+            e_ldp_shugi = register_or_get_entity(conn, entity_type="political_org", canonical_name="自由民主党東京都衆議院比例区支部", entity_key="自由民主党東京都衆議院比例区支部", pref_code="13")
+            e_dpfp_kagawa = register_or_get_entity(conn, entity_type="political_org", canonical_name="国民民主党香川県総支部連合会", entity_key="国民民主党香川県総支部連合会", pref_code="37")
+            idx = _EntityIndex(conn)
+            # Reject cross-prefecture, cross-ordinal, ordinal-vs-連合会, cross-house, cross-party
+            self.assertFalse(idx.is_compatible_existing_entity(e_hokkaido, "political_org", "参政党神奈川県支部連合会"))
+            self.assertFalse(idx.is_compatible_existing_entity(e_ldp_1, "political_org", "自由民主党東京都第二選挙区支部"))
+            self.assertFalse(idx.is_compatible_existing_entity(e_ldp_hq, "political_org", "自由民主党東京都第十選挙区支部"))
+            self.assertFalse(idx.is_compatible_existing_entity(e_ldp_shugi, "political_org", "自由民主党東京都参議院比例区支部"))
+            self.assertFalse(idx.is_compatible_existing_entity(e_ldp_hq, "political_org", "立憲民主党東京都支部連合会"))
+            # Accept same-org OCR variant
+            self.assertTrue(idx.is_compatible_existing_entity(e_dpfp_kagawa, "political_org", "国民民主党香川県総支部連合令"))
+        finally:
+            conn.close()
+
+        # 5. Enhanced deduplicate_form16_and_grant_duplicates
+        conn = sqlite3.connect(":memory:")
+        try:
+            init_core_schema(conn)
+            conn.execute(
+                """
+                CREATE TABLE form_15_political_expenses (
+                    id INTEGER PRIMARY KEY,
+                    file_id INTEGER,
+                    page_no INTEGER,
+                    address_raw TEXT,
+                    purpose_raw TEXT,
+                    row_kind TEXT
+                )
+                """
+            )
+            e_hq = register_or_get_entity(conn, entity_type="political_org", canonical_name="自由民主党", entity_key="自由民主党", pref_code="13")
+            e_b1 = register_or_get_entity(conn, entity_type="political_org", canonical_name="自由民主党北海道第一選挙区支部", entity_key="自由民主党北海道第一選挙区支部", pref_code="01")
+            e_b2 = register_or_get_entity(conn, entity_type="political_org", canonical_name="自由民主党北海道第二選挙区支部", entity_key="自由民主党北海道第二選挙区支部", pref_code="01")
+            e_b3 = register_or_get_entity(conn, entity_type="political_org", canonical_name="自由民主党北海道第三選挙区支部", entity_key="自由民主党北海道第三選挙区支部", pref_code="01")
+            e_frag = register_or_get_entity(conn, entity_type="political_org", canonical_name="区支部", entity_key="区支部", pref_code="00")
+            e_km = register_or_get_entity(conn, entity_type="political_org", canonical_name="公明党山梨県本部", entity_key="公明党山梨県本部", pref_code="19")
+            e_km_hq = register_or_get_entity(conn, entity_type="political_org", canonical_name="公明党本部", entity_key="公明党本部", pref_code="13")
+            sync_clusters_from_entities(conn)
+
+            conn.executemany(
+                "INSERT INTO core_reports(report_uid, org_entity_id, fiscal_year, fiscal_year_label, parse_status) VALUES (?, ?, 'R7', '令和7年', 'ok')",
+                [(1, e_hq), (2, e_km)],
+            )
+            conn.executemany(
+                "INSERT INTO form_15_political_expenses(id, file_id, page_no, address_raw, purpose_raw, row_kind) VALUES (?, ?, ?, ?, ?, 'detail')",
+                [
+                    # Report 1: clean form_15 rows + truncated form_16 fragment + misclassified その16 with corrupted-amount copy
+                    (1, 10, 1, "北海道札幌市", "交付金"),
+                    (2, 10, 1, "北海道旭川市", "交付金"),
+                    (3, 10, 1, "北海道函館市", "交付金"),
+                    (4, 10, 2, "北海道小樽市", "交付金"),
+                    # Page 20: misclassified その16 (rows 11-13 match exact; row 14 has corrupted amount 131M but addr='227' page ref!)
+                    (11, 10, 20, "1", ""),
+                    (12, 10, 20, "2", ""),
+                    (13, 10, 20, "3", ""),
+                    (14, 10, 20, "227", ""),
+                    # Report 2: 2-row clean form_15 (25/09/01) + 2-row misclassified その16 (R7/9/1, NULL purpose)
+                    (21, 20, 1, "東京都新宿区", "上納金"),
+                    (22, 20, 1, "山梨県甲府市", "総支部交付金"),
+                    (31, 20, 2, "1", ""),
+                    (32, 20, 2, "2", ""),
+                ],
+            )
+            conn.executemany(
+                """
+                INSERT INTO core_expense_lines(
+                    line_uid, report_uid, form_no, expense_group, category, payee_name,
+                    recipient_type, recipient_org_entity_id, payee_entity_id, amount, transaction_date, is_other_aggregate
+                ) VALUES (?, ?, ?, '政治活動費', '寄附・交付金', ?, '政治団体', ?, ?, ?, ?, 0)
+                """,
+                [
+                    ("1-15-1", 1, 15, "自由民主党北海道第一選挙区支部", e_b1, e_b1, 1000000, "R7.5.12"),
+                    ("1-15-2", 1, 15, "自由民主党北海道第二選挙区支部", e_b2, e_b2, 2000000, "R7.5.12"),
+                    ("1-15-3", 1, 15, "自由民主党北海道第三選挙区支部", e_b3, e_b3, 3000000, "R7.5.12"),
+                    ("1-15-4", 1, 15, "自由民主党北海道第一選挙区支部", e_b1, e_b1, 5000000, "R7.5.12"),
+                    # Truncated form_16 fragment matching row 1-15-4 on (ruid, amt, norm_dt) + suffix '区支部'
+                    ("1-16-99", 1, 16, "区支部", e_frag, e_frag, 5000000, "2025/05/12"),
+                    # Misclassified その16 page (with corrupted row 1-15-14!)
+                    ("1-15-11", 1, 15, "自由民主党北海道第一選挙区支部", e_b1, e_b1, 1000000, "2025-05-12"),
+                    ("1-15-12", 1, 15, "自由民主党北海道第二選挙区支部", e_b2, e_b2, 2000000, "2025-05-12"),
+                    ("1-15-13", 1, 15, "自由民主党北海道第三選挙区支部", e_b3, e_b3, 3000000, "2025-05-12"),
+                    ("1-15-14", 1, 15, "自由民主党北海道第一選挙区支部", e_b1, e_b1, 131000000, "2025-05-12"),
+                    # Report 2: 25/09/01 vs R7/9/1 + NULL purpose switch
+                    ("2-15-21", 2, 15, "公明党本部", e_km_hq, e_km_hq, 3193300, "25/09/30"),
+                    ("2-15-22", 2, 15, "自由民主党北海道第一選挙区支部", e_b1, e_b1, 240000, "25/09/01"),
+                    ("2-15-31", 2, 15, "公明党本部", e_km_hq, e_km_hq, 3193300, "R7/9/30"),
+                    ("2-15-32", 2, 15, "自由民主党北海道第一選挙区支部", e_b1, e_b1, 240000, "R7/9/1"),
+                ],
+            )
+            dd = deduplicate_form16_and_grant_duplicates(conn, fiscal_year="R7")
+            self.assertEqual(dd["form16_overlap_deleted"], 1)
+            self.assertEqual(dd["form15_misclassified_f16_deleted"], 6)
+            self.assertEqual(dd["misclassified_pages"], 2)
+            kept = {r[0] for r in conn.execute("SELECT line_uid FROM core_expense_lines").fetchall()}
+            self.assertEqual(kept, {"1-15-1", "1-15-2", "1-15-3", "1-15-4", "2-15-21", "2-15-22"})
+        finally:
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

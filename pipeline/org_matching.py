@@ -91,7 +91,10 @@ _OCR_SHIBU_AFTER_ORD_RE = re.compile(r"(?<=第[一二三四五六七八九十百
 _OCR_FUE_ORD_SHIBU_RE = re.compile(r"笛([一二三四五六七八九十0-9]+)(?:支部|寸部|寸)")
 _OCR_SENKYOKU_TYPO_RE = re.compile(r"(選挙|比例)[又団]")
 _OCR_SHIBU_TAIL_TYPO_RE = re.compile(r"支望$")
-_OCR_SHIBU_RENGO_KO_RE = re.compile(r"支部連(?:合)?[公]$")
+_OCR_SHIBU_RENGO_KO_RE = re.compile(r"支部連(?:合)?[公令合金]$")
+_OCR_SHIBU_TAIL_GARBAGE_RE = re.compile(
+    r"(選挙区支部|総支部)(?:口上砿.*|製造館町.*|以上線式.*|\{+\s*)$"
+)
 _OCR_ORD_BUNBU_TAIL_RE = re.compile(r"(?<=(?:選挙区|比例区))(第[一二三四五六七八九十百0-9]+)文部$")
 _OCR_FU_TYPO_RE = re.compile(r"(京都|大阪)付")
 _PREFECTURE_STEM_ALT = "|".join(
@@ -301,6 +304,7 @@ def strip_japanese_ocr_spaces(text: Optional[str]) -> str:
     s = unicodedata.normalize("NFKC", str(text or "")).strip()
     if not s:
         return ""
+    s = re.sub(r"[\u200b\u200c\u200d\ufeff]+", "", s)
     # Apply twice to collapse single-char runs like "選 挙 区"
     s = _JP_OCR_SPACE_RE_1.sub("", s)
     s = _JP_OCR_SPACE_RE_1.sub("", s)
@@ -345,6 +349,7 @@ def normalize_political_org_ocr_name(text: Optional[str]) -> str:
     s = _OCR_ORD_BUNBU_TAIL_RE.sub(r"\1支部", s)
     s = _OCR_SHIBU_TAIL_TYPO_RE.sub("支部", s)
     s = _OCR_SHIBU_RENGO_KO_RE.sub("支部連合会", s)
+    s = _OCR_SHIBU_TAIL_GARBAGE_RE.sub(r"\1", s)
     s = _OCR_FU_TYPO_RE.sub(r"\1府", s)
     if s == "小明堂":
         s = "公明党"
