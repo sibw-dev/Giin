@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 153）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 154）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 154** | 2026-12-25 | **`[DP]` Muse 実務 SOP v2 出力形式補足（`status`/`source_pages`/`checks` 互換拡張・`needs_part2` Tier 2 スキップ）& `Description` シート再同期（`89 → 91` 件・青森/鹿児島印字変種追加）（コスト `\$0`）** |
 | **Drop 153** | 2026-12-25 | **`[DP]`/`[FM]` ABR 都道府県省略区名（`港区`/`中央区`/`北区`）東京判別ガード実装＋`base.db` L2 `3,527` 行修復・`dining_venues` 再生成（他県誤変換 `67 → 1` 件）& 本番反映（本番 DB 除外）** |
 | **Drop 152** | 2026-12-25 | **`[DP]`/`[FM]` Phase 4 Wave 2：P6 `資金管理団体` `875` 件 Batch API 検証（`571` 件自動反映［案 A 昇格 `47`］・`304` 件 Muse `1258〜1561` 行送付・`identity_fail=0`・実費 `\$7.675941`・`0円完全一致 70.6%` 突破／P6 `22.5% → 7.8%`）** |
 | **Drop 151** | 2026-12-25 | **`[DP]`/`[FM]` `/venues` 飲食店全件 GSI ジオコード化（`247 → 2,001 / 2,052`・`97.5%`）＋`@googlemaps/markerclusterer` 導入 & 本番反映（本番 DB 除外）** |
@@ -168,6 +169,18 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 154】`[DP]` Muse 実務 SOP v2 出力形式補足 & `Description` シート再同期（2026-12-25）
+- **主な変更対象**: `pipeline/gemini_summary_verifier.py`, `pipeline/cleansing/dictionaries/prefecture_format_notes.json`, `testing/dp/test_gemini_summary_verifier.py`, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0` / 本番デプロイなし**）
+- **到達成果・定量数値**:
+  1. **SOP v2 出力契約の後方互換統合（`pipeline/gemini_summary_verifier.py`）**:
+     - `SYSTEM_INSTRUCTION` ルール 15 に分冊（`needs_part2`）時の U/V `null`・逆算禁止を明記し、`出力ステータス規約（Muse 出力形式補足準拠）`（`status` / `source_pages` / `checks`）を追加。
+     - `build_response_schema()` は既存 `ALL_18_KEYS`・`R7_verified.json` 互換キー名を維持したまま、任意・nullable の `status`（`ok` / `source_error_corrected` / `needs_part2` / `unreadable`）、`source_pages`（`sono2`, `sono3`, `sono4`, `sono5`, `sono6`, `sono13`）、`checks`（6 会計恒等式真偽値）を `additionalProperties` なしで拡張。
+     - `evaluate_safety_guards()` / `extract_guard_types()` / `should_skip_tier2_for_guard()` を拡張し、全 18 項目が 6 式一致していても `status="needs_part2"`・`status="unreadable"` は `guard_reject` として Muse 送りへ誘導（`needs_part2` は Tier 2 スキップ、`unreadable` は高解像度 Tier 2 へ昇格）。`verify_single_report()`・`evaluate_batch_output_rows()` で `model_status`・`source_pages` を保持。
+  2. **Muse `Description` タブ再同期（`prefecture_format_notes.json`）**:
+     - `sync_prefecture_format_notes_from_sheet()` の読取範囲を `A31:H200 → A31:H300` へ拡張し、`--sync-pref-notes` を実行。
+     - **`89 → 91` エントリ**（`47` 自治体維持・既存欠落ゼロ）へ更新し、新規 **`aomori_format_print`**（青森県様式の印字変種・確認例: 行1243）・**`kagoshima_format_14_print`**（鹿児島県第14号様式の印字変種・確認例: 行1224）を取り込み。
+  3. **検証結果**: `testing/dp/test_gemini_summary_verifier.py` **`16/16` OK**（`0.055s`）、`testing/run_test_suite.py --skip-live-abr` **`scope=all` PASS**（`19.12s`）。
 
 ### 【Drop 153】`[DP]`/`[FM]` ABR 都道府県省略区名ガード実装 & `base.db` L2 `3,527` 行修復・本番反映（2026-12-25）
 - **主な変更対象**: `pipeline/cleansing/abr_geocoder.py`, `scripts/repair_bare_ward_addresses.py`, `testing/dp/test_abr_and_nta_api.py`, `DROPS.md`, `TRACKS.md`（**本番 D1 操作ゼロ**）

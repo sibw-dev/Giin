@@ -16,6 +16,7 @@ from pipeline.gemini_summary_verifier import (
     apply_passed_to_verified_json,
     build_batch_jsonl_file,
     build_gemini_request_payload,
+    build_response_schema,
     can_promote_crosschecked_magnitude,
     compare_record_against_truth,
     compute_usage_cost_usd,
@@ -924,6 +925,163 @@ class TestGeminiSummaryVerifier(unittest.TestCase):
             tier1_status="guard_reject", tier2_status="guard_reject",
             tier1_guard_errors=["all_zero_guard:x"], tier2_guard_errors=["all_zero_guard:x"],
         ))
+
+    def test_sop_v2_output_contract_schema_and_status_guards(self) -> None:
+        # 1. Schema preserves ALL_18_KEYS and adds optional status, source_pages, checks without additionalProperties.
+        schema = build_response_schema()
+        self.assertNotIn("additionalProperties", schema)
+        props = schema["properties"]
+        for key in ALL_18_KEYS:
+            self.assertIn(key, props)
+            self.assertIn(key, schema["required"])
+        self.assertEqual(
+            props["status"]["enum"],
+            ["ok", "source_error_corrected", "needs_part2", "unreadable"],
+        )
+        self.assertTrue(props["status"]["nullable"])
+        self.assertEqual(
+            set(props["source_pages"]["properties"].keys()),
+            {"sono2", "sono3", "sono4", "sono5", "sono6", "sono13"},
+        )
+        self.assertNotIn("additionalProperties", props["source_pages"])
+        self.assertEqual(
+            set(props["checks"]["properties"].keys()),
+            {"E+F=G", "G-H=I", "K+L+M=N", "N+O=P", "F=J+P+Q+R+S+T", "U+V=H"},
+        )
+        self.assertNotIn("additionalProperties", props["checks"])
+
+        # 2. evaluate_safety_guards rejects needs_part2 / unreadable even if all 18 pass 6 identities.
+        nums = _valid_18()
+        db_ctx = {"income_current_year": 500_000, "total_expense": 400_000}
+
+        for ok_status in ("ok", "source_error_corrected", None, ""):
+            v = evaluate_safety_guards({**nums, "status": ok_status}, db_ctx)
+            self.assertEqual(v["status"], "pass", f"status={ok_status!r} should pass")
+
+        v_p2 = evaluate_safety_guards({**nums, "status": "needs_part2"}, db_ctx)
+        self.assertEqual(v_p2["status"], "guard_reject")
+        self.assertIn("model_status_guard:needs_part2", v_p2["guard_errors"])
+        self.assertIn("model_status_needs_part2", v_p2["guard_types"])
+
+        v_un = evaluate_safety_guards({**nums, "status": "unreadable"}, db_ctx)
+        self.assertEqual(v_un["status"], "guard_reject")
+        self.assertIn("model_status_guard:unreadable", v_un["guard_errors"])
+        self.assertIn("model_status_unreadable", v_un["guard_types"])
+
+        # 3. Legacy string inference and Tier 2 skip policy.
+        self.assertEqual(
+            extract_guard_types(["model_status_guard:needs_part2"]),
+            ["model_status_needs_part2"],
+        )
+        self.assertEqual(
+            extract_guard_types(["model_status_guard:unreadable"]),
+            ["model_status_unreadable"],
+        )
+        self.assertTrue(
+            should_skip_tier2_for_guard("guard_reject", ["model_status_guard:needs_part2"])
+        )
+        self.assertFalse(
+            should_skip_tier2_for_guard("guard_reject", ["model_status_guard:unreadable"])
+        )
+
+        # 4. verify_single_report skips Tier 2 on needs_part2 and preserves model_status + source_pages.
+        calls = []
+        src_pages = {"sono2": 2, "sono3": None, "sono4": None, "sono5": 3, "sono6": None, "sono13": None}
+
+        def _fake_p2(api_key, model, payload, client=None):
+            calls.append(model)
+            return _mock_resp({
+                **nums,
+                "form_layout": "national",
+                "status": "needs_part2",
+                "source_pages": src_pages,
+            })
+
+        rec_p2 = verify_single_report(
+            report_meta={"report_uid": 601, "source_pdf_name": "p601.pdf", "canonical_name": "P601", "db_context": db_ctx},
+            images_b64=[(2, "AA==")],
+            api_key="k",
+            tier1_cfg=PILOT_CONFIGS["A"],
+            tier2_cfg={"model": "gemini-helium", "thinking_level": "medium", "media_resolution": "MEDIA_RESOLUTION_HIGH"},
+            call_fn=_fake_p2,
+        )
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(rec_p2["final_status"], "guard_reject")
+        self.assertEqual(rec_p2["model_status"], "needs_part2")
+        self.assertEqual(rec_p2["source_pages"], src_pages)
+        self.assertEqual(rec_p2["attempts"][0]["model_status"], "needs_part2")
+        self.assertEqual(rec_p2["attempts"][0]["source_pages"], src_pages)
+
+        # 5. verify_single_report escalates to Tier 2 on unreadable.
+        un_calls = []
+        un_seq = iter([
+            {**nums, "form_layout": "national", "status": "unreadable", "source_pages": {"sono2": 2, "sono13": None}},
+            {**nums, "form_layout": "national", "status": "ok", "source_pages": {"sono2": 2, "sono13": 5}},
+        ])
+
+        def _fake_un(api_key, model, payload, client=None):
+            un_calls.append(model)
+            return _mock_resp(next(un_seq))
+
+        rec_un = verify_single_report(
+            report_meta={"report_uid": 602, "source_pdf_name": "p602.pdf", "canonical_name": "P602", "db_context": db_ctx},
+            images_b64=[(2, "AA==")],
+            api_key="k",
+            tier1_cfg=PILOT_CONFIGS["A"],
+            tier2_cfg={"model": "gemini-helium", "thinking_level": "medium", "media_resolution": "MEDIA_RESOLUTION_HIGH"},
+            call_fn=_fake_un,
+        )
+        self.assertEqual(len(un_calls), 2)
+        self.assertEqual(rec_un["final_status"], "pass")
+        self.assertEqual(rec_un["model_status"], "ok")
+        self.assertEqual(rec_un["source_pages"], {"sono2": 2, "sono13": 5})
+
+        # 6. evaluate_batch_output_rows preserves model_status + source_pages.
+        batch_out = evaluate_batch_output_rows(
+            [{
+                "key": "uid_603",
+                "response": _mock_resp({
+                    **nums,
+                    "form_layout": "national",
+                    "status": "source_error_corrected",
+                    "source_pages": {"sono2": 2, "sono13": 6},
+                }),
+            }],
+            {
+                "uid_603": {
+                    "report_uid": 603,
+                    "report_meta": {"report_uid": 603, "source_pdf_name": "p603.pdf", "canonical_name": "P603", "db_context": db_ctx},
+                    "side_mode": "full",
+                    "db_known_fields": {},
+                    "page_nos": [2, 6],
+                },
+                "uid_604": {
+                    "report_uid": 604,
+                    "report_meta": {"report_uid": 604, "source_pdf_name": "p604.pdf", "canonical_name": "P604", "db_context": db_ctx},
+                    "side_mode": "full",
+                    "db_known_fields": {},
+                    "page_nos": [2],
+                },
+            },
+            model="gemini-3.5-flash-lite",
+            tier_name="tier1",
+            thinking_level="minimal",
+            media_resolution="MEDIA_RESOLUTION_MEDIUM",
+        )
+        self.assertEqual(batch_out[603]["final_status"], "pass")
+        self.assertEqual(batch_out[603]["model_status"], "source_error_corrected")
+        self.assertEqual(batch_out[603]["source_pages"], {"sono2": 2, "sono13": 6})
+        self.assertEqual(batch_out[604]["model_status"], "")
+        self.assertIsNone(batch_out[604]["source_pages"])
+
+    def test_prefecture_format_notes_includes_new_description_entries(self) -> None:
+        notes = load_prefecture_format_notes()
+        self.assertGreaterEqual(int(notes.get("total_entries") or 0), 91)
+        by_pref = notes.get("by_prefecture") or {}
+        aomori_keys = {e.get("key") for e in by_pref.get("青森県") or []}
+        kagoshima_keys = {e.get("key") for e in by_pref.get("鹿児島県") or []}
+        self.assertIn("aomori_format_print", aomori_keys)
+        self.assertIn("kagoshima_format_14_print", kagoshima_keys)
 
 
 if __name__ == "__main__":

@@ -159,7 +159,7 @@ SYSTEM_INSTRUCTION = """\
     - F=J+P+Q+R+S+T (income_current_year == dues + donation_total + business + loan + grant + other)
     - U+V=H (ordinary_expense_total + political_expense_total == expenditure_total)
 14. 検算を合わせるための推測・帳尻合わせは絶対禁止。再読しても不一致な場合で、かつ原本自体の誤記・空欄（記載漏れ）と確定でき「内訳合計が他の総額と一致する」場合のみ内訳合計を採用し（例外: 小計記載値が他合計と一致し内訳側が合わない場合は他合計一致の記載値を採用）、誤り箇所・記載値・内訳合計・採用値を必ず `source_error_note` に記録する。
-15. 空欄・「ー」・斜線は原則0（ただし小計欄・合計欄の空欄は記載漏れとして内訳で裏取りする）。全項目0の報告書はその2全行0・その3〜6省略または0・その13省略を確認できた場合のみ0を返す。
+15. 空欄・「ー」・斜線は原則0（ただし小計欄・合計欄の空欄は記載漏れとして内訳で裏取りする）。全項目0の報告書はその2全行0・その3〜6省略または0・その13省略を確認できた場合のみ0を返す。また、その13が見当たらず都団体用・県団体用・千葉県その13-1・支出総額0のいずれでも説明できない場合は分冊（`needs_part2`）と判定し、`ordinary_expense_total` (U) と `political_expense_total` (V) は null とし（支出総額 H からの逆算禁止）、後半参照要の理由を `confidence_notes` に記録する。
 
 過去に実際に起きた誤読・原本誤りパターン（必読）:
 - その13政治活動費小計欄に合計と同額が誤記 → 内訳(1)〜(6)合計を V とし `source_error_note` に記録。
@@ -168,6 +168,15 @@ SYSTEM_INSTRUCTION = """\
 - その2寄附欄が全て空欄 → 添付にその7等があれば明細合計を K〜P に裏取りして記録（未添付なら推測しない）。
 - その5明細の1桁右ずれ印字 → 合計欄で検算式5が一致すれば合計欄を S とし桁ずれを `source_error_note` に記録。
 - その13合計欄の桁誤り → 小計合計が その2 支出総額 H と一致すれば小計記載値を U/V とし `source_error_note` に記録。
+
+出力ステータス規約（Muse 出力形式補足準拠）:
+- `status` は次の4値から選択する:
+  - `ok`: 6式すべて一致し、原本誤りなし
+  - `source_error_corrected`: 原本自体の誤り・記載漏れを内訳合計等で修正して記入（`source_error_note` に誤り箇所・記載値・採用値を必須記載）
+  - `needs_part2`: 分冊の前半等でその13が別ファイルにある（U/V は null とし推測で埋めない）
+  - `unreadable`: 判読不能・ページ欠落で確定できない項目がある（該当項目は null 可、`confidence_notes` に項目名と理由を必須記載）
+- `source_pages` には実際に値を読んだ PDF ページ番号（1始まり整数）を様式別（`sono2`, `sono3`, `sono4`, `sono5`, `sono6`, `sono13`）に格納し、未収録・省略様式は null とする。
+- `checks` には6会計恒等式の自己検算結果（真偽値）を格納する。
 """
 
 FIELD_DESCRIPTIONS: Dict[str, str] = {
@@ -208,11 +217,11 @@ def sync_prefecture_format_notes_from_sheet(
     output_path: Optional[Path] = None,
     service_account_json: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Refresh `prefecture_format_notes.json` from Muse `Description!A31:H200`."""
+    """Refresh `prefecture_format_notes.json` from Muse `Description!A31:H300`."""
     rows = read_muse_rows(
         spreadsheet_id,
         "Description",
-        "A31:H200",
+        "A31:H300",
         service_account_json=service_account_json,
     )
     by_pref: Dict[str, List[Dict[str, str]]] = {}
@@ -250,7 +259,7 @@ def sync_prefecture_format_notes_from_sheet(
 
     out = {
         "synced_at": utc_now_iso(),
-        "source_sheet": f"{spreadsheet_id} / Description!A31:H200",
+        "source_sheet": f"{spreadsheet_id} / Description!A31:H300",
         "total_entries": total_entries,
         "prefecture_count": len(by_pref),
         "general_notes": general_notes,
@@ -315,6 +324,30 @@ def build_response_schema() -> Dict[str, Any]:
         "confidence_notes": {
             "type": "STRING",
             "description": "判読困難箇所・複数頁合計型判別（累計型/合算型）・訂正印反映の簡潔なメモ",
+        },
+        "status": {
+            "type": "STRING",
+            "enum": ["ok", "source_error_corrected", "needs_part2", "unreadable"],
+            "nullable": True,
+            "description": "抽出結果ステータス（ok / source_error_corrected / needs_part2 / unreadable）",
+        },
+        "source_pages": {
+            "type": "OBJECT",
+            "nullable": True,
+            "description": "値を読んだPDFページ番号（1始まり、未収録・省略はnull）",
+            "properties": {
+                k: {"type": "INTEGER", "nullable": True}
+                for k in ("sono2", "sono3", "sono4", "sono5", "sono6", "sono13")
+            },
+        },
+        "checks": {
+            "type": "OBJECT",
+            "nullable": True,
+            "description": "6会計恒等式の自己検算結果",
+            "properties": {
+                k: {"type": "BOOLEAN"}
+                for k in ("E+F=G", "G-H=I", "K+L+M=N", "N+O=P", "F=J+P+Q+R+S+T", "U+V=H")
+            },
         },
     }
     for key in ALL_18_KEYS:
@@ -918,6 +951,10 @@ def extract_guard_types(
                     raw.append("zero_vs_positive_db")
                 else:
                     raw.append("magnitude_ratio")
+            elif s == "model_status_guard:needs_part2":
+                raw.append("model_status_needs_part2")
+            elif s == "model_status_guard:unreadable":
+                raw.append("model_status_unreadable")
     seen: set[str] = set()
     out: List[str] = []
     for t in raw:
@@ -932,11 +969,11 @@ def should_skip_tier2_for_guard(
     guard_errors: Sequence[str],
     guard_types: Optional[Sequence[str]] = None,
 ) -> bool:
-    """Return True when Tier 1 hit `all_zero` or `zero_vs_positive_db` (skip Tier 2, send to Muse)."""
+    """Return True when Tier 1 hit `all_zero`, `zero_vs_positive_db`, or `model_status_needs_part2` (skip Tier 2, send to Muse)."""
     if status != "guard_reject":
         return False
     gtypes = extract_guard_types(guard_errors, guard_types)
-    return any(t in ("all_zero", "zero_vs_positive_db") for t in gtypes)
+    return any(t in ("all_zero", "zero_vs_positive_db", "model_status_needs_part2") for t in gtypes)
 
 
 def can_promote_crosschecked_magnitude(
@@ -1018,6 +1055,14 @@ def evaluate_safety_guards(
     if parsed_nums["income_total"] == 0 and parsed_nums["expenditure_total"] == 0:
         guard_errors.append("all_zero_guard:income_total==0_and_expenditure_total==0")
         guard_types_raw.append("all_zero")
+
+    model_status = str(parsed_obj.get("status") or "").strip()
+    if model_status == "needs_part2":
+        guard_errors.append("model_status_guard:needs_part2")
+        guard_types_raw.append("model_status_needs_part2")
+    elif model_status == "unreadable":
+        guard_errors.append("model_status_guard:unreadable")
+        guard_types_raw.append("model_status_unreadable")
 
     if db_context:
         checks = (
@@ -1202,6 +1247,8 @@ def verify_single_report(
             "guard_types": verdict.get("guard_types", []),
             "latency_sec": resp.get("_latency_sec", 0.0),
             "form_layout": (parsed_obj or {}).get("form_layout", ""),
+            "model_status": str((parsed_obj or {}).get("status") or ""),
+            "source_pages": (parsed_obj or {}).get("source_pages"),
             "source_error_note": str((parsed_obj or {}).get("source_error_note") or ""),
             "confidence_notes": str((parsed_obj or {}).get("confidence_notes") or ""),
             **usage_cost,
@@ -1260,6 +1307,8 @@ def verify_single_report(
         "guard_types": final_verdict.get("guard_types", []),
         "guard_promoted": guard_promoted,
         "form_layout": str((final_obj or {}).get("form_layout") or ""),
+        "model_status": str((final_obj or {}).get("status") or ""),
+        "source_pages": (final_obj or {}).get("source_pages"),
         "org_name_detected": str((final_obj or {}).get("org_name_detected") or ""),
         "source_error_note": str((final_obj or {}).get("source_error_note") or ""),
         "confidence_notes": str((final_obj or {}).get("confidence_notes") or ""),
@@ -1597,6 +1646,8 @@ def evaluate_batch_output_rows(
             "guard_types": verdict.get("guard_types", []),
             "latency_sec": 0.0,
             "form_layout": (parsed_obj or {}).get("form_layout", ""),
+            "model_status": str((parsed_obj or {}).get("status") or ""),
+            "source_pages": (parsed_obj or {}).get("source_pages"),
             "source_error_note": str((parsed_obj or {}).get("source_error_note") or ""),
             "confidence_notes": str((parsed_obj or {}).get("confidence_notes") or ""),
             **usage_cost,
@@ -1643,6 +1694,8 @@ def evaluate_batch_output_rows(
             "guard_types": final_guard_types,
             "guard_promoted": guard_promoted,
             "form_layout": str((parsed_obj or {}).get("form_layout") or ""),
+            "model_status": str((parsed_obj or {}).get("status") or ""),
+            "source_pages": (parsed_obj or {}).get("source_pages"),
             "org_name_detected": str((parsed_obj or {}).get("org_name_detected") or ""),
             "source_error_note": str((parsed_obj or {}).get("source_error_note") or ""),
             "confidence_notes": str((parsed_obj or {}).get("confidence_notes") or ""),
@@ -1673,6 +1726,8 @@ def evaluate_batch_output_rows(
             "identity_errors": [],
             "guard_errors": ["missing_from_batch_output"],
             "form_layout": "",
+            "model_status": "",
+            "source_pages": None,
             "org_name_detected": "",
             "source_error_note": "",
             "confidence_notes": "",
@@ -1689,6 +1744,8 @@ def evaluate_batch_output_rows(
                 "identity_errors": [],
                 "guard_errors": ["missing_from_batch_output"],
                 "latency_sec": 0.0,
+                "model_status": "",
+                "source_pages": None,
                 "prompt_tokens": 0,
                 "candidates_tokens": 0,
                 "thoughts_tokens": 0,

@@ -1,7 +1,7 @@
 {
-  "synced_at": "2026-12-22T13:53:56Z",
-  "source_sheet": "1R9zWtXzp66wwDCYxXR7-n921fQLiX7VE1tCqASqMe-I / Description!A31:H200",
-  "total_entries": 89,
+  "synced_at": "2026-12-25T00:46:45Z",
+  "source_sheet": "1R9zWtXzp66wwDCYxXR7-n921fQLiX7VE1tCqASqMe-I / Description!A31:H300",
+  "total_entries": 91,
   "prefecture_count": 47,
   "general_notes": [
     {
@@ -588,6 +588,12 @@
         "title": "青森県様式",
         "description": "第14号様式の例（全面手書き・桁マス目）と、印字・カンマ区切りで明細左端に行番号欄、その6は備考欄に年月日等を記載する例がある。項目対応は通常様式と同じ",
         "examples": "確認例: 行234・310"
+      },
+      {
+        "key": "aomori_format_print",
+        "title": "青森県様式の印字変種",
+        "description": "様式番号表記なし、（その1）〜（その20）表記、金額は桁マス目・カンマなしで右寄せ印字、明細左端の行番号欄なし。項目対応は通常様式と同じ",
+        "examples": "確認例: 行1243"
       }
     ],
     "香川県": [
@@ -632,6 +638,12 @@
         "title": "鹿児島県様式の第7号様式混在",
         "description": "鹿児島県分は第14号様式が中心だが、第7号様式の例も混在する。第7号様式では印字桁マス目、その13備考欄に①・②・①+②表示があり、政治活動費内訳は（その14）で示される場合がある。項目対応は通常様式と同じ",
         "examples": "確認例: 行620"
+      },
+      {
+        "key": "kagoshima_format_14_print",
+        "title": "鹿児島県第14号様式の印字変種",
+        "description": "第14号様式（第8条関係）の印字版。その2右上に（単位:円）、桁マス目なし・カンマなし印字で0明記、その17表題は「資産の状況」。項目対応は通常様式と同じ",
+        "examples": "確認例: 行1224"
       }
     ]
   }
