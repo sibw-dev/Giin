@@ -186,6 +186,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument('--full', action='store_true', help='差分モードを使わずフル再生成・フル投入を強制する')
     parser.add_argument('--force-build', action='store_true', help='コード未変更でも npm run build を強制実行する')
     parser.add_argument('--skip-build', action='store_true', help='dist/ ビルドおよび dist/data 同期をスキップする')
+    parser.add_argument('--recompute-layout', action='store_true', help='既存ノード座標を再利用せず放射レイアウトを最初から再計算する')
+    parser.add_argument('--legacy-sql', action='store_true', help='直接 SQLite 投入ではなく SQL バッチ経由 (seed_d1.py) で反映する')
     parser.add_argument('--years', default='R7', help='対象年度カンマ区切り')
     parser.add_argument('--giin-dir', default=None, help='Giin（データ基盤）ディレクトリパス')
     parser.add_argument('--db', default=None, help='Data Platform 公開SQLite DBパス')
@@ -193,6 +195,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     mode, mode_reason = select_sync_mode(BASE_DIR, force_full=args.full)
+    use_direct = (mode == 'diff') and (not args.legacy_sql)
+    use_reuse_layout = (mode == 'diff') and (not args.recompute_layout)
     rebuild, build_reason = (False, '--skip-build') if args.skip_build else should_rebuild_frontend(
         BASE_DIR, force_build=args.force_build
     )
@@ -205,22 +209,36 @@ def main(argv: Optional[List[str]] = None) -> int:
     ]
     if mode == 'diff':
         export_cmd.append('--diff')
+    if use_direct:
+        export_cmd.append('--direct-local-sqlite')
+    if use_reuse_layout:
+        export_cmd.append('--reuse-layout')
     if args.giin_dir:
         export_cmd.extend(['--giin-dir', args.giin_dir])
     if args.db:
         export_cmd.extend(['--db', args.db])
 
-    seed_cmd = [py_exe, '-u', os.path.join(_SCRIPT_DIR, 'seed_d1.py'), '--fast-local']
-    if mode == 'diff':
-        seed_cmd.append('--diff')
+    seed_cmd = None
+    if not use_direct:
+        seed_cmd = [py_exe, '-u', os.path.join(_SCRIPT_DIR, 'seed_d1.py'), '--fast-local']
+        if mode == 'diff':
+            seed_cmd.append('--diff')
 
     npm_bin = 'npm.cmd' if os.name == 'nt' else 'npm'
     build_cmd = [npm_bin, 'run', 'build']
 
-    print(f'[SYNC-LOCAL-FAST] mode={mode} ({mode_reason}), dist={("skip" if args.skip_build else ("build" if rebuild else "diff-sync"))} ({build_reason})')
+    route_label = 'direct-sqlite' if use_direct else 'sql-batch'
+    layout_label = 'reuse-layout' if use_reuse_layout else 'recompute-layout'
+    print(
+        f'[SYNC-LOCAL-FAST] mode={mode} ({mode_reason}), route={route_label}, layout={layout_label}, '
+        f'dist={("skip" if args.skip_build else ("build" if rebuild else "diff-sync"))} ({build_reason})'
+    )
     if args.dry_run:
         print(f'  [DRY-RUN] export: {" ".join(export_cmd)}')
-        print(f'  [DRY-RUN] seed  : {" ".join(seed_cmd)}')
+        if seed_cmd:
+            print(f'  [DRY-RUN] seed  : {" ".join(seed_cmd)}')
+        else:
+            print('  [DRY-RUN] seed  : (skipped; direct SQLite apply inside export)')
         if not args.skip_build:
             print(f'  [DRY-RUN] dist  : {" ".join(build_cmd) if rebuild else "sync_dir_diff(public/data, dist/data)"}')
         return 0
@@ -231,9 +249,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     _run_cmd(export_cmd, cwd=BASE_DIR)
     t_export = time.perf_counter() - t0
 
-    t0 = time.perf_counter()
-    _run_cmd(seed_cmd, cwd=BASE_DIR)
-    t_seed = time.perf_counter() - t0
+    t_seed = 0.0
+    if seed_cmd is not None:
+        t0 = time.perf_counter()
+        _run_cmd(seed_cmd, cwd=BASE_DIR)
+        t_seed = time.perf_counter() - t0
 
     t_dist = 0.0
     if not args.skip_build:

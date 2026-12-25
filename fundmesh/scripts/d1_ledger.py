@@ -7,7 +7,7 @@ import os
 import shutil
 import sqlite3
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_PUBLIC_LEDGER = os.path.join(BASE_DIR, 'migrations', 'd1_ledger.sqlite')
@@ -334,3 +334,85 @@ def apply_batch_delta(ledger_path: str, delta: Dict[str, Any]) -> None:
             )
     finally:
         conn.close()
+
+
+def apply_batch_deltas_bulk(ledger_path: str, deltas: Sequence[Dict[str, Any]]) -> None:
+    """複数バッチ分の台帳差分を単一接続・単一トランザクションで一括反映する。"""
+    if not deltas:
+        return
+    if not os.path.exists(ledger_path):
+        raise FileNotFoundError(f'[FAIL-FAST] Ledger not found for bulk delta apply: {ledger_path}')
+
+    del_bundles: List[Tuple[str, str]] = []
+    del_search: List[Tuple[str, str, int]] = []
+    up_bundles: List[Tuple[str, str, str]] = []
+    up_search: List[Tuple[str, str, int, str]] = []
+    del_years: List[Tuple[str,]] = []
+    up_metas: List[Tuple[str, str]] = []
+
+    for delta in deltas:
+        if not delta:
+            continue
+        del_bundles.extend((str(fy), str(nid)) for fy, nid in (delta.get('delete_bundles') or []))
+        del_search.extend((str(fy), str(nid), int(neg_vol)) for fy, neg_vol, nid in (delta.get('delete_search') or []))
+        up_bundles.extend((str(fy), str(nid), str(h)) for fy, nid, h in (delta.get('upsert_bundles') or []))
+        up_search.extend((str(fy), str(nid), int(neg_vol), str(h)) for fy, neg_vol, nid, h in (delta.get('upsert_search') or []))
+        del_years.extend((str(fy),) for fy in (delta.get('delete_years') or []))
+        up_metas.extend((str(fy), str(h)) for fy, h in (delta.get('upsert_metas') or []))
+
+    now_iso = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    conn = sqlite3.connect(ledger_path, timeout=15)
+    try:
+        conn.execute('PRAGMA synchronous=OFF')
+        conn.execute('PRAGMA temp_store=MEMORY')
+        init_ledger(conn)
+        with conn:
+            if del_bundles:
+                conn.executemany(
+                    'DELETE FROM ledger_bundles WHERE fiscal_year = ? AND node_id = ?',
+                    del_bundles,
+                )
+            if del_search:
+                conn.executemany(
+                    'DELETE FROM ledger_search WHERE fiscal_year = ? AND node_id = ? AND neg_volume = ?',
+                    del_search,
+                )
+            if up_bundles:
+                conn.executemany(
+                    'INSERT OR REPLACE INTO ledger_bundles (fiscal_year, node_id, row_hash) VALUES (?, ?, ?)',
+                    up_bundles,
+                )
+            if up_search:
+                conn.executemany(
+                    'INSERT OR REPLACE INTO ledger_search (fiscal_year, node_id, neg_volume, row_hash) VALUES (?, ?, ?, ?)',
+                    up_search,
+                )
+            if del_years:
+                conn.executemany(
+                    'DELETE FROM ledger_years WHERE fiscal_year = ?',
+                    del_years,
+                )
+            if up_metas:
+                conn.executemany(
+                    'INSERT OR REPLACE INTO ledger_years (fiscal_year, row_hash) VALUES (?, ?)',
+                    up_metas,
+                )
+            conn.execute(
+                'INSERT OR REPLACE INTO ledger_meta (key, value) VALUES (?, ?)',
+                ('updated_at', now_iso),
+            )
+    finally:
+        conn.close()
+
+
+def apply_diff_plan_to_ledger(ledger_path: str, diff_plan: Dict[str, Any]) -> None:
+    """compute_diff() の結果辞書を直接単一接続・単一トランザクションで台帳へ反映する。"""
+    delta = {
+        'delete_bundles': [(str(fy), str(nid)) for fy, nid in (diff_plan.get('delete_bundle_keys') or [])],
+        'delete_search': [(str(fy), int(neg_vol), str(nid)) for fy, neg_vol, nid in (diff_plan.get('delete_search_keys') or [])],
+        'upsert_bundles': [(str(b['fiscal_year']), str(b['node_id']), str(h)) for b, h in (diff_plan.get('upsert_bundles') or [])],
+        'upsert_search': [(str(r['fiscal_year']), int(r['neg_volume']), str(r['node_id']), str(h)) for r, h in (diff_plan.get('upsert_search') or [])],
+        'delete_years': [str(fy) for fy in (diff_plan.get('delete_years') or [])],
+        'upsert_metas': [(str(m['fiscal_year']), str(h)) for m, h in (diff_plan.get('upsert_metas') or [])],
+    }
+    apply_batch_deltas_bulk(ledger_path, [delta])

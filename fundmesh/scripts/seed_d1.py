@@ -85,23 +85,28 @@ def atomic_write_json(path: str, payload: Any) -> None:
             time.sleep(0.1 * (attempt + 1))
 
 
+def _count_sql_statements_text(sql_text: str) -> Dict[str, int]:
+    """SQL テキスト内のテーブル別 INSERT / DELETE 行数を集計する。"""
+    counts = {'search': 0, 'bundles': 0, 'meta': 0, 'other': 0}
+    for line in sql_text.splitlines():
+        s = line.lstrip()
+        if not s or s.startswith('--'):
+            continue
+        if 'INTO entity_search' in s or 'FROM entity_search' in s or 'INTO graph_nodes' in s or 'FROM graph_nodes' in s:
+            counts['search'] += 1
+        elif 'INTO node_bundles' in s or 'FROM node_bundles' in s or 'INTO graph_edges' in s or 'FROM graph_edges' in s:
+            counts['bundles'] += 1
+        elif 'INTO meta_years' in s or 'FROM meta_years' in s:
+            counts['meta'] += 1
+        else:
+            counts['other'] += 1
+    return counts
+
+
 def count_sql_statements(sql_path: str) -> Dict[str, int]:
     """SQL バッチ内のテーブル別 INSERT / DELETE 行数を集計する。"""
-    counts = {'search': 0, 'bundles': 0, 'meta': 0, 'other': 0}
     with open(sql_path, 'r', encoding='utf-8') as f:
-        for line in f:
-            s = line.lstrip()
-            if not s or s.startswith('--'):
-                continue
-            if 'INTO entity_search' in s or 'FROM entity_search' in s or 'INTO graph_nodes' in s or 'FROM graph_nodes' in s:
-                counts['search'] += 1
-            elif 'INTO node_bundles' in s or 'FROM node_bundles' in s or 'INTO graph_edges' in s or 'FROM graph_edges' in s:
-                counts['bundles'] += 1
-            elif 'INTO meta_years' in s or 'FROM meta_years' in s:
-                counts['meta'] += 1
-            else:
-                counts['other'] += 1
-    return counts
+        return _count_sql_statements_text(f.read())
 
 
 def estimate_batch_writes(
@@ -231,8 +236,10 @@ def _run_fast_local_diff_sqlite(
     batch_deltas: Dict[str, Dict[str, Any]],
     eff_ledger_path: Optional[str],
     base_dir: Optional[str] = None,
+    *,
+    chunk_size: int = 50,
 ) -> Tuple[int, int]:
-    """ローカル Miniflare SQLite へ差分 SQL バッチを wrangler 起動なしで高速直接適用する。"""
+    """ローカル Miniflare SQLite へ差分 SQL バッチをチャンク集約＋台帳一括更新で高速直接適用する。"""
     sqlite_path = _find_wrangler_local_sqlite(base_dir)
     if not sqlite_path:
         raise FileNotFoundError(
@@ -241,6 +248,7 @@ def _run_fast_local_diff_sqlite(
 
     t0 = time.time()
     total_rows = 0
+    applied_deltas: List[Dict[str, Any]] = []
     conn = sqlite3.connect(sqlite_path, timeout=15)
     try:
         tables = {
@@ -255,30 +263,227 @@ def _run_fast_local_diff_sqlite(
         conn.execute('PRAGMA synchronous=OFF')
         conn.execute('PRAGMA temp_store=MEMORY')
         conn.execute('PRAGMA cache_size=-100000')
-        total = len(batch_files)
-        for idx, bf in enumerate(batch_files, start=1):
-            counts = count_sql_statements(bf)
-            total_rows += counts['search'] + counts['bundles'] + counts['meta']
-            with open(bf, 'r', encoding='utf-8') as f:
-                sql = f.read()
-            if sql.strip():
-                try:
-                    conn.executescript('BEGIN;\n' + sql + '\nCOMMIT;')
-                except sqlite3.Error:
-                    conn.rollback()
-                    raise
-            if eff_ledger_path and batch_deltas:
-                bf_name = os.path.basename(bf)
-                if bf_name in batch_deltas and os.path.exists(eff_ledger_path):
-                    d1_ledger.apply_batch_delta(eff_ledger_path, batch_deltas[bf_name])
-            if idx % 20 == 0 or idx == total:
-                pct = idx * 100.0 / total
-                print(f'  [LOCAL][DIFF][FAST] {idx}/{total} ({pct:.1f}%) ({time.time() - t0:.2f}s)')
+        orig_journal = str((conn.execute('PRAGMA journal_mode').fetchone() or ['WAL'])[0] or 'WAL').upper()
+        conn.execute('PRAGMA journal_mode=MEMORY')
+        try:
+            total = len(batch_files)
+            eff_chunk = max(1, int(chunk_size))
+            for start in range(0, total, eff_chunk):
+                chunk = batch_files[start:start + eff_chunk]
+                sql_parts: List[str] = []
+                for bf in chunk:
+                    with open(bf, 'r', encoding='utf-8') as f:
+                        sql = f.read()
+                    if sql.strip():
+                        counts = _count_sql_statements_text(sql)
+                        total_rows += counts['search'] + counts['bundles'] + counts['meta']
+                        sql_parts.append(sql)
+                    if eff_ledger_path and batch_deltas:
+                        bf_name = os.path.basename(bf)
+                        if bf_name in batch_deltas:
+                            applied_deltas.append(batch_deltas[bf_name])
+                if sql_parts:
+                    try:
+                        conn.executescript('BEGIN;\n' + '\n'.join(sql_parts) + '\nCOMMIT;')
+                    except sqlite3.Error:
+                        conn.rollback()
+                        raise
+                done = min(start + len(chunk), total)
+                pct = done * 100.0 / total
+                print(f'  [LOCAL][DIFF][FAST] {done}/{total} ({pct:.1f}%) ({time.time() - t0:.2f}s)')
+        finally:
+            restore_mode = 'WAL' if orig_journal == 'WAL' else orig_journal
+            try:
+                conn.execute(f'PRAGMA journal_mode={restore_mode}')
+            except sqlite3.Error:
+                pass
         conn.execute('PRAGMA wal_checkpoint(TRUNCATE)')
     finally:
         conn.close()
+
+    if eff_ledger_path and applied_deltas and os.path.exists(eff_ledger_path):
+        d1_ledger.apply_batch_deltas_bulk(eff_ledger_path, applied_deltas)
+
     print(f'  [LOCAL][DIFF][FAST] 完了: {len(batch_files)} バッチ / {total_rows:,} 行 ({time.time() - t0:.2f}s)')
     return len(batch_files), total_rows
+
+
+_SEARCH_INSERT_SQL = (
+    'INSERT OR REPLACE INTO entity_search ('
+    'fiscal_year, neg_volume, node_id, node_type, label, party_name, color, x, y, size, '
+    'total_in, total_out, total_volume, lod_tier, org_category, is_fund_management_org, '
+    'is_diet_member_related_org, law_clause, prefecture, occupation, diet_member_id, house, '
+    'source_pdf_name, source_pdf_url, report_uid, has_report, is_party_hq, incumbency_status, '
+    'leaf_bundle_json'
+    ') VALUES ('
+    '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?'
+    ')'
+)
+
+
+def _search_row_tuple(r: Dict[str, Any]) -> Tuple[Any, ...]:
+    return (
+        str(r['fiscal_year']),
+        int(r['neg_volume']),
+        str(r['node_id']),
+        str(r['node_type']),
+        str(r['label']),
+        str(r['party_name']),
+        str(r['color']),
+        float(r['x']),
+        float(r['y']),
+        float(r['size']),
+        int(r['total_in']),
+        int(r['total_out']),
+        int(r['total_volume']),
+        int(r['lod_tier']),
+        str(r['org_category']),
+        int(r.get('is_fund_management_org') or 0),
+        int(r.get('is_diet_member_related_org') or 0),
+        str(r.get('law_clause') or ''),
+        str(r['prefecture']),
+        str(r['occupation']),
+        str(r['diet_member_id']),
+        str(r['house']),
+        str(r['source_pdf_name']),
+        str(r['source_pdf_url']),
+        int(r.get('report_uid') or 0),
+        int(r.get('has_report') or 0),
+        int(r.get('is_party_hq') or 0),
+        str(r.get('incumbency_status') or ''),
+        str(r.get('leaf_bundle_json') or ''),
+    )
+
+
+def apply_direct_local_sqlite(
+    sqlite_path: str,
+    *,
+    metas: List[Dict[str, Any]],
+    search_rows: List[Dict[str, Any]],
+    bundle_rows: List[Dict[str, Any]],
+    diff_plan: Optional[Dict[str, Any]] = None,
+    ledger_path: Optional[str] = None,
+    target: str = 'local',
+) -> Dict[str, int]:
+    """SQL バッチファイル生成をバイパスし、Miniflare ローカル SQLite へ executemany() で直接投入する。"""
+    if not sqlite_path or not os.path.isfile(sqlite_path):
+        raise FileNotFoundError(f'Local Miniflare D1 SQLite file not found: {sqlite_path}')
+
+    t0 = time.perf_counter()
+    upserts = 0
+    deletes = 0
+    conn = sqlite3.connect(sqlite_path, timeout=15)
+    try:
+        tables = {
+            str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        }
+        missing = [t for t in ('meta_years', 'entity_search', 'node_bundles') if t not in tables]
+        if missing:
+            raise RuntimeError(
+                f'[FAIL-FAST] Local D1 SQLite is missing required table(s): {", ".join(missing)}. '
+                'Run a full --fast-local seed first.'
+            )
+        conn.execute('PRAGMA synchronous=OFF')
+        conn.execute('PRAGMA temp_store=MEMORY')
+        conn.execute('PRAGMA cache_size=-100000')
+        orig_journal = str((conn.execute('PRAGMA journal_mode').fetchone() or ['WAL'])[0] or 'WAL').upper()
+        conn.execute('PRAGMA journal_mode=MEMORY')
+        try:
+            with conn:
+                if diff_plan is not None:
+                    del_b = [(str(fy), str(nid)) for fy, nid in (diff_plan.get('delete_bundle_keys') or [])]
+                    if del_b:
+                        conn.executemany('DELETE FROM node_bundles WHERE fiscal_year = ? AND node_id = ?', del_b)
+                        deletes += len(del_b)
+                    del_s = [(str(fy), int(nv), str(nid)) for fy, nv, nid in (diff_plan.get('delete_search_keys') or [])]
+                    if del_s:
+                        conn.executemany(
+                            'DELETE FROM entity_search WHERE fiscal_year = ? AND neg_volume = ? AND node_id = ?',
+                            del_s,
+                        )
+                        deletes += len(del_s)
+                    up_b = [
+                        (str(b['fiscal_year']), str(b['node_id']), str(b['bundle_json']))
+                        for b, _h in (diff_plan.get('upsert_bundles') or [])
+                    ]
+                    if up_b:
+                        conn.executemany(
+                            'INSERT OR REPLACE INTO node_bundles (fiscal_year, node_id, bundle_json) VALUES (?, ?, ?)',
+                            up_b,
+                        )
+                        upserts += len(up_b)
+                    up_s = [_search_row_tuple(r) for r, _h in (diff_plan.get('upsert_search') or [])]
+                    if up_s:
+                        conn.executemany(_SEARCH_INSERT_SQL, up_s)
+                        upserts += len(up_s)
+                    del_y = [(str(fy),) for fy in (diff_plan.get('delete_years') or [])]
+                    if del_y:
+                        conn.executemany('DELETE FROM meta_years WHERE fiscal_year = ?', del_y)
+                        deletes += len(del_y)
+                    up_m = [
+                        (
+                            str(m['fiscal_year']), str(m['label']), int(m['org_count']), int(m['node_count']),
+                            int(m['edge_count']), int(m['total_income']), int(m['total_expense']),
+                        )
+                        for m, _h in (diff_plan.get('upsert_metas') or [])
+                    ]
+                    if up_m:
+                        conn.executemany(
+                            'INSERT OR REPLACE INTO meta_years '
+                            '(fiscal_year, label, org_count, node_count, edge_count, total_income, total_expense) '
+                            'VALUES (?, ?, ?, ?, ?, ?, ?)',
+                            up_m,
+                        )
+                        upserts += len(up_m)
+                else:
+                    conn.execute('DELETE FROM node_bundles')
+                    conn.execute('DELETE FROM entity_search')
+                    conn.execute('DELETE FROM meta_years')
+                    if bundle_rows:
+                        conn.executemany(
+                            'INSERT OR REPLACE INTO node_bundles (fiscal_year, node_id, bundle_json) VALUES (?, ?, ?)',
+                            [(str(b['fiscal_year']), str(b['node_id']), str(b['bundle_json'])) for b in bundle_rows],
+                        )
+                        upserts += len(bundle_rows)
+                    if search_rows:
+                        conn.executemany(_SEARCH_INSERT_SQL, [_search_row_tuple(r) for r in search_rows])
+                        upserts += len(search_rows)
+                    if metas:
+                        conn.executemany(
+                            'INSERT OR REPLACE INTO meta_years '
+                            '(fiscal_year, label, org_count, node_count, edge_count, total_income, total_expense) '
+                            'VALUES (?, ?, ?, ?, ?, ?, ?)',
+                            [
+                                (
+                                    str(m['fiscal_year']), str(m['label']), int(m['org_count']), int(m['node_count']),
+                                    int(m['edge_count']), int(m['total_income']), int(m['total_expense']),
+                                )
+                                for m in metas
+                            ],
+                        )
+                        upserts += len(metas)
+        finally:
+            restore_mode = 'WAL' if orig_journal == 'WAL' else orig_journal
+            try:
+                conn.execute(f'PRAGMA journal_mode={restore_mode}')
+            except sqlite3.Error:
+                pass
+        conn.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+    finally:
+        conn.close()
+
+    if ledger_path:
+        if diff_plan is not None and os.path.exists(ledger_path):
+            d1_ledger.apply_diff_plan_to_ledger(ledger_path, diff_plan)
+        else:
+            d1_ledger.write_full_ledger_snapshot(ledger_path, metas, search_rows, bundle_rows, target=target)
+
+    elapsed = time.perf_counter() - t0
+    print(
+        f'  [DIRECT-LOCAL-SQLITE] 完了: upserts={upserts:,}, deletes={deletes:,}, '
+        f'total={upserts + deletes:,} ({elapsed:.2f}s)'
+    )
+    return {'applied_rows': upserts + deletes, 'upserts': upserts, 'deletes': deletes}
 
 
 def _run_fast_local_sqlite(

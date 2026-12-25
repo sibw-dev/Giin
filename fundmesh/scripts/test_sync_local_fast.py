@@ -14,6 +14,7 @@ _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
+import d1_ledger
 import export_from_giin
 import seed_d1
 import sync_local_fast
@@ -229,6 +230,193 @@ class SyncLocalFastTest(unittest.TestCase):
                 self.assertIn(str(jm).lower(), ('wal', 'delete'))
             finally:
                 chk.close()
+
+    def test_bulk_delta_and_fast_local_diff_sqlite(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d1_dir = os.path.join(tmp, '.wrangler', 'state', 'v3', 'd1', 'miniflare-D1DatabaseObject')
+            os.makedirs(d1_dir, exist_ok=True)
+            sqlite_path = os.path.join(d1_dir, 'local.sqlite')
+            init_sql = os.path.join(_SCRIPT_DIR, '..', 'migrations', '0001_init.sql')
+            conn = sqlite3.connect(sqlite_path)
+            try:
+                with open(init_sql, 'r', encoding='utf-8') as f:
+                    conn.executescript(f.read())
+                conn.commit()
+            finally:
+                conn.close()
+
+            ledger_path = os.path.join(tmp, 'd1_ledger_local.sqlite')
+            d1_ledger.write_full_ledger_snapshot(ledger_path, [], [], [], target='local')
+
+            b1 = os.path.join(tmp, 'seed_00001.sql')
+            b2 = os.path.join(tmp, 'seed_00002.sql')
+            with open(b1, 'w', encoding='utf-8') as f:
+                f.write(
+                    "INSERT OR REPLACE INTO meta_years (fiscal_year, label, org_count, node_count, edge_count, total_income, total_expense) "
+                    "VALUES ('R7', '2025年', 1, 1, 0, 100, 50);\n"
+                )
+            with open(b2, 'w', encoding='utf-8') as f:
+                f.write(
+                    "INSERT OR REPLACE INTO node_bundles (fiscal_year, node_id, bundle_json) VALUES ('R7', 'org:1', '[]');\n"
+                )
+
+            deltas = {
+                'seed_00001.sql': {
+                    'upsert_metas': [['R7', 'hash_m1']],
+                    'upsert_bundles': [],
+                    'upsert_search': [],
+                    'delete_bundles': [],
+                    'delete_search': [],
+                    'delete_years': [],
+                },
+                'seed_00002.sql': {
+                    'upsert_metas': [],
+                    'upsert_bundles': [['R7', 'org:1', 'hash_b1']],
+                    'upsert_search': [],
+                    'delete_bundles': [],
+                    'delete_search': [],
+                    'delete_years': [],
+                },
+            }
+
+            with mock.patch.object(d1_ledger, 'apply_batch_deltas_bulk', wraps=d1_ledger.apply_batch_deltas_bulk) as spy:
+                applied, rows = seed_d1._run_fast_local_diff_sqlite(
+                    [b1, b2], deltas, ledger_path, base_dir=tmp, chunk_size=1
+                )
+                self.assertEqual(applied, 2)
+                self.assertEqual(rows, 2)
+                self.assertEqual(spy.call_count, 1)
+
+            lc = sqlite3.connect(ledger_path)
+            try:
+                self.assertEqual(lc.execute('SELECT fiscal_year, row_hash FROM ledger_years').fetchall(), [('R7', 'hash_m1')])
+                self.assertEqual(lc.execute('SELECT fiscal_year, node_id, row_hash FROM ledger_bundles').fetchall(), [('R7', 'org:1', 'hash_b1')])
+            finally:
+                lc.close()
+
+    def test_apply_direct_local_sqlite_full_and_diff_preserves_feedback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sqlite_path = os.path.join(tmp, 'local.sqlite')
+            init_sql = os.path.join(_SCRIPT_DIR, '..', 'migrations', '0001_init.sql')
+            conn = sqlite3.connect(sqlite_path)
+            try:
+                with open(init_sql, 'r', encoding='utf-8') as f:
+                    conn.executescript(f.read())
+                conn.execute('CREATE TABLE ocr_feedback (id INTEGER PRIMARY KEY, note TEXT)')
+                conn.execute("INSERT INTO ocr_feedback (id, note) VALUES (1, 'keep-me')")
+                conn.commit()
+            finally:
+                conn.close()
+
+            ledger_path = os.path.join(tmp, 'd1_ledger_local.sqlite')
+            metas = [{'fiscal_year': 'R7', 'label': '2025年', 'org_count': 1, 'node_count': 1, 'edge_count': 0, 'total_income': 100, 'total_expense': 50}]
+            search_rows = [{
+                'fiscal_year': 'R7', 'neg_volume': -150, 'node_id': 'org:1', 'node_type': 'organization',
+                'label': 'A', 'party_name': '', 'color': '#64748B', 'x': 1.5, 'y': -2.5, 'size': 12.0,
+                'total_in': 100, 'total_out': 50, 'total_volume': 150, 'lod_tier': 1,
+                'org_category': 'その他の政治団体', 'is_fund_management_org': 0, 'is_diet_member_related_org': 0,
+                'law_clause': '', 'prefecture': '東京都', 'occupation': '', 'diet_member_id': '', 'house': '',
+                'source_pdf_name': '', 'source_pdf_url': '', 'report_uid': 1, 'has_report': 1,
+                'is_party_hq': 0, 'incumbency_status': '', 'leaf_bundle_json': '',
+            }]
+            bundle_rows = [{'fiscal_year': 'R7', 'node_id': 'org:1', 'bundle_json': '[[1]]'}]
+
+            res_full = seed_d1.apply_direct_local_sqlite(
+                sqlite_path, metas=metas, search_rows=search_rows, bundle_rows=bundle_rows,
+                diff_plan=None, ledger_path=ledger_path, target='local',
+            )
+            self.assertEqual(res_full['upserts'], 3)
+            self.assertEqual(res_full['deletes'], 0)
+
+            # Update volume -> diff deletes old neg_volume PK and inserts new PK
+            search_rows2 = [dict(search_rows[0], neg_volume=-300, total_volume=300)]
+            diff_plan = d1_ledger.compute_diff(ledger_path, metas, search_rows2, bundle_rows)
+            res_diff = seed_d1.apply_direct_local_sqlite(
+                sqlite_path, metas=metas, search_rows=search_rows2, bundle_rows=bundle_rows,
+                diff_plan=diff_plan, ledger_path=ledger_path, target='local',
+            )
+            self.assertEqual(res_diff['deletes'], 1)
+            self.assertEqual(res_diff['upserts'], 1)
+
+            chk = sqlite3.connect(sqlite_path)
+            try:
+                self.assertEqual(chk.execute('SELECT note FROM ocr_feedback WHERE id=1').fetchone()[0], 'keep-me')
+                self.assertEqual(chk.execute('SELECT neg_volume, total_volume FROM entity_search').fetchall(), [(-300, 300)])
+                # Verify zero diff after direct ledger update
+                self.assertEqual(
+                    d1_ledger.compute_diff(ledger_path, metas, search_rows2, bundle_rows)['summary']['upsert_search'],
+                    0,
+                )
+            finally:
+                chk.close()
+
+    def test_apply_radial_layout_quantized_radii_and_reuse_coords(self):
+        def _mk_node(nid, ntype, party='', vol=100_000, hq=0, has_rep=1, tier=1):
+            return {
+                'node_id': nid, 'node_type': ntype, 'party_name': party, 'total_volume': vol,
+                'total_in': vol // 2, 'total_out': vol // 2, 'is_party_hq': hq,
+                'has_report': has_rep, 'lod_tier': tier, 'org_category': '政党の支部' if ntype == 'organization' else '',
+                'x': 0.0, 'y': 0.0, 'size': 10.0,
+            }
+
+        nodes = {
+            'p1': _mk_node('p1', 'party', '自民', 10_000_000, hq=1),
+            'p2': _mk_node('p2', 'party', '立憲', 8_000_000, hq=1),
+        }
+        for i in range(10):
+            nodes[f'j{i}'] = _mk_node(f'j{i}', 'organization', '自民', 500_000 - i * 1000)
+        for i in range(5):
+            nodes[f'r{i}'] = _mk_node(f'r{i}', 'organization', '立憲', 400_000 - i * 1000)
+
+        puid = {'自民': 'p1', '立憲': 'p2'}
+        export_from_giin.apply_radial_layout(nodes, {}, {}, puid)
+        y_p2_before = nodes['p2']['y']
+        cached = {nid: (n['x'], n['y']) for nid, n in nodes.items()}
+
+        # Adding 1 org to 自民 should keep disc_radii quantized (p2 hub stays fixed) and reuse cached coords
+        nodes['j_new'] = _mk_node('j_new', 'organization', '自民', 123_000)
+        export_from_giin.apply_radial_layout(nodes, {}, {}, puid, reuse_layout_coords=cached)
+        self.assertEqual(nodes['p2']['y'], y_p2_before)
+        for nid, (cx, cy) in cached.items():
+            self.assertEqual((nodes[nid]['x'], nodes[nid]['y']), (cx, cy))
+        # New node gets a distinct non-overlapping coordinate
+        self.assertNotIn((nodes['j_new']['x'], nodes['j_new']['y']), set(cached.values()))
+
+    def test_sync_local_fast_dry_run_flags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = os.path.join(tmp, 'migrations', 'd1_ledger_local.sqlite')
+            os.makedirs(os.path.dirname(ledger), exist_ok=True)
+            with open(ledger, 'wb') as f:
+                f.write(b'sqlite')
+            d1_dir = os.path.join(tmp, '.wrangler', 'state', 'v3', 'd1', 'miniflare-D1DatabaseObject')
+            os.makedirs(d1_dir, exist_ok=True)
+            c = sqlite3.connect(os.path.join(d1_dir, 'local.sqlite'))
+            try:
+                c.execute('CREATE TABLE meta_years (fiscal_year TEXT PRIMARY KEY)')
+                c.commit()
+            finally:
+                c.close()
+
+            with mock.patch.object(sync_local_fast, 'BASE_DIR', tmp):
+                import io
+                from contextlib import redirect_stdout
+                buf = io.StringIO()
+                with redirect_stdout(buf):
+                    rc = sync_local_fast.main(['--dry-run', '--skip-build'])
+                self.assertEqual(rc, 0)
+                out = buf.getvalue()
+                self.assertIn('--direct-local-sqlite', out)
+                self.assertIn('--reuse-layout', out)
+                self.assertIn('skipped; direct SQLite apply', out)
+
+                buf2 = io.StringIO()
+                with redirect_stdout(buf2):
+                    rc2 = sync_local_fast.main(['--dry-run', '--skip-build', '--legacy-sql', '--recompute-layout'])
+                self.assertEqual(rc2, 0)
+                out2 = buf2.getvalue()
+                self.assertNotIn('--direct-local-sqlite', out2)
+                self.assertNotIn('--reuse-layout', out2)
+                self.assertIn('seed_d1.py', out2)
 
 
 if __name__ == '__main__':

@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 162）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 163）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 163** | 2026-12-25 | **`[FM]` ローカル FundMesh 同期高速化（案 3：`d1_ledger` 一括差分反映＋`seed_d1` チャンク集約＋`--direct-local-sqlite` 直接投入＋`disc_radii` 200 単位量子化＋`--reuse-layout`）— 全体 **`493.46s → 149.70s`（3.3 倍）**／D1 投入 **`336.80s → 9.07s`（全件 37.1 倍）・`0.02s`（ゼロ差分）**／コスト `\$0`** |
 | **Drop 162** | 2026-12-25 | **`[DP]`/`[FM]` Phase 4 Wave 3D：P4 `政党の支部` `1万円未満` `873` 件 Batch API 検証（`791` 件自動反映［案 A 昇格 `12`］・`82` 件 Muse 送付ゼロで全件直接 PDF 目視確認 → `81/82` 反映・`1` 件保留［`UID=11039`］・計 **`872/873 (99.9%)`**・実費 `\$9.724958`）→ **P4 `政党の支部` 調整中 `14 / 7,900 (0.2%)`・`0円完全一致 86.6%`・調整中 `2,838 / 20,714 (13.7%)`** |
 | **Drop 161** | 2026-12-25 | **`[DP]`/`[FM]` Phase 4 Wave 3C：P4 `政党の支部` `1万〜10万円` `747` 件 Batch API 検証（`711` 件自動反映［案 A 昇格 `16`］・`36` 件 Muse 送付ゼロで全件直接 PDF 目視確認 → `35/36` 反映・`1` 件保留［`UID=4911`］・計 **`746/747 (99.9%)`**・実費 `\$8.19483`・`0円完全一致 82.5%`・調整中 `3,704 / 20,714 (17.9%)`・P4 `11.1%`）** |
 | **Drop 160** | 2026-12-25 | **`[FM]` `/venues` ピン選択後の InfoWindow `×` 閉じ・選択解除時に地図ズーム・中心位置を維持するよう修正（`MapViewportFitter` `useEffect` 分離）& 本番反映（本番 DB 除外）** |
@@ -177,6 +178,24 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 163】`[FM]` ローカル FundMesh 同期高速化（案 3：S-1 チャンク＋台帳一括 / S-2 直接 SQLite 投入 / A レイアウト安定化）（2026-12-25）
+- **主な変更対象**: `fundmesh/scripts/d1_ledger.py`, `fundmesh/scripts/seed_d1.py`, `fundmesh/scripts/export_from_giin.py`, `fundmesh/scripts/sync_local_fast.py`, `fundmesh/scripts/test_sync_local_fast.py`, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0`・リモート D1 経路非破壊・本番デプロイなし**）
+- **到達成果・定量数値**:
+  1. **優先度 S-1（SQL バッチ差分経路の高速化）**:
+     - `d1_ledger.py` に `apply_batch_deltas_bulk()` / `apply_diff_plan_to_ledger()` を追加し、650 回ループしていた `open → fsync → close` を **1 接続・1 トランザクション**へ統合。
+     - `seed_d1.py` `_run_fast_local_diff_sqlite()` に `PRAGMA journal_mode=MEMORY`（`finally` で復元）・`chunk_size=50` トランザクション集約・メモリ上での行数カウント（二重読込廃止）を適用。
+  2. **優先度 S-2（`--target local` 直接 SQLite `executemany()` 投入）**:
+     - `seed_d1.py` `apply_direct_local_sqlite()` および `export_from_giin.py` `--direct-local-sqlite`（`--target local` 限定ガード付き）を実装し、SQL 650 ファイル・`batch_deltas.json` 書出→再読込→パースを完全バイパス（`ocr_feedback` テーブルは非破壊維持）。
+     - `sync_local_fast.py` の `diff` モード既定ルートを `--direct-local-sqlite --reuse-layout` へ切替（切替用 `--legacy-sql` / `--recompute-layout` オプション併設）。
+  3. **優先度 A（レイアウト安定化）**:
+     - `apply_radial_layout()` の `disc_radii` を **200.0 単位切り上げ量子化**（1 政党の団体数微増による他政党ハブ座標の玉突きシフトを防止、リモート `--diff` にも有効）。
+     - `load_existing_layout_from_sqlite()`＋`--reuse-layout` を追加（`reuse_layout_coords` が全ノードの 90% 以上カバー時に既存座標を再利用；※ 実測ローカル環境では `entity_search=207,406` / `all_nodes=235,908`［87.9%］のため再配置フォールバック動作だったが、量子化＋決定論的配置でゼロ差分を達成）。
+  4. **実データベンチマーク結果**:
+     - **改善前（Drop 162・旧差分ルート）**: 合計 **`493.46s`**（`export=156.14s` / **`seed_d1=336.80s`**［650 バッチ / 258,176 行］/ `dist=0.53s`）。
+     - **改善後 Bench 1（`--recompute-layout`・全 `257,720` 行直接投入）**: 合計 **`167.65s`**（`export=166.24s`［うち直接 SQLite **`9.07s` / 37.1 倍高速化**］/ `seed_d1=0.00s` / `dist=1.41s`）。
+     - **改善後 Bench 2（既定 `--direct-local-sqlite --reuse-layout`・ゼロ差分）**: 合計 **`149.70s`（3.3 倍高速化）**（`export=149.65s`［うち直接 SQLite **`0.02s`**・`upserts=0, deletes=0`・静的 JSON `changed=2, skipped=174`］/ `dist=0.04s`）。
+  5. **検証結果**: FundMesh Python 単体 **`61/61` OK**（`1.236s`）、Vitest **`10` ファイル / `50` テスト OK**、`npm run build` Exit `0`（`7.93s`）。
 
 ### 【Drop 162】`[DP]`/`[FM]` Phase 4 Wave 3D（P4 `1万円未満` `873` 件）Batch API 検証 & 全 `82` 件直接目視確認（2026-12-25）
 - **主な変更対象**: `seijishikin_overrides/R7_verified.json`, `seijishikin_summary.js`, `data/giin/member_name_db.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**実費 `\$9.724958`・Muse シート追記ゼロ・本番デプロイなし・リモート D1 操作ゼロ**）

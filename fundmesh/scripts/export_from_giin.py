@@ -355,15 +355,43 @@ def _classify_counterparty(
     return 'corp'
 
 
+def load_existing_layout_from_sqlite(
+    sqlite_path: str,
+    fiscal_year: str,
+) -> Dict[str, Tuple[float, float]]:
+    """既存ローカル Miniflare SQLite の entity_search から (node_id -> (x, y)) を読み込む。"""
+    if not sqlite_path or not os.path.isfile(sqlite_path):
+        return {}
+    conn = sqlite3.connect(f'file:{sqlite_path}?mode=ro', uri=True)
+    try:
+        rows = conn.execute(
+            'SELECT node_id, x, y FROM entity_search WHERE fiscal_year = ?',
+            (str(fiscal_year),),
+        ).fetchall()
+        return {str(nid): (float(x), float(y)) for nid, x, y in rows}
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
+
+
 def apply_radial_layout(
     nodes: Dict[str, Dict[str, Any]],
     edges: Dict[str, Dict[str, Any]],
     org_pol_map: Dict[str, List[Dict[str, Any]]],
     party_uid_by_name: Dict[str, str],
+    reuse_layout_coords: Optional[Dict[str, Tuple[float, float]]] = None,
 ) -> None:
     """各政党（本部）ノードを中心に放射状・ボイドレスに配置し、法人・個人は収支大小で左右へ配置する。"""
     PARTY_LANE_ORDER = ['自民', '維新', '国民', '立憲', '公明', '参政', '共産', 'いのち', '保守', '社民', 'みらい']
     golden = 2.399963229728653
+    cached_coords: Dict[str, Tuple[float, float]] = {}
+    reuse_active = False
+    if reuse_layout_coords and nodes:
+        hit = sum(1 for nid in nodes if nid in reuse_layout_coords)
+        if hit >= int(len(nodes) * 0.9):
+            cached_coords = reuse_layout_coords
+            reuse_active = True
     def _is_hq(n: Dict[str, Any]) -> bool:
         return int(n.get('is_party_hq') or 0) == 1
 
@@ -450,7 +478,8 @@ def apply_radial_layout(
     disc_radii: List[float] = []
     for pname, _pn in hub_specs:
         cnt = len(pols_by_party.get(pname, [])) + orgs_by_party_count.get(pname, 0)
-        disc_radii.append(max(180.0, 42.0 * math.sqrt(cnt + 1) + 60.0))
+        raw_r = max(180.0, 42.0 * math.sqrt(cnt + 1) + 60.0)
+        disc_radii.append(math.ceil(raw_r / 200.0) * 200.0)
 
     party_gap = 180.0
     unaffiliated_extra_gap = 400.0
@@ -467,8 +496,14 @@ def apply_radial_layout(
         gap_after = gap_list[idx_h] if idx_h < len(gap_list) else 0.0
         cur_top -= 2.0 * dr + gap_after
         if pn is not None:
-            pn['x'] = 0.0
-            pn['y'] = round(cy, 2)
+            if reuse_active and pn['node_id'] in cached_coords:
+                cx_cached, cy_cached = cached_coords[pn['node_id']]
+                pn['x'] = round(cx_cached, 2)
+                pn['y'] = round(cy_cached, 2)
+                cy = cy_cached
+            else:
+                pn['x'] = 0.0
+                pn['y'] = round(cy, 2)
             pn['size'] = _log_size(pn['total_volume'], 30.8, 57.2, 3e9)
             center_y_bounds[pn['node_id']] = (cy - dr, cy + dr)
         party_hubs[pname] = (cy, dr)
@@ -669,6 +704,23 @@ def apply_radial_layout(
             )
         )
 
+        if reuse_active:
+            cached_t12 = [nd for nd in t12_nodes if nd['node_id'] in cached_coords]
+            fresh_t12 = [nd for nd in t12_nodes if nd['node_id'] not in cached_coords]
+            for nd in cached_t12:
+                r = max(2.0, float(nd['size']))
+                cx, cy = cached_coords[nd['node_id']]
+                cx = round(cx, 2)
+                cy = round(cy, 2)
+                if _is_hq(nd) or r > 36.0:
+                    large_nodes.append((cx, cy, r))
+                else:
+                    grid[(int(floor(cx / cell_size)), int(floor(cy / cell_size)))].append((cx, cy, r))
+                t3_cell_count[(int(floor(cx / t3_cell)), int(floor(cy / t3_cell)))] += 2
+                nd['x'] = cx
+                nd['y'] = cy
+            t12_nodes = fresh_t12
+
         for nd in t12_nodes:
             r = max(2.0, float(nd['size']))
             if _is_hq(nd):
@@ -757,6 +809,14 @@ def apply_radial_layout(
         bucket_counts: Dict[Tuple[int, int], int] = defaultdict(int)
         t3_local_cell = 28.0
         for nd in t3_nodes:
+            if reuse_active and nd['node_id'] in cached_coords:
+                cx, cy = cached_coords[nd['node_id']]
+                cx = round(cx, 2)
+                cy = round(cy, 2)
+                t3_cell_count[(int(floor(cx / t3_local_cell)), int(floor(cy / t3_local_cell)))] += 1
+                nd['x'] = cx
+                nd['y'] = cy
+                continue
             r = max(2.0, float(nd['size']))
             x0 = float(nd['x'])
             y0 = float(nd['y'])
@@ -917,6 +977,7 @@ def build_graph_for_year(
     fy: str,
     anonymize_individuals: bool = True,
     palette_colors: Optional[Dict[str, str]] = None,
+    reuse_layout_coords: Optional[Dict[str, Tuple[float, float]]] = None,
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], List[Dict[str, Any]]]:
     conn.row_factory = sqlite3.Row
     validate_giin_public_db_schema(conn)
@@ -1692,7 +1753,13 @@ def build_graph_for_year(
             add_edge(org_nid, oex_nid, 'expense', rem_exp, 1, 2, 'その他の支出', om['src_pdf'], om['src_pdf_url'], om['report_uid'])
 
     # 5. Precompute 5-band + vertical party lane coordinates & pack Tier 1-2 without 4+ pileups
-    apply_five_band_layout(nodes, edges, org_pol_map, party_uid_by_name)
+    apply_five_band_layout(
+        nodes,
+        edges,
+        org_pol_map,
+        party_uid_by_name,
+        reuse_layout_coords=reuse_layout_coords,
+    )
 
     meta = {
         'fiscal_year': fy,
@@ -3788,9 +3855,18 @@ def main():
     )
     parser.add_argument('--diff', action='store_true', help='d1_ledger.sqlite と比較して差分 SQL バッチのみ出力する')
     parser.add_argument('--auto-diff', action='store_true', help='台帳（local時はSQLiteも）存在時は自動的に差分モード、不在時はフルモードで実行する')
+    parser.add_argument('--direct-local-sqlite', action='store_true', help='--target local 専用: SQL バッチ生成を省略し Miniflare SQLite へ直接 executemany() 投入する')
+    parser.add_argument('--reuse-layout', action='store_true', help='--target local 専用: 既存 Miniflare SQLite のノード座標を再利用して差分率を極小化する')
     parser.add_argument('--ledger', default=None, help='D1 ハッシュ台帳 SQLite パス (既定: migrations/d1_ledger.sqlite)')
     parser.add_argument('--years', default='R7', help='対象年度カンマ区切り')
     args = parser.parse_args()
+
+    if args.direct_local_sqlite and args.target != 'local':
+        print('[ERROR] --direct-local-sqlite is only allowed with --target local.', file=sys.stderr)
+        sys.exit(1)
+    if args.reuse_layout and args.target != 'local':
+        print('[ERROR] --reuse-layout is only allowed with --target local.', file=sys.stderr)
+        sys.exit(1)
 
     db_path = resolve_public_db_path(args.giin_dir, args.db)
     if not os.path.exists(db_path):
@@ -3803,13 +3879,23 @@ def main():
 
     anonymize_individuals = args.target == 'public'
     ledger_path = args.ledger or d1_ledger.default_ledger_path(args.target)
+    local_sqlite_path: Optional[str] = None
+    if args.target == 'local' and (args.direct_local_sqlite or args.reuse_layout or args.auto_diff):
+        import seed_d1 as _seed_d1_mod
+        local_sqlite_path = _seed_d1_mod._find_wrangler_local_sqlite(BASE_DIR)
+
+    if args.direct_local_sqlite and not local_sqlite_path:
+        print(
+            '[ERROR] --direct-local-sqlite requires an existing local Miniflare D1 SQLite database. '
+            'Run a full seed first.',
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
     use_diff = bool(args.diff)
     if args.auto_diff and not use_diff:
         has_ledger = os.path.exists(ledger_path)
-        has_local_db = True
-        if args.target == 'local':
-            import seed_d1 as _seed_d1_mod
-            has_local_db = _seed_d1_mod._find_wrangler_local_sqlite(BASE_DIR) is not None
+        has_local_db = True if args.target != 'local' else (local_sqlite_path is not None)
         if has_ledger and has_local_db:
             use_diff = True
             print(f'[AUTO-DIFF] 台帳検出のため差分モードで実行します ({ledger_path})')
@@ -3839,11 +3925,21 @@ def main():
     try:
         palette_colors = load_party_colors_from_db(conn)
         for fy in [y.strip() for y in args.years.split(',') if y.strip()]:
+            reuse_coords: Optional[Dict[str, Tuple[float, float]]] = None
+            if args.reuse_layout and local_sqlite_path:
+                reuse_coords = load_existing_layout_from_sqlite(local_sqlite_path, fy)
+                if reuse_coords:
+                    print(f'[{fy}][REUSE-LAYOUT] cached_coords={len(reuse_coords):,}')
+
             def _run_graph() -> Tuple[Dict[str, Any], List[Dict[str, Any]], List[Dict[str, Any]]]:
                 c = _open_ro_conn()
                 try:
                     return build_graph_for_year(
-                        c, fy, anonymize_individuals=anonymize_individuals, palette_colors=palette_colors
+                        c,
+                        fy,
+                        anonymize_individuals=anonymize_individuals,
+                        palette_colors=palette_colors,
+                        reuse_layout_coords=reuse_coords,
                     )
                 finally:
                     c.close()
@@ -3907,54 +4003,107 @@ def main():
                 bundle_rows,
                 redirects=redirects,
             )
-            files, _deltas = write_diff_sql_batches(diff_plan, out_dir)
-            sql_count = len(files)
             summary = diff_plan['summary']
-            print(
-                f'[DIFF] upsert_bundles={summary["upsert_bundles"]:,}, delete_bundles={summary["delete_bundles"]:,}, '
-                f'upsert_search={summary["upsert_search"]:,}, delete_search={summary["delete_search"]:,} '
-                f'(redirects={summary["redirect_deleted_nodes"]:,}), upsert_metas={summary["upsert_metas"]:,}, batches={sql_count}'
-            )
-            manifest_payload = {
-                'mode': 'diff',
-                'schema_version': 'compact-v2',
-                'target': args.target,
-                'anonymize_individuals': anonymize_individuals,
-                'years': [m['fiscal_year'] for m in metas],
-                'search_count': len(search_rows),
-                'bundle_count': len(bundle_rows),
-                'batch_count': sql_count,
-                'batch_size': 400,
-                'diff_summary': summary,
-            }
+            if args.direct_local_sqlite and local_sqlite_path:
+                import seed_d1 as _seed_d1_mod
+                direct_res = _seed_d1_mod.apply_direct_local_sqlite(
+                    local_sqlite_path,
+                    metas=metas,
+                    search_rows=search_rows,
+                    bundle_rows=bundle_rows,
+                    diff_plan=diff_plan,
+                    ledger_path=ledger_path,
+                    target=args.target,
+                )
+                print(
+                    f'[DIFF][DIRECT] upsert_bundles={summary["upsert_bundles"]:,}, delete_bundles={summary["delete_bundles"]:,}, '
+                    f'upsert_search={summary["upsert_search"]:,}, delete_search={summary["delete_search"]:,} '
+                    f'(redirects={summary["redirect_deleted_nodes"]:,}), upsert_metas={summary["upsert_metas"]:,}, '
+                    f'applied={direct_res["applied_rows"]:,}'
+                )
+                manifest_payload = {
+                    'mode': 'direct-diff',
+                    'schema_version': 'compact-v2',
+                    'target': args.target,
+                    'anonymize_individuals': anonymize_individuals,
+                    'years': [m['fiscal_year'] for m in metas],
+                    'search_count': len(search_rows),
+                    'bundle_count': len(bundle_rows),
+                    'batch_count': 0,
+                    'diff_summary': summary,
+                }
+            else:
+                files, _deltas = write_diff_sql_batches(diff_plan, out_dir)
+                sql_count = len(files)
+                print(
+                    f'[DIFF] upsert_bundles={summary["upsert_bundles"]:,}, delete_bundles={summary["delete_bundles"]:,}, '
+                    f'upsert_search={summary["upsert_search"]:,}, delete_search={summary["delete_search"]:,} '
+                    f'(redirects={summary["redirect_deleted_nodes"]:,}), upsert_metas={summary["upsert_metas"]:,}, batches={sql_count}'
+                )
+                manifest_payload = {
+                    'mode': 'diff',
+                    'schema_version': 'compact-v2',
+                    'target': args.target,
+                    'anonymize_individuals': anonymize_individuals,
+                    'years': [m['fiscal_year'] for m in metas],
+                    'search_count': len(search_rows),
+                    'bundle_count': len(bundle_rows),
+                    'batch_count': sql_count,
+                    'batch_size': 400,
+                    'diff_summary': summary,
+                }
         else:
-            files = write_sql_batches(metas, search_rows, bundle_rows, out_dir)
-            sql_count = len(files)
-            ledger_target_path = os.path.join(out_dir, 'ledger_target.sqlite')
-            d1_ledger.write_full_ledger_snapshot(
-                ledger_target_path,
-                metas,
-                search_rows,
-                bundle_rows,
-                target=args.target,
-            )
-            manifest_payload = {
-                'mode': 'full',
-                'schema_version': 'compact-v2',
-                'target': args.target,
-                'anonymize_individuals': anonymize_individuals,
-                'years': [m['fiscal_year'] for m in metas],
-                'search_count': len(search_rows),
-                'bundle_count': len(bundle_rows),
-                'total_rows_written_est': len(metas) + len(search_rows) + len(bundle_rows),
-                'batch_count': sql_count,
-                'batch_size': 400,
-            }
-        manifest_path = os.path.join(out_dir, 'manifest.json')
-        tmp_manifest = f'{manifest_path}.tmp'
-        with open(tmp_manifest, 'w', encoding='utf-8') as f:
-            json.dump(manifest_payload, f, ensure_ascii=False, indent=2)
-        os.replace(tmp_manifest, manifest_path)
+            if args.direct_local_sqlite and local_sqlite_path:
+                import seed_d1 as _seed_d1_mod
+                direct_res = _seed_d1_mod.apply_direct_local_sqlite(
+                    local_sqlite_path,
+                    metas=metas,
+                    search_rows=search_rows,
+                    bundle_rows=bundle_rows,
+                    diff_plan=None,
+                    ledger_path=ledger_path,
+                    target=args.target,
+                )
+                manifest_payload = {
+                    'mode': 'direct-full',
+                    'schema_version': 'compact-v2',
+                    'target': args.target,
+                    'anonymize_individuals': anonymize_individuals,
+                    'years': [m['fiscal_year'] for m in metas],
+                    'search_count': len(search_rows),
+                    'bundle_count': len(bundle_rows),
+                    'total_rows_written_est': direct_res['applied_rows'],
+                    'batch_count': 0,
+                }
+            else:
+                files = write_sql_batches(metas, search_rows, bundle_rows, out_dir)
+                sql_count = len(files)
+                ledger_target_path = os.path.join(out_dir, 'ledger_target.sqlite')
+                d1_ledger.write_full_ledger_snapshot(
+                    ledger_target_path,
+                    metas,
+                    search_rows,
+                    bundle_rows,
+                    target=args.target,
+                )
+                manifest_payload = {
+                    'mode': 'full',
+                    'schema_version': 'compact-v2',
+                    'target': args.target,
+                    'anonymize_individuals': anonymize_individuals,
+                    'years': [m['fiscal_year'] for m in metas],
+                    'search_count': len(search_rows),
+                    'bundle_count': len(bundle_rows),
+                    'total_rows_written_est': len(metas) + len(search_rows) + len(bundle_rows),
+                    'batch_count': sql_count,
+                    'batch_size': 400,
+                }
+        if not args.direct_local_sqlite:
+            manifest_path = os.path.join(out_dir, 'manifest.json')
+            tmp_manifest = f'{manifest_path}.tmp'
+            with open(tmp_manifest, 'w', encoding='utf-8') as f:
+                json.dump(manifest_payload, f, ensure_ascii=False, indent=2)
+            os.replace(tmp_manifest, manifest_path)
         print(
             f'[D1][{args.target}] entity_search={len(search_rows):,}, node_bundles={len(bundle_rows):,}, '
             f'est_writes={len(metas) + len(search_rows) + len(bundle_rows):,}, batches={sql_count}'
