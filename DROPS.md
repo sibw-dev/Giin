@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 152）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 153）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 153** | 2026-12-25 | **`[DP]`/`[FM]` ABR 都道府県省略区名（`港区`/`中央区`/`北区`）東京判別ガード実装＋`base.db` L2 `3,527` 行修復・`dining_venues` 再生成（他県誤変換 `67 → 1` 件）& 本番反映（本番 DB 除外）** |
 | **Drop 152** | 2026-12-25 | **`[DP]`/`[FM]` Phase 4 Wave 2：P6 `資金管理団体` `875` 件 Batch API 検証（`571` 件自動反映［案 A 昇格 `47`］・`304` 件 Muse `1258〜1561` 行送付・`identity_fail=0`・実費 `\$7.675941`・`0円完全一致 70.6%` 突破／P6 `22.5% → 7.8%`）** |
 | **Drop 151** | 2026-12-25 | **`[DP]`/`[FM]` `/venues` 飲食店全件 GSI ジオコード化（`247 → 2,001 / 2,052`・`97.5%`）＋`@googlemaps/markerclusterer` 導入 & 本番反映（本番 DB 除外）** |
 | **Drop 150** | 2026-12-25 | **`[DP]`/`[FM]` Phase 4 Wave 1：残余 P3 未送付 `259` 件 Batch API 検証（`207` 件自動反映・`52` 件 Muse `1206〜1257` 行送付・`identity_fail=0`・実費 `\$2.165256`）＋Drop 140 案 A 厳密昇格 `10` 件（P3 調整中率 `9.5% → 2.0%`）** |
@@ -167,6 +168,14 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 153】`[DP]`/`[FM]` ABR 都道府県省略区名ガード実装 & `base.db` L2 `3,527` 行修復・本番反映（2026-12-25）
+- **主な変更対象**: `pipeline/cleansing/abr_geocoder.py`, `scripts/repair_bare_ward_addresses.py`, `testing/dp/test_abr_and_nta_api.py`, `DROPS.md`, `TRACKS.md`（**本番 D1 操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **ABR 都道府県省略区名ガード（`abr_geocoder.py`）**: 収支報告書で「東京都」が省略され `港区` / `中央区` / `北区` から始まる住所が大阪市・名古屋市・京都市・岡山市へ誤解決される問題に対し、`東京都` 前置での ABR 照会と `match_level` / 町名長を比較して厳密に精度が向上する場合のみ採用するガードを追加（非東京の実在住所の誤上書きゼロ）。
+  2. **L2 既存誤解決行の一括修復（`scripts/repair_bare_ward_addresses.py`）**: `form_01_cover`〜`form_16_grants_detail` の候補 `3,775` 行から **`3,527` 行**を修復（OCR ゼロ・WAL 50 件分割コミット・`match_level >= 4` 衝突 `0` 件）。
+  3. **Stage 4 再構築・`dining_venues` 改善**: `dining_venues` の東京23区→他県政令市区誤変換を **`67 → 1` 件（`-98.5%`）**へ削減（`大阪府大阪市港区` `52 → 0`、`愛知県名古屋市港区` `2 → 0`、`大阪府大阪市中央区` `13 → 1`、`東京都` `952 → 997` 店 / `大阪府` `164 → 98` 店、`1,978 / 2,029` 店地図プロット済）。`core_expense_lines` `大阪府大阪市港区` `1,194 → 3` 行、`core_income_lines` `477 → 2` 行。
+  4. **検証・本番反映**: `test_abr_and_nta_api.py`＋`test_dining_venues.py` `10/10` 合格、`https://fundmesh.sibw.dev/` へ本番 D1 操作なしでデプロイ。
 
 ### 【Drop 152】`[DP]`/`[FM]` Phase 4 Wave 2：P6 `資金管理団体` `875` 件 Batch API 検証（2026-12-25）
 - **主な変更対象**: `seijishikin_overrides/R7_verified.json`, `seijishikin_summary.js`, `data/giin/member_name_db.json`, `data/quality_priority_matrix_history.json`, `TRACKS.md`, `DROPS.md`（**実費 `\$7.675941` / 本番デプロイなし**）

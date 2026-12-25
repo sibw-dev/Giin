@@ -431,3 +431,76 @@ class AbrAndNtaWebApiTest(unittest.TestCase):
                 with self.assertRaises(RuntimeError) as ctx:
                     eng._ensure_loaded()
                 self.assertIn("NPU", str(ctx.exception))
+
+    def test_abr_bare_ward_tokyo_disambiguation(self):
+        import urllib.parse
+
+        responses = {
+            "港区麻布台3-4-10": {
+                "pref": "大阪府", "city": "大阪市", "ward": "港区",
+                "oaza_cho": None, "chome": None, "others": ["麻布台3-4-10"], "match_level": "city",
+            },
+            "東京都港区麻布台3-4-10": {
+                "pref": "東京都", "city": "港区", "ward": None,
+                "oaza_cho": "麻布台", "chome": "3丁目", "others": ["4-10"], "match_level": "machiaza_detail",
+            },
+            "中央区日本橋人形町3-13-5": {
+                "pref": "大阪府", "city": "大阪市", "ward": "中央区",
+                "oaza_cho": "日本橋", "chome": None, "others": ["人形町3-13-5"], "match_level": "machiaza",
+            },
+            "東京都中央区日本橋人形町3-13-5": {
+                "pref": "東京都", "city": "中央区", "ward": None,
+                "oaza_cho": "日本橋人形町", "chome": "3丁目", "others": ["13-5"], "match_level": "machiaza_detail",
+            },
+            "港区浜松町2-8-4": {
+                "pref": "愛知県", "city": "名古屋市", "ward": "港区",
+                "oaza_cho": "浜", "chome": None, "others": ["松町2-8-4"], "match_level": "machiaza",
+            },
+            "東京都港区浜松町2-8-4": {
+                "pref": "東京都", "city": "港区", "ward": None,
+                "oaza_cho": "浜松町", "chome": "2丁目", "others": ["8-4"], "match_level": "machiaza_detail",
+            },
+            "北区赤羽1-1-1": {
+                "pref": "京都府", "city": "京都市", "ward": "北区",
+                "oaza_cho": None, "chome": None, "others": ["赤羽1-1-1"], "match_level": "city",
+            },
+            "東京都北区赤羽1-1-1": {
+                "pref": "東京都", "city": "北区", "ward": None,
+                "oaza_cho": "赤羽", "chome": "1丁目", "others": ["1-1"], "match_level": "machiaza_detail",
+            },
+            "港区弁天1-2-3": {
+                "pref": "大阪府", "city": "大阪市", "ward": "港区",
+                "oaza_cho": "弁天", "chome": "1丁目", "others": ["2-3"], "match_level": "machiaza_detail",
+            },
+            "東京都港区弁天1-2-3": {
+                "pref": "東京都", "city": "港区", "ward": None,
+                "oaza_cho": None, "chome": None, "others": ["弁天1-2-3"], "match_level": "city",
+            },
+        }
+
+        def fake_http_get(url: str, _timeout: float) -> str:
+            parsed = urllib.parse.urlparse(url)
+            addr = urllib.parse.parse_qs(parsed.query)["address"][0]
+            res = responses[addr]
+            return json.dumps([{"query": {"input": addr}, "result": res}], ensure_ascii=False)
+
+        resolver = AbrGeocoderResolver(
+            endpoint_url="http://localhost:8013/geocode",
+            mode="rest",
+            cache_db_path=":memory:",
+            http_getter=fake_http_get,
+        )
+        try:
+            cases = [
+                ("港区麻布台3-4-10", "東京都", "東京都港区麻布台3丁目4-10"),
+                ("中央区日本橋人形町3-13-5", "東京都", "東京都中央区日本橋人形町3丁目13-5"),
+                ("港区浜松町2-8-4", "東京都", "東京都港区浜松町2丁目8-4"),
+                ("北区赤羽1-1-1", "東京都", "東京都北区赤羽1丁目1-1"),
+                ("港区弁天1-2-3", "大阪府", "大阪府大阪市港区弁天1丁目2-3"),
+            ]
+            for raw, exp_pref, exp_clean in cases:
+                out = clean_address(raw, resolver=resolver)
+                self.assertEqual(out.extra.get("prefecture"), exp_pref, msg=f"pref mismatch for {raw}")
+                self.assertEqual(out.cleaned_text, exp_clean, msg=f"cleaned mismatch for {raw}")
+        finally:
+            resolver.close()

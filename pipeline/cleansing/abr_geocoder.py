@@ -43,6 +43,22 @@ _MATCH_LEVEL_MAP: Dict[str, int] = {
     "residential_detail": 7,
 }
 
+_AMBIGUOUS_TOKYO_WARDS: Tuple[str, ...] = ("港区", "中央区", "北区")
+
+
+def _is_better_tokyo_disambiguation(
+    raw_res: "AbrGeocodeResult",
+    tokyo_res: "AbrGeocodeResult",
+) -> bool:
+    """Return True iff prepending '東京都' yields a strictly better ABR town match."""
+    if tokyo_res.pref != "東京都" or tokyo_res.match_level < 3:
+        return False
+    if tokyo_res.match_level > raw_res.match_level:
+        return True
+    if tokyo_res.match_level == raw_res.match_level and len(tokyo_res.town) > len(raw_res.town):
+        return True
+    return False
+
 # Used strictly when ABR returns match_level=="city" (town omitted in ABR result.oaza_cho)
 _BANCHI_START_RE = re.compile(
     r"(?="
@@ -826,6 +842,16 @@ class AbrGeocoderResolver:
             raise AbrGeocoderUnavailableError(
                 f"[FAIL-FAST] ABR geocoder returned None for non-empty address: {stripped_addr!r}"
             )
+        if (
+            stripped_addr.startswith(_AMBIGUOUS_TOKYO_WARDS)
+            and abr_res.pref != "東京都"
+        ):
+            try:
+                tokyo_res = self.geocode(f"東京都{stripped_addr}")
+            except AbrGeocoderUnavailableError:
+                tokyo_res = None
+            if tokyo_res is not None and _is_better_tokyo_disambiguation(abr_res, tokyo_res):
+                abr_res = tokyo_res
         self.last_result = abr_res
         if not _has_admin_anchor_in_input(stripped_addr, abr_res):
             return ParsedAddressParts("", "", "", stripped_addr)
