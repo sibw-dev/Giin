@@ -482,7 +482,11 @@ def resolve_report_page_forms(pages_info: Sequence[Dict[str, Any]]) -> List[Opti
             and prev_ord <= (10 + orig_cand) <= nxt
         ):
             promoted = 10 + orig_cand
-            if promoted != 17 or any(k in raw_hints[i] for k in ("資産", "土地", "建物", "預金", "借入金", "有無")):
+            is_detail_hint = any(k in raw_hints[i] for k in ("寄附", "その他の寄附", "支出を受けた者", "政治活動費", "経常経費"))
+            if promoted != 17 or (
+                not is_detail_hint
+                and (prev_ord == 17 or any(k in raw_hints[i] for k in ("資産", "土地", "建物", "預金", "借入金", "有無")))
+            ):
                 resolved[i] = promoted
                 prev_ord = promoted
                 continue
