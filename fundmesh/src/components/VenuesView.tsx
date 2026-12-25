@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AdvancedMarker,
   APIProvider,
@@ -6,7 +6,9 @@ import {
   Map as GoogleMap,
   Pin,
   useMap,
+  useMapsLibrary,
 } from '@vis.gl/react-google-maps';
+import { MarkerClusterer } from '@googlemaps/markerclusterer';
 import {
   Check,
   ChevronDown,
@@ -67,7 +69,7 @@ const MapViewportFitter: React.FC<{
       }
       return;
     }
-    const pts = venues.filter((v) => v.lat != null && v.lng != null).slice(0, 60);
+    const pts = venues.filter((v) => v.lat != null && v.lng != null);
     if (pts.length === 0) return;
     if (pts.length === 1) {
       map.panTo({ lat: pts[0].lat!, lng: pts[0].lng! });
@@ -86,6 +88,54 @@ const MapViewportFitter: React.FC<{
     }
     map.fitBounds({ south: minLat, west: minLng, north: maxLat, east: maxLng }, 48);
   }, [map, venues, selected]);
+  return null;
+};
+
+const ClusteredVenueMarkers: React.FC<{
+  venues: DiningVenueItem[];
+  onSelectVenue: (venueId: string) => void;
+}> = ({ venues, onSelectVenue }) => {
+  const map = useMap();
+  const markerLib = useMapsLibrary('marker');
+  const onSelectRef = useRef(onSelectVenue);
+  onSelectRef.current = onSelectVenue;
+
+  useEffect(() => {
+    if (!map || !markerLib || venues.length === 0) return;
+
+    const markers = venues.map((v) => {
+      const pin = new markerLib.PinElement({
+        background: '#ef4444',
+        borderColor: '#7f1d1d',
+        glyphColor: '#ffffff',
+        scale: 0.9,
+      });
+      const marker = new markerLib.AdvancedMarkerElement({
+        position: { lat: v.lat!, lng: v.lng! },
+        title: v.venue_name,
+        content: pin.element,
+      });
+      marker.addListener('gmp-click', () => {
+        onSelectRef.current(v.venue_id);
+      });
+      return marker;
+    });
+
+    const clusterer = new MarkerClusterer({ map, markers });
+    return () => {
+      clusterer.clearMarkers();
+      const overlay = clusterer as unknown as { setMap?: (m: null) => void };
+      if (typeof overlay.setMap === 'function') {
+        overlay.setMap(null);
+      } else {
+        clusterer.onRemove();
+      }
+      for (const m of markers) {
+        m.map = null;
+      }
+    };
+  }, [map, markerLib, venues]);
+
   return null;
 };
 
@@ -155,11 +205,11 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
   }, [filtered, selectedVenue]);
 
   const mappableVenues = useMemo(
-    () => filtered.filter((v) => v.lat != null && v.lng != null).slice(0, 120),
+    () => filtered.filter((v) => v.lat != null && v.lng != null),
     [filtered]
   );
 
-  const updateVenueQueryParam = (venueId: string | null) => {
+  const updateVenueQueryParam = useCallback((venueId: string | null) => {
     if (typeof window === 'undefined') return;
     const url = new URL(window.location.href);
     if (venueId) {
@@ -168,13 +218,19 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
       url.searchParams.delete('venue');
     }
     window.history.replaceState(null, '', `${url.pathname}${url.search}`);
-  };
+  }, []);
 
-  const handleSelectVenue = (venueId: string) => {
-    const nextId = selectedId === venueId ? null : venueId;
-    setSelectedId(nextId);
-    updateVenueQueryParam(nextId);
-  };
+  const selectedIdRef = useRef<string | null>(selectedId);
+  selectedIdRef.current = selectedId;
+
+  const handleSelectVenue = useCallback(
+    (venueId: string) => {
+      const nextId = selectedIdRef.current === venueId ? null : venueId;
+      setSelectedId(nextId);
+      updateVenueQueryParam(nextId);
+    },
+    [updateVenueQueryParam]
+  );
 
   const getVenueShareUrl = (venueId: string) => {
     if (typeof window === 'undefined') return `https://fundmesh.sibw.dev/venues?venue=${venueId}`;
@@ -550,23 +606,21 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
                         gestureHandling="greedy"
                       >
                         <MapViewportFitter venues={mappableVenues} selected={selectedVenue} />
-                        {mappableVenues.map((v) => {
-                          const isSel = selectedVenue?.venue_id === v.venue_id;
-                          return (
-                            <AdvancedMarker
-                              key={v.venue_id}
-                              position={{ lat: v.lat!, lng: v.lng! }}
-                              onClick={() => handleSelectVenue(v.venue_id)}
-                            >
-                              <Pin
-                                background={isSel ? '#f59e0b' : '#ef4444'}
-                                borderColor={isSel ? '#78350f' : '#7f1d1d'}
-                                glyphColor="#ffffff"
-                                scale={isSel ? 1.25 : 0.95}
-                              />
-                            </AdvancedMarker>
-                          );
-                        })}
+                        <ClusteredVenueMarkers venues={mappableVenues} onSelectVenue={handleSelectVenue} />
+                        {selectedVenue && selectedVenue.lat != null && selectedVenue.lng != null && (
+                          <AdvancedMarker
+                            position={{ lat: selectedVenue.lat, lng: selectedVenue.lng }}
+                            zIndex={1000}
+                            onClick={() => handleSelectVenue(selectedVenue.venue_id)}
+                          >
+                            <Pin
+                              background="#f59e0b"
+                              borderColor="#78350f"
+                              glyphColor="#ffffff"
+                              scale={1.25}
+                            />
+                          </AdvancedMarker>
+                        )}
                         {selectedVenue && selectedVenue.lat != null && selectedVenue.lng != null && (
                           <InfoWindow
                             position={{ lat: selectedVenue.lat, lng: selectedVenue.lng }}

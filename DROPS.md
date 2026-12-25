@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 150）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 151）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 151** | 2026-12-25 | **`[DP]`/`[FM]` `/venues` 飲食店全件 GSI ジオコード化（`247 → 2,001 / 2,052`・`97.5%`）＋`@googlemaps/markerclusterer` 導入 & 本番反映（本番 DB 除外）** |
 | **Drop 150** | 2026-12-25 | **`[DP]`/`[FM]` Phase 4 Wave 1：残余 P3 未送付 `259` 件 Batch API 検証（`207` 件自動反映・`52` 件 Muse `1206〜1257` 行送付・`identity_fail=0`・実費 `\$2.165256`）＋Drop 140 案 A 厳密昇格 `10` 件（P3 調整中率 `9.5% → 2.0%`）** |
 | **Drop 149** | 2026-12-25 | **`[FM]` ナビ・見出し・共有文言の「会合・飲食店」→「飲食店」変更および食べログリンク完全撤去 & 本番反映（本番 DB 除外）** |
 | **Drop 148** | 2026-12-25 | **`[FM]`/`[GI]` ツール名を「メクル（Mekuru） — 政治資金フロー可視化」へ変更・区分選択フィルタ（政党／収入・支出／支出区分）廃止・スマホでナビが見切れる問題の解消・上部メニュー折りたたみ（全 4 ページ・`localStorage` 永続化）・読込統計をページ最下部へ移動 & 本番反映（本番 DB 除外）** |
@@ -165,6 +166,13 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 151】`[DP]`/`[FM]` `/venues` 飲食店全件 GSI ジオコード化 & `@googlemaps/markerclusterer` 導入・本番反映（2026-12-25）
+- **主な変更対象**: `pipeline/dining_venues.py`, `fundmesh/package.json`, `fundmesh/package-lock.json`, `fundmesh/src/components/VenuesView.tsx`, `DROPS.md`, `TRACKS.md`（**本番 D1 操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **全件 GSI ジオコード化（`pipeline/dining_venues.py`）**: `max_gsi_venues` 既定上限（`250` 件）を撤廃（`None`）し、`100` 件毎のキャッシュ原子的フラッシュを追加。`gsi_geocode_cache.json` `1,811` 件（ヒット `1,776` 件・`98.1%`）を永続化し、`dining_venues` の地図プロット数を **`247 → 2,001 / 2,052` 店（`97.5%`）**へ拡大（東京 `952/952`・大阪 `164/164`・福岡 `92/92`・神奈川 `88/88` 等）。
+  2. **クライアント側クラスタリング導入（`VenuesView.tsx`）**: `120` 件描画キャップを撤廃し、`@googlemaps/markerclusterer`＋`AdvancedMarkerElement`＋`PinElement` で全 `2,001` 件を API 課金増ゼロで描画。選択店舗は独立アンバーピン＋`InfoWindow` で常時最前面表示。
+  3. **検証・本番反映**: `testing/dp/test_dining_venues.py` `4/4` 合格、Vitest `10` ファイル / `50` テスト合格、`npm run build` Exit `0`、ローカルブラウザ検証（全 `2,001` 店クラスタ表示・都道府県絞り込み・ピン選択ズーム）通過、`https://fundmesh.sibw.dev/` へ本番 D1 操作なしでデプロイ。
 
 ### 【Drop 150】`[DP]`/`[FM]` Phase 4 Wave 1：残余 P3 Batch API 検証（`259` 件）& Drop 140 案 A 厳密昇格（`10` 件）（2026-12-25）
 - **主な変更対象**: `seijishikin_overrides/R7_verified.json`, `seijishikin_summary.js`, `data/giin/member_name_db.json`, `data/quality_priority_matrix_history.json`, `TRACKS.md`, `DROPS.md`（**実費 `\$2.165256` / 本番デプロイなし**）

@@ -33,6 +33,7 @@
     "sync:giin:public:diff": "python -u scripts/export_from_giin.py --target public --diff"
   },
   "dependencies": {
+    "@googlemaps/markerclusterer": "^2.6.2",
     "@vis.gl/react-google-maps": "^1.10.2",
     "graphology": "^0.26.0",
     "lucide-react": "^0.511.0",

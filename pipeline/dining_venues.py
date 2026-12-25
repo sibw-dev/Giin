@@ -20,6 +20,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import sys
 import time
 import unicodedata
 import urllib.parse
@@ -249,7 +250,7 @@ def populate_public_dining_venues(
     fiscal_year: str = "R7",
     *,
     enable_gsi: bool = True,
-    max_gsi_venues: int = 250,
+    max_gsi_venues: Optional[int] = None,
     gsi_cache_path: Optional[Path] = None,
 ) -> int:
     """Aggregate pure restaurant meeting/dining venues from base.db into public.db dining_venues."""
@@ -417,24 +418,45 @@ def populate_public_dining_venues(
                 }
             )
 
-        # Geocode union of top by org_count and top by total_amount (up to max_gsi_venues)
+        # Geocode all venues when max_gsi_venues is None; otherwise union of top by org_count and total_amount
         if enable_gsi and finalized:
             cache_file = gsi_cache_path or _DEFAULT_GSI_CACHE_PATH
             cache = _load_gsi_cache(cache_file)
-            by_orgs = sorted(finalized, key=lambda x: (-x["org_count"], -x["total_amount"]))[:max_gsi_venues]
-            by_amt = sorted(finalized, key=lambda x: (-x["total_amount"], -x["org_count"]))[:max_gsi_venues]
-            targets: Dict[str, Dict[str, Any]] = {}
-            for item in by_orgs + by_amt:
-                if len(targets) >= max_gsi_venues:
-                    break
-                targets.setdefault(item["venue_id"], item)
-            for item in targets.values():
+            if max_gsi_venues is None:
+                targets: Dict[str, Dict[str, Any]] = {
+                    item["venue_id"]: item
+                    for item in sorted(finalized, key=lambda x: (-x["org_count"], -x["total_amount"]))
+                }
+            else:
+                by_orgs = sorted(finalized, key=lambda x: (-x["org_count"], -x["total_amount"]))[:max_gsi_venues]
+                by_amt = sorted(finalized, key=lambda x: (-x["total_amount"], -x["org_count"]))[:max_gsi_venues]
+                targets = {}
+                for item in by_orgs + by_amt:
+                    if len(targets) >= max_gsi_venues:
+                        break
+                    targets.setdefault(item["venue_id"], item)
+            total_targets = len(targets)
+            new_fetches = 0
+            for idx, item in enumerate(targets.values(), 1):
                 addr_q = item["raw_addr"] or item["address"]
-                if addr_q:
-                    lat, lng = geocode_address_gsi(addr_q, cache)
-                    item["lat"] = lat
-                    item["lng"] = lng
-            atomic_write_json(str(cache_file), cache)
+                if not addr_q:
+                    continue
+                cleaned_q = _clean_address_for_gsi(addr_q)
+                is_miss = bool(cleaned_q and len(cleaned_q) >= 4 and cleaned_q not in cache)
+                lat, lng = geocode_address_gsi(addr_q, cache)
+                item["lat"] = lat
+                item["lng"] = lng
+                if is_miss:
+                    new_fetches += 1
+                    if new_fetches % 100 == 0:
+                        atomic_write_json(str(cache_file), cache)
+                        print(
+                            f"[dining_venues][GSI] {idx}/{total_targets} processed, {new_fetches} new fetches cached",
+                            file=sys.stderr,
+                            flush=True,
+                        )
+            if new_fetches > 0 or not cache_file.is_file():
+                atomic_write_json(str(cache_file), cache)
 
         insert_rows = [
             (
