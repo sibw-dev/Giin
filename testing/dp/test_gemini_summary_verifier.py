@@ -316,6 +316,7 @@ class TestGeminiSummaryVerifier(unittest.TestCase):
         self.assertIn("[省略確認]", user_txt)
         self.assertIn("その3・その4", user_txt)
         self.assertIn("source_error_note", payload["generationConfig"]["responseSchema"]["properties"])
+        self.assertEqual(payload["generationConfig"]["maxOutputTokens"], 8192)
 
     def test_source_error_note_propagates_to_verified_json(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -1143,6 +1144,20 @@ class TestGeminiSummaryVerifier(unittest.TestCase):
             res = _select_targets(conn, Path(td) / "missing.json", args)
         self.assertEqual([r["report_uid"] for r in res], [1])
         self.assertEqual(res[0]["canonical_name"], "Branch 1")
+
+    def test_parse_gemini_json_response_handles_huge_integer_value_error(self) -> None:
+        from pipeline.gemini_summary_verifier import parse_gemini_json_response
+
+        huge = "9" * 6000
+        resp = {
+            "candidates": [
+                {"content": {"parts": [{"text": '{"income_total": ' + huge + '}'}]}}
+            ]
+        }
+        obj, err = parse_gemini_json_response(resp)
+        self.assertIsNone(obj)
+        self.assertTrue(err.startswith("json_decode_error:"))
+        self.assertIn("4300", err)
 
 
 if __name__ == "__main__":

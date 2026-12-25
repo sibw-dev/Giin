@@ -701,6 +701,7 @@ def build_gemini_request_payload(
     thinking_level: str,
     media_resolution: str,
     temperature: Optional[float] = None,
+    max_output_tokens: Optional[int] = 8192,
     prefecture_hint: str = "",
     omitted_forms: Sequence[str] = (),
     side_mode: str = "full",
@@ -750,6 +751,8 @@ def build_gemini_request_payload(
         },
         "mediaResolution": str(media_resolution),
     }
+    if max_output_tokens is not None:
+        gen_cfg["maxOutputTokens"] = int(max_output_tokens)
     if temperature is not None:
         gen_cfg["temperature"] = float(temperature)
 
@@ -926,8 +929,9 @@ def parse_gemini_json_response(resp_json: Dict[str, Any]) -> Tuple[Optional[Dict
         return None, "empty_text"
     try:
         obj = json.loads(raw)
-    except json.JSONDecodeError as e:
-        return None, f"json_decode_error:{e.msg}"
+    except (json.JSONDecodeError, ValueError) as e:
+        msg = e.msg if isinstance(e, json.JSONDecodeError) else str(e)[:200]
+        return None, f"json_decode_error:{msg}"
     if not isinstance(obj, dict):
         return None, "json_not_object"
     return obj, ""

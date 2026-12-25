@@ -9,7 +9,7 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-25T10:16:10+09:00",
+  "last_updated": "2026-12-25T10:54:24+09:00",
   "matched_member_count": 658,
   "matched_org_count": 2166,
   "by_member_id": {
@@ -2131,7 +2131,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "政党の支部",
           "income": 7486000,
           "expenditure": 7507884,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_長崎県_日本維新の会長崎県総支部.pdf",
           "source_url": "https://www.pref.nagasaki.jp/fs/5/5/1/2/3/_/____________.pdf"
         },
@@ -3056,7 +3056,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "政党の支部",
           "income": 4295187,
           "expenditure": 4965236,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_山形県_自由民主党山形県上山市第一支部（PDF：254KB）.pdf",
           "source_url": ""
         },
@@ -12190,7 +12190,7 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "324": {
-      "total_income": 21820101,
+      "total_income": 32916678,
       "total_expenditure": 32324139,
       "org_count": 7,
       "orgs": [
@@ -12258,9 +12258,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "自由民主党清武支部",
           "pref_code": "45",
           "org_category": "政党の支部",
-          "income": 0,
+          "income": 11096577,
           "expenditure": 7060903,
-          "verified": "partial",
+          "verified": "manual_verified",
           "pdf_filename": "2025_千葉県_野田よしひこ後援会(PDF形式).pdf",
           "source_url": "https://www.pref.chiba.lg.jp/senkan/shikin/reports/20261130/contents/323480-2025.pdf"
         }
@@ -21893,7 +21893,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "政党の支部",
           "income": 125341061,
           "expenditure": 125852639,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_兵庫県_自由民主党兵庫県支部連合会(000129).pdf",
           "source_url": "https://web.pref.hyogo.lg.jp/si01/senkyo/r7shuushihoukoku/documents/000129.pdf"
         }
@@ -27328,7 +27328,7 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-25T10:16:10+09:00",
+      "last_updated": "2026-12-25T10:54:24+09:00",
       "matched_member_count": 658,
       "matched_org_count": 2166,
       "by_member_id": {
@@ -29450,7 +29450,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "政党の支部",
               "income": 7486000,
               "expenditure": 7507884,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_長崎県_日本維新の会長崎県総支部.pdf",
               "source_url": "https://www.pref.nagasaki.jp/fs/5/5/1/2/3/_/____________.pdf"
             },
@@ -30375,7 +30375,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "政党の支部",
               "income": 4295187,
               "expenditure": 4965236,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_山形県_自由民主党山形県上山市第一支部（PDF：254KB）.pdf",
               "source_url": ""
             },
@@ -39509,7 +39509,7 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "324": {
-          "total_income": 21820101,
+          "total_income": 32916678,
           "total_expenditure": 32324139,
           "org_count": 7,
           "orgs": [
@@ -39577,9 +39577,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "自由民主党清武支部",
               "pref_code": "45",
               "org_category": "政党の支部",
-              "income": 0,
+              "income": 11096577,
               "expenditure": 7060903,
-              "verified": "partial",
+              "verified": "manual_verified",
               "pdf_filename": "2025_千葉県_野田よしひこ後援会(PDF形式).pdf",
               "source_url": "https://www.pref.chiba.lg.jp/senkan/shikin/reports/20261130/contents/323480-2025.pdf"
             }
@@ -49212,7 +49212,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "政党の支部",
               "income": 125341061,
               "expenditure": 125852639,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_兵庫県_自由民主党兵庫県支部連合会(000129).pdf",
               "source_url": "https://web.pref.hyogo.lg.jp/si01/senkyo/r7shuushihoukoku/documents/000129.pdf"
             }

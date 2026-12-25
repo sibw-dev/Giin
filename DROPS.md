@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 157）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 158）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 158** | 2026-12-25 | **`[DP]`/`[FM]` Phase 4 Wave 3A：P4 `政党の支部` `100万〜1,000万円` `434` 件 Batch API 検証（`393` 件自動反映［案 A 昇格 `77`］・`41` 件 Muse `1562〜1602` 行追記・`identity_fail=0`・実費 `\$7.144299`）＋`maxOutputTokens=8192` & 巨大整数 `ValueError` 防御（`0円完全一致 74.1%`・P4 `1M〜10M 435 → 42`）** |
 | **Drop 157** | 2026-12-25 | **`[DP]` Muse `Description` 新規様式 4 件取り込み（`91 → 95` 件：富山・大阪電子申請・千葉符号なし・徳島点線）& `verify_reports_gemini.py` `--org-category` フィルタ追加（Wave 3 見積り整備・コスト `\$0`）** |
 | **Drop 156** | 2026-12-25 | **`[DP]`/`[FM]` Muse シート更新分 `370` 件反映（`1191〜1561` 行中心・`identity_failed=0`）→ P3 `国会議員関係政治団体` 調整中完全ゼロ化（`0 / 2,813`）・P6 `資金管理団体` `2 / 3,897 (0.1%)`・`0円完全一致 72.3%`・団体調整中 `6,000` 割れ（`5,848 / 20,714`）（コスト `\$0`・ローカル FundMesh 同期済）** |
 | **Drop 155** | 2026-12-25 | **`[DP]`/`[FM]` 住所 OCR/旧字体エッジケース補正（`靑→青`・`睛海→晴海`・`東喜喜→東京都`・先頭孤立数字除去等）＋L2 `45` 行追加修復・`dining_venues` 他県誤変換ゼロ化（`67 → 0` 件）& 本番反映（本番 DB 除外）** |
@@ -172,6 +173,24 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 158】`[DP]`/`[FM]` Phase 4 Wave 3A（P4 `100万〜1,000万円` `434` 件）Batch API 検証 & `maxOutputTokens=8192`・巨大整数 `ValueError` 防御（2026-12-25）
+- **主な変更対象**: `pipeline/gemini_summary_verifier.py`, `testing/dp/test_gemini_summary_verifier.py`, `seijishikin_overrides/R7_verified.json`, `seijishikin_summary.js`, `data/giin/member_name_db.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**実費 `\$7.144299` / 本番デプロイなし・リモート D1 操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **バックアップ取得**: `D:\local_data\Giin\backups\20261225_103756\base.db`（`1,062,236,160` bytes・`quick_check=ok`）。
+  2. **Phase 4 Wave 3A Batch API 検証（`P4 政党の支部` `100万〜1,000万円` `434` 報告書・`gemini-helium`・`--batch --side-specific`）**:
+     - **Tier 1**（`batches/s984aij8uiqrg85j6tpt6man8wftbpue8pel`、`minimal/MEDIUM`、`1,370` 頁）: **`290` pass** / `144` 昇格（`33.2%`）— **`\$3.573667`**。
+     - **Tier 2**（`batches/30e7x3vihfk0l86nv0mukt3tntfgrp1wjm7p`、`high/HIGH`、`542` 頁）: **`103` pass**（うち案 A 18 項目完全一致昇格 **`77` 件**） / `41` 未通過 — **`\$3.570629`**（うち 4 件［`UID=5599, 4781, 11083, 10792`］が約 63,000 桁の暴走整数出力で **`\$1.00805`** を消費し、予算上限 `\$6.00` を `\$1.14` 超過）。
+     - **合計**: **`393 / 434 (90.6%)` `R7_verified.json` 自動反映**（**`identity_fail = 0` 件**）、**`41` 件** `[GeminiFallback]` を **Muse シート `1562〜1602` 行**へ追記完了（`magnitude_ratio: 31` / `parse_fail: 10`［うち暴走整数 4・`needs_part2`/`unreadable` 等の `None` 6］）。ログ: `D:\local_data\Giin\private\gemini_verify\verify_20261225_103834.{jsonl,csv}`。
+  3. **暴走整数・出力上限の恒久防御**:
+     - `parse_gemini_json_response()` で Python 3.11 の `int_max_str_digits`（4,300 桁）`ValueError` を捕捉し `parse_fail` へ安全誘導。
+     - `build_gemini_request_payload()` に既定 `maxOutputTokens=8192` を追加し、65,536 トークン暴走課金を防止（`test_gemini_summary_verifier.py` **`18/18` OK**）。
+  4. **Stage 4 SSoT 再構築（`218.11s`）& ローカル FundMesh 同期（`497.07s` / `580` バッチ / `229,635` 行）後メトリクス（団体ベース）**:
+     - `overrides_applied`: `2,718 → 3,111`（**`+393`**）、**`0円完全一致`**: `15,364 →` **`15,757 / 21,262 (74.1%, +393)`**、団体調整中: `5,848 →` **`5,463 / 20,714 (26.4%, -385)`**。
+     - **P4 `政党の支部`**: `3,023 →` **`2,638 / 7,900 (33.4%, -385)`**（`1M〜10M`: **`435 → 42` 件**）。
+     - 全報告書乖離帯: `>=1,000万円: 0`（`max_diff = ¥9,999,994`）/ `100万〜1,000万円: 384`（`777 → 384`）/ `10万〜100万円: 1,523` / `1万〜10万円: 1,188` / `1万円未満: 2,410`。
+     - P1/P2/P3 `0.0%`・`C1 = 0 / 998`・P6 `2 / 3,897 (0.1%)` 維持。ローカル FundMesh: `orgs=17,606, nodes=235,277, edges=310,949`。
+  5. **検証結果**: `testing/run_test_suite.py --skip-live-abr` **`scope=all` PASS**（`18.79s`、全 `179` Python ファイル `py_compile` OK）。
 
 ### 【Drop 157】`[DP]` Muse `Description` 新規様式 4 件取り込み（`91 → 95` 件）& `--org-category` フィルタ追加（2026-12-25）
 - **主な変更対象**: `pipeline/cleansing/dictionaries/prefecture_format_notes.json`, `scripts/verify_reports_gemini.py`, `testing/dp/test_gemini_summary_verifier.py`, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0` / 本番デプロイなし**）
