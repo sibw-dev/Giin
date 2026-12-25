@@ -247,6 +247,38 @@ class TestBuildR7OrgCatalog(unittest.TestCase):
         )
         self.assertEqual((cat_n, fund_n, diet_n), ("その他の政治団体", 1, 0))
 
+    def test_load_non_r7_pdf_filenames_skips_prior_years(self) -> None:
+        import sqlite3
+        from scripts.build_r7_org_catalog import _load_non_r7_pdf_filenames
+
+        conn = sqlite3.connect(":memory:")
+        try:
+            conn.execute("CREATE TABLE base_reports (report_uid INTEGER PRIMARY KEY, fiscal_year TEXT)")
+            conn.execute("CREATE TABLE pdf_files (file_id INTEGER PRIMARY KEY, report_uid INTEGER, file_path TEXT)")
+            conn.executemany(
+                "INSERT INTO base_reports VALUES (?, ?)",
+                [(1, "R5"), (2, "R6"), (3, "R7")],
+            )
+            conn.executemany(
+                "INSERT INTO pdf_files VALUES (?, ?, ?)",
+                [
+                    (1, 1, r"D:\dev\Giin\Reports\2025\2025_宮城県_公明党石巻総支部_R5.pdf"),
+                    (2, 2, r"D:\dev\Giin\Reports\2025\2025_宮城県_公明党石巻総支部_R6.pdf"),
+                    (3, 3, r"D:\dev\Giin\Reports\2025\2025_宮城県_公明党石巻総支部.pdf"),
+                ],
+            )
+            skipped = _load_non_r7_pdf_filenames(conn)
+            self.assertEqual(
+                skipped,
+                {
+                    "2025_宮城県_公明党石巻総支部_R5.pdf",
+                    "2025_宮城県_公明党石巻総支部_R6.pdf",
+                },
+            )
+            self.assertNotIn("2025_宮城県_公明党石巻総支部.pdf", skipped)
+        finally:
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

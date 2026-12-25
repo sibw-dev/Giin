@@ -884,6 +884,23 @@ def _load_batch_cover_categories(batch_conn: sqlite3.Connection) -> Dict[str, Tu
     return out
 
 
+def _load_non_r7_pdf_filenames(conn: sqlite3.Connection) -> Set[str]:
+    """Return PDF basenames linked to non-R7 base_reports so prior-year files are skipped."""
+    non_r7_fns: Set[str] = set()
+    for (nr7_fp,) in conn.execute(
+        """
+        SELECT pf.file_path
+        FROM pdf_files pf
+        JOIN base_reports br ON br.report_uid = pf.report_uid
+        WHERE br.fiscal_year != 'R7'
+        """
+    ).fetchall():
+        nr7_fn = os.path.basename(str(nr7_fp or ""))
+        if nr7_fn:
+            non_r7_fns.add(nr7_fn)
+    return non_r7_fns
+
+
 def build_and_save_catalog(
     cache_path: Path = DEFAULT_CACHE_JSON,
     apply_org_names: bool = False,
@@ -966,6 +983,7 @@ def build_and_save_catalog(
         pref_name_to_code = {str(r["pref_name"]): str(r["pref_code"]) for r in pref_rows}
 
         base_by_fn: Dict[str, Dict[str, Any]] = {}
+        non_r7_fns: Set[str] = _load_non_r7_pdf_filenames(cbase)
         report_meta_by_uid: Dict[int, Dict[str, Any]] = {}
         for r in cbase.execute(
             """
@@ -1052,6 +1070,9 @@ def build_and_save_catalog(
                     disk_files.append((fn, os.path.join(dp, fn)))
 
         for fn, _full_path in disk_files:
+            if fn in non_r7_fns:
+                reason_stats["skipped_non_r7_fiscal_year"] += 1
+                continue
             m_pref = re.match(r"^2025_([^_]+)_(.+)\.pdf$", fn, flags=re.IGNORECASE)
             raw_pref = m_pref.group(1) if m_pref else "総務省"
             raw_fn_org = m_pref.group(2) if m_pref else Path(fn).stem

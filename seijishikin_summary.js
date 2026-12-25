@@ -9,7 +9,7 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-25T17:54:42+09:00",
+  "last_updated": "2026-12-25T19:13:43+09:00",
   "matched_member_count": 659,
   "matched_org_count": 2169,
   "by_member_id": {
@@ -9189,7 +9189,7 @@ window.SEIJISHIKIN_DATA = {
     },
     "250": {
       "total_income": 21177219,
-      "total_expenditure": 21530270,
+      "total_expenditure": 21530271,
       "org_count": 1,
       "orgs": [
         {
@@ -9197,8 +9197,8 @@ window.SEIJISHIKIN_DATA = {
           "pref_code": "00",
           "org_category": "その他の政治団体",
           "income": 21177219,
-          "expenditure": 21530270,
-          "verified": "partial",
+          "expenditure": 21530271,
+          "verified": "manual_verified",
           "pdf_filename": "2025_総務省_田中昌史全国後援会.pdf",
           "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/314390_0021.pdf"
         }
@@ -18890,7 +18890,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "その他の政治団体",
           "income": 2003867,
           "expenditure": 2334100,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_総務省_いんどう周作後援会中国地方本部.pdf",
           "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/301270_0008.pdf"
         },
@@ -18900,7 +18900,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "その他の政治団体",
           "income": 1000000,
           "expenditure": 1000000,
-          "verified": "partial",
+          "verified": "manual_verified",
           "pdf_filename": "2025_総務省_いんどう周作東北後援会.pdf",
           "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/301310_0007.pdf"
         },
@@ -18920,7 +18920,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "その他の政治団体",
           "income": 424492,
           "expenditure": 424492,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_総務省_いんどう周作近畿地方後援会.pdf",
           "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/301260_0009.pdf"
         },
@@ -24199,7 +24199,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "その他の政治団体",
           "income": 23,
           "expenditure": 0,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_総務省_長谷川英晴北陸後援会.pdf",
           "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/319160_0005.pdf"
         },
@@ -27385,7 +27385,7 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-25T17:54:42+09:00",
+      "last_updated": "2026-12-25T19:13:43+09:00",
       "matched_member_count": 659,
       "matched_org_count": 2169,
       "by_member_id": {
@@ -36565,7 +36565,7 @@ window.SEIJISHIKIN_DATA = {
         },
         "250": {
           "total_income": 21177219,
-          "total_expenditure": 21530270,
+          "total_expenditure": 21530271,
           "org_count": 1,
           "orgs": [
             {
@@ -36573,8 +36573,8 @@ window.SEIJISHIKIN_DATA = {
               "pref_code": "00",
               "org_category": "その他の政治団体",
               "income": 21177219,
-              "expenditure": 21530270,
-              "verified": "partial",
+              "expenditure": 21530271,
+              "verified": "manual_verified",
               "pdf_filename": "2025_総務省_田中昌史全国後援会.pdf",
               "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/314390_0021.pdf"
             }
@@ -46266,7 +46266,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "その他の政治団体",
               "income": 2003867,
               "expenditure": 2334100,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_総務省_いんどう周作後援会中国地方本部.pdf",
               "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/301270_0008.pdf"
             },
@@ -46276,7 +46276,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "その他の政治団体",
               "income": 1000000,
               "expenditure": 1000000,
-              "verified": "partial",
+              "verified": "manual_verified",
               "pdf_filename": "2025_総務省_いんどう周作東北後援会.pdf",
               "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/301310_0007.pdf"
             },
@@ -46296,7 +46296,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "その他の政治団体",
               "income": 424492,
               "expenditure": 424492,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_総務省_いんどう周作近畿地方後援会.pdf",
               "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/301260_0009.pdf"
             },
@@ -51575,7 +51575,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "その他の政治団体",
               "income": 23,
               "expenditure": 0,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_総務省_長谷川英晴北陸後援会.pdf",
               "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/319160_0005.pdf"
             },
