@@ -9,7 +9,7 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-25T13:01:48+09:00",
+  "last_updated": "2026-12-25T13:40:11+09:00",
   "matched_member_count": 658,
   "matched_org_count": 2166,
   "by_member_id": {
@@ -334,8 +334,8 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "011": {
-      "total_income": 123363533,
-      "total_expenditure": 96676941,
+      "total_income": 122043501,
+      "total_expenditure": 95356909,
       "org_count": 7,
       "orgs": [
         {
@@ -352,9 +352,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "国民民主党宮城県総支部連合会",
           "pref_code": "04",
           "org_category": "政党の支部",
-          "income": 1440802,
-          "expenditure": 1440802,
-          "verified": "exact",
+          "income": 120770,
+          "expenditure": 120770,
+          "verified": "manual_verified",
           "pdf_filename": "2025_宮城県_国民民主党宮城県総支部連合会.pdf",
           "source_url": "https://www.pref.miyagi.jp/documents/66906/070012.pdf"
         },
@@ -6567,7 +6567,7 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "180": {
-      "total_income": 27937374,
+      "total_income": 28017988,
       "total_expenditure": 27196125,
       "org_count": 4,
       "orgs": [
@@ -6595,9 +6595,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "自由民主党富山県商工政治連盟支部",
           "pref_code": "16",
           "org_category": "政党の支部",
-          "income": 0,
+          "income": 80614,
           "expenditure": 103180,
-          "verified": "partial",
+          "verified": "manual_verified",
           "pdf_filename": "2025_富山県_自由民主党富山県商工政治連盟支部.pdf",
           "source_url": "https://www.pref.toyama.jp/documents/52403/r7-5265.pdf"
         },
@@ -13971,7 +13971,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "政党の支部",
           "income": 63656306,
           "expenditure": 68317937,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_宮崎県_自由民主党宮崎県支部連合会.pdf",
           "source_url": "https://www.pref.miyazaki.lg.jp/senkyo/kense/senkyo/seijishikin/public/teiki/2025/seitou/documents/1065.pdf"
         },
@@ -16389,7 +16389,7 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "433": {
-      "total_income": 69413775,
+      "total_income": 152121622,
       "total_expenditure": 149283871,
       "org_count": 6,
       "orgs": [
@@ -16427,9 +16427,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "自由民主党岡山県支部連合会",
           "pref_code": "33",
           "org_category": "政党の支部",
-          "income": 0,
+          "income": 82707847,
           "expenditure": 84589416,
-          "verified": "partial",
+          "verified": "manual_verified",
           "pdf_filename": "2025_岡山県_自由民主党岡山県支部連合会.pdf",
           "source_url": "https://www.pref.okayama.lg.jp/uploaded/attachment/423889.pdf"
         },
@@ -27328,7 +27328,7 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-25T13:01:48+09:00",
+      "last_updated": "2026-12-25T13:40:11+09:00",
       "matched_member_count": 658,
       "matched_org_count": 2166,
       "by_member_id": {
@@ -27653,8 +27653,8 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "011": {
-          "total_income": 123363533,
-          "total_expenditure": 96676941,
+          "total_income": 122043501,
+          "total_expenditure": 95356909,
           "org_count": 7,
           "orgs": [
             {
@@ -27671,9 +27671,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "国民民主党宮城県総支部連合会",
               "pref_code": "04",
               "org_category": "政党の支部",
-              "income": 1440802,
-              "expenditure": 1440802,
-              "verified": "exact",
+              "income": 120770,
+              "expenditure": 120770,
+              "verified": "manual_verified",
               "pdf_filename": "2025_宮城県_国民民主党宮城県総支部連合会.pdf",
               "source_url": "https://www.pref.miyagi.jp/documents/66906/070012.pdf"
             },
@@ -33886,7 +33886,7 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "180": {
-          "total_income": 27937374,
+          "total_income": 28017988,
           "total_expenditure": 27196125,
           "org_count": 4,
           "orgs": [
@@ -33914,9 +33914,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "自由民主党富山県商工政治連盟支部",
               "pref_code": "16",
               "org_category": "政党の支部",
-              "income": 0,
+              "income": 80614,
               "expenditure": 103180,
-              "verified": "partial",
+              "verified": "manual_verified",
               "pdf_filename": "2025_富山県_自由民主党富山県商工政治連盟支部.pdf",
               "source_url": "https://www.pref.toyama.jp/documents/52403/r7-5265.pdf"
             },
@@ -41290,7 +41290,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "政党の支部",
               "income": 63656306,
               "expenditure": 68317937,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_宮崎県_自由民主党宮崎県支部連合会.pdf",
               "source_url": "https://www.pref.miyazaki.lg.jp/senkyo/kense/senkyo/seijishikin/public/teiki/2025/seitou/documents/1065.pdf"
             },
@@ -43708,7 +43708,7 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "433": {
-          "total_income": 69413775,
+          "total_income": 152121622,
           "total_expenditure": 149283871,
           "org_count": 6,
           "orgs": [
@@ -43746,9 +43746,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "自由民主党岡山県支部連合会",
               "pref_code": "33",
               "org_category": "政党の支部",
-              "income": 0,
+              "income": 82707847,
               "expenditure": 84589416,
-              "verified": "partial",
+              "verified": "manual_verified",
               "pdf_filename": "2025_岡山県_自由民主党岡山県支部連合会.pdf",
               "source_url": "https://www.pref.okayama.lg.jp/uploaded/attachment/423889.pdf"
             },
