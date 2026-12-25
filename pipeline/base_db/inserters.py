@@ -429,7 +429,10 @@ _VERTICAL_RULE_4GRP_RE = re.compile(
     r"\|\s*([0-9](?:\s*[0-9]){0,4})\s*\|\s*([0-9](?:\s*[0-9]){0,3})\s*\|\s*([0-9](?:\s*[0-9]){1,2})\s*\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*(?:R\s*[5-8]|令\s*和?\s*[5-8]|202[3-6]|[5-8][1lI]?\s*[./年\-\s]\s*\d{1,2})"
 )
 _VERTICAL_RULE_3GRP_RE = re.compile(
-    r"\|\s*([0-9](?:\s*[0-9]){3,})\s*\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*(?:R\s*[5-8]|令\s*和?\s*[5-8]|202[3-6]|[5-8][1lI]?\s*[./年\-\s]\s*\d{1,2})"
+    r"\|\s*([0-9](?:\s*[0-9]){3,})\s*\|\s*([0-9](?:\s*[0-9]){0,2})\s*\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*(?:R\s*[5-8]|令\s*和?\s*[5-8]|202[3-6]|[5-8][1lI]?\s*[./年\-\s]\s*\d{1,2})"
+)
+_VERTICAL_RULE_3GRP_111_SHORT_RE = re.compile(
+    r"\|\s*(1(?:\s*1){2})\s*\|\s*([0-9](?:\s*[0-9]){0,1})\s*\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*(?:R\s*[5-8]|令\s*和?\s*[5-8]|202[3-6]|[5-8][1lI]?\s*[./年\-\s]\s*\d{1,2})"
 )
 _AMBIG_BAR_DATE_RE = re.compile(r"^([5-8])\s+111\s+(\d{1,2})$")
 
@@ -439,8 +442,9 @@ _VERTICAL_RULE_3GRP_11X_RE = re.compile(
 )
 _VR_CELL_UNIT_PREFIX_RE = re.compile(r"^(?:十億|千億|百万|万百|白万|百百|千円|千|円|万|億|干|チ)\s*")
 _VR_SPACED_11D_RE = re.compile(r"(?:1\s+1\s*[2-9]|11\s+[2-9])")
-_VR_SPACED_1D1_RE = re.compile(r"1\s+([2-9])\s+1")
+_VR_SPACED_1D1_RE = re.compile(r"(?:1\s*([2-9])\s+1|1\s+([2-9])\s*1)")
 _COMMA_EXTRA_ZERO_TOKEN_RE = re.compile(r"(?<![\d,])(\d{1,3}(?:,\d{3})+0)(?![\d,])")
+_COMMA_MID_EXTRA_ZERO_RE = re.compile(r"(?<![\d,])(\d{1,3},\s*\d{3}0,\s*000)(?![\d,])")
 _LEAKED_YEAR_INLINE_RE = re.compile(r"(?<![\d,])(\d{1,3}(?:,\d{3})+)\s+R?\s*([5-8])(?:\s*\||\s|$)")
 _LEAKED_YEAR_SPLIT_BOX_RE = re.compile(
     r"\|\s*0([5-8])\s*\|\s*(?:[ァ-ヶA-Za-z]\s*)?(\d{1,2})\s*(?:\||\s)\s*(?:[ァ-ヶA-Za-z]\s*)?(\d{1,2})\s*\|"
@@ -459,6 +463,10 @@ def repair_comma_extra_zero_amount_from_raw_text(
     for m in _COMMA_EXTRA_ZERO_TOKEN_RE.finditer(norm_rt):
         tok = m.group(1)
         if tok.endswith("0000") and int(tok.replace(",", "")) == target:
+            return target // 10
+    for m in _COMMA_MID_EXTRA_ZERO_RE.finditer(norm_rt):
+        tok = re.sub(r"\s+", "", m.group(1))
+        if int(tok.replace(",", "")) == target:
             return target // 10
     return cur_amt
 
@@ -540,7 +548,7 @@ def repair_vertical_rule_amount_from_raw_text(
                 return val
 
     m3 = _VERTICAL_RULE_3GRP_RE.search(clean_rt)
-    if m3 and cur_amt >= 100_000_000:
+    if m3 and cur_amt >= 10_000_000:
         g1 = re.sub(r"\s+", "", m3.group(1))
         g2 = re.sub(r"\s+", "", m3.group(2))
         g3 = re.sub(r"\s+", "", m3.group(3))
@@ -549,6 +557,15 @@ def repair_vertical_rule_amount_from_raw_text(
             val = int(g2 + g3)
             if 0 < val < cur_amt:
                 return val
+
+    # Case C2: 3-group '1 1 1' with 1-2 digit g2 (e.g. 1 1 1 | 5 0 | 0 0 0 -> 50,000)
+    m3s = _VERTICAL_RULE_3GRP_111_SHORT_RE.search(clean_rt)
+    if m3s and cur_amt >= 10_000_000 and cur_s.startswith("111"):
+        g2 = re.sub(r"\s+", "", m3s.group(2))
+        g3 = re.sub(r"\s+", "", m3s.group(3))
+        val = int(g2 + g3)
+        if 0 < val < cur_amt:
+            return val
 
     # 3-group 9-digit '1 1 1 | g2 | g3', spaced '1 1d | g2 | g3', and spaced '1 d 1 | g2 | g3' (d in 2..9)
     if cur_amt >= 100_000_000 and len(cur_s) == 9:
@@ -570,10 +587,11 @@ def repair_vertical_rule_amount_from_raw_text(
                     val = int(g1[2] + g2 + g3)
                     if 0 < val < cur_amt:
                         return val
-            # Case E: spaced 1 d 1 | g2 | g3 (d in 2..9) -> int(d + g2 + g3) (PNG-verified: 359091, 378679)
+            # Case E: spaced 1 d 1 / 1d 1 / 1 d1 | g2 | g3 (d in 2..9) -> int(d + g2 + g3) (PNG-verified)
             m_1d1 = _VR_SPACED_1D1_RE.fullmatch(raw_g1)
             if m_1d1 and cur_s.startswith(g1):
-                val = int(m_1d1.group(1) + g2 + g3)
+                d_ch = m_1d1.group(1) or m_1d1.group(2)
+                val = int(d_ch + g2 + g3)
                 if 0 < val < cur_amt:
                     return val
     return cur_amt
@@ -1001,6 +1019,10 @@ def _recover_legacy_detail_fields_from_raw(
                     mv = int(raw_amt_cells[0] + raw_amt_cells[1])
                     if amt is None or amt < mv:
                         amt = mv
+                elif amt is None and 4 <= len(raw_amt_cells) <= 9 and all(re.fullmatch(r"\d", c) for c in raw_amt_cells):
+                    v = int("".join(raw_amt_cells))
+                    if v > 0:
+                        amt = v
                 elif amt is None:
                     jv = join_split_amount_cells(raw_amt_cells, allow_zero=False)
                     if jv is not None and jv > 0:

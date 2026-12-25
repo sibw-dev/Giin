@@ -2243,6 +2243,118 @@ class TestCoreSsot(unittest.TestCase):
             "日本維新の会国会議員団",
         )
 
+    def test_drop173_pass4_loans_short_g2_vr_form07_boxed_and_footers(self) -> None:
+        from pipeline.base_db.inserters import (
+            _recover_legacy_detail_fields_from_raw,
+            repair_comma_extra_zero_amount_from_raw_text,
+            repair_vertical_rule_amount_from_raw_text,
+        )
+        from pipeline.base_db.metadata import _classify_row_kind
+        from pipeline.core_etl import (
+            build_inter_org_reconciliation,
+            deduplicate_form16_and_grant_duplicates,
+        )
+
+        # 1. Middle-comma extra zero & short-g2 / 1d1 VR repairs
+        self.assertEqual(
+            repair_comma_extra_zero_amount_from_raw_text("163 | 寄附交付金 | 6,0000, 000 | R7/4/15 | テスト", 60_000_000),
+            6_000_000,
+        )
+        self.assertEqual(
+            repair_vertical_rule_amount_from_raw_text("1 | 寄附 | 1 1 1 | 5 0 | 0 0 0 | R7/4/1 | テスト", 11_150_000),
+            50_000,
+        )
+        self.assertEqual(
+            repair_vertical_rule_amount_from_raw_text("116 | 支部活動費 | 1 1 1 1 | 2 9 | 0 0 0 | R7/4/30 | テスト", 111_129_000),
+            29_000,
+        )
+        self.assertEqual(
+            repair_vertical_rule_amount_from_raw_text("496 | 支部活動費 | 12 1 | 5 0 0 | 0 0 0 | R7/4/18 | テスト", 121_500_000),
+            2_500_000,
+        )
+
+        # 2. form_07 single-digit boxed recovery (8 cells -> 50,000,000)
+        _p7, a7, _d7, _ad7, _o7, _i7, _st7 = _recover_legacy_detail_fields_from_raw(
+            7,
+            "石丸伸二後援会 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | R7.1.10 | 東京都港区高輪4-11-23 | 石丸伸二",
+            "石丸伸二後援会",
+            None,
+            "R7.1.10",
+            None,
+            None,
+            None,
+        )
+        self.assertEqual(a7, 50_000_000)
+
+        # 3. Footer/instruction/bare-attachment reclassification
+        self.assertEqual(_classify_row_kind({"row_kind": "detail", "raw_text": "このROTH | 570000 | からの年間5万円を超える寄附は個別に記載"}), "page_subtotal")
+        self.assertEqual(_classify_row_kind({"row_kind": "detail", "raw_text": "50000000 | 万円以上の(国会議員関係政治団体"}), "page_subtotal")
+        self.assertEqual(_classify_row_kind({"row_kind": "detail", "payer_or_payee": "別紙明細", "amount": 149000763}), "page_subtotal")
+
+        # 4. Phase A Pass 4 corrupted-amount form_16 sweep + inter-org loan exclusion
+        conn = sqlite3.connect(":memory:")
+        try:
+            init_core_schema(conn)
+            e_hq = register_or_get_entity(conn, entity_type="political_org", canonical_name="テスト党", entity_key="テスト党", pref_code="13")
+            e_b1 = register_or_get_entity(conn, entity_type="political_org", canonical_name="テスト党支部1", entity_key="テスト党支部1", pref_code="01")
+            e_b2 = register_or_get_entity(conn, entity_type="political_org", canonical_name="テスト党支部2", entity_key="テスト党支部2", pref_code="02")
+            e_b3 = register_or_get_entity(conn, entity_type="political_org", canonical_name="テスト党支部3", entity_key="テスト党支部3", pref_code="03")
+            e_b4 = register_or_get_entity(conn, entity_type="political_org", canonical_name="テスト党支部4", entity_key="テスト党支部4", pref_code="04")
+            sync_clusters_from_entities(conn)
+            conn.executemany(
+                "INSERT INTO core_reports(report_uid, org_entity_id, fiscal_year, fiscal_year_label, parse_status) VALUES (?, ?, 'R7', '令和7年', 'ok')",
+                [(1, e_hq), (2, e_b4)],
+            )
+            conn.executemany(
+                """
+                INSERT INTO core_expense_lines(
+                    line_uid, report_uid, form_no, expense_group, category, purpose, payee_name,
+                    recipient_type, recipient_org_entity_id, payee_entity_id, amount, transaction_date, is_other_aggregate
+                ) VALUES (?, 1, ?, '政治活動費', '寄附・交付金', ?, ?, '政治団体', ?, ?, ?, ?, 0)
+                """,
+                [
+                    ("1-15-1", 15, "交付金", "テスト党支部1", e_b1, e_b1, 1000000, "R7/4/1"),
+                    ("1-15-2", 15, "交付金", "テスト党支部2", e_b2, e_b2, 2000000, "R7/4/1"),
+                    ("1-15-3", 15, "交付金", "テスト党支部3", e_b3, e_b3, 3000000, "R7/4/1"),
+                    ("1-15-4", 15, "交付金", "テスト党支部4", e_b4, e_b4, 5000000, "R7/4/17"),
+                    # Exact overlaps (3 -> triggers Pass 4)
+                    ("1-16-1", 16, "交付金", "テスト党支部1", e_b1, e_b1, 1000000, "2025-04-01"),
+                    ("1-16-2", 16, "交付金", "テスト党支部2", e_b2, e_b2, 2000000, "2025-04-01"),
+                    ("1-16-3", 16, "交付金", "テスト党支部3", e_b3, e_b3, 3000000, "2025-04-01"),
+                    # Corrupted-amount duplicate matching unconsumed 1-15-4 on (ruid=1, e_b4, R7/4/17) -> deleted by Pass 4!
+                    ("1-16-4", 16, "交付金", "テスト党支部4", e_b4, e_b4, 151000000, "R7.4.17"),
+                    # Genuine form_16-only on a different date -> preserved!
+                    ("1-16-5", 16, "交付金", "テスト党支部4", e_b4, e_b4, 7000000, "R7.6.14"),
+                    # Loan line -> kept in core_expense_lines, excluded from inter-org reconciliation!
+                    ("1-15-99", 15, "貸付金", "テスト党支部4", e_b4, e_b4, 57000000, "R7.6.25"),
+                ],
+            )
+            conn.execute(
+                """
+                INSERT INTO core_income_lines(
+                    line_uid, report_uid, form_no, donor_entity_id, donor_type, category, payer_name, amount, transaction_date, is_other_aggregate
+                ) VALUES ('2-5-1', 2, 5, ?, '政治団体', '交付金', 'テスト党', 12000000, 'R7/4/17', 0)
+                """,
+                (e_hq,),
+            )
+            dd = deduplicate_form16_and_grant_duplicates(conn, fiscal_year="R7")
+            self.assertEqual(dd["form16_corrupted_amt_deleted"], 1)
+            self.assertEqual(dd["form16_overlap_deleted"], 4)
+            kept = {r[0] for r in conn.execute("SELECT line_uid FROM core_expense_lines").fetchall()}
+            self.assertNotIn("1-16-4", kept)
+            self.assertIn("1-16-5", kept)
+            self.assertIn("1-15-99", kept)
+
+            build_inter_org_reconciliation(conn, fiscal_year="R7")
+            row_p = conn.execute(
+                "SELECT sender_amount, receiver_amount, match_status FROM core_inter_org_reconciliation WHERE sender_unique_entity_id=? AND receiver_unique_entity_id=?",
+                (e_hq, e_b4),
+            ).fetchone()
+            # 5M + 7M = 12M (loan 57M excluded!) == 12M receiver -> matched!
+            self.assertEqual(row_p, (12_000_000, 12_000_000, "matched"))
+        finally:
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

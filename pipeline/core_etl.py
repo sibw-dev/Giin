@@ -3708,6 +3708,7 @@ def deduplicate_form16_and_grant_duplicates(
     conn.row_factory = sqlite3.Row
     stats = {
         "form16_overlap_deleted": 0,
+        "form16_corrupted_amt_deleted": 0,
         "form15_misclassified_f16_deleted": 0,
         "misclassified_pages": 0,
     }
@@ -3732,6 +3733,7 @@ def deduplicate_form16_and_grant_duplicates(
 
         f15_dates: Dict[Tuple[int, str, int], Counter[str]] = defaultdict(Counter)
         f15_unconsumed_by_ramt_dt: Dict[Tuple[int, int, str], List[Tuple[str, str]]] = defaultdict(list)
+        f15_unconsumed_by_ruid_tgt_dt: Counter[Tuple[int, str, str]] = Counter()
         f16_rows: List[Tuple[str, int, str, int, str, str]] = []
         for r in rows_15_16:
             ruid = int(r["report_uid"])
@@ -3744,12 +3746,15 @@ def deduplicate_form16_and_grant_duplicates(
                 f15_dates[(ruid, tgt, amt)][norm_dt] += 1
                 if norm_dt:
                     f15_unconsumed_by_ramt_dt[(ruid, amt, norm_dt)].append((tgt, pname))
+                    f15_unconsumed_by_ruid_tgt_dt[(ruid, tgt, norm_dt)] += 1
             else:
                 f16_rows.append((str(r["line_uid"]), ruid, tgt, amt, norm_dt, pname))
 
         def _consume_f15_pool(ruid: int, tgt: str, amt: int, dt: str) -> None:
             if not dt:
                 return
+            if f15_unconsumed_by_ruid_tgt_dt[(ruid, tgt, dt)] > 0:
+                f15_unconsumed_by_ruid_tgt_dt[(ruid, tgt, dt)] -= 1
             pool = f15_unconsumed_by_ramt_dt.get((ruid, amt, dt))
             if not pool:
                 return
@@ -3759,6 +3764,7 @@ def deduplicate_form16_and_grant_duplicates(
                     break
 
         delete_uids: List[str] = []
+        f16_matched_per_report: Counter[int] = Counter()
         # Phase A Pass 1: exact (report_uid, tgt_ueid, amount, non-empty normalized date) 1-to-1 match
         f16_rem: List[Tuple[str, int, str, int, str, str]] = []
         for luid, ruid, tgt, amt, dt, pname in f16_rows:
@@ -3767,6 +3773,7 @@ def deduplicate_form16_and_grant_duplicates(
                 ctr[dt] -= 1
                 _consume_f15_pool(ruid, tgt, amt, dt)
                 delete_uids.append(luid)
+                f16_matched_per_report[ruid] += 1
             else:
                 f16_rem.append((luid, ruid, tgt, amt, dt, pname))
         # Phase A Pass 2: remaining same (report_uid, tgt_ueid, amount) regardless of blank/noisy date
@@ -3779,6 +3786,7 @@ def deduplicate_form16_and_grant_duplicates(
                     ctr[pick] -= 1
                     _consume_f15_pool(ruid, tgt, amt, pick)
                     delete_uids.append(luid)
+                    f16_matched_per_report[ruid] += 1
                     continue
             f16_rem2.append((luid, ruid, tgt, amt, dt, pname))
 
@@ -3809,20 +3817,31 @@ def deduplicate_form16_and_grant_duplicates(
         }
 
         # Phase A Pass 3: truncated generic form_16 fragment dedup (e.g. '区支部' matching unconsumed '自由民主党北海道第八選挙区支部')
-        for luid, ruid, _tgt, amt, dt, pname in f16_rem2:
-            if not dt or not pname or not _TRUNC_ORG_FRAG_RE.fullmatch(pname):
-                continue
-            pool = f15_unconsumed_by_ramt_dt.get((ruid, amt, dt))
-            if not pool:
-                continue
-            hit_idx: Optional[int] = None
-            for idx_p, (ptgt, ppname) in enumerate(pool):
-                if ptgt in pol_org_uids and ppname.endswith(pname) and len(ppname) > len(pname):
-                    hit_idx = idx_p
-                    break
-            if hit_idx is not None:
-                pool.pop(hit_idx)
+        f16_rem3: List[Tuple[str, int, str, int, str, str]] = []
+        for luid, ruid, tgt, amt, dt, pname in f16_rem2:
+            if dt and pname and _TRUNC_ORG_FRAG_RE.fullmatch(pname):
+                pool = f15_unconsumed_by_ramt_dt.get((ruid, amt, dt))
+                if pool:
+                    hit_idx: Optional[int] = None
+                    for idx_p, (ptgt, ppname) in enumerate(pool):
+                        if ptgt in pol_org_uids and ppname.endswith(pname) and len(ppname) > len(pname):
+                            hit_idx = idx_p
+                            break
+                    if hit_idx is not None:
+                        ptgt_hit, _ = pool.pop(hit_idx)
+                        if f15_unconsumed_by_ruid_tgt_dt[(ruid, ptgt_hit, dt)] > 0:
+                            f15_unconsumed_by_ruid_tgt_dt[(ruid, ptgt_hit, dt)] -= 1
+                        delete_uids.append(luid)
+                        f16_matched_per_report[ruid] += 1
+                        continue
+            f16_rem3.append((luid, ruid, tgt, amt, dt, pname))
+
+        # Phase A Pass 4: corrupted-amount form_16 duplicate sweep when report already has >=3 form_16/form_15 overlaps
+        for luid, ruid, tgt, _amt, dt, _pname in f16_rem3:
+            if dt and f16_matched_per_report[ruid] >= 3 and f15_unconsumed_by_ruid_tgt_dt[(ruid, tgt, dt)] > 0:
+                f15_unconsumed_by_ruid_tgt_dt[(ruid, tgt, dt)] -= 1
                 delete_uids.append(luid)
+                stats["form16_corrupted_amt_deleted"] += 1
 
         stats["form16_overlap_deleted"] = len(delete_uids)
         deleted_set = set(delete_uids)
@@ -4029,11 +4048,13 @@ def build_inter_org_reconciliation(
             u for u, et in etype_by_uid.items() if et == "political_org"
         } | set(report_by_uid.keys())
 
+        _inter_org_loan_or_repay_re = re.compile(r"(?:貸付|借入金返済|借入返済|借入金返還)")
         sender_agg: Dict[Tuple[str, str], List[int]] = {}
         for r in conn.execute(
             """
             SELECT ec_s.unique_entity_id AS sender_uid,
                    COALESCE(ec_rec.unique_entity_id, ec_pay.unique_entity_id, '') AS recv_uid,
+                   e.purpose,
                    e.amount
               FROM core_expense_lines e
               JOIN core_reports r ON r.report_uid = e.report_uid
@@ -4047,6 +4068,8 @@ def build_inter_org_reconciliation(
             """,
             (fy,),
         ).fetchall():
+            if _inter_org_loan_or_repay_re.search(str(r["purpose"] or "")):
+                continue
             s_uid = str(r["sender_uid"] or "").strip()
             r_uid = str(r["recv_uid"] or "").strip()
             amt = int(r["amount"] or 0)
