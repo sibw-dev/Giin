@@ -9,7 +9,7 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-25T10:54:24+09:00",
+  "last_updated": "2026-12-25T11:46:01+09:00",
   "matched_member_count": 658,
   "matched_org_count": 2166,
   "by_member_id": {
@@ -3234,7 +3234,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "政党の支部",
           "income": 5230496,
           "expenditure": 2478536,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_東京都_自由民主党江東総支部.pdf",
           "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/07teiki-jimin_167"
         }
@@ -4317,7 +4317,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "政党の支部",
           "income": 90434792,
           "expenditure": 103236289,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_長崎県_自由民主党長崎県支部連合会.pdf",
           "source_url": "https://www.pref.nagasaki.jp/fs/5/5/4/2/2/_/_____________.pdf"
         },
@@ -6651,7 +6651,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "政党の支部",
           "income": 1573219,
           "expenditure": 1290735,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_茨城県_自由民主党波崎中央支部.pdf",
           "source_url": "https://www.pref.ibaraki.jp/somu/shichoson/senkyo/seijishikin_syushi_kohyo/r7_11release/documents/r7-s173.pdf"
         },
@@ -9762,7 +9762,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "政党の支部",
           "income": 130772099,
           "expenditure": 136969558,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_青森県_自由民主党青森県支部連合会.pdf",
           "source_url": "https://www.pref.aomori.lg.jp/soshiki/senkan/files2/R7_seito_jimin_aokensiburengoukai.pdf"
         },
@@ -11291,8 +11291,8 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "306": {
-      "total_income": 20810614,
-      "total_expenditure": 23185113,
+      "total_income": 46361862,
+      "total_expenditure": 47293685,
       "org_count": 5,
       "orgs": [
         {
@@ -11319,9 +11319,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "国民民主党長崎県総支部連合会",
           "pref_code": "42",
           "org_category": "政党の支部",
-          "income": 0,
-          "expenditure": 0,
-          "verified": "unverified",
+          "income": 25551248,
+          "expenditure": 24108572,
+          "verified": "manual_verified",
           "pdf_filename": "2025_長崎県_国民民主党長崎県総支部連合会.pdf",
           "source_url": "https://www.pref.nagasaki.jp/fs/5/5/0/1/4/_/______________.pdf"
         },
@@ -12881,7 +12881,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "政党の支部",
           "income": 157180982,
           "expenditure": 194948246,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_山口県_自由民主党山口県支部連合会(1_3).pdf",
           "source_url": "https://www.pref.yamaguchi.lg.jp/uploaded/attachment/255126.pdf"
         },
@@ -27328,7 +27328,7 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-25T10:54:24+09:00",
+      "last_updated": "2026-12-25T11:46:01+09:00",
       "matched_member_count": 658,
       "matched_org_count": 2166,
       "by_member_id": {
@@ -30553,7 +30553,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "政党の支部",
               "income": 5230496,
               "expenditure": 2478536,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_東京都_自由民主党江東総支部.pdf",
               "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/07teiki-jimin_167"
             }
@@ -31636,7 +31636,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "政党の支部",
               "income": 90434792,
               "expenditure": 103236289,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_長崎県_自由民主党長崎県支部連合会.pdf",
               "source_url": "https://www.pref.nagasaki.jp/fs/5/5/4/2/2/_/_____________.pdf"
             },
@@ -33970,7 +33970,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "政党の支部",
               "income": 1573219,
               "expenditure": 1290735,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_茨城県_自由民主党波崎中央支部.pdf",
               "source_url": "https://www.pref.ibaraki.jp/somu/shichoson/senkyo/seijishikin_syushi_kohyo/r7_11release/documents/r7-s173.pdf"
             },
@@ -37081,7 +37081,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "政党の支部",
               "income": 130772099,
               "expenditure": 136969558,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_青森県_自由民主党青森県支部連合会.pdf",
               "source_url": "https://www.pref.aomori.lg.jp/soshiki/senkan/files2/R7_seito_jimin_aokensiburengoukai.pdf"
             },
@@ -38610,8 +38610,8 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "306": {
-          "total_income": 20810614,
-          "total_expenditure": 23185113,
+          "total_income": 46361862,
+          "total_expenditure": 47293685,
           "org_count": 5,
           "orgs": [
             {
@@ -38638,9 +38638,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "国民民主党長崎県総支部連合会",
               "pref_code": "42",
               "org_category": "政党の支部",
-              "income": 0,
-              "expenditure": 0,
-              "verified": "unverified",
+              "income": 25551248,
+              "expenditure": 24108572,
+              "verified": "manual_verified",
               "pdf_filename": "2025_長崎県_国民民主党長崎県総支部連合会.pdf",
               "source_url": "https://www.pref.nagasaki.jp/fs/5/5/0/1/4/_/______________.pdf"
             },
@@ -40200,7 +40200,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "政党の支部",
               "income": 157180982,
               "expenditure": 194948246,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_山口県_自由民主党山口県支部連合会(1_3).pdf",
               "source_url": "https://www.pref.yamaguchi.lg.jp/uploaded/attachment/255126.pdf"
             },
