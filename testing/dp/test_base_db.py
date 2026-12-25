@@ -1275,6 +1275,61 @@ class TestSourcePdfUrlLookup(unittest.TestCase):
         # Genuine 100M formatted amount must NOT be changed
         self.assertEqual(repair_unit_100_prefix_amount_from_raw_text("3 | 日本維新の会 本部 | 100, 000, 000 | R7/6/14", 100_000_000), 100_000_000)
 
+    def test_drop176_dot_0000_ymd_concat_mid_box_vr_and_3ditto(self):
+        from pipeline.base_db.inserters import (
+            _find_expense_date_and_payee,
+            repair_comma_extra_zero_amount_from_raw_text,
+            repair_dot_thousands_ymd_concat_from_raw_text,
+            repair_middle_box_vertical_rule_from_raw_text,
+        )
+
+        # Dot middle 4-zero: exact 10x shrunk once, already-repaired value untouched
+        self.assertEqual(
+            repair_comma_extra_zero_amount_from_raw_text("〃 | 5.0000.000 | 7 | 3 | 25 | 後援会", 50_000_000),
+            5_000_000,
+        )
+        self.assertEqual(
+            repair_comma_extra_zero_amount_from_raw_text("〃 | 5.0000.000 | 7 | 3 | 25 | 後援会", 5_000_000),
+            5_000_000,
+        )
+        # Dot-thousands skipped -> Y+M+D+house_no concat
+        self.assertEqual(
+            repair_dot_thousands_ymd_concat_from_raw_text(
+                "費旅 | 146.340 | 7 | 6 | 20 | 篠原公七 | 香川県観音寺市大野原町大野原 | 431",
+                7_620_431,
+            ),
+            (146_340, "R7/6/20"),
+        )
+        # Middle 3-digit box vertical-rule over-strip recovery
+        self.assertEqual(
+            repair_middle_box_vertical_rule_from_raw_text(
+                "740 | 支部活動費 | 6 2 | 1 510 0 1 | 0 0 0 | R7/6/2 | 立憲民主党東京都総支部連合会",
+                62_000,
+            ),
+            62_500_000,
+        )
+        self.assertEqual(
+            repair_middle_box_vertical_rule_from_raw_text(
+                "872 | 支部活動費 | 7 | 1 510 0 | 0 0 0 | R7/7/18 | 立憲民主党東京都総支部連合会",
+                7_000,
+            ),
+            7_500_000,
+        )
+        self.assertEqual(
+            repair_middle_box_vertical_rule_from_raw_text(
+                "2 | 供託金の返還 | 3 | 1 0,0 0 | 0 0 0 | R7/9/10 | 参政党",
+                3_000,
+            ),
+            3_000_000,
+        )
+        # 3-column date ditto payee extraction
+        parts = [p.strip() for p in '〃 | 3.0000.000 | " | 〃 | 〃 | 宮本しゅうじ後援会 | 石川県金沢市鞍月3-127'.split("|")]
+        dt_idx, rec_d, rec_payee, rec_addr, _left, _leaked = _find_expense_date_and_payee(parts)
+        self.assertEqual(dt_idx, 2)
+        self.assertIsNone(rec_d)
+        self.assertEqual(rec_payee, "宮本しゅうじ後援会")
+        self.assertEqual(rec_addr, "石川県金沢市鞍月3-127")
+
 
 if __name__ == "__main__":
     unittest.main()

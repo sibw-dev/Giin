@@ -646,6 +646,44 @@ def reconcile_political_org_clusters(
         if (c_del or 0) == 0 and (c_r or 0) == 0 and (c_ec or 0) == 0:
             break
 
+    # Cross-prefecture homonym guard: split non-national core_organizations sharing a unique_entity_id
+    org_by_uid: Dict[str, List[Tuple[str, str, str]]] = defaultdict(list)
+    for r in conn.execute(
+        """
+        SELECT o.entity_id, o.org_name, COALESCE(NULLIF(o.pref_code, ''), '00'), ec.unique_entity_id
+          FROM core_organizations o
+          JOIN entity_clusters ec ON ec.entity_id = o.entity_id
+        """
+    ).fetchall():
+        org_by_uid[str(r[3])].append((str(r[0]), str(r[1] or ""), str(r[2] or "00").zfill(2)))
+    split_count = 0
+    for ueid, members in org_by_uid.items():
+        if len(members) < 2:
+            continue
+        non_zero_prefs = {pc for _eid, _nm, pc in members if pc not in ("00", "")}
+        if len(non_zero_prefs) < 2:
+            continue
+        root_row = next((m for m in members if m[0] == ueid), members[0])
+        root_name = root_row[1]
+        root_pref = root_row[2]
+        if root_name in _HQ_ORG_TO_PARTY or root_name == "一般財団法人国民政治協会":
+            continue
+        for meid, mname, mpref in members:
+            if meid == ueid:
+                continue
+            if mname in _HQ_ORG_TO_PARTY or mname == "一般財団法人国民政治協会":
+                continue
+            if mpref not in ("00", "") and root_pref not in ("00", "") and mpref != root_pref:
+                conn.execute(
+                    "UPDATE entity_clusters SET unique_entity_id = ?, reason = 'cross_pref_homonym_guard', updated_at = ? WHERE entity_id = ?",
+                    (meid, now, meid),
+                )
+                conn.execute(
+                    "DELETE FROM unique_entity_redirects WHERE old_unique_entity_id = ?",
+                    (meid,),
+                )
+                split_count += 1
+
     return {
         "org_dedup_merged": dedup_count,
         "exact_merged": exact_count,
@@ -653,6 +691,7 @@ def reconcile_political_org_clusters(
         "corp_to_core_pol_org_merged": corp_to_core_count,
         "corp_to_counterparty_pol_org_merged": corp_to_cp_count,
         "total_merged": dedup_count + exact_count + fuzzy_count,
+        "cross_pref_homonym_split": split_count,
         "spaces_cleaned": len(space_clean_updates),
     }
 
@@ -1999,23 +2038,70 @@ def build_core(
                         pending_org_merges[orig_eid] = (org_eid, "clean_org_name_dedup")
                         alias_cache[orig_eid] = org_eid
                 elif org_eid in org_map:
-                    # Same entity_id already registered under another surface spelling; reuse canonical org row
-                    # If multiple HQ orgs share a party_eid (e.g. れいわ新選組 + いのちの党), prefer the '政党' row
-                    if hq_party and org_cat == "政党" and org_map[org_eid][2] != "政党":
-                        org_map[org_eid] = (
-                            org_eid,
-                            org_name,
-                            org_cat,
-                            law_clause,
-                            is_fm_org,
-                            is_diet_org,
-                            rep_name,
-                            trs_name,
-                            pref_code,
-                            src_pdf,
-                            org_src_pdf,
+                    existing_pc = str(org_map[org_eid][8] or "00").zfill(2)
+                    if (
+                        not hq_party
+                        and org_name != "一般財団法人国民政治協会"
+                        and pref_code not in ("00", "")
+                        and existing_pc not in ("00", "")
+                        and existing_pc != pref_code
+                    ):
+                        # Do not reuse another prefecture's org_eid for a homonym organization
+                        new_eid = entity_idx.ensure_counterparty(
+                            raw_eid="",
+                            alias_map=alias_cache,
+                            entity_type_hint="political_org",
+                            name=org_name,
+                            prefecture=pref_name_by_code.get(pref_code, ""),
+                            address="",
+                            occupation="",
+                            pref_code=pref_code,
                         )
-                    org_eid_by_name_pref[org_key_pair] = org_eid
+                        if new_eid in org_map and str(org_map[new_eid][8] or "00").zfill(2) not in ("00", "", pref_code):
+                            new_eid = register_or_get_entity(
+                                conn,
+                                entity_type="political_org",
+                                canonical_name=org_name,
+                                entity_key=f"{normalize_compact_text(org_name)}#{pref_code}",
+                                prefecture=pref_name_by_code.get(pref_code, ""),
+                                pref_code=pref_code,
+                            )
+                        org_eid = new_eid
+                        if org_eid not in org_map:
+                            org_eid_by_name_pref[org_key_pair] = org_eid
+                            org_map[org_eid] = (
+                                org_eid,
+                                org_name,
+                                org_cat,
+                                law_clause,
+                                is_fm_org,
+                                is_diet_org,
+                                rep_name,
+                                trs_name,
+                                pref_code,
+                                src_pdf,
+                                org_src_pdf,
+                            )
+                        else:
+                            org_eid_by_name_pref[org_key_pair] = org_eid
+                    else:
+                        # Same entity_id already registered under another surface spelling; reuse canonical org row
+                        # If multiple HQ orgs share a party_eid (e.g. れいわ新選組 + いのちの党), prefer the '政党' row
+                        if hq_party and org_cat == "政党" and org_map[org_eid][2] != "政党":
+                            org_map[org_eid] = (
+                                org_eid,
+                                org_name,
+                                org_cat,
+                                law_clause,
+                                is_fm_org,
+                                is_diet_org,
+                                rep_name,
+                                trs_name,
+                                pref_code,
+                                src_pdf,
+                                org_src_pdf,
+                            )
+                        org_eid_by_name_pref[org_key_pair] = org_eid
                 else:
                     org_eid_by_name_pref[org_key_pair] = org_eid
                     org_map[org_eid] = (
@@ -3695,6 +3781,49 @@ _FORM16_GENERIC_PURP_SET: FrozenSet[str] = frozenset((
     "", "寄附金", "寄付金", "寄附交付金", "寄付交付金", "寄附・交付金", "寄付・交付金", "本部・支部交付金", "交付金",
 ))
 _TRUNC_ORG_FRAG_RE = re.compile(r"(?:選挙)?区支部|総支部|支部|支部連合会|連合会")
+_CLEAN_BOX_UNIT_PREFIX_RE = re.compile(
+    r"^(?:十億|千億|百万|万百|白万|百百|日力|日万|自力|十倍|十餘|十歳|\+T|千円|千|円|万|億|干|チ)\s*"
+)
+_CLEAN_BOX_DATE_RE = re.compile(
+    r"^(?:R\s*[5-8]|令\s*和?\s*[5-8]|202[3-6]|[5-8]\s*[./年\-]\s*\d{1,2}|[5-8]\s+[1-9]\d?\s+[1-9]\d?)\b"
+)
+_CLEAN_BOX_DISALLOWED_LEADS: FrozenSet[str] = frozenset(("0", "00", "000", "10", "11", "100", "111"))
+
+
+def _extract_strict_clean_box_amount(raw_text: Optional[str]) -> Optional[int]:
+    """Extract an unambiguous amount from 2-3 pure-digit pipe-delimited boxes immediately before the date cell."""
+    if not raw_text:
+        return None
+    nrt = unicodedata.normalize("NFKC", str(raw_text))
+    cells = [c.strip() for c in nrt.split("|")]
+    dt_idx: Optional[int] = None
+    for idx, c in enumerate(cells):
+        if _CLEAN_BOX_DATE_RE.search(c):
+            if idx >= 2:
+                dt_idx = idx
+                break
+    if dt_idx is None:
+        return None
+    boxes: List[Tuple[str, str]] = []
+    for j in range(dt_idx - 1, -1, -1):
+        c = _CLEAN_BOX_UNIT_PREFIX_RE.sub("", cells[j]).strip()
+        if re.fullmatch(r"\d(?:\s*\d){0,2}", c):
+            d = re.sub(r"\s+", "", c)
+            boxes.append((c, d))
+            if len(boxes) == 3:
+                break
+        else:
+            break
+    if len(boxes) < 2:
+        return None
+    boxes.reverse()
+    if any(len(d) != 3 for _, d in boxes[1:]):
+        return None
+    lead_raw, lead_d = boxes[0]
+    if lead_d in _CLEAN_BOX_DISALLOWED_LEADS or re.match(r"^1\s+1", lead_raw):
+        return None
+    val = int("".join(d for _, d in boxes))
+    return val if val > 0 else None
 
 
 def deduplicate_form16_and_grant_duplicates(
@@ -3707,6 +3836,7 @@ def deduplicate_form16_and_grant_duplicates(
     old_rf = conn.row_factory
     conn.row_factory = sqlite3.Row
     stats = {
+        "form15_repaired_from_clean_form16": 0,
         "form16_overlap_deleted": 0,
         "form16_corrupted_amt_deleted": 0,
         "form15_misclassified_f16_deleted": 0,
@@ -3731,9 +3861,28 @@ def deduplicate_form16_and_grant_duplicates(
             (fy,),
         ).fetchall()
 
+        has_f15_tbl = bool(
+            conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='form_15_political_expenses'").fetchone()
+        )
+        has_f16_tbl = bool(
+            conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='form_16_grants_detail'").fetchone()
+        )
+        f15_raw_by_id: Dict[int, str] = {}
+        f16_raw_by_id: Dict[int, str] = {}
+        if has_f15_tbl and has_f16_tbl:
+            f15_raw_by_id = {
+                int(rr[0]): str(rr[1] or "")
+                for rr in conn.execute("SELECT id, raw_text FROM form_15_political_expenses WHERE raw_text IS NOT NULL").fetchall()
+            }
+            f16_raw_by_id = {
+                int(rr[0]): str(rr[1] or "")
+                for rr in conn.execute("SELECT id, raw_text FROM form_16_grants_detail WHERE raw_text IS NOT NULL").fetchall()
+            }
+
         f15_dates: Dict[Tuple[int, str, int], Counter[str]] = defaultdict(Counter)
         f15_unconsumed_by_ramt_dt: Dict[Tuple[int, int, str], List[Tuple[str, str]]] = defaultdict(list)
         f15_unconsumed_by_ruid_tgt_dt: Counter[Tuple[int, str, str]] = Counter()
+        f15_rows_by_key: Dict[Tuple[int, str, str], List[Tuple[str, int]]] = defaultdict(list)
         f16_rows: List[Tuple[str, int, str, int, str, str]] = []
         for r in rows_15_16:
             ruid = int(r["report_uid"])
@@ -3742,13 +3891,15 @@ def deduplicate_form16_and_grant_duplicates(
             raw_dt = str(r["transaction_date"] or "").strip()
             norm_dt = pfdb.normalize_and_validate_date(raw_dt) or raw_dt
             pname = str(r["payee_name"] or "").strip()
+            luid = str(r["line_uid"])
             if int(r["form_no"]) == 15:
                 f15_dates[(ruid, tgt, amt)][norm_dt] += 1
                 if norm_dt:
                     f15_unconsumed_by_ramt_dt[(ruid, amt, norm_dt)].append((tgt, pname))
                     f15_unconsumed_by_ruid_tgt_dt[(ruid, tgt, norm_dt)] += 1
+                    f15_rows_by_key[(ruid, tgt, norm_dt)].append((luid, amt))
             else:
-                f16_rows.append((str(r["line_uid"]), ruid, tgt, amt, norm_dt, pname))
+                f16_rows.append((luid, ruid, tgt, amt, norm_dt, pname))
 
         def _consume_f15_pool(ruid: int, tgt: str, amt: int, dt: str) -> None:
             if not dt:
@@ -3767,15 +3918,68 @@ def deduplicate_form16_and_grant_duplicates(
         f16_matched_per_report: Counter[int] = Counter()
         # Phase A Pass 1: exact (report_uid, tgt_ueid, amount, non-empty normalized date) 1-to-1 match
         f16_rem: List[Tuple[str, int, str, int, str, str]] = []
+        consumed_f15_luids: Set[str] = set()
         for luid, ruid, tgt, amt, dt, pname in f16_rows:
             ctr = f15_dates.get((ruid, tgt, amt))
             if dt and ctr and ctr[dt] > 0:
                 ctr[dt] -= 1
                 _consume_f15_pool(ruid, tgt, amt, dt)
+                # Mark one matching form_15 line_uid consumed for dual-entry verification
+                for cand_luid, cand_amt in f15_rows_by_key.get((ruid, tgt, dt), ()):
+                    if cand_amt == amt and cand_luid not in consumed_f15_luids:
+                        consumed_f15_luids.add(cand_luid)
+                        break
                 delete_uids.append(luid)
                 f16_matched_per_report[ruid] += 1
             else:
                 f16_rem.append((luid, ruid, tgt, amt, dt, pname))
+
+        # Phase A Pass 1b: dual-entry mutual amount verification (dirty unconsumed form_15 <- clean unconsumed form_16)
+        if f15_raw_by_id and f16_raw_by_id and f16_rem:
+            f16_rem_by_key: Dict[Tuple[int, str, str], List[Tuple[str, int, str, int, str, str]]] = defaultdict(list)
+            for tup in f16_rem:
+                if tup[4]:
+                    f16_rem_by_key[(tup[1], tup[2], tup[4])].append(tup)
+            repaired_f16_luids: Set[str] = set()
+            f15_amt_updates: List[Tuple[int, str]] = []
+            for key, f16_cands in f16_rem_by_key.items():
+                if len(f16_cands) != 1:
+                    continue
+                ruid, tgt, dt = key
+                unconsumed_f15 = [
+                    (fl, fa) for fl, fa in f15_rows_by_key.get(key, ()) if fl not in consumed_f15_luids
+                ]
+                if len(unconsumed_f15) != 1:
+                    continue
+                f15_luid, f15_amt = unconsumed_f15[0]
+                f16_luid, _r16, _t16, _a16, _d16, _p16 = f16_cands[0]
+                p15 = f15_luid.rsplit("-15-", 1)
+                p16 = f16_luid.rsplit("-16-", 1)
+                if len(p15) != 2 or not p15[1].isdigit() or len(p16) != 2 or not p16[1].isdigit():
+                    continue
+                f15_raw = f15_raw_by_id.get(int(p15[1]), "")
+                f16_raw = f16_raw_by_id.get(int(p16[1]), "")
+                if _extract_strict_clean_box_amount(f15_raw) is not None:
+                    continue
+                f16_clean = _extract_strict_clean_box_amount(f16_raw)
+                if f16_clean is not None and f16_clean >= 50_000 and f16_clean != f15_amt:
+                    f15_amt_updates.append((f16_clean, f15_luid))
+                    consumed_f15_luids.add(f15_luid)
+                    if f15_dates[(ruid, tgt, f15_amt)][dt] > 0:
+                        f15_dates[(ruid, tgt, f15_amt)][dt] -= 1
+                    _consume_f15_pool(ruid, tgt, f15_amt, dt)
+                    repaired_f16_luids.add(f16_luid)
+                    delete_uids.append(f16_luid)
+                    f16_matched_per_report[ruid] += 1
+                    stats["form15_repaired_from_clean_form16"] += 1
+            if f15_amt_updates:
+                conn.executemany(
+                    "UPDATE core_expense_lines SET amount = ? WHERE line_uid = ?",
+                    f15_amt_updates,
+                )
+            if repaired_f16_luids:
+                f16_rem = [tup for tup in f16_rem if tup[0] not in repaired_f16_luids]
+
         # Phase A Pass 2: remaining same (report_uid, tgt_ueid, amount) regardless of blank/noisy date
         f16_rem2: List[Tuple[str, int, str, int, str, str]] = []
         for luid, ruid, tgt, amt, dt, pname in f16_rem:
@@ -4027,33 +4231,104 @@ def build_inter_org_reconciliation(
             if uid_s and nm and not name_by_uid.get(uid_s):
                 name_by_uid[uid_s] = nm
 
-        report_by_uid: Dict[str, Tuple[int, Optional[str], Optional[str]]] = {}
-        for r in conn.execute(
+        all_fy_reports = conn.execute(
             """
-            SELECT ec.unique_entity_id, r.report_uid, r.pdf_url, r.parse_status
+            SELECT ec.unique_entity_id, r.report_uid, r.pdf_url, r.parse_status, COALESCE(r.source_pdf_name, '') AS source_pdf_name
               FROM core_reports r
               JOIN entity_clusters ec ON ec.entity_id = r.org_entity_id
              WHERE r.fiscal_year = ?
              ORDER BY CASE WHEN COALESCE(r.pdf_url, '') != '' THEN 0 ELSE 1 END, r.report_uid DESC
             """,
             (fy,),
-        ).fetchall():
+        ).fetchall()
+
+        # Pillar 4-2: detect superseded prior-year (R2..R6 / teiki01..06) sibling reports for multi-report entities
+        reps_by_uid: Dict[str, List[Tuple[int, str]]] = defaultdict(list)
+        for r in all_fy_reports:
+            uid_s = str(r["unique_entity_id"] or "").strip()
+            if uid_s:
+                reps_by_uid[uid_s].append((int(r["report_uid"]), str(r["source_pdf_name"] or "")))
+
+        multi_ruids: Set[int] = set()
+        for uid_s, rep_list in reps_by_uid.items():
+            if len(rep_list) >= 2:
+                for ruid, _fn in rep_list:
+                    multi_ruids.add(ruid)
+
+        rep_year_counts: Dict[int, List[int]] = {}
+        if multi_ruids:
+            m_list = sorted(multi_ruids)
+            _r7_dt_re = re.compile(r"^(?:R7|2025|令和7)")
+            _pr_dt_re = re.compile(r"^(?:R[1-6]|2019|202[0-4]|令和[1-6])")
+            for i_ch in range(0, len(m_list), 500):
+                ch = m_list[i_ch : i_ch + 500]
+                ph = ",".join("?" for _ in ch)
+                for tbl in ("core_income_lines", "core_expense_lines"):
+                    for rr in conn.execute(
+                        f"SELECT report_uid, transaction_date FROM {tbl} WHERE report_uid IN ({ph}) AND COALESCE(transaction_date, '') != ''",
+                        ch,
+                    ).fetchall():
+                        rd_s = str(rr[1] or "").strip()
+                        cnts = rep_year_counts.setdefault(int(rr[0]), [0, 0])
+                        if _r7_dt_re.match(rd_s):
+                            cnts[0] += 1
+                        elif _pr_dt_re.match(rd_s):
+                            cnts[1] += 1
+
+        superseded_report_uids: Set[int] = set()
+        for uid_s, rep_list in reps_by_uid.items():
+            if len(rep_list) < 2:
+                continue
+            has_confirmed_r7 = any(
+                rep_year_counts.get(ruid, [0, 0])[0] > 0 or bool(re.search(r"(?:teiki07|_r7-)", fn, re.I))
+                for ruid, fn in rep_list
+            )
+            if not has_confirmed_r7:
+                continue
+            has_teiki07_sib = any("teiki07" in fn.lower() for _ruid, fn in rep_list)
+            for ruid, fn in rep_list:
+                r7_c, pr_c = rep_year_counts.get(ruid, [0, 0])
+                fn_l = fn.lower()
+                if (
+                    (r7_c == 0 and pr_c > 0)
+                    or bool(re.search(r"teiki0[1-6]", fn_l))
+                    or ("山梨県" in fn and "teiki" not in fn_l and has_teiki07_sib)
+                ):
+                    superseded_report_uids.add(ruid)
+
+        report_by_uid: Dict[str, Tuple[int, Optional[str], Optional[str]]] = {}
+        for r in all_fy_reports:
+            ruid = int(r["report_uid"])
+            if ruid in superseded_report_uids:
+                continue
             uid_s = str(r["unique_entity_id"] or "").strip()
             if uid_s and uid_s not in report_by_uid:
                 url = str(r["pdf_url"] or "").strip() or None
                 pst = str(r["parse_status"] or "").strip() or None
-                report_by_uid[uid_s] = (int(r["report_uid"]), url, pst)
+                report_by_uid[uid_s] = (ruid, url, pst)
 
         pol_org_uids: Set[str] = {
             u for u, et in etype_by_uid.items() if et == "political_org"
         } | set(report_by_uid.keys())
 
         _inter_org_loan_or_repay_re = re.compile(r"(?:貸付|借入金返済|借入返済|借入金返還)")
+        _leaked_agg_purp_re = re.compile(
+            r"^(?:その他の(?:支出|経費|その他の経費|機関紙誌|組織活動|選挙関係|事業|調査研究|寄附)|(?:この頁の小計|小計|合計|総計)$)"
+        )
+        _transfer_purp_keep_re = re.compile(
+            r"(?:交付|寄附|寄付|負担|納付|上納|活動費|助成|補助|公認|陣中|推薦|賛助|支援|会費|パーティ|励ます|集い|セミナー|フォーラム|シンポジウム|祝賀|懇親|朝食|昼食|勉強会|講演会)"
+        )
+        _non_transfer_purp_excl_re = re.compile(
+            r"(?:印刷|ポスター|ビラ|パンフ|チラシ|機関紙購読|新聞代|赤旗|購読料|書籍|広告|宣伝物|看板|家賃|賃料|室料|会場借上|駐車場|光熱|電気|ガス|水道|電話|通信|切手|郵送|送料|宅配|備品|消耗品|名刺|封筒|文具|車両|ガソリン|燃料|修繕|保険|業務委託|委託費|清掃|警備|立替|精算|返還|返金|払戻|供託|積立|預り)"
+        )
         sender_agg: Dict[Tuple[str, str], List[int]] = {}
         for r in conn.execute(
             """
-            SELECT ec_s.unique_entity_id AS sender_uid,
+            SELECT r.report_uid,
+                   ec_s.unique_entity_id AS sender_uid,
                    COALESCE(ec_rec.unique_entity_id, ec_pay.unique_entity_id, '') AS recv_uid,
+                   e.form_no,
+                   e.category,
                    e.purpose,
                    e.amount
               FROM core_expense_lines e
@@ -4063,13 +4338,24 @@ def build_inter_org_reconciliation(
               LEFT JOIN entity_clusters ec_pay ON ec_pay.entity_id = NULLIF(e.payee_entity_id, '')
              WHERE r.fiscal_year = ?
                AND e.is_other_aggregate = 0
-               AND (e.form_no IN (15, 16) OR e.recipient_type IN ('政治団体', 'political_org'))
+               AND COALESCE(e.form_no, 0) != 14
+               AND (e.form_no IN (15, 16) OR (COALESCE(e.form_no, 0) = 0 AND e.recipient_type IN ('政治団体', 'political_org')))
                AND COALESCE(ec_rec.unique_entity_id, ec_pay.unique_entity_id, '') != ''
             """,
             (fy,),
         ).fetchall():
-            if _inter_org_loan_or_repay_re.search(str(r["purpose"] or "")):
+            if int(r["report_uid"]) in superseded_report_uids:
                 continue
+            purp_raw_s = str(r["purpose"] or "")
+            if _inter_org_loan_or_repay_re.search(purp_raw_s):
+                continue
+            purp_norm = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", purp_raw_s))
+            if _leaked_agg_purp_re.search(purp_norm):
+                continue
+            cat_norm = str(r["category"] or "")
+            if int(r["form_no"] or 0) == 15 and not any(k in cat_norm for k in ("寄附", "交付", "負担")):
+                if not _transfer_purp_keep_re.search(purp_norm) and _non_transfer_purp_excl_re.search(purp_norm):
+                    continue
             s_uid = str(r["sender_uid"] or "").strip()
             r_uid = str(r["recv_uid"] or "").strip()
             amt = int(r["amount"] or 0)
@@ -4098,7 +4384,8 @@ def build_inter_org_reconciliation(
         receiver_agg: Dict[Tuple[str, str], List[int]] = {}
         for r in conn.execute(
             """
-            SELECT ec_s.unique_entity_id AS sender_uid,
+            SELECT r.report_uid,
+                   ec_s.unique_entity_id AS sender_uid,
                    ec_r.unique_entity_id AS recv_uid,
                    i.donor_type,
                    i.payer_name,
@@ -4114,6 +4401,8 @@ def build_inter_org_reconciliation(
             """,
             (fy,),
         ).fetchall():
+            if int(r["report_uid"]) in superseded_report_uids:
+                continue
             s_uid = str(r["sender_uid"] or "").strip()
             r_uid = str(r["recv_uid"] or "").strip()
             d_type = str(r["donor_type"] or "").strip()

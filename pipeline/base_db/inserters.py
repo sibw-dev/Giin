@@ -447,6 +447,17 @@ _COMMA_EXTRA_ZERO_TOKEN_RE = re.compile(r"(?<![\d,])(\d{1,3}(?:,\d{3})+0)(?![\d,
 _COMMA_DOUBLE_EXTRA_ZERO_RE = re.compile(r"(?<![\d,])(\d{1,3},\s*0000,\s*0000)(?![\d,])")
 _DOT_EXTRA_ZERO_TOKEN_RE = re.compile(r"(?<![\d\.])(\d{1,3}(?:\.\d{3})*\.0000)(?![\d\.])")
 _COMMA_MID_EXTRA_ZERO_RE = re.compile(r"(?<![\d,])(\d{1,3},\s*\d{3}0,\s*000)(?![\d,])")
+_DOT_MID_EXTRA_ZERO_RE = re.compile(r"(?<![\d\.])(\d{1,3}\.\s*\d{3}0\.\s*000)(?![\d\.])")
+_DOT_THOUSANDS_YMD_RE = re.compile(
+    r"(?:^|\|)\s*(\d{1,3}(?:\.\d{3})+)\s*\|\s*(?:R\s*|0)?([5-8])\s*\|\s*(\d{1,2})\s*\|\s*(\d{1,2})\s*\|",
+    re.IGNORECASE,
+)
+_MID_BOX_UNIT_PREFIX_RE = re.compile(
+    r"^(?:十億|千億|百万|万百|白万|百百|日力|日万|自力|十倍|十餘|十歳|\+T|千円|千|円|万|億|干|チ)\s*"
+)
+_MID_BOX_CORRUPT_RE = re.compile(r"^1\s+(\d)[1lI](\d)\s+(\d)(?:\s+1)?$")
+_MID_BOX_ZERO_CORRUPT_RE = re.compile(r"^1\s+0[,\.\s]?0\s+0(?:\s+1)?$")
+_EXP_3DITTO_SET = _EXP_DITTO_SET | frozenset(("''", '""', "//", "11", "‘", "’", "″", "′"))
 _UNIT_100_PREFIX_RE = re.compile(
     r"\|\s*1[,\.]?00\s*\|\s*(?:[A-Za-z百千万億十]{1,4}\s*\|\s*)?([^\d|]{0,3}[0-9][0-9\s,\.]{0,5})\s*\|\s*([^\d|]{0,3}[0-9][0-9\s,\.]{0,5})\s*\|"
 )
@@ -479,10 +490,74 @@ def repair_comma_extra_zero_amount_from_raw_text(
         tok = m.group(1)
         if tok.endswith("0000") and int(tok.replace(",", "")) == target:
             return target // 10
+    for m in _DOT_MID_EXTRA_ZERO_RE.finditer(norm_rt):
+        tok = re.sub(r"[\s\.]+", "", m.group(1))
+        if tok.isdigit() and int(tok) == target:
+            return target // 10
     for m in _COMMA_MID_EXTRA_ZERO_RE.finditer(norm_rt):
         tok = re.sub(r"\s+", "", m.group(1))
         if int(tok.replace(",", "")) == target:
             return target // 10
+    return cur_amt
+
+
+def repair_dot_thousands_ymd_concat_from_raw_text(
+    raw_text: Optional[str],
+    cur_amt: Optional[int],
+) -> Tuple[Optional[int], Optional[str]]:
+    """Repair dot-thousands amount skipped and replaced by Y+M+D(+house_no) concatenation."""
+    if not raw_text or cur_amt is None or cur_amt <= 0:
+        return cur_amt, None
+    norm_rt = unicodedata.normalize("NFKC", str(raw_text))
+    target = int(cur_amt)
+    target_s = str(target)
+    for m in _DOT_THOUSANDS_YMD_RE.finditer(norm_rt):
+        true_amt = int(m.group(1).replace(".", ""))
+        yr, mo, dy = int(m.group(2)), int(m.group(3)), int(m.group(4))
+        if true_amt <= 0 or not (1 <= mo <= 12 and 1 <= dy <= 31):
+            continue
+        if target != true_amt and (
+            target_s.startswith(f"{yr}{mo}{dy}") or target_s.startswith(f"{yr}{mo:02d}{dy:02d}")
+        ):
+            return true_amt, f"R{yr}/{mo}/{dy}"
+    return cur_amt, None
+
+
+def repair_middle_box_vertical_rule_from_raw_text(
+    raw_text: Optional[str],
+    cur_amt: Optional[int],
+) -> Optional[int]:
+    """Recover middle 3-digit amount box dropped due to vertical-rule '1's (e.g. 6 2 | 1 510 0 1 | 0 0 0 -> 62,500,000)."""
+    if not raw_text or cur_amt is None or cur_amt <= 0:
+        return cur_amt
+    norm_rt = unicodedata.normalize("NFKC", str(raw_text))
+    cells = [c.strip() for c in norm_rt.split("|") if c.strip()]
+    if len(cells) < 4:
+        return cur_amt
+    target = int(cur_amt)
+    for dt_idx in range(3, len(cells)):
+        dt_cell = cells[dt_idx]
+        if not (_parse_compact_reiwa_date(dt_cell) or _DATE_CELL_RE.fullmatch(dt_cell)):
+            continue
+        g1_raw = _MID_BOX_UNIT_PREFIX_RE.sub("", cells[dt_idx - 3]).strip()
+        g2_raw = _MID_BOX_UNIT_PREFIX_RE.sub("", cells[dt_idx - 2]).strip()
+        g3_raw = _MID_BOX_UNIT_PREFIX_RE.sub("", cells[dt_idx - 1]).strip()
+        if not re.fullmatch(r"\d(?:\s*\d)?", g1_raw):
+            continue
+        if not re.fullmatch(r"\d\s*\d\s*\d", g3_raw):
+            continue
+        g1_d = re.sub(r"\D", "", g1_raw)
+        g3_d = re.sub(r"\D", "", g3_raw)
+        if g1_d in ("0", "00", "10", "11") or re.fullmatch(r"7\s+1", g1_raw) or len(g3_d) != 3:
+            continue
+        if target != int(g1_d + g3_d):
+            continue
+        m_mid = _MID_BOX_CORRUPT_RE.fullmatch(g2_raw)
+        if m_mid:
+            mid3 = m_mid.group(1) + m_mid.group(2) + m_mid.group(3)
+            return int(g1_d + mid3 + g3_d)
+        if _MID_BOX_ZERO_CORRUPT_RE.fullmatch(g2_raw):
+            return int(g1_d + "000" + g3_d)
     return cur_amt
 
 
@@ -876,6 +951,13 @@ def _find_expense_date_and_payee(
                 leaked = {int(f"{yr}{mo}{dy}"), int(f"{yr}{mo:02d}{dy:02d}")}
                 return i, f"R{yr}/{mo}/{dy}", rem_payee, p_next or None, list(parts[:i]), leaked
 
+        # Pattern F: 3-column Y/M/D date ditto: '| " | 〃 | 〃 | <PayeeName> | <Addr>'
+        if i >= 2 and i + 3 < n and p in _EXP_3DITTO_SET and p_next in _EXP_3DITTO_SET and p_next2 in _EXP_3DITTO_SET:
+            cand_p = parts[i + 3].strip()
+            if _is_valid_recovered_payee(cand_p):
+                addr = parts[i + 4].strip() if i + 4 < n else None
+                return i, None, cand_p, addr, list(parts[:i]), set()
+
     return -1, None, None, None, [], set()
 
 
@@ -909,6 +991,14 @@ def _recover_legacy_detail_fields_from_raw(
         cz_amt = repair_comma_extra_zero_amount_from_raw_text(norm_rt, amt)
         if cz_amt is not None and cz_amt != amt:
             amt = cz_amt
+        dt_amt, dt_dstr = repair_dot_thousands_ymd_concat_from_raw_text(norm_rt, amt)
+        if dt_amt is not None and dt_amt != amt:
+            amt = dt_amt
+        if not dstr and dt_dstr:
+            dstr = dt_dstr
+        mb_amt = repair_middle_box_vertical_rule_from_raw_text(norm_rt, amt)
+        if mb_amt is not None and mb_amt != amt:
+            amt = mb_amt
         u100_amt = repair_unit_100_prefix_amount_from_raw_text(norm_rt, amt)
         if u100_amt is not None and u100_amt != amt:
             amt = u100_amt

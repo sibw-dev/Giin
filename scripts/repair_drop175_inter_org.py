@@ -86,10 +86,17 @@ def _extract_raw_name_cell(table: str, raw_text: str) -> Optional[str]:
         if _ROW_IDX_RE.fullmatch(unicodedata.normalize("NFKC", c0)) and len(parts) > 1:
             return parts[1]
         return c0
-    # form_15 / form_16: locate date cell and return the immediately following cell (payee/recipient)
+    # form_15 / form_16: locate date cell (or 3-column date ditto) and return the following payee/recipient cell
     for idx, p in enumerate(parts):
         if _DATE_PART_RE.search(unicodedata.normalize("NFKC", p)) and idx + 1 < len(parts):
             return parts[idx + 1]
+    for idx in range(2, len(parts) - 3):
+        if (
+            _DITTO_CELL_RE.fullmatch(parts[idx])
+            and _DITTO_CELL_RE.fullmatch(parts[idx + 1])
+            and _DITTO_CELL_RE.fullmatch(parts[idx + 2])
+        ):
+            return parts[idx + 3]
     if len(parts) >= 4:
         return parts[3]
     return None

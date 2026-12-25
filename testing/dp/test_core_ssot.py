@@ -2355,6 +2355,103 @@ class TestCoreSsot(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_drop176_step1_structural_reconciliation_and_homonym_guard(self) -> None:
+        from pipeline.core_etl import (
+            _extract_strict_clean_box_amount,
+            build_inter_org_reconciliation,
+            deduplicate_form16_and_grant_duplicates,
+            reconcile_political_org_clusters,
+        )
+        from pipeline.core_schema import init_core_schema
+        from pipeline.entity_id.registry import register_or_get_entity, sync_clusters_from_entities
+
+        # 1. Strict clean box amount helper rejects 10/11/100/111 leading boxes
+        self.assertEqual(_extract_strict_clean_box_amount("798 | 寄附交付金 | 6 2 | 5 0 0 | 0 0 0 | R7/6/2 | 立憲民主党東京都総支部連合会"), 62_500_000)
+        self.assertIsNone(_extract_strict_clean_box_amount("1 | 交付金 | 1 11 | 2 0 0 | 0 0 0 | R7/1/17 | 支部"))
+        self.assertIsNone(_extract_strict_clean_box_amount("1 | 交付金 | 10 | 5 0 0 | 0 0 0 | R7/1/17 | 支部"))
+
+        conn = sqlite3.connect(":memory:")
+        try:
+            init_core_schema(conn)
+            conn.execute(
+                "CREATE TABLE form_15_political_expenses (id INTEGER PRIMARY KEY, file_id INTEGER, page_no INTEGER, address_raw TEXT, row_kind TEXT DEFAULT 'detail', raw_text TEXT)"
+            )
+            conn.execute("CREATE TABLE form_16_grants_detail (id INTEGER PRIMARY KEY, raw_text TEXT)")
+            now = "2026-12-26T00:00:00Z"
+            e_hq = register_or_get_entity(conn, entity_type="political_org", canonical_name="テスト中央党", entity_key="テスト中央党", pref_code="00")
+            e_s1 = register_or_get_entity(conn, entity_type="political_org", canonical_name="自由民主党大和支部", entity_key="自由民主党大和支部#19", pref_code="19")
+            e_s2 = register_or_get_entity(conn, entity_type="political_org", canonical_name="自由民主党大和支部", entity_key="自由民主党大和支部#32", pref_code="32")
+            e_b1 = register_or_get_entity(conn, entity_type="political_org", canonical_name="テスト東京都連", entity_key="テスト東京都連", pref_code="13")
+            sync_clusters_from_entities(conn)
+            conn.executemany(
+                "INSERT INTO core_organizations(entity_id, org_name, org_category, pref_code) VALUES (?, ?, '政党の支部', ?)",
+                [(e_hq, "テスト中央党", "00"), (e_s1, "自由民主党大和支部", "19"), (e_s2, "自由民主党大和支部", "32"), (e_b1, "テスト東京都連", "13")],
+            )
+            # Simulate an unwanted cross-prefecture merge -> post-guard must split it back!
+            conn.execute("UPDATE entity_clusters SET unique_entity_id = ?, reason = 'wave1_exact_norm_dedup' WHERE entity_id = ?", (e_s1, e_s2))
+            conn.execute("INSERT INTO unique_entity_redirects(old_unique_entity_id, new_unique_entity_id, reason, merged_at) VALUES (?, ?, 'wave1_exact_norm_dedup', ?)", (e_s2, e_s1, now))
+            rc_res = reconcile_political_org_clusters(conn, org_map={e_s1: (e_s1, "自由民主党大和支部", "19"), e_s2: (e_s2, "自由民主党大和支部", "32")})
+            self.assertEqual(rc_res["cross_pref_homonym_split"], 1)
+            self.assertEqual(conn.execute("SELECT unique_entity_id FROM entity_clusters WHERE entity_id=?", (e_s2,)).fetchone()[0], e_s2)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM unique_entity_redirects WHERE old_unique_entity_id=?", (e_s2,)).fetchone()[0], 0)
+
+            # Reports: e_b1 has superseded prior-year teiki03 report (uid=20) AND current R7 teiki07 report (uid=21)
+            conn.executemany(
+                "INSERT INTO core_reports(report_uid, org_entity_id, fiscal_year, fiscal_year_label, source_pdf_name, parse_status) VALUES (?, ?, 'R7', '令和7年', ?, 'ok')",
+                [
+                    (10, e_hq, "2025_総務省_テスト中央党.pdf"),
+                    (20, e_b1, "2025_山梨県_テスト東京都連_001teiki03.pdf"),
+                    (21, e_b1, "2025_山梨県_テスト東京都連_002teiki07.pdf"),
+                ],
+            )
+            # Dirty form_15 (62,000) repaired from clean form_16 (62,500,000) + Pillar 1 filter checks
+            conn.execute("INSERT INTO form_15_political_expenses(id, file_id, page_no, address_raw, row_kind, raw_text) VALUES (101, 1, 1, '', 'detail', '740 | 支部活動費 | 6 2 | 1 510 0 1 | 0 0 0 | R7/6/2 | テスト東京都連')")
+            conn.execute("INSERT INTO form_16_grants_detail(id, raw_text) VALUES (201, '798 | 寄附交付金 | 6 2 | 5 0 0 | 0 0 0 | R7/6/2 | テスト東京都連')")
+            conn.executemany(
+                """
+                INSERT INTO core_expense_lines(
+                    line_uid, report_uid, form_no, expense_group, category, purpose, payee_name,
+                    recipient_type, recipient_org_entity_id, payee_entity_id, amount, transaction_date, is_other_aggregate
+                ) VALUES (?, 10, ?, '政治活動費', ?, ?, 'テスト東京都連', '政治団体', ?, ?, ?, ?, 0)
+                """,
+                [
+                    ("10-15-101", 15, "寄附・交付金", "支部活動費", e_b1, e_b1, 62_000, "R7/6/2"),
+                    ("10-16-201", 16, "寄附・交付金", "寄附・交付金", e_b1, e_b1, 62_500_000, "R7/6/2"),
+                    # Misclassified JCP-style grant (purpose='交付金' under 機関紙誌...) -> MUST KEEP!
+                    ("10-15-102", 15, "機関紙誌の発行その他の事業費", "交付金", e_b1, e_b1, 1_000_000, "R7/7/1"),
+                    # Non-transfer commercial printing under 機関紙誌... -> MUST EXCLUDE from sender_agg!
+                    ("10-15-103", 15, "機関紙誌の発行その他の事業費", "ポスター印刷代", e_b1, e_b1, 9_999_999, "R7/7/2"),
+                    # Leaked aggregate row -> MUST EXCLUDE from sender_agg!
+                    ("10-15-104", 15, "その他の経費", "その他のその他の経費", e_b1, e_b1, 8_888_888, "R7/7/3"),
+                    # Ordinary expense form_14 -> MUST EXCLUDE from sender_agg!
+                    ("10-14-105", 14, "事務所費", "家賃", e_b1, e_b1, 500_000, "R7/7/4"),
+                ],
+            )
+            conn.executemany(
+                """
+                INSERT INTO core_income_lines(
+                    line_uid, report_uid, form_no, donor_entity_id, donor_type, category, payer_name, amount, transaction_date, is_other_aggregate
+                ) VALUES (?, ?, 5, ?, '政治団体', '交付金', 'テスト中央党', ?, ?, 0)
+                """,
+                [
+                    ("20-5-1", 20, e_hq, 55_555_555, "R3/5/1"),  # superseded R3 report -> MUST EXCLUDE!
+                    ("21-5-1", 21, e_hq, 63_500_000, "R7/6/2"),  # current R7 report -> MUST KEEP!
+                ],
+            )
+            dd = deduplicate_form16_and_grant_duplicates(conn, fiscal_year="R7")
+            self.assertEqual(dd["form15_repaired_from_clean_form16"], 1)
+            self.assertEqual(conn.execute("SELECT amount FROM core_expense_lines WHERE line_uid='10-15-101'").fetchone()[0], 62_500_000)
+
+            build_inter_org_reconciliation(conn, fiscal_year="R7")
+            row = conn.execute(
+                "SELECT sender_amount, receiver_amount, match_status FROM core_inter_org_reconciliation WHERE sender_unique_entity_id=? AND receiver_unique_entity_id=?",
+                (e_hq, e_b1),
+            ).fetchone()
+            # 62.5M (repaired from f16) + 1.0M (交付金 kept!) == 63.5M (R7 only; R3 excluded!) -> matched!
+            self.assertEqual(row, (63_500_000, 63_500_000, "matched"))
+        finally:
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()
