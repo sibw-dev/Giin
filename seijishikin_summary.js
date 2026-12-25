@@ -9,7 +9,7 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-25T09:21:21+09:00",
+  "last_updated": "2026-12-25T10:16:10+09:00",
   "matched_member_count": 658,
   "matched_org_count": 2166,
   "by_member_id": {
@@ -1528,8 +1528,8 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "046": {
-      "total_income": 44354553,
-      "total_expenditure": 39371023,
+      "total_income": 44344553,
+      "total_expenditure": 39371011,
       "org_count": 7,
       "orgs": [
         {
@@ -1586,9 +1586,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "伊東信久後援会",
           "pref_code": "27",
           "org_category": "その他の政治団体",
-          "income": 10000,
-          "expenditure": 12,
-          "verified": "partial",
+          "income": 0,
+          "expenditure": 0,
+          "verified": "manual_verified",
           "pdf_filename": "2025_大阪府_伊東信久後援会.pdf",
           "source_url": "https://www.pref.osaka.lg.jp/documents/141852/07ab0491.pdf"
         },
@@ -7274,17 +7274,17 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "205": {
-      "total_income": 45165716,
-      "total_expenditure": 43916667,
+      "total_income": 45615716,
+      "total_expenditure": 43916575,
       "org_count": 3,
       "orgs": [
         {
           "org_name": "トビタテ下村博文政経塾",
           "pref_code": "13",
           "org_category": "その他の政治団体",
-          "income": 92,
-          "expenditure": 92,
-          "verified": "exact",
+          "income": 450092,
+          "expenditure": 0,
+          "verified": "manual_verified",
           "pdf_filename": "2025_東京都_トビタテ下村博文政経塾.pdf",
           "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/07teiki-to_256"
         },
@@ -9336,8 +9336,8 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "255": {
-      "total_income": 22991168,
-      "total_expenditure": 28132889,
+      "total_income": 23114974,
+      "total_expenditure": 28281041,
       "org_count": 3,
       "orgs": [
         {
@@ -9364,9 +9364,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "谷川とむ後援会",
           "pref_code": "27",
           "org_category": "その他の政治団体",
-          "income": 1911,
-          "expenditure": 0,
-          "verified": "partial",
+          "income": 125717,
+          "expenditure": 148152,
+          "verified": "manual_verified",
           "pdf_filename": "2025_大阪府_谷川とむ後援会.pdf",
           "source_url": "https://www.pref.osaka.lg.jp/documents/141852/07ta0380.pdf"
         }
@@ -10058,7 +10058,7 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "273": {
-      "total_income": 12598736,
+      "total_income": 12598731,
       "total_expenditure": 55887483,
       "org_count": 7,
       "orgs": [
@@ -10076,9 +10076,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "医なお会",
           "pref_code": "27",
           "org_category": "その他の政治団体",
-          "income": 5,
+          "income": 0,
           "expenditure": 11000,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_大阪府_医なお会.pdf",
           "source_url": "https://www.pref.osaka.lg.jp/documents/141852/07ab0546.pdf"
         },
@@ -11503,8 +11503,8 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "312": {
-      "total_income": 54588363,
-      "total_expenditure": 89857707,
+      "total_income": 91623243,
+      "total_expenditure": 95470096,
       "org_count": 6,
       "orgs": [
         {
@@ -11541,9 +11541,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "自由民主党宮城県第三選挙区支部",
           "pref_code": "04",
           "org_category": "政党の支部",
-          "income": 197,
-          "expenditure": 27469185,
-          "verified": "partial",
+          "income": 37035077,
+          "expenditure": 33081574,
+          "verified": "manual_verified",
           "pdf_filename": "2025_宮城県_自由民主党宮城県第三選挙区支部.pdf",
           "source_url": "https://www.pref.miyagi.jp/documents/67447/070054.pdf"
         },
@@ -12267,8 +12267,8 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "325": {
-      "total_income": 41903555,
-      "total_expenditure": 54938813,
+      "total_income": 53563600,
+      "total_expenditure": 66778813,
       "org_count": 4,
       "orgs": [
         {
@@ -12305,16 +12305,16 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "野中あつし君を育てる会",
           "pref_code": "11",
           "org_category": "その他の政治団体",
-          "income": 11671,
-          "expenditure": 11716,
-          "verified": "partial",
+          "income": 11671716,
+          "expenditure": 11851716,
+          "verified": "manual_verified",
           "pdf_filename": "2025_埼玉県_野中あつし君を育てる会.pdf",
           "source_url": "https://www.pref.saitama.lg.jp/documents/289595/07_100690.pdf"
         }
       ]
     },
     "326": {
-      "total_income": 21221691,
+      "total_income": 21221671,
       "total_expenditure": 22603897,
       "org_count": 3,
       "orgs": [
@@ -12322,9 +12322,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "立憲民主党鹿児島県第2区総支部",
           "pref_code": "46",
           "org_category": "政党の支部",
-          "income": 20,
+          "income": 0,
           "expenditure": 0,
-          "verified": "partial",
+          "verified": "manual_verified",
           "pdf_filename": "2025_鹿児島県_立憲民主党鹿児島県第2区総支部.pdf",
           "source_url": "http://www.pref.kagoshima.jp/ka01/kensei/senkyo/shikin/documents/131193_20261102090959-1.pdf"
         },
@@ -14401,8 +14401,8 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "383": {
-      "total_income": 31074897,
-      "total_expenditure": 154356517,
+      "total_income": 38712097,
+      "total_expenditure": 54356517,
       "org_count": 6,
       "orgs": [
         {
@@ -14429,9 +14429,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "牧島かれん政経懇話会",
           "pref_code": "14",
           "org_category": "その他の政治団体",
-          "income": 19199,
-          "expenditure": 112338086,
-          "verified": "partial",
+          "income": 7656399,
+          "expenditure": 12338086,
+          "verified": "manual_verified",
           "pdf_filename": "2025_神奈川県_牧島かれん政経懇話会.pdf",
           "source_url": "https://www.pref.kanagawa.jp/osirase/9400/r81126/0131kuni_ma/01_7899.pdf"
         },
@@ -15262,8 +15262,8 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "410": {
-      "total_income": 221116382,
-      "total_expenditure": 190386125,
+      "total_income": 223436906,
+      "total_expenditure": 191967361,
       "org_count": 7,
       "orgs": [
         {
@@ -15290,9 +15290,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "武藤容治後援会",
           "pref_code": "21",
           "org_category": "その他の政治団体",
-          "income": 112,
-          "expenditure": 1513,
-          "verified": "partial",
+          "income": 2320636,
+          "expenditure": 1582749,
+          "verified": "manual_verified",
           "pdf_filename": "2025_岐阜県_武藤容治後援会.pdf",
           "source_url": "https://www.pref.gifu.lg.jp/uploaded/attachment/522214.pdf"
         },
@@ -16389,8 +16389,8 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "433": {
-      "total_income": 56389485,
-      "total_expenditure": 136195941,
+      "total_income": 69413775,
+      "total_expenditure": 149283871,
       "org_count": 6,
       "orgs": [
         {
@@ -16417,9 +16417,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "山下たかし後援会",
           "pref_code": "33",
           "org_category": "その他の政治団体",
-          "income": 0,
-          "expenditure": 113388,
-          "verified": "partial",
+          "income": 13024290,
+          "expenditure": 13201318,
+          "verified": "manual_verified",
           "pdf_filename": "2025_岡山県_山下たかし後援会.pdf",
           "source_url": "https://www.pref.okayama.lg.jp/uploaded/attachment/426008.pdf"
         },
@@ -20265,7 +20265,7 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "540": {
-      "total_income": 29708003,
+      "total_income": 29583608,
       "total_expenditure": 24093401,
       "org_count": 8,
       "orgs": [
@@ -20303,9 +20303,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "国民民主党東京都第14区総支部",
           "pref_code": "13",
           "org_category": "政党の支部",
-          "income": 124384,
+          "income": 0,
           "expenditure": 0,
-          "verified": "partial",
+          "verified": "manual_verified",
           "pdf_filename": "2025_東京都_国民民主党東京都第１４区総支部.pdf",
           "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/07teiki-kokumin_07"
         },
@@ -20323,9 +20323,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "国民民主党東京都第29区総支部",
           "pref_code": "13",
           "org_category": "政党の支部",
-          "income": 11,
+          "income": 0,
           "expenditure": 0,
-          "verified": "partial",
+          "verified": "manual_verified",
           "pdf_filename": "2025_東京都_国民民主党東京都第２９区総支部.pdf",
           "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/07teiki-kokumin_12"
         },
@@ -24644,7 +24644,7 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "655": {
-      "total_income": 29706091,
+      "total_income": 29686372,
       "total_expenditure": 13790781,
       "org_count": 4,
       "orgs": [
@@ -24672,9 +24672,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "福山守後援会",
           "pref_code": "36",
           "org_category": "その他の政治団体",
-          "income": 19719,
+          "income": 0,
           "expenditure": 0,
-          "verified": "partial",
+          "verified": "manual_verified",
           "pdf_filename": "2025_徳島県_福山守後援会.pdf",
           "source_url": "https://www.pref.tokushima.lg.jp/file/attachment/1076421.pdf"
         },
@@ -26471,8 +26471,8 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "696": {
-      "total_income": 78223929,
-      "total_expenditure": 74002823,
+      "total_income": 78223908,
+      "total_expenditure": 74002802,
       "org_count": 28,
       "orgs": [
         {
@@ -26609,9 +26609,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "山田宏長野県後援会",
           "pref_code": "20",
           "org_category": "その他の政治団体",
-          "income": 21,
-          "expenditure": 21,
-          "verified": "exact",
+          "income": 0,
+          "expenditure": 0,
+          "verified": "manual_verified",
           "pdf_filename": "2025_長野県_山田宏長野県後援会.pdf",
           "source_url": "https://www.pref.nagano.lg.jp/senkan/syuushihoukoku/r07/sonota/documents/0712910.pdf"
         },
@@ -27328,7 +27328,7 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-25T09:21:21+09:00",
+      "last_updated": "2026-12-25T10:16:10+09:00",
       "matched_member_count": 658,
       "matched_org_count": 2166,
       "by_member_id": {
@@ -28847,8 +28847,8 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "046": {
-          "total_income": 44354553,
-          "total_expenditure": 39371023,
+          "total_income": 44344553,
+          "total_expenditure": 39371011,
           "org_count": 7,
           "orgs": [
             {
@@ -28905,9 +28905,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "伊東信久後援会",
               "pref_code": "27",
               "org_category": "その他の政治団体",
-              "income": 10000,
-              "expenditure": 12,
-              "verified": "partial",
+              "income": 0,
+              "expenditure": 0,
+              "verified": "manual_verified",
               "pdf_filename": "2025_大阪府_伊東信久後援会.pdf",
               "source_url": "https://www.pref.osaka.lg.jp/documents/141852/07ab0491.pdf"
             },
@@ -34593,17 +34593,17 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "205": {
-          "total_income": 45165716,
-          "total_expenditure": 43916667,
+          "total_income": 45615716,
+          "total_expenditure": 43916575,
           "org_count": 3,
           "orgs": [
             {
               "org_name": "トビタテ下村博文政経塾",
               "pref_code": "13",
               "org_category": "その他の政治団体",
-              "income": 92,
-              "expenditure": 92,
-              "verified": "exact",
+              "income": 450092,
+              "expenditure": 0,
+              "verified": "manual_verified",
               "pdf_filename": "2025_東京都_トビタテ下村博文政経塾.pdf",
               "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/07teiki-to_256"
             },
@@ -36655,8 +36655,8 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "255": {
-          "total_income": 22991168,
-          "total_expenditure": 28132889,
+          "total_income": 23114974,
+          "total_expenditure": 28281041,
           "org_count": 3,
           "orgs": [
             {
@@ -36683,9 +36683,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "谷川とむ後援会",
               "pref_code": "27",
               "org_category": "その他の政治団体",
-              "income": 1911,
-              "expenditure": 0,
-              "verified": "partial",
+              "income": 125717,
+              "expenditure": 148152,
+              "verified": "manual_verified",
               "pdf_filename": "2025_大阪府_谷川とむ後援会.pdf",
               "source_url": "https://www.pref.osaka.lg.jp/documents/141852/07ta0380.pdf"
             }
@@ -37377,7 +37377,7 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "273": {
-          "total_income": 12598736,
+          "total_income": 12598731,
           "total_expenditure": 55887483,
           "org_count": 7,
           "orgs": [
@@ -37395,9 +37395,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "医なお会",
               "pref_code": "27",
               "org_category": "その他の政治団体",
-              "income": 5,
+              "income": 0,
               "expenditure": 11000,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_大阪府_医なお会.pdf",
               "source_url": "https://www.pref.osaka.lg.jp/documents/141852/07ab0546.pdf"
             },
@@ -38822,8 +38822,8 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "312": {
-          "total_income": 54588363,
-          "total_expenditure": 89857707,
+          "total_income": 91623243,
+          "total_expenditure": 95470096,
           "org_count": 6,
           "orgs": [
             {
@@ -38860,9 +38860,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "自由民主党宮城県第三選挙区支部",
               "pref_code": "04",
               "org_category": "政党の支部",
-              "income": 197,
-              "expenditure": 27469185,
-              "verified": "partial",
+              "income": 37035077,
+              "expenditure": 33081574,
+              "verified": "manual_verified",
               "pdf_filename": "2025_宮城県_自由民主党宮城県第三選挙区支部.pdf",
               "source_url": "https://www.pref.miyagi.jp/documents/67447/070054.pdf"
             },
@@ -39586,8 +39586,8 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "325": {
-          "total_income": 41903555,
-          "total_expenditure": 54938813,
+          "total_income": 53563600,
+          "total_expenditure": 66778813,
           "org_count": 4,
           "orgs": [
             {
@@ -39624,16 +39624,16 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "野中あつし君を育てる会",
               "pref_code": "11",
               "org_category": "その他の政治団体",
-              "income": 11671,
-              "expenditure": 11716,
-              "verified": "partial",
+              "income": 11671716,
+              "expenditure": 11851716,
+              "verified": "manual_verified",
               "pdf_filename": "2025_埼玉県_野中あつし君を育てる会.pdf",
               "source_url": "https://www.pref.saitama.lg.jp/documents/289595/07_100690.pdf"
             }
           ]
         },
         "326": {
-          "total_income": 21221691,
+          "total_income": 21221671,
           "total_expenditure": 22603897,
           "org_count": 3,
           "orgs": [
@@ -39641,9 +39641,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "立憲民主党鹿児島県第2区総支部",
               "pref_code": "46",
               "org_category": "政党の支部",
-              "income": 20,
+              "income": 0,
               "expenditure": 0,
-              "verified": "partial",
+              "verified": "manual_verified",
               "pdf_filename": "2025_鹿児島県_立憲民主党鹿児島県第2区総支部.pdf",
               "source_url": "http://www.pref.kagoshima.jp/ka01/kensei/senkyo/shikin/documents/131193_20261102090959-1.pdf"
             },
@@ -41720,8 +41720,8 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "383": {
-          "total_income": 31074897,
-          "total_expenditure": 154356517,
+          "total_income": 38712097,
+          "total_expenditure": 54356517,
           "org_count": 6,
           "orgs": [
             {
@@ -41748,9 +41748,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "牧島かれん政経懇話会",
               "pref_code": "14",
               "org_category": "その他の政治団体",
-              "income": 19199,
-              "expenditure": 112338086,
-              "verified": "partial",
+              "income": 7656399,
+              "expenditure": 12338086,
+              "verified": "manual_verified",
               "pdf_filename": "2025_神奈川県_牧島かれん政経懇話会.pdf",
               "source_url": "https://www.pref.kanagawa.jp/osirase/9400/r81126/0131kuni_ma/01_7899.pdf"
             },
@@ -42581,8 +42581,8 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "410": {
-          "total_income": 221116382,
-          "total_expenditure": 190386125,
+          "total_income": 223436906,
+          "total_expenditure": 191967361,
           "org_count": 7,
           "orgs": [
             {
@@ -42609,9 +42609,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "武藤容治後援会",
               "pref_code": "21",
               "org_category": "その他の政治団体",
-              "income": 112,
-              "expenditure": 1513,
-              "verified": "partial",
+              "income": 2320636,
+              "expenditure": 1582749,
+              "verified": "manual_verified",
               "pdf_filename": "2025_岐阜県_武藤容治後援会.pdf",
               "source_url": "https://www.pref.gifu.lg.jp/uploaded/attachment/522214.pdf"
             },
@@ -43708,8 +43708,8 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "433": {
-          "total_income": 56389485,
-          "total_expenditure": 136195941,
+          "total_income": 69413775,
+          "total_expenditure": 149283871,
           "org_count": 6,
           "orgs": [
             {
@@ -43736,9 +43736,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "山下たかし後援会",
               "pref_code": "33",
               "org_category": "その他の政治団体",
-              "income": 0,
-              "expenditure": 113388,
-              "verified": "partial",
+              "income": 13024290,
+              "expenditure": 13201318,
+              "verified": "manual_verified",
               "pdf_filename": "2025_岡山県_山下たかし後援会.pdf",
               "source_url": "https://www.pref.okayama.lg.jp/uploaded/attachment/426008.pdf"
             },
@@ -47584,7 +47584,7 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "540": {
-          "total_income": 29708003,
+          "total_income": 29583608,
           "total_expenditure": 24093401,
           "org_count": 8,
           "orgs": [
@@ -47622,9 +47622,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "国民民主党東京都第14区総支部",
               "pref_code": "13",
               "org_category": "政党の支部",
-              "income": 124384,
+              "income": 0,
               "expenditure": 0,
-              "verified": "partial",
+              "verified": "manual_verified",
               "pdf_filename": "2025_東京都_国民民主党東京都第１４区総支部.pdf",
               "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/07teiki-kokumin_07"
             },
@@ -47642,9 +47642,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "国民民主党東京都第29区総支部",
               "pref_code": "13",
               "org_category": "政党の支部",
-              "income": 11,
+              "income": 0,
               "expenditure": 0,
-              "verified": "partial",
+              "verified": "manual_verified",
               "pdf_filename": "2025_東京都_国民民主党東京都第２９区総支部.pdf",
               "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/07teiki-kokumin_12"
             },
@@ -51963,7 +51963,7 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "655": {
-          "total_income": 29706091,
+          "total_income": 29686372,
           "total_expenditure": 13790781,
           "org_count": 4,
           "orgs": [
@@ -51991,9 +51991,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "福山守後援会",
               "pref_code": "36",
               "org_category": "その他の政治団体",
-              "income": 19719,
+              "income": 0,
               "expenditure": 0,
-              "verified": "partial",
+              "verified": "manual_verified",
               "pdf_filename": "2025_徳島県_福山守後援会.pdf",
               "source_url": "https://www.pref.tokushima.lg.jp/file/attachment/1076421.pdf"
             },
@@ -53790,8 +53790,8 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "696": {
-          "total_income": 78223929,
-          "total_expenditure": 74002823,
+          "total_income": 78223908,
+          "total_expenditure": 74002802,
           "org_count": 28,
           "orgs": [
             {
@@ -53928,9 +53928,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "山田宏長野県後援会",
               "pref_code": "20",
               "org_category": "その他の政治団体",
-              "income": 21,
-              "expenditure": 21,
-              "verified": "exact",
+              "income": 0,
+              "expenditure": 0,
+              "verified": "manual_verified",
               "pdf_filename": "2025_長野県_山田宏長野県後援会.pdf",
               "source_url": "https://www.pref.nagano.lg.jp/senkan/syuushihoukoku/r07/sonota/documents/0712910.pdf"
             },

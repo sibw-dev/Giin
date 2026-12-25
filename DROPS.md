@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 155）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 156）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 156** | 2026-12-25 | **`[DP]`/`[FM]` Muse シート更新分 `370` 件反映（`1191〜1561` 行中心・`identity_failed=0`）→ P3 `国会議員関係政治団体` 調整中完全ゼロ化（`0 / 2,813`）・P6 `資金管理団体` `2 / 3,897 (0.1%)`・`0円完全一致 72.3%`・団体調整中 `6,000` 割れ（`5,848 / 20,714`）（コスト `\$0`・ローカル FundMesh 同期済）** |
 | **Drop 155** | 2026-12-25 | **`[DP]`/`[FM]` 住所 OCR/旧字体エッジケース補正（`靑→青`・`睛海→晴海`・`東喜喜→東京都`・先頭孤立数字除去等）＋L2 `45` 行追加修復・`dining_venues` 他県誤変換ゼロ化（`67 → 0` 件）& 本番反映（本番 DB 除外）** |
 | **Drop 154** | 2026-12-25 | **`[DP]` Muse 実務 SOP v2 出力形式補足（`status`/`source_pages`/`checks` 互換拡張・`needs_part2` Tier 2 スキップ）& `Description` シート再同期（`89 → 91` 件・青森/鹿児島印字変種追加）（コスト `\$0`）** |
 | **Drop 153** | 2026-12-25 | **`[DP]`/`[FM]` ABR 都道府県省略区名（`港区`/`中央区`/`北区`）東京判別ガード実装＋`base.db` L2 `3,527` 行修復・`dining_venues` 再生成（他県誤変換 `67 → 1` 件）& 本番反映（本番 DB 除外）** |
@@ -170,6 +171,24 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 156】`[DP]`/`[FM]` Muse シート更新分 `370` 件反映（P3 完全ゼロ化・P6 `0.1%`・`0円完全一致 72.3%`）& ローカル FundMesh 同期（2026-12-25）
+- **主な変更対象**: `seijishikin_overrides/R7_verified.json`, `seijishikin_summary.js`, `data/giin/member_name_db.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0` / 本番デプロイなし・リモート D1 操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **バックアップ取得**: `scripts/backup_private_dbs.py` により `D:\local_data\Giin\backups\20261225_101247\base.db`（`1,062,236,160` bytes・`quick_check=ok`）を作成。
+  2. **Muse シート反映（`scripts/sync_muse_sheet_overrides.py --sync-overrides --execute`）**:
+     - `rows_scanned: 1,559` / **`applied_count: 370`** / `already_synced: 1,185` / **`identity_failed: 0`** / `incomplete_skipped: 1` / `unresolved_rows: 3`。
+     - 非反映 4 行（変更・推測補完なし）: `ROW 16`（`UID=1923` 自由民主党大分県参議院選挙区第一支部、`未紐付`）、`ROW 33`（`UID=10299` 自由民主党長崎県参議院選挙区第二支部、`未紐付`）、`ROW 68`（`UID=13647` 長崎政策研究会、`未紐付`）、`ROW 1476`（`UID=13953` 日本共産党日高町後援会、U/V 空欄のため `incomplete_skipped`）。
+  3. **Stage 4 SSoT 再構築（`154.1s`）& ローカル FundMesh 同期（`sync_local_fast.py`・`514.84s` / `651` バッチ / `258,419` 行）後メトリクス（団体ベース）**:
+     - `overrides_applied`: `2,358 → 2,718`（**`+360`**）。
+     - **`0円完全一致`**: `15,004 →` **`15,364 / 21,262 (72.3%, +360)`**、団体調整中: `6,208 →` **`5,848 / 20,714 (28.2%, -360)`**（`6,000` 団体・`30%` 割れ）。
+     - **P3 `国会議員関係政治団体`**: `57 →` **`0 / 2,813 (0.0%)`（完全ゼロ化達成）**、`P3 ∩ P4` 調整中重複 `7 → 0`。
+     - **P6 `資金管理団体`**: `305 →` **`2 / 3,897 (0.1%)`**（残 2 件: `UID=2440 全日本不動産政治連盟大阪府本部`［差額 `¥913,491`］、`UID=13953 日本共産党日高町後援会`［Muse 1476 行 U/V 空欄・差額 `¥12`］）。
+     - P4 `政党の支部`: `3,030 → 3,023 / 7,900 (38.3%)`、P5: `689 → 664 / 2,707 (24.5%)`、P7: `58 → 49 / 787 (6.2%)`、P8: `3,120 → 2,776 / 12,011 (23.1%)`。
+     - 全報告書乖離帯: `>=1,000万円: 0`（`max_diff = ¥9,999,994`）/ `100万〜1,000万円: 777` / `10万〜100万円: 1,523` / `1万〜10万円: 1,188` / `1万円未満: 2,410`、`zero_denom = 536`。
+     - ローカル FundMesh: `orgs=17,606, nodes=235,193, edges=310,865`、`public/data` & `dist/data` 177 ファイル同期済。
+  4. **検証結果**: `testing/run_test_suite.py --skip-live-abr` **`scope=all` PASS**（`18.26s`、全 `179` Python ファイル `py_compile` OK）。
+  5. **GitHub Issue クローズ**: `muse-sync` ラベルの `#3`〜`#8` 全件クローズ対象（反映済）。
 
 ### 【Drop 155】`[DP]`/`[FM]` 住所 OCR/旧字体エッジケース補正 & L2 `45` 行追加修復・`dining_venues` 他県誤変換ゼロ化・本番反映（2026-12-25）
 - **主な変更対象**: `pipeline/cleansing/address.py`, `scripts/repair_bare_ward_addresses.py`, `testing/dp/test_abr_and_nta_api.py`, `DROPS.md`, `TRACKS.md`（**本番 D1 操作ゼロ**）
