@@ -422,6 +422,98 @@ class TestCrBa05L0Preprocessing(unittest.TestCase):
         self.assertEqual(conn.execute("SELECT expense_grand_total FROM form_13_expense_summary WHERE report_uid=90001").fetchone()[0], 12000000)
         conn.close()
 
+    def test_detect_table_cells_subdivide_tall_5row_bands(self):
+        # Synthetic 3511x2482-proportioned form_05 table:
+        # 2 header rows (93px) + 3 tall 5-row bands (462, 461, 460px) + 2 footer rows (98, 96px) = 7 bands -> 19 rows
+        h, w = 2482, 3511
+        img = np.full((h, w, 3), 255, dtype=np.uint8)
+        xs = [200, 1094, 2075, 2277, 2918, 3202]
+        ys = [250, 343, 436, 898, 1359, 1819, 1917, 2013]
+        for x in xs:
+            cv2.line(img, (x, ys[0]), (x, ys[-1]), (0, 0, 0), 3)
+        for y in ys:
+            cv2.line(img, (xs[0], y), (xs[-1], y), (0, 0, 0), 3)
+
+        grid_default = detect_table_cells(img)
+        self.assertEqual(len(grid_default), 7)
+
+        grid_sub = detect_table_cells(img, subdivide_tall_bands=True)
+        self.assertEqual(len(grid_sub), 19)
+        self.assertEqual(len(grid_sub[0]), 5)
+
+    def test_deskew_small_angle_recovers_tilted_table(self):
+        from pipeline.extractor import _deskew_small_angle
+
+        h, w = 1600, 2200
+        base = np.full((h, w, 3), 255, dtype=np.uint8)
+        xs = [180, 700, 1250, 1500, 2000]
+        ys = [200, 280, 360, 440, 520, 600, 680, 760]
+        for x in xs:
+            cv2.line(base, (x, ys[0]), (x, ys[-1]), (0, 0, 0), 3)
+        for y in ys:
+            cv2.line(base, (xs[0], y), (xs[-1], y), (0, 0, 0), 3)
+
+        # Tilt by 1.2 degrees clockwise (tilted downward to the right)
+        mat = cv2.getRotationMatrix2D((w * 0.5, h * 0.5), -1.2, 1.0)
+        tilted = cv2.warpAffine(
+            base,
+            mat,
+            (w, h),
+            flags=cv2.INTER_LINEAR,
+            borderMode=cv2.BORDER_CONSTANT,
+            borderValue=(255, 255, 255),
+        )
+        grid_tilted = detect_table_cells(tilted)
+        self.assertLess(len(grid_tilted), 3)
+
+        deskewed, angle_deg = _deskew_small_angle(tilted)
+        self.assertGreater(abs(angle_deg), 0.8)
+        grid_fixed = detect_table_cells(deskewed)
+        self.assertEqual(len(grid_fixed), 7)
+        self.assertEqual(len(grid_fixed[0]), 4)
+
+    def test_detect_table_cells_valley_k5_with_taller_headers(self):
+        # Simulate real 7081 p.4 / 3199 p.9 geometry: headers=107px, 3 tall 5-row bands=476px, footers=110px
+        h, w = 2482, 3511
+        img = np.full((h, w, 3), 255, dtype=np.uint8)
+        xs = [200, 1094, 2075, 2277, 2918, 3202]
+        ys = [250, 357, 464, 940, 1415, 1890, 2000, 2110]
+        for x in xs:
+            cv2.line(img, (x, ys[0]), (x, ys[-1]), (0, 0, 0), 3)
+        for y in ys:
+            cv2.line(img, (xs[0], y), (xs[-1], y), (0, 0, 0), 3)
+        # Put dark synthetic text strokes inside the 5 rows of each 476px band (narrower than table rule threshold)
+        for b_start in (464, 940, 1415):
+            for r_i in range(5):
+                yc = b_start + 47 + r_i * 95
+                for tx in range(260, 820, 46):
+                    cv2.rectangle(img, (tx, yc - 18), (tx + 28, yc + 18), (40, 40, 40), -1)
+
+        grid_sub = detect_table_cells(img, subdivide_tall_bands=True)
+        self.assertEqual(len(grid_sub), 19)
+        self.assertEqual(len(grid_sub[0]), 5)
+
+    def test_compact_wide_digit_cell_packs_spaced_digits_only(self):
+        from pipeline.extractor import compact_wide_digit_cell
+
+        # Wide 980x92 dotted box cell with 6 widely spaced digits -> compacted tightly
+        wide = np.full((92, 980, 3), 255, dtype=np.uint8)
+        for k in range(6):
+            x0 = 360 + k * 92
+            cv2.rectangle(wide, (x0, 26), (x0 + 28, 68), (0, 0, 0), -1)
+        packed, nd = compact_wide_digit_cell(wide)
+        self.assertEqual(nd, 6)
+        self.assertLess(packed.shape[1], 320)
+
+        # Normal compact comma-formatted number -> returned unchanged
+        tight = np.full((92, 980, 3), 255, dtype=np.uint8)
+        for k in range(6):
+            x0 = 600 + k * 34
+            cv2.rectangle(tight, (x0, 26), (x0 + 24, 68), (0, 0, 0), -1)
+        same, nd_tight = compact_wide_digit_cell(tight)
+        self.assertEqual(nd_tight, 6)
+        self.assertEqual(same.shape[1], 980)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -149,7 +149,10 @@ def _match_form_by_title(text: str) -> Optional[int]:
         return 3
     if "借入金" in norm and "資産等" not in norm and "100万円を超える借入金" not in norm and "収入総額" not in norm:
         return 4
-    if "本部又は支部から供与された交付金に係る収入" in norm:
+    if (
+        re.search(r"本部(?:又は|または)?支部から供与された.{0,4}金に係わ?る", norm)
+        or "供与された交付金に係" in norm
+    ) and "支出" not in norm:
         return 5
     if "その他の収入" in norm and "収入総額" not in norm:
         return 6

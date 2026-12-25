@@ -995,7 +995,127 @@ def _cluster_line_coords(coords: np.ndarray, tol: int = 6) -> List[int]:
     return [int(sum(c) / len(c)) for c in clusters]
 
 
-def detect_table_cells(img_bgr: np.ndarray) -> List[List[Tuple[int, int, int, int]]]:
+def _deskew_small_angle(img_bgr: np.ndarray, max_deg: float = 2.5) -> Tuple[np.ndarray, float]:
+    """Detect and correct small scan tilt (0.20..max_deg deg) via horizontal projection-profile sweep."""
+    if img_bgr is None or img_bgr.size == 0:
+        return img_bgr, 0.0
+    h, w = img_bgr.shape[:2]
+    gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY) if img_bgr.ndim == 3 else img_bgr
+    # Downscale for fast projection sweep (~30-60ms on 300 DPI pages)
+    scale = min(1.0, 1400.0 / float(max(h, w)))
+    small = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1.0 else gray
+    sh, sw = small.shape[:2]
+    bw = cv2.adaptiveThreshold(cv2.bitwise_not(small), 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY, 15, -4)
+
+    def _proj_peak(deg: float) -> float:
+        m = cv2.getRotationMatrix2D((sw * 0.5, sh * 0.5), deg, 1.0)
+        rot = cv2.warpAffine(bw, m, (sw, sh), flags=cv2.INTER_NEAREST)
+        row_sum = np.sum(rot > 0, axis=1).astype(np.float64)
+        # Reward sharp horizontal rules across the page (top-k peak concentration)
+        top_k = np.sort(row_sum)[-min(10, row_sum.size):]
+        return float(np.sum(top_k * top_k))
+
+    base_score = _proj_peak(0.0)
+    best_deg = 0.0
+    best_score = base_score
+    # Coarse sweep (0.2 deg steps) then fine sweep (0.05 deg steps)
+    for deg in np.arange(-max_deg, max_deg + 0.001, 0.2):
+        d = round(float(deg), 2)
+        if abs(d) < 0.15:
+            continue
+        sc = _proj_peak(d)
+        if sc > best_score:
+            best_score = sc
+            best_deg = d
+    if abs(best_deg) >= 0.15:
+        for deg in np.arange(best_deg - 0.2, best_deg + 0.201, 0.05):
+            d = round(float(deg), 2)
+            if abs(d) > max_deg:
+                continue
+            sc = _proj_peak(d)
+            if sc > best_score:
+                best_score = sc
+                best_deg = d
+
+    if abs(best_deg) < 0.20 or best_score <= base_score * 1.15:
+        return img_bgr, 0.0
+    mat = cv2.getRotationMatrix2D((w * 0.5, h * 0.5), best_deg, 1.0)
+    rotated = cv2.warpAffine(
+        img_bgr,
+        mat,
+        (w, h),
+        flags=cv2.INTER_LINEAR,
+        borderMode=cv2.BORDER_CONSTANT,
+        borderValue=(255, 255, 255),
+    )
+    return rotated, best_deg
+
+
+def compact_wide_digit_cell(crop: np.ndarray) -> Tuple[np.ndarray, int]:
+    """Pack widely spaced 1-digit-per-box glyphs inside a wide dotted amount cell for line OCR."""
+    if crop is None or crop.size == 0:
+        return crop, 0
+    ch, cw = crop.shape[:2]
+    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY) if crop.ndim == 3 else crop
+    # Use strict dark-ink threshold (175) so faint grey dotted digit-box lines do not turn into spurious '1's.
+    _, bw = cv2.threshold(gray, 175, 255, cv2.THRESH_BINARY_INV)
+    num_lbl, _lbls, stats, _ = cv2.connectedComponentsWithStats(bw, connectivity=8)
+    boxes: List[Tuple[int, int, int, int]] = []
+    for i in range(1, num_lbl):
+        x, y, bw_c, bh_c, area = [int(v) for v in stats[i]]
+        if bh_c < max(16, int(ch * 0.24)) or bh_c > int(ch * 0.85):
+            continue
+        if bw_c < 4 or bw_c > max(65, int(ch * 0.75)):
+            continue
+        if area < 35:
+            continue
+        # Skip tiny unit headers ('十億', '百万', '千', '円') near top of row 0
+        if y + bh_c < int(ch * 0.36) and bh_c < int(ch * 0.34):
+            continue
+        # Skip thin vertical dotted/solid rule fragments (or faint '十億' border ticks)
+        if (bw_c <= 5 and bh_c >= int(ch * 0.52) and area < bh_c * 3.2) or (bw_c <= 3 and bh_c >= int(ch * 0.48)):
+            continue
+        boxes.append((x, y, bw_c, bh_c))
+    if not boxes:
+        return crop, 0
+    boxes.sort(key=lambda b: b[0])
+    merged: List[List[int]] = [list(boxes[0])]
+    for x, y, bw_c, bh_c in boxes[1:]:
+        px, py, pbw, pbh = merged[-1]
+        if x <= px + pbw + 3:
+            nx1, ny1 = min(px, x), min(py, y)
+            nx2, ny2 = max(px + pbw, x + bw_c), max(py + pbh, y + bh_c)
+            merged[-1] = [nx1, ny1, nx2 - nx1, ny2 - ny1]
+        else:
+            merged.append([x, y, bw_c, bh_c])
+    digits = [b for b in merged if b[3] >= max(18, int(ch * 0.26)) and b[2] <= max(70, int(ch * 0.80))]
+    if len(digits) < 2:
+        return crop, len(digits)
+    gaps = [digits[i + 1][0] - (digits[i][0] + digits[i][2]) for i in range(len(digits) - 1)]
+    if float(np.median(gaps)) < 14.0:
+        return crop, len(digits)
+    pad_x, pad_y, gap_px = 18, 14, 7
+    max_dh = max(b[3] for b in digits)
+    out_w = 2 * pad_x + sum(b[2] for b in digits) + gap_px * (len(digits) - 1)
+    out_h = max_dh + 2 * pad_y
+    canvas = np.full((out_h, out_w, 3), 255, dtype=np.uint8)
+    src = crop if crop.ndim == 3 else cv2.cvtColor(crop, cv2.COLOR_GRAY2BGR)
+    cur_x = pad_x
+    for x, y, bw_c, bh_c in digits:
+        sub = src[y : y + bh_c, x : x + bw_c].copy()
+        sub_g = gray[y : y + bh_c, x : x + bw_c]
+        sub[sub_g >= 185] = 255
+        y_off = pad_y + (max_dh - bh_c) // 2
+        canvas[y_off : y_off + bh_c, cur_x : cur_x + bw_c] = sub
+        cur_x += bw_c + gap_px
+    return canvas, len(digits)
+
+
+def detect_table_cells(
+    img_bgr: np.ndarray,
+    *,
+    subdivide_tall_bands: bool = False,
+) -> List[List[Tuple[int, int, int, int]]]:
     """Detect table grid lines via OpenCV morphology and return rows of (x1, y1, x2, y2) cells."""
     if img_bgr is None or img_bgr.size == 0:
         return []
@@ -1029,7 +1149,64 @@ def detect_table_cells(img_bgr: np.ndarray) -> List[List[Tuple[int, int, int, in
     xs = _cluster_line_coords(x_indices, tol=max(5, w // 250))
 
     # Recover faint/dashed internal horizontal row dividers inside abnormally tall multi-column body bands
-    if len(xs) >= 4 and len(ys) >= 2:
+    # When subdivide_tall_bands=True, use valley-scored integer k subdivision directly on solid ys
+    # (handles 5-row JCP form_05 blocks where headers=108px and data rows=95px).
+    solid_ys = list(ys)
+    used_uniform_subdivision = False
+    if subdivide_tall_bands and len(xs) >= 4 and len(solid_ys) >= 4:
+        hs = [solid_ys[i + 1] - solid_ys[i] for i in range(len(solid_ys) - 1)]
+        normal_hs = [rh for rh in hs if int(h * 0.020) <= rh <= int(h * 0.060)]
+        if len(normal_hs) >= 2:
+            std_h = float(np.median(normal_hs))
+            table_x1, table_x2 = xs[0], xs[-1]
+            col_mask = np.ones(max(1, table_x2 - table_x1), dtype=bool)
+            for gx in xs:
+                mx1 = max(0, gx - table_x1 - 6)
+                mx2 = min(col_mask.size, gx - table_x1 + 7)
+                if mx2 > mx1:
+                    col_mask[mx1:mx2] = False
+            if int(np.count_nonzero(col_mask)) >= max(30, int(col_mask.size * 0.30)):
+                row_ink = np.sum(gray[:, table_x1:table_x2][:, col_mask] < 185, axis=1)
+                extra_sub_ys: List[int] = []
+                for idx_y in range(len(solid_ys) - 1):
+                    ya, yb = solid_ys[idx_y], solid_ys[idx_y + 1]
+                    bh = yb - ya
+                    if bh < 1.75 * std_h:
+                        continue
+                    k_min = max(2, int(np.floor(bh / (std_h * 1.15))))
+                    k_max = min(15, int(np.ceil(bh / (std_h * 0.72))))
+                    best_split: Optional[Tuple[Tuple[float, float], int, List[int]]] = None
+                    for k in range(k_min, k_max + 1):
+                        sub_h = bh / float(k)
+                        if not (int(h * 0.024) <= sub_h <= int(h * 0.058)):
+                            continue
+                        pad = max(5, int(round(sub_h * 0.12)))
+                        splits: List[int] = []
+                        ink_scores: List[int] = []
+                        for j in range(1, k):
+                            y_est = ya + int(round(j * sub_h))
+                            y_lo = max(ya + 8, y_est - pad)
+                            y_hi = min(yb - 8, y_est + pad)
+                            if y_hi <= y_lo:
+                                break
+                            window = row_ink[y_lo : y_hi + 1]
+                            min_val = int(window.min())
+                            tied = np.where(window == min_val)[0] + y_lo
+                            y_best = int(tied[np.argmin(np.abs(tied - y_est))])
+                            splits.append(y_best)
+                            ink_scores.append(min_val)
+                        if len(splits) != k - 1:
+                            continue
+                        sc = (float(np.mean(ink_scores)), abs(sub_h - std_h * 0.90))
+                        if best_split is None or sc < best_split[0]:
+                            best_split = (sc, k, splits)
+                    if best_split is not None:
+                        extra_sub_ys.extend(best_split[2])
+                if extra_sub_ys:
+                    ys = sorted(set(solid_ys) | set(extra_sub_ys))
+                    used_uniform_subdivision = True
+
+    if (not used_uniform_subdivision) and len(xs) >= 4 and len(ys) >= 2:
         table_x1, table_x2 = xs[0], xs[-1]
         table_w = max(1, table_x2 - table_x1)
         tall_gap = max(105, int(h * 0.032))
@@ -1982,6 +2159,8 @@ def extract_page_raw(
     dpi: int = 300,
     enable_column_constraints: bool = True,
     forms_mode: str = "all",
+    subdivide_tall_bands: bool = False,
+    force_form_no: Optional[int] = None,
 ) -> PageExtractionResult:
     """Execute Steps 1-3 on a single PDF page (1-indexed page_no)."""
     is_fundmesh_mode = (forms_mode or "all").strip().lower() == "fundmesh"
@@ -2075,7 +2254,10 @@ def extract_page_raw(
     img_bgr = np.ascontiguousarray(np.array(pil_img)[:, :, ::-1])
 
     # Detect form type (表紙 その1 / 総括表 その2 / 左上 そのX) before grid routing
-    form_no, _ = detect_form_number(page_no, img_bgr, page_text="", ocr_engine=ocr_engine)
+    if force_form_no is not None:
+        form_no = int(force_form_no)
+    else:
+        form_no, _ = detect_form_number(page_no, img_bgr, page_text="", ocr_engine=ocr_engine)
     if is_fundmesh_mode and form_no is not None and form_no not in FUNDMESH_FORM_NOS:
         return PageExtractionResult(
             source_type="ocr",
@@ -2088,8 +2270,21 @@ def extract_page_raw(
             is_skipped=True,
         )
 
-    # Step 2: OpenCV table cell detection + red stamp check
-    cells_grid = detect_table_cells(img_bgr)
+    # Step 2: OpenCV table cell detection + small-angle deskew retry + red stamp check
+    use_subdivide = subdivide_tall_bands or (form_no == 5)
+    cells_grid = detect_table_cells(img_bgr, subdivide_tall_bands=use_subdivide)
+    if len(cells_grid) < 3:
+        rot_img, skew_deg = _deskew_small_angle(img_bgr)
+        if abs(skew_deg) >= 0.20:
+            rot_grid = detect_table_cells(rot_img, subdivide_tall_bands=use_subdivide)
+            if len(rot_grid) >= 3:
+                img_bgr = rot_img
+                cells_grid = rot_grid
+                if form_no is None:
+                    form_no, _ = detect_form_number(page_no, img_bgr, page_text="", ocr_engine=ocr_engine)
+                    if form_no == 5 and not use_subdivide:
+                        use_subdivide = True
+                        cells_grid = detect_table_cells(img_bgr, subdivide_tall_bands=True)
     has_red_stamp = False
 
     if cells_grid and len(cells_grid) <= 80 and max(len(r) for r in cells_grid) <= 25:
@@ -2098,8 +2293,17 @@ def extract_page_raw(
         cell_count = 0
         header_rows_limit = min(3, len(cells_grid))
         col_profiles: Dict[int, str] = {}
+        wide_f5_amount_cols: Set[int] = set()
 
         for r_idx, row_boxes in enumerate(cells_grid):
+            # On 2-row-header form_05 sheets (row 0 = title, row 1 = column headers, row 2 = data row 1),
+            # detect wide amount columns right after row 1 so data row 1 also gets digit-box compaction.
+            if r_idx == 2 and (use_subdivide or form_no == 5) and len(recognized_grid) >= 2:
+                for _ci, (_ctxt, _cconf) in enumerate(recognized_grid[1]):
+                    _cn = re.sub(r"\s+", "", unicodedata.normalize("NFKC", _ctxt or ""))
+                    if _ci < len(row_boxes) and (row_boxes[_ci][2] - row_boxes[_ci][0]) >= 400:
+                        if any(k in _cn for k in ("金額", "金頼", "金領", "額")):
+                            wide_f5_amount_cols.add(_ci)
             if r_idx == header_rows_limit:
                 header_preview_tmp = " ".join(c[0] for r in recognized_grid[:header_rows_limit] for c in r)
                 inferred_form = form_no or parse_sono_number_from_text(header_preview_tmp) or _match_form_by_title(header_preview_tmp)
@@ -2129,7 +2333,22 @@ def extract_page_raw(
                 if stamped:
                     has_red_stamp = True
                 prof = col_profiles.get(c_idx, "free") if (enable_column_constraints and r_idx >= header_rows_limit) else "free"
-                txt, conf = _call_cell_ocr(cell_fn, crop, column_profile=prof)
+                txt = ""
+                conf = 0.0
+                is_wide_f5_amt = (
+                    (use_subdivide or form_no == 5)
+                    and crop.shape[1] >= 400
+                    and (
+                        (r_idx >= 2 and c_idx in wide_f5_amount_cols)
+                        or (r_idx >= header_rows_limit and prof == "amount")
+                    )
+                )
+                if is_wide_f5_amt:
+                    comp_crop, nd_c = compact_wide_digit_cell(crop)
+                    if nd_c >= 2 and comp_crop.shape[1] < crop.shape[1] * 0.75:
+                        txt, conf = _call_cell_ocr(cell_fn, comp_crop, column_profile="single_digit")
+                if not txt:
+                    txt, conf = _call_cell_ocr(cell_fn, crop, column_profile=prof)
                 if "⟦STRIKE:" in (txt or ""):
                     has_red_stamp = True
                 row_res.append((txt, conf))
@@ -2143,6 +2362,13 @@ def extract_page_raw(
                 or _match_form_by_title(header_preview)
                 or _match_form_by_title(full_grid_preview)
             )
+        if form_no is None:
+            _hp_comp = re.sub(r"\s+", "", unicodedata.normalize("NFKC", header_preview + " " + full_grid_preview))
+            if (
+                any(k in _hp_comp for k in ("本部又は支部から供与", "交付金に係", "交付金を供与した"))
+                and "支出" not in _hp_comp[:120]
+            ):
+                form_no = 5
         is_att = _is_non_form_attachment(full_grid_preview or header_preview)
         if is_fundmesh_mode and (is_att or (form_no is not None and form_no not in FUNDMESH_FORM_NOS)):
             return PageExtractionResult(

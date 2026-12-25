@@ -1184,6 +1184,66 @@ class TestSourcePdfUrlLookup(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_parse_form05_spaced_ymd_date_and_ditto_11(self):
+        from pipeline.forms import parse_form_detail_grid
+        from pipeline.forms.classifier import _match_form_by_title
+
+        self.assertEqual(_match_form_by_title("(5) 本部又は支部から供与された交付金に係わる収入"), 5)
+        self.assertEqual(_match_form_by_title("(16) 本部又は支部に対して供与した交付金に係る支出の内訳"), 16)
+
+        grid = [
+            [("自由民主党本部", 1.0), ("4", 1.0), ("5 0 0", 1.0), ("0 0 0", 1.0), ("7 1 31", 1.0), ("千代田区永田町1-11-23", 1.0)],
+            [('"', 1.0), ("4", 1.0), ("5 0 0", 1.0), ("000", 1.0), ("7 3 31", 1.0), ("11", 1.0)],
+            [('"', 1.0), ("0,", 1.0), ("50", 1.0), ("0 0 0", 1.0), ("0 0 0", 1.0), ("7 3 28", 1.0), ("11", 1.0)],
+            [("〃", 1.0), ("4 0", 1.0), ("4 1 5", 1.0), ("7 4 4", 1.0), ("//", 1.0)],
+        ]
+        rows, _ = parse_form_detail_grid(5, grid)
+        self.assertEqual(len(rows), 4)
+        self.assertEqual(rows[0]["amount_candidates"][0], 4500000)
+        self.assertEqual(rows[0]["date_str"], "R7/1/31")
+        self.assertEqual(rows[1]["amount_candidates"][0], 4500000)
+        self.assertEqual(rows[1]["date_str"], "R7/3/31")
+        self.assertEqual(rows[1]["payer_or_payee"], "自由民主党本部")
+        self.assertEqual(rows[1]["address"], "千代田区永田町1-11-23")
+        self.assertEqual(rows[2]["amount_candidates"][0], 50000000)
+        self.assertEqual(rows[2]["date_str"], "R7/3/28")
+        self.assertEqual(rows[2]["address"], "千代田区永田町1-11-23")
+        self.assertEqual(rows[3]["amount_candidates"][0], 40415)
+        self.assertEqual(rows[3]["date_str"], "R7/4/4")
+        self.assertEqual(rows[3]["address"], "千代田区永田町1-11-23")
+
+    def test_parse_form05_split_ymd_blank_year_ditto(self):
+        from pipeline.forms import parse_form_detail_grid
+
+        grid = [
+            [("日本共産党中央委員会", 1.0), ("10,360,726", 1.0), ("7", 1.0), ("1", 1.0), ("31", 1.0), ("東京都渋谷区千駄ヶ谷4-26-7", 1.0), ("交付金", 1.0)],
+            [("〃", 1.0), ("7,183,479", 1.0), ("", 1.0), ("2", 1.0), ("28", 1.0), ("〃", 1.0), ("〃", 1.0)],
+        ]
+        rows, _ = parse_form_detail_grid(5, grid)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["amount_candidates"][0], 10360726)
+        self.assertEqual(rows[0]["date_str"], "R7/1/31")
+        self.assertEqual(rows[1]["amount_candidates"][0], 7183479)
+        self.assertEqual(rows[1]["date_str"], "R7/2/28")
+        self.assertEqual(rows[1]["payer_or_payee"], "日本共産党中央委員会")
+        self.assertEqual(rows[1]["address"], "東京都渋谷区千駄ヶ谷4-26-7")
+
+    def test_form05_ditto_11_not_skipped_as_row_index(self):
+        from pipeline.forms import parse_form_detail_grid
+
+        grid = [
+            [("自由民主党本部", 1.0), ("4", 1.0), ("5 0 0", 1.0), ("0 0 0", 1.0), ("7 1 31", 1.0), ("千代田区永田町1-11-23", 1.0)],
+            [("11", 1.0), ("4", 1.0), ("5 0 0", 1.0), ("0 0 0", 1.0), ("7 2 28", 1.0), ("11", 1.0)],
+            [("この頁の小言", 1.0), ("9,000,000", 1.0)],
+        ]
+        rows, page_total = parse_form_detail_grid(5, grid)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(page_total, 9000000)
+        self.assertEqual(rows[1]["payer_or_payee"], "自由民主党本部")
+        self.assertEqual(rows[1]["address"], "千代田区永田町1-11-23")
+        self.assertEqual(rows[1]["amount_candidates"][0], 4500000)
+        self.assertEqual(rows[1]["date_str"], "R7/2/28")
+
 
 if __name__ == "__main__":
     unittest.main()

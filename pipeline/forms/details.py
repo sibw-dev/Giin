@@ -471,6 +471,9 @@ def parse_form_detail_grid(
     seen_other_agg_on_page = False
     other_agg_indices: List[int] = []
     last_group_boundary = 0
+    last_era_year = "7"
+    prev_split_ymd_col: Optional[int] = None
+    has_row_index_col = False
 
     work_grid = _expand_merged_detail_rows(recognized_grid)
 
@@ -502,8 +505,51 @@ def parse_form_detail_grid(
                     if t and re.match(r"^\s*/\d{1,2}/\d{1,2}(?:\s|$)", t):
                         date_matches_cols.append((0 if re.fullmatch(r"\s*/\d{1,2}/\d{1,2}\s*", t) else 1, len(t), idx))
         date_col: Optional[int] = min(date_matches_cols)[2] if date_matches_cols else None
+        date_end_col: Optional[int] = None
+        forced_date_str: Optional[str] = None
+
+        if date_col is None and not skip_date_detection and form_no in (5, 7, 8, 11, 12, 14, 15, 16):
+            # Pattern A: single cell with spaced era date (e.g. '7 3 31', '7 4 4', '7 / 31', '令 7 5 14')
+            for idx in range(2, len(texts)):
+                nt_d = unicodedata.normalize("NFKC", texts[idx] or "").strip()
+                if not nt_d:
+                    continue
+                m_sp = re.fullmatch(
+                    r"(?:[R令]\s*)?([567])[\s\.]+(1[0-2]|0?[1-9]|/)[\s\.]+(3[01]|[12]\d|0?[1-9])",
+                    nt_d,
+                )
+                if m_sp:
+                    yr_s, mo_s, dy_s = m_sp.group(1), m_sp.group(2), m_sp.group(3)
+                    mo_i = 1 if mo_s == "/" else int(mo_s)
+                    date_col = idx
+                    date_end_col = idx + 1
+                    forced_date_str = f"R{yr_s}/{mo_i}/{int(dy_s)}"
+                    last_era_year = yr_s
+                    break
+            # Pattern B: 3 consecutive narrow cells (year, month, day) with optional blank year (e.g. | '' | '2' | '28' |)
+            if date_col is None:
+                for idx in range(2, len(texts) - 2):
+                    y_c = re.sub(r"[\s\.]+", "", unicodedata.normalize("NFKC", texts[idx] or ""))
+                    m_c = re.sub(r"[\s\.]+", "", unicodedata.normalize("NFKC", texts[idx + 1] or ""))
+                    d_c = re.sub(r"[\s\.]+", "", unicodedata.normalize("NFKC", texts[idx + 2] or ""))
+                    m_y = re.fullmatch(r"(?:[R令])?([567])", y_c) if y_c else None
+                    m_m = re.fullmatch(r"(1[0-2]|0?[1-9])", m_c)
+                    m_d = re.fullmatch(r"(3[01]|[12]\d|0?[1-9])", d_c)
+                    if (y_c == "" or m_y is not None) and m_m is not None and m_d is not None:
+                        left_joined = " ".join(texts[:idx])
+                        has_amt_before = bool(re.search(r"\d{1,3}(?:,\s*\d{3})+|\d{4,}", left_joined))
+                        if has_amt_before or (prev_split_ymd_col == idx):
+                            yr_s = m_y.group(1) if m_y is not None else last_era_year
+                            date_col = idx
+                            date_end_col = idx + 3
+                            forced_date_str = f"R{yr_s}/{int(m_m.group(1))}/{int(m_d.group(1))}"
+                            last_era_year = yr_s
+                            prev_split_ymd_col = idx
+                            break
 
         has_date_or_digits = date_col is not None or any(re.search(r"[RSH令和\d０-９]{2,}", t) for t in non_empty)
+        if any(k in clean_all for k in ("行番号", "号番号")):
+            has_row_index_col = True
         if ("十億" in clean_all or "千億" in clean_all) and any(k in clean_all for k in ("百万", "千", "円")) and not has_date_or_digits:
             continue
         if any(h in clean_all for h in ("寄附者の氏名", "支出の目的", "寄附の内訳", "政治活動費の内", "政治活助", "経常経費の内", "項目別区分", "団体にあっては", "団体にあつては", "主たる事務所の所在地")) and date_col is None:
@@ -589,6 +635,7 @@ def parse_form_detail_grid(
                 for kw in (
                     "この頁の小計", "この頁計", "この頁の計", "この小計", "この計",
                     "頁の小計", "頁の計", "頁の小", "頁の小叶", "この頁の小叶", "の頁の小叶",
+                    "この頁の小言", "頁の小言",
                     "頁計", "ページ計", "の頁の小", "小言十",
                 )
             )
@@ -694,7 +741,15 @@ def parse_form_detail_grid(
                 and re.search(r"[\u3040-\u9fff]", texts[4] or "")
             ):
                 start_c = 4
-        if start_c == 0 and _is_row_index_token(texts[0]) and len(texts) > 1:
+        if not raw_rows and form_no == 5 and re.fullmatch(r"\s*1\.?\s*", unicodedata.normalize("NFKC", texts[0] or "")):
+            has_row_index_col = True
+        is_f5_leading_ditto_11 = (
+            form_no == 5
+            and not has_row_index_col
+            and bool(raw_rows)
+            and bool(re.fullmatch(r"\s*11\s*", unicodedata.normalize("NFKC", texts[0] or "")))
+        )
+        if start_c == 0 and _is_row_index_token(texts[0]) and len(texts) > 1 and not is_f5_leading_ditto_11:
             start_c = 1
         left_val = None
         left_col = start_c
@@ -726,12 +781,20 @@ def parse_form_detail_grid(
                     continue
                 if re.fullmatch(r"[¥￥\s円]*\d{1,3}(?:,\s*\d{3})+[¥￥\s円]*", unicodedata.normalize("NFKC", cand)):
                     break
-                if left_field == "payer_or_payee" and _is_row_index_token(cand) and idx + 1 < max_left_col:
+                if (
+                    left_field == "payer_or_payee"
+                    and _is_row_index_token(cand)
+                    and idx + 1 < max_left_col
+                    and not (is_f5_leading_ditto_11 and idx == 0)
+                ):
                     continue
                 if left_field == "payer_or_payee":
-                    cand = re.sub(r"^\d{1,4}[\.\*・\s]+(?=[^\d\s\.\*\-,、・])", "", unicodedata.normalize("NFKC", cand)).strip()
-                    if re.fullmatch(r"[\d\.\*\-,、・]+", cand.replace(" ", "")):
-                        cand = ""
+                    if form_no == 5 and re.fullmatch(r"\s*(?:11|//|''|\"\"|〃)\s*", unicodedata.normalize("NFKC", cand)):
+                        cand = "〃"
+                    else:
+                        cand = re.sub(r"^\d{1,4}[\.\*・\s]+(?=[^\d\s\.\*\-,、・])", "", unicodedata.normalize("NFKC", cand)).strip()
+                        if re.fullmatch(r"[\d\.\*\-,、・]+", cand.replace(" ", "")):
+                            cand = ""
                 if cand:
                     left_val = cand
                     left_col = idx
@@ -796,10 +859,18 @@ def parse_form_detail_grid(
 
         amt_start = (left_col + 1) if (left_val is not None or is_other_agg) else start_c
         if date_col is not None:
-            m_date = _DATE_CELL_RE.search(texts[date_col]) or re.match(r"^\s*(/\d{1,2}/\d{1,2})(?:\s|$)", texts[date_col])
-            date_prefix = texts[date_col][: m_date.start()].strip() if m_date else ""
-            matched_date = m_date.group(1 if m_date.lastindex else 0).strip() if m_date else texts[date_col]
-            date_suffix = texts[date_col][m_date.end() :].strip() if m_date else ""
+            if forced_date_str is not None:
+                date_prefix = ""
+                matched_date = forced_date_str
+                date_suffix = ""
+            else:
+                m_date = _DATE_CELL_RE.search(texts[date_col]) or re.match(r"^\s*(/\d{1,2}/\d{1,2})(?:\s|$)", texts[date_col])
+                date_prefix = texts[date_col][: m_date.start()].strip() if m_date else ""
+                matched_date = m_date.group(1 if m_date.lastindex else 0).strip() if m_date else texts[date_col]
+                date_suffix = texts[date_col][m_date.end() :].strip() if m_date else ""
+                m_yr_upd = re.search(r"(?:令和|R)\s*([567])\b", unicodedata.normalize("NFKC", matched_date))
+                if m_yr_upd:
+                    last_era_year = m_yr_upd.group(1)
 
             record["date_str"] = matched_date
             amt_slice = list(texts[amt_start : date_col])
@@ -820,7 +891,7 @@ def parse_form_detail_grid(
                         break
 
             # Map columns after date positionally so empty occupation cells do not pull remarks left
-            tail_raw = list(texts[date_col + 1 :])
+            tail_raw = list(texts[date_end_col if date_end_col is not None else (date_col + 1) :])
             if date_suffix:
                 suf_body = re.sub(r"[\s\|｜/／'\"`’‘.,、。()（）\[\]\-+*0-9]+", "", unicodedata.normalize("NFKC", date_suffix))
                 if re.search(r"[\u3040-\u30ff\u4e00-\u9fff]|[A-Za-z]{2,}", suf_body):
@@ -829,6 +900,8 @@ def parse_form_detail_grid(
                 r"[\s\|｜/／1Iｌ'\"`’‘.,、。()（）\[\]\-+*]*",
                 unicodedata.normalize("NFKC", tail_raw[0] or ""),
             ):
+                if form_no == 5 and re.fullmatch(r"\s*(?:11|//|''|\"\"|〃)\s*", unicodedata.normalize("NFKC", tail_raw[0] or "")):
+                    break
                 tail_raw.pop(0)
             for f_idx, fname in enumerate(after_fields):
                 if f_idx < len(tail_raw):
@@ -836,7 +909,12 @@ def parse_form_detail_grid(
                     if not raw_val:
                         continue
                     if fname in ("payer_or_payee", "address", "occupation"):
-                        if _is_standalone_ditto(raw_val):
+                        is_f5_addr_ditto = (
+                            form_no == 5
+                            and fname == "address"
+                            and bool(re.fullmatch(r"\s*(?:11|//|''|\"\"|〃|\"|“|”|″|′)\s*", unicodedata.normalize("NFKC", raw_val)))
+                        )
+                        if _is_standalone_ditto(raw_val) or is_f5_addr_ditto:
                             prev_val = next(
                                 (
                                     r.get(fname)
