@@ -3782,10 +3782,13 @@ _FORM16_GENERIC_PURP_SET: FrozenSet[str] = frozenset((
 ))
 _TRUNC_ORG_FRAG_RE = re.compile(r"(?:選挙)?区支部|総支部|支部|支部連合会|連合会")
 _CLEAN_BOX_UNIT_PREFIX_RE = re.compile(
-    r"^(?:十億|千億|百万|万百|白万|百百|日力|日万|自力|十倍|十餘|十歳|\+T|千円|千|円|万|億|干|チ)\s*"
+    r"^(?:十億|千億|百万|万百|白万|百百|白力|日力|自力|日万|白方|日方|十倍|十餘|十歳|\+T|千円|千|円|万|億|干|チ)\s*"
 )
 _CLEAN_BOX_DATE_RE = re.compile(
     r"^(?:R\s*[5-8]|令\s*和?\s*[5-8]|202[3-6]|[5-8]\s*[./年\-]\s*\d{1,2}|[5-8]\s+[1-9]\d?\s+[1-9]\d?)\b"
+)
+_CLEAN_BOX_DATE_ALL_RE = re.compile(
+    r"(?:R\s*[5-8]|令\s*和?\s*[5-8]|202[3-6]|[5-8]\s*[./年\-]\s*\d{1,2}\s*[./月\-]\s*\d{1,2}|[5-8]\s+[1-9]\d?\s+[1-9]\d?)\b"
 )
 _CLEAN_BOX_DISALLOWED_LEADS: FrozenSet[str] = frozenset(("0", "00", "000", "10", "11", "100", "111"))
 
@@ -3800,16 +3803,23 @@ def _extract_strict_clean_box_amount(raw_text: Optional[str]) -> Optional[int]:
     for idx, c in enumerate(cells):
         if _CLEAN_BOX_DATE_RE.search(c):
             if idx >= 2:
+                if len(_CLEAN_BOX_DATE_ALL_RE.findall(c)) >= 2:
+                    return None
                 dt_idx = idx
                 break
     if dt_idx is None:
         return None
+    # Reject rows containing >= 2 separate date cells
+    if sum(1 for c in cells if _CLEAN_BOX_DATE_RE.search(c)) >= 2:
+        return None
     boxes: List[Tuple[str, str]] = []
+    lead_idx = -1
     for j in range(dt_idx - 1, -1, -1):
         c = _CLEAN_BOX_UNIT_PREFIX_RE.sub("", cells[j]).strip()
         if re.fullmatch(r"\d(?:\s*\d){0,2}", c):
             d = re.sub(r"\s+", "", c)
             boxes.append((c, d))
+            lead_idx = j
             if len(boxes) == 3:
                 break
         else:
@@ -3820,7 +3830,17 @@ def _extract_strict_clean_box_amount(raw_text: Optional[str]) -> Optional[int]:
     if any(len(d) != 3 for _, d in boxes[1:]):
         return None
     lead_raw, lead_d = boxes[0]
-    if lead_d in _CLEAN_BOX_DISALLOWED_LEADS or re.match(r"^1\s+1", lead_raw):
+    if lead_d in _CLEAN_BOX_DISALLOWED_LEADS or lead_d.startswith("0") or re.match(r"^1\s+1", lead_raw):
+        return None
+    if lead_d == "1" and lead_idx > 0:
+        prev_c = cells[lead_idx - 1]
+        if "1 1" in prev_c or "11" in prev_c:
+            return None
+    if (
+        len(boxes) == 3
+        and re.fullmatch(r"\d(?:\s*\d)?\s+1", lead_raw)
+        and boxes[1][1] in ("000", "500", "050")
+    ):
         return None
     val = int("".join(d for _, d in boxes))
     return val if val > 0 else None

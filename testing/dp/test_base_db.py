@@ -1330,6 +1330,101 @@ class TestSourcePdfUrlLookup(unittest.TestCase):
         self.assertEqual(rec_payee, "宮本しゅうじ後援会")
         self.assertEqual(rec_addr, "石川県金沢市鞍月3-127")
 
+    def test_drop177_glued_date_form13_grants_and_clean_box_guards(self):
+        from pipeline.base_db.inserters import (
+            extract_form13_exp_grants_from_raw_text,
+            repair_glued_date_amount_from_raw_text,
+        )
+        from pipeline.core_etl import _extract_strict_clean_box_amount
+
+        # Glued-date repairs
+        self.assertEqual(
+            repair_glued_date_amount_from_raw_text("赤岸 雅治 | 2 | 5 0 0 | 7. 8. 6 | 南埼玉郡宮代町", 2_500_786, None),
+            (2_500, "R7/8/6"),
+        )
+        self.assertEqual(
+            repair_glued_date_amount_from_raw_text("新事務所契約料 | 2 5 6 | 0 0 0 | 7 5 2 | (株)悦トータルハウジング", 256_000_752, "R7/5/2"),
+            (256_000, None),
+        )
+        # False-positive guards: later date cell / 3-digit yen box / non-00 base
+        self.assertEqual(
+            repair_glued_date_amount_from_raw_text("共産党愛知 | 1 | 6 0 0 | 6 0 7 | 令和7.6.25", 1_600_607, "令和7.6.25"),
+            (1_600_607, None),
+        )
+        self.assertEqual(
+            repair_glued_date_amount_from_raw_text("寄附 | 1 | 0 0 0 | 1 9 5 | 7 10 31 | テスト", 1_000_195, "R7/10/31"),
+            (1_000_195, None),
+        )
+        self.assertEqual(
+            repair_glued_date_amount_from_raw_text("寄附交付金 | 3 | 6 0 0 | 6 6 6 | /", 3_600_666, None),
+            (3_600_666, None),
+        )
+
+        # form_13 exp_grants extraction
+        self.assertEqual(
+            extract_form13_exp_grants_from_raw_text("(5)寄附 金 | 1,427,147,425 | 1,393,097,425", 2_704_339_471),
+            1_427_147_425,
+        )
+        self.assertEqual(
+            extract_form13_exp_grants_from_raw_text("(5)寄附・交付金 | 1 0 | 5 1 7 | 6 3 8 | 4 7 8 | 9,604,243,125", 16_835_137_411),
+            10_517_638_478,
+        )
+        self.assertEqual(extract_form13_exp_grants_from_raw_text("(5)寄附交付金 | 0", 16_045), 0)
+        self.assertIsNone(extract_form13_exp_grants_from_raw_text("(5)寄附交付金 | 1,00 | 1,00 | 1,00", 10_000))
+        self.assertIsNone(extract_form13_exp_grants_from_raw_text("(5)寄附交付金 | 2 | 0 | 0 | o o o", 1_123))
+        # Major HQ spaced / pipe-split / OCR-dropped labels
+        self.assertEqual(
+            extract_form13_exp_grants_from_raw_text("(5) 寄 附 金 | 4 | 1 7 7 | 9 0 2 | 8 0 4 | 4,164,422,404円", 7_674_268_425),
+            4_177_902_804,
+        )
+        self.assertEqual(
+            extract_form13_exp_grants_from_raw_text("(5) 附 金 | 2 | 0 1 4 | 1 5 0 | 8 1 1 | 1,966,198,265円", 3_593_518_460),
+            2_014_150_811,
+        )
+        self.assertEqual(
+            extract_form13_exp_grants_from_raw_text("(5)寄 | 附 | 交 | 付 | 金 | 754,336,500", 998_640_310),
+            754_336_500,
+        )
+        self.assertEqual(
+            extract_form13_exp_grants_from_raw_text("(5) (4) 調 寄 | 査 附 | 研 | 交 究 | 付 費 | 金 | 2,300,000,000 ゚", 2_339_843_636),
+            2_300_000_000,
+        )
+        # u=9977 glued-date shapes (2-token M D and misread Reiwa year '1')
+        self.assertEqual(
+            repair_glued_date_amount_from_raw_text("〃 | 2 0 0 | 0 0 0 | 8 15 | 茨城県水戸市笠原町24-4", 200_000_815, "R8/1/5"),
+            (200_000, None),
+        )
+        self.assertEqual(
+            repair_glued_date_amount_from_raw_text("〃 | 2 8 | 0 0 0 | 1 6 27 | 茨城県取手市桑原1108", 28_000_627, None),
+            (28_000, None),
+        )
+
+        # Clean-box strict amount extraction + Drop 177 guards
+        self.assertEqual(
+            _extract_strict_clean_box_amount("寄附金 | 十億 | 白力 8 0 | 千 0 0 0 | 円 0 0 0 | 7 6 17 | 現地プロジェクト実施部"),
+            80_000_000,
+        )
+        self.assertIsNone(
+            _extract_strict_clean_box_amount("寄附 | 07 | 000 | 7 5 1 | テスト")
+        )
+        self.assertIsNone(
+            _extract_strict_clean_box_amount("寄附 | 1 1 1 | 1 | 000 | 7 5 1 | テスト")
+        )
+        self.assertIsNone(
+            _extract_strict_clean_box_amount("寄附 | 50 | 000 | 7 5 1 | テスト | 7 6 2")
+        )
+        # Trailing spaced vertical-rule ' 1' in million-yen box rejected; genuine '2 1 | 9 1 1 | 0 8 1' preserved
+        self.assertIsNone(
+            _extract_strict_clean_box_amount("329 | 寄附交付金 | 5 0 1 | 0 0 0 | 0 0 0 | R7/5/9 | 日本維新の会大阪府総支部")
+        )
+        self.assertIsNone(
+            _extract_strict_clean_box_amount("101 | 寄附・交付金 | 15 1 | 0 0 0 | 0 0 0 | R7/3/7 | 立憲民主党埼玉県参議院選挙区第1総支部")
+        )
+        self.assertEqual(
+            _extract_strict_clean_box_amount("32 | 家賃等 | 1 1 1 | 2 1 | 9 1 1 | 0 8 1 | R7/6/2 | あかつき印刷株式会社"),
+            21_911_081,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

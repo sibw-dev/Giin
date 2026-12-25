@@ -440,7 +440,25 @@ _AMBIG_BAR_DATE_RE = re.compile(r"^([5-8])\s+111\s+(\d{1,2})$")
 _VERTICAL_RULE_3GRP_11X_RE = re.compile(
     r"\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*(?:R\s*[5-8]|令\s*和?\s*[5-8]|202[3-6]|[5-8][1lI]?\s*[./年\-\s]\s*\d{1,2})"
 )
-_VR_CELL_UNIT_PREFIX_RE = re.compile(r"^(?:十億|千億|百万|万百|白万|百百|千円|千|円|万|億|干|チ)\s*")
+_VR_CELL_UNIT_PREFIX_RE = re.compile(
+    r"^(?:十億|千億|百万|万百|白万|百百|白力|日力|自力|日万|白方|日方|十倍|十餘|十歳|\+T|千円|千|円|万|億|干|チ)\s*"
+)
+_GLUED_DATE_CELL_RE = re.compile(r"^(?:R\s*|0)?([5-8])[\s/\.\-]+(\d{1,2})[\s/\.\-]+(\d{1,2})$", re.IGNORECASE)
+_GLUED_DATE_MISREAD_3_RE = re.compile(r"^([145-8])[\s/\.\-]+(\d{1,2})[\s/\.\-]+(\d{1,2})$")
+_GLUED_DATE_MD_2_RE = re.compile(r"^([1-9]|1[0-2])\s+([1-9]|[12]\d|3[01])$")
+_GLUED_DATE_NEXT_CLUE_RE = re.compile(r"(?:県|都|道|府|市|区|町|村|党|支部|会|事務所|株|〃)")
+_ANY_LATER_DATE_CELL_RE = re.compile(
+    r"(?:R\s*[5-8]|令\s*和?\s*[5-8]|202[3-6]|(?:0)?[5-8][\s/\.\-]+\d{1,2}[\s/\.\-]+\d{1,2})",
+    re.IGNORECASE,
+)
+_PURE_3DIG_BOX_RE = re.compile(r"^\d\s*\d\s*\d$")
+_FORM13_COMPACT_LABEL_RE = re.compile(r"(?:寄附|寄付|調寄査附|\([5５]\)附金|5附金|附交付金)")
+_FORM13_LABEL_CELL_RE = re.compile(r"[寄附付交付金調査研究費]")
+_FORM13_COMMA_AMT_RE = re.compile(r"^(\d{1,3}(?:,\s*\d{3})+|\d{1,12})$")
+_FORM13_UNIT_PREFIX_RE = re.compile(
+    r"^(?:十億|千億|百万|万百|白万|百百|白力|日力|自力|日万|白方|日方|千円|千|円|万|億|十|\+|干|チ)\s*"
+)
+_FORM13_TRAILING_NOISE_RE = re.compile(r"[円゚゜\s]+$")
 _VR_SPACED_11D_RE = re.compile(r"(?:1\s+1\s*[2-9]|11\s+[2-9])")
 _VR_SPACED_1D1_RE = re.compile(r"(?:1\s*([2-9])\s+1|1\s+([2-9])\s*1)")
 _COMMA_EXTRA_ZERO_TOKEN_RE = re.compile(r"(?<![\d,])(\d{1,3}(?:,\d{3})+0)(?![\d,])")
@@ -521,6 +539,215 @@ def repair_dot_thousands_ymd_concat_from_raw_text(
         ):
             return true_amt, f"R{yr}/{mo}/{dy}"
     return cur_amt, None
+
+
+def repair_glued_date_amount_from_raw_text(
+    raw_text: Optional[str],
+    cur_amt: Optional[int],
+    existing_date_str: Optional[str] = None,
+) -> Tuple[Optional[int], Optional[str]]:
+    """Repair amount polluted by trailing glued date digits (e.g. '25|000|7.8.4' -> 25,000, '256|000|7 5 2' -> 256,000).
+
+    Requires all 6 strict guards:
+    1) amount >= 1,000,000 and ends with the exact digits of a valid Reiwa date cell (index >= 2)
+    2) NO later date cell to the right of the date cell
+    3) next cell is NOT a pure 3-digit yen box and NOT '/' (or starting with '令'/'R' date)
+    4) existing_date_str is empty/invalid OR the cell has explicit separator ('.'/'/'/'-') OR parsed date matches existing_date_str
+    5) base_s (cur_amt without date digits) ends with '00' or '000' and is >= 1,000
+    6) digits accumulated from contiguous numeric/unit-prefixed cells immediately left of the date cell strictly equal base_s
+    """
+    if not raw_text or cur_amt is None or cur_amt < 1_000_000 or "|" not in str(raw_text):
+        return cur_amt, None
+    norm_rt = unicodedata.normalize("NFKC", str(raw_text))
+    cells = [c.strip() for c in norm_rt.split("|") if c.strip()]
+    if len(cells) < 3:
+        return cur_amt, None
+    s_amt = str(int(cur_amt))
+    ex_d_raw = unicodedata.normalize("NFKC", str(existing_date_str or "")).strip()
+    ex_d_norm = _parse_compact_reiwa_date(ex_d_raw) if ex_d_raw else None
+
+    for i in range(2, len(cells)):
+        c = cells[i]
+        m = _GLUED_DATE_CELL_RE.fullmatch(c)
+        if not m:
+            continue
+        yr, mo, dy = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if not (1 <= mo <= 12 and 0 <= dy <= 31):
+            continue
+        # Guard 2: no later date cell to the right
+        if any(_ANY_LATER_DATE_CELL_RE.search(x) for x in cells[i + 1 :]):
+            continue
+        # Guard 3: next cell not pure 3-digit yen box and not '/'
+        if i + 1 < len(cells):
+            nxt = cells[i + 1].strip()
+            if nxt == "/" or _PURE_3DIG_BOX_RE.fullmatch(nxt):
+                continue
+        digs = re.sub(r"\D", "", c)
+        if not digs or len(s_amt) <= len(digs) or not s_amt.endswith(digs):
+            continue
+        parsed_d = f"R{yr}/{mo}/{dy}" if dy >= 1 else None
+        has_sep = any(sep in c for sep in (".", "/", "-"))
+        # Guard 4: existing_date_str empty/invalid, explicit separator in cell, or matches parsed date
+        if ex_d_raw and not has_sep and ex_d_norm is not None and parsed_d is not None and ex_d_norm != parsed_d:
+            continue
+        base_s = s_amt[: -len(digs)]
+        # Guard 5: base_s ends with '00' or '000' and >= 1,000
+        if not (base_s.endswith("00") or base_s.endswith("000")) or not base_s.isdigit():
+            continue
+        base_val = int(base_s)
+        if base_val < 1_000:
+            continue
+        # Guard 6: contiguous numeric/unit-prefixed cells left of date cell strictly equal base_s
+        left_parts: List[str] = []
+        for j in range(i - 1, -1, -1):
+            lc = _VR_CELL_UNIT_PREFIX_RE.sub("", cells[j]).strip()
+            if not lc:
+                continue
+            if re.fullmatch(r"[\d\s,\.]+", lc):
+                left_parts.append(re.sub(r"\D", "", lc))
+            else:
+                break
+        left_parts.reverse()
+        left_s = "".join(left_parts).lstrip("0")
+        if left_s and left_s == base_s.lstrip("0"):
+            return base_val, (parsed_d if not ex_d_raw else None)
+
+    # Secondary strictly-guarded branch for misread Reiwa year ('1 6 27' / '4 6 1') or 2-token M D ('8 15')
+    # ONLY when base_s ends with '000', left_s == base_s, NO later date cell exists, and next cell has JP address/org clue.
+    for i in range(2, len(cells) - 1):
+        c = cells[i]
+        nxt = cells[i + 1].strip()
+        if not _GLUED_DATE_NEXT_CLUE_RE.search(nxt):
+            continue
+        if any(_ANY_LATER_DATE_CELL_RE.search(x) for x in cells[i + 1 :]):
+            continue
+        digs_candidates: List[Tuple[str, Optional[str]]] = []
+        m3 = _GLUED_DATE_MISREAD_3_RE.fullmatch(c)
+        if m3:
+            yr_c, mo_c, dy_c = int(m3.group(1)), int(m3.group(2)), int(m3.group(3))
+            if 1 <= mo_c <= 12 and 1 <= dy_c <= 31:
+                full_d = re.sub(r"\D", "", c)
+                pd = f"R{yr_c}/{mo_c}/{dy_c}" if 5 <= yr_c <= 8 else None
+                digs_candidates.append((full_d, pd))
+                if full_d.startswith("1") and len(full_d) >= 3:
+                    digs_candidates.append((full_d[1:], None))
+        else:
+            m2 = _GLUED_DATE_MD_2_RE.fullmatch(c)
+            if m2:
+                digs_candidates.append((re.sub(r"\D", "", c), None))
+        if not digs_candidates:
+            continue
+        left_parts2: List[str] = []
+        for j in range(i - 1, -1, -1):
+            lc = _VR_CELL_UNIT_PREFIX_RE.sub("", cells[j]).strip()
+            if not lc:
+                continue
+            if re.fullmatch(r"[\d\s,\.]+", lc):
+                left_parts2.append(re.sub(r"\D", "", lc))
+            else:
+                break
+        left_parts2.reverse()
+        left_s2 = "".join(left_parts2).lstrip("0")
+        if not left_s2:
+            continue
+        for digs, pd in digs_candidates:
+            if not digs or len(s_amt) <= len(digs) or not s_amt.endswith(digs):
+                continue
+            base_s = s_amt[: -len(digs)]
+            if not base_s.endswith("000") or not base_s.isdigit():
+                continue
+            base_val = int(base_s)
+            if base_val >= 1_000 and left_s2 == base_s.lstrip("0"):
+                return base_val, (pd if not ex_d_raw else None)
+    return cur_amt, None
+
+
+def extract_form13_exp_grants_from_raw_text(
+    raw_text: Optional[str],
+    political_expense_total: Optional[int],
+) -> Optional[int]:
+    """Deterministically extract form_13 (5)寄附・交付金 amount from existing pipe-delimited raw_text.
+
+    Handles spaced/pipe-split/OCR-dropped labels (e.g. '(5) 寄 附 金', '(5) 附 金', '(5)寄 | 附 | 交 | 付 | 金').
+    Requires political_expense_total > 0 and 0 <= val <= political_expense_total.
+    Rejects OCR box-border artifacts such as repeated '1,00 | 1,00'.
+    """
+    if not raw_text or political_expense_total is None:
+        return None
+    pol_tot = int(political_expense_total)
+    if pol_tot <= 0:
+        return None
+    norm_rt = unicodedata.normalize("NFKC", str(raw_text))
+    for line in norm_rt.splitlines():
+        if "|" not in line:
+            continue
+        comp_line = re.sub(r"[\s\u3000|]+", "", line)
+        if not _FORM13_COMPACT_LABEL_RE.search(comp_line):
+            continue
+        cells = [c.strip() for c in line.split("|")]
+        last_label_idx = -1
+        for idx, c in enumerate(cells):
+            cc = re.sub(r"[\s\u3000]+", "", c)
+            if not cc:
+                continue
+            if _FORM13_LABEL_CELL_RE.search(cc) and not re.fullmatch(r"[\d,\.\s円゚゜]+", cc):
+                last_label_idx = idx
+            elif last_label_idx >= 0:
+                break
+        if last_label_idx < 0:
+            continue
+        tail = [c.strip() for c in cells[last_label_idx + 1 :] if c.strip()]
+        if not tail:
+            return None
+        # Reject repeated '1,00 | 1,00' / '100 | 100' box artifacts
+        if len(tail) >= 2 and all(re.fullmatch(r"1[,\.]?00", _FORM13_TRAILING_NOISE_RE.sub("", t)) for t in tail[:2]):
+            return None
+        # Single zero or single comma-formatted integer first cell (e.g. '| 0' or '| 1,427,147,425 | 1,393,097,425' or '| 2,300,000,000 ゚')
+        first_c = _FORM13_TRAILING_NOISE_RE.sub("", _FORM13_UNIT_PREFIX_RE.sub("", tail[0]).strip()).strip()
+        if first_c in ("0", "O", "o", "〇", "○"):
+            return 0
+        m_first = _FORM13_COMMA_AMT_RE.fullmatch(first_c.replace(" ", ""))
+        if m_first and "," in first_c and len(re.sub(r"\D", "", first_c)) >= 4:
+            val = int(re.sub(r"\D", "", first_c))
+            if 0 <= val <= pol_tot:
+                return val
+            return None
+        # Multi-cell boxed digits (e.g. '| 4 | 1 7 7 | 9 0 2 | 8 0 4 | 4,164,422,404円')
+        # Stop before any subsequent comma-formatted right-hand sub-column (e.g. 政党交付金) or text cell.
+        box_parts: List[str] = []
+        for idx_t, raw_t in enumerate(tail):
+            tc = _FORM13_TRAILING_NOISE_RE.sub("", _FORM13_UNIT_PREFIX_RE.sub("", raw_t).strip()).strip()
+            if not tc:
+                continue
+            if idx_t >= 1 and "," in tc and len(re.sub(r"\D", "", tc)) >= 4:
+                break
+            if re.fullmatch(r"[\d\s]+", tc.replace("o", "0").replace("O", "0")):
+                d = re.sub(r"\s+", "", tc.replace("o", "0").replace("O", "0"))
+                if d:
+                    box_parts.append(d)
+            else:
+                break
+        if not box_parts:
+            return None
+        # Guard against single short fragment like '19.7' or '1,00' or stray single digit '2'
+        if len(box_parts) == 1:
+            p0 = box_parts[0]
+            if p0 == "0":
+                return 0
+            if len(p0) < 3:
+                return None
+            val = int(p0)
+            return val if 0 <= val <= pol_tot else None
+        # Multi-cell boxes: require subsequent 3-digit groups for clean boxed values
+        if any(len(bp) != 3 for bp in box_parts[1:]):
+            # Fallback only when all cells are single digits (e.g. '2 | 2 | 1 | 2 | 2 | 3 | 8')
+            if all(len(bp) == 1 for bp in box_parts):
+                val = int("".join(box_parts))
+                return val if 0 <= val <= pol_tot else None
+            return None
+        val = int("".join(box_parts))
+        return val if 0 <= val <= pol_tot else None
+    return None
 
 
 def repair_middle_box_vertical_rule_from_raw_text(
@@ -770,7 +997,11 @@ def _recover_expense_amount_from_left_cells(
         if _EXP_UNIT_HDR_TOKENS_RE.fullmatch(c):
             continue
         # Strip inline unit prefixes like '千 6 0', '円 0 0 0', '百万 5 0 0*'
-        c_cl = re.sub(r"^(?:十億|千億|百万|万百|白万|百百|千円|千|円|万|億|白方|日方|チ|干)\s*", "", c).strip()
+        c_cl = re.sub(
+            r"^(?:十億|千億|百万|万百|白万|百百|白力|日力|自力|日万|白方|日方|十倍|十餘|十歳|\+T|千円|千|円|万|億|チ|干)\s*",
+            "",
+            c,
+        ).strip()
         c_cl = re.sub(r"\*$", "", c_cl).strip()
         c_cl = c_cl.replace("○", "0").replace("〇", "0").replace(";", " ")
         c_cl = re.sub(r"\s+", " ", c_cl).strip()
@@ -1007,6 +1238,11 @@ def _recover_legacy_detail_fields_from_raw(
             amt = yr_amt
         if not dstr and yr_dstr:
             dstr = yr_dstr
+        gd_amt, gd_dstr = repair_glued_date_amount_from_raw_text(norm_rt, amt, existing_date_str=dstr)
+        if gd_amt is not None and gd_amt != amt:
+            amt = gd_amt
+        if not dstr and gd_dstr:
+            dstr = gd_dstr
 
     if form_no == 5:
         dt_idx = -1
