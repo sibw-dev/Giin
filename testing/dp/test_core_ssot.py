@@ -1748,6 +1748,243 @@ class TestCoreSsot(unittest.TestCase):
         self.assertIsNone(p_hdr)
         self.assertFalse(st_hdr)
 
+    def test_drop170_dedup_vertical_rule_dates_subtotals_and_leaks(self) -> None:
+        from pipeline.base_db.inserters import (
+            _parse_compact_reiwa_date,
+            _recover_legacy_detail_fields_from_raw,
+            repair_vertical_rule_amount_from_raw_text,
+        )
+        from pipeline.base_db.metadata import _classify_row_kind
+        from pipeline.core_etl import (
+            build_inter_org_reconciliation,
+            deduplicate_form16_and_grant_duplicates,
+            init_core_schema,
+            sync_clusters_from_entities,
+        )
+        from pipeline.entity_id.registry import register_or_get_entity
+        from pipeline.org_matching import normalize_political_org_ocr_name
+
+        # 1. Vertical-rule billion-yen amount repair (and guards against genuine amounts)
+        self.assertEqual(
+            repair_vertical_rule_amount_from_raw_text(
+                "177 | 支部政党交付金 | 1 1 1 | 2 | 0 0 0 | 0 0 0 | R7/4/25 | 日本維新の会衆議院大阪府第19選挙区支部",
+                1112000000,
+            ),
+            2000000,
+        )
+        self.assertEqual(
+            repair_vertical_rule_amount_from_raw_text(
+                "5 | 郵便代 | 1 | 1 1 1 | 1 1 0 | 0 0 0 | R7/2/17 | 日本郵便(株)",
+                1111110000,
+            ),
+            110000,
+        )
+        self.assertEqual(
+            repair_vertical_rule_amount_from_raw_text(
+                "155 | WEB広告配信費 | 1 | 4 2 | 7 9 0 | 0 0 0 | R7/12/25 | (株)ジェイアール東日本企画",
+                142790000,
+            ),
+            142790000,
+        )
+        self.assertEqual(
+            repair_vertical_rule_amount_from_raw_text(
+                "22 | 党勢拡大協力金 | 1 1 1 1 | 1 1 1 | 2 0 0 | R7/12/26 | 自由民主党氷見市支部",
+                1111111200,
+            ),
+            1111111200,  # g2=='111' intentionally left for visual check (actual ¥111,200)
+        )
+
+        # 2. Reiwa kanji / LDP vertical-bar date parsing + ambiguous month anchor + form_16 recovery
+        self.assertEqual(_parse_compact_reiwa_date("令 7. 1.31"), "R7/1/31")
+        self.assertEqual(_parse_compact_reiwa_date("71 7 10"), "R7/7/10")
+        p_j, a_j, d_j, _ad_j, _o_j, _i_j, st_j = _recover_legacy_detail_fields_from_raw(
+            15,
+            "支部交付金 | 5 3 6 | 3 9 5 | 令 7. 1.31 | 日本共産党東京都中央地区委員会 | 中央区入船3-4-2",
+            None,
+            536395,
+            None,
+            None,
+            None,
+            "支部交付金",
+        )
+        self.assertEqual((p_j, a_j, d_j, st_j), ("日本共産党東京都中央地区委員会", 536395, "R7/1/31", True))
+
+        p_amb, a_amb, d_amb, _ad_amb, _o_amb, _i_amb, st_amb = _recover_legacy_detail_fields_from_raw(
+            15,
+            "遊説及び旅費交通費 | 1 | 2 9 6 | 1 1 0 | 7 111 28 | (株) 国会内店 | 東京都千代田区永田町1-7-1",
+            None,
+            1296110,
+            None,
+            None,
+            None,
+            "遊説及び旅費交通費",
+        )
+        self.assertEqual((p_amb, a_amb, d_amb, st_amb), ("(株) 国会内店", 1296110, None, True))
+
+        p_16, a_16, d_16, _ad_16, _o_16, _i_16, st_16 = _recover_legacy_detail_fields_from_raw(
+            16,
+            "寄附交付金 | 2 | 0 0 0 | 0 0 0 | 7 4 30 | 自由民主党東京都第十九選挙区支部 | 東京都小平市",
+            None,
+            None,
+            None,
+            None,
+            None,
+            "寄附交付金",
+        )
+        self.assertEqual((p_16, a_16, d_16, st_16), ("自由民主党東京都第十九選挙区支部", 2000000, "R7/4/30", True))
+
+        # Date string must never be accepted as recovered payee
+        p_dt, _a_dt, _d_dt, _ad_dt, _o_dt, _i_dt, st_dt = _recover_legacy_detail_fields_from_raw(
+            15,
+            "雑費 | 259,782 | R6/8/25 | R6/8/26 | 郵便局",
+            "15",
+            259782,
+            None,
+            None,
+            None,
+            "雑費",
+        )
+        self.assertEqual(p_dt, "郵便局")
+        self.assertTrue(st_dt)
+        p_dt2, _a_dt2, _d_dt2, _ad_dt2, _o_dt2, _i_dt2, st_dt2 = _recover_legacy_detail_fields_from_raw(
+            15,
+            "雑費 | 259,782 | R6/8/25 | R6/8/26",
+            "15",
+            259782,
+            None,
+            None,
+            None,
+            "雑費",
+        )
+        self.assertEqual(p_dt2, "15")
+        self.assertFalse(st_dt2)
+
+        # 3. Subtotal / instruction footer filter
+        self.assertEqual(
+            _classify_row_kind({"row_kind": "detail", "raw_text": "この頁のハ記 | 1 | 4 3 9 | 5 4 0"}),
+            "page_subtotal",
+        )
+        self.assertEqual(
+            _classify_row_kind({"row_kind": "detail", "payer_or_payee": "このの計", "amount": 1000}),
+            "page_subtotal",
+        )
+        self.assertEqual(
+            _classify_row_kind({"row_kind": "detail", "raw_text": "2 0 0 | 0 0 0 | 最後の頁に記載してください"}),
+            "page_subtotal",
+        )
+
+        # 4. OCR typo fixes & place-name protection
+        self.assertEqual(normalize_political_org_ocr_name("小明堂"), "公明党")
+        self.assertEqual(normalize_political_org_ocr_name("自由元主党神奈川県第十九"), "自由民主党神奈川県第十九")
+        self.assertEqual(normalize_political_org_ocr_name("比例又第七十九文部"), "比例区第七十九支部")
+        self.assertEqual(normalize_political_org_ocr_name("自由民主党大阪府第四選挙区支望"), "自由民主党大阪府第四選挙区支部")
+        self.assertEqual(normalize_political_org_ocr_name("自由民主党山口県支部連合公"), "自由民主党山口県支部連合会")
+        self.assertEqual(normalize_political_org_ocr_name("大分県目田市"), "大分県目田市")
+
+        # 5. form_15/form_16 dedup + misclassified その16 page dedup + commercial ad safety + bare-person leak guard
+        conn = sqlite3.connect(":memory:")
+        try:
+            init_core_schema(conn)
+            conn.execute(
+                """
+                CREATE TABLE form_15_political_expenses (
+                    id INTEGER PRIMARY KEY,
+                    file_id INTEGER,
+                    page_no INTEGER,
+                    address_raw TEXT,
+                    row_kind TEXT
+                )
+                """
+            )
+            e_hq = register_or_get_entity(conn, entity_type="political_org", canonical_name="公明党", entity_key="公明党", pref_code="13")
+            e_br = register_or_get_entity(conn, entity_type="political_org", canonical_name="公明党東京都本部", entity_key="公明党東京都本部", pref_code="13")
+            e_br2 = register_or_get_entity(conn, entity_type="political_org", canonical_name="公明党神奈川県本部", entity_key="公明党神奈川県本部", pref_code="14")
+            e_br3 = register_or_get_entity(conn, entity_type="political_org", canonical_name="公明党千葉県本部", entity_key="公明党千葉県本部", pref_code="12")
+            e_corp = register_or_get_entity(conn, entity_type="unidentified_corp", canonical_name="グーグル合同会社", entity_key="グーグル合同会社", pref_code="13")
+            e_person_mistag = register_or_get_entity(conn, entity_type="political_org", canonical_name="大串正樹", entity_key="大串正樹", pref_code="00")
+            sync_clusters_from_entities(conn)
+
+            conn.executemany(
+                "INSERT INTO core_reports(report_uid, org_entity_id, fiscal_year, fiscal_year_label, parse_status) VALUES (?, ?, 'R7', '令和7年', 'ok')",
+                [(1, e_hq), (2, e_br)],
+            )
+            conn.executemany(
+                "INSERT INTO form_15_political_expenses(id, file_id, page_no, address_raw, row_kind) VALUES (?, ?, ?, ?, 'detail')",
+                [
+                    (1, 10, 1, "東京都新宿区",),
+                    (2, 10, 2, "神奈川県横浜市",),
+                    (3, 10, 3, "千葉県千葉市",),
+                    (4, 10, 4, "東京都港区",),
+                    # Page 20 is misclassified その16 duplicating rows 1..3
+                    (11, 10, 20, "1",),
+                    (12, 10, 20, "2",),
+                    (13, 10, 20, "3",),
+                    # Page 21 repeats commercial vendor グーグル合同会社 (must NOT be removed!)
+                    (21, 10, 21, "東京都港区",),
+                    (22, 10, 21, "東京都港区",),
+                    (23, 10, 21, "東京都港区",),
+                ],
+            )
+            conn.executemany(
+                """
+                INSERT INTO core_expense_lines(
+                    line_uid, report_uid, form_no, expense_group, category, payee_name,
+                    recipient_type, recipient_org_entity_id, payee_entity_id, amount, transaction_date, is_other_aggregate
+                ) VALUES (?, 1, ?, '政治活動費', '寄附・交付金', ?, ?, ?, ?, ?, ?, 0)
+                """,
+                [
+                    ("1-15-1", 15, "公明党東京都本部", "政治団体", e_br, e_br, 1000000, "2025-02-14"),
+                    ("1-15-2", 15, "公明党神奈川県本部", "政治団体", e_br2, e_br2, 2000000, "2025-02-14"),
+                    ("1-15-3", 15, "公明党千葉県本部", "政治団体", e_br3, e_br3, 3000000, "2025-02-14"),
+                    ("1-15-4", 15, "グーグル合同会社", "法人その他の団体", "", e_corp, 500000, "2025-03-01"),
+                    # Overlapping form_16 (blank date!) -> deleted
+                    ("1-16-101", 16, "公明党東京都本部", "政治団体", e_br, e_br, 1000000, ""),
+                    # Genuine form_16-only -> preserved!
+                    ("1-16-102", 16, "公明党東京都本部", "政治団体", e_br, e_br, 777000, "2025-09-01"),
+                    # Misclassified その16 page inside form_15 -> deleted
+                    ("1-15-11", 15, "公明党東京都本部", "政治団体", e_br, e_br, 1000000, "2025-02-14"),
+                    ("1-15-12", 15, "公明党神奈川県本部", "政治団体", e_br2, e_br2, 2000000, ""),
+                    ("1-15-13", 15, "公明党千葉県本部", "政治団体", e_br3, e_br3, 3000000, "2025-02-14"),
+                    # Commercial ad repeats on page 21 -> preserved!
+                    ("1-15-21", 15, "グーグル合同会社", "法人その他の団体", "", e_corp, 500000, "2025-03-01"),
+                    ("1-15-22", 15, "グーグル合同会社", "法人その他の団体", "", e_corp, 500000, "2025-03-01"),
+                    ("1-15-23", 15, "グーグル合同会社", "法人その他の団体", "", e_corp, 500000, "2025-03-01"),
+                ],
+            )
+            conn.executemany(
+                """
+                INSERT INTO core_income_lines(
+                    line_uid, report_uid, form_no, donor_entity_id, donor_type, category, payer_name, amount, transaction_date, is_other_aggregate
+                ) VALUES (?, 2, ?, ?, ?, '交付金', ?, ?, '2025-02-14', 0)
+                """,
+                [
+                    ("2-5-1", 5, e_hq, "政治団体", "公明党", 1000000),
+                    ("2-5-2", 5, e_hq, "政治団体", "公明党", 777000),
+                    # Mistagged personal name donor (must NOT leak into reconciliation!)
+                    ("2-7-1", 7, e_person_mistag, "政治団体", "大串正樹", 500000),
+                ],
+            )
+            dd = deduplicate_form16_and_grant_duplicates(conn, fiscal_year="R7")
+            self.assertEqual(dd["form16_overlap_deleted"], 1)
+            self.assertEqual(dd["form15_misclassified_f16_deleted"], 3)
+            self.assertEqual(dd["misclassified_pages"], 1)
+            kept = {r[0] for r in conn.execute("SELECT line_uid FROM core_expense_lines").fetchall()}
+            self.assertIn("1-16-102", kept)
+            self.assertIn("1-15-21", kept)
+            self.assertIn("1-15-22", kept)
+            self.assertIn("1-15-23", kept)
+            self.assertNotIn("1-16-101", kept)
+            self.assertNotIn("1-15-11", kept)
+
+            rc = build_inter_org_reconciliation(conn, fiscal_year="R7")
+            self.assertEqual(rc["matched"], 1)
+            leaked_cnt = conn.execute(
+                "SELECT COUNT(*) FROM core_inter_org_reconciliation WHERE sender_name = '大串正樹'"
+            ).fetchone()[0]
+            self.assertEqual(leaked_cnt, 0)
+        finally:
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

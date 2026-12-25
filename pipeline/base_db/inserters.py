@@ -31,6 +31,7 @@ from ..io_utils import safe_replace, utc_now_iso as _utc_now
 from ..validator import resolve_amounts_subset_sum
 
 from .metadata import (
+    _SUBTOTAL_FOOTER_DETAIL_RE,
     _classify_row_kind,
     _clean_val,
     _parse_era_to_iso,
@@ -340,6 +341,18 @@ def _parse_compact_reiwa_date(cell: str) -> Optional[str]:
         mo, dy = int(m_r.group(2)), int(m_r.group(3))
         if 1 <= mo <= 12 and 1 <= dy <= 31:
             return f"R{m_r.group(1)}/{mo}/{dy}"
+    # Reiwa kanji prefix with dots/slashes: '令 7. 1.31', '令和 7. 3.15', '令7/2/28'
+    m_rei = re.fullmatch(r"令\s*和?\s*([5-8])\s*[\./\-\s]\s*(\d{1,2})\s*[\./\-\s]\s*(\d{1,2})", s_trim)
+    if m_rei:
+        mo, dy = int(m_rei.group(2)), int(m_rei.group(3))
+        if 1 <= mo <= 12 and 1 <= dy <= 31:
+            return f"R{m_rei.group(1)}/{mo}/{dy}"
+    # LDP vertical-rule artifact after year: '71 7 10', '71 7 31'
+    m_yr_bar = re.fullmatch(r"([5-8])[1lI]\s+(\d{1,2})\s+(\d{1,2})", s_trim)
+    if m_yr_bar:
+        mo, dy = int(m_yr_bar.group(2)), int(m_yr_bar.group(3))
+        if 1 <= mo <= 12 and 1 <= dy <= 31:
+            return f"R{m_yr_bar.group(1)}/{mo}/{dy}"
     # Japanese month-day date: '8月8日', '7年6月30日', '令和7年8月8日', 'R7年8月8日'
     m_jp = re.fullmatch(
         r"(?:(?:令和|R)\s*)?(?:([5-8])\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*日",
@@ -412,6 +425,55 @@ _EXP_UNIT_HDR_TOKENS_RE = re.compile(r"^(?:十億|千億|百万|万百|白万|�
 _EXP_DITTO_SET = frozenset(('"', "〃", "”", "“", "II", "FF", "ff", "ll", "!!"))
 
 
+_VERTICAL_RULE_4GRP_RE = re.compile(
+    r"\|\s*([0-9](?:\s*[0-9]){0,4})\s*\|\s*([0-9](?:\s*[0-9]){0,3})\s*\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*(?:R\s*[5-8]|令\s*和?\s*[5-8]|202[3-6]|[5-8][1lI]?\s*[./年\-\s]\s*\d{1,2})"
+)
+_VERTICAL_RULE_3GRP_RE = re.compile(
+    r"\|\s*([0-9](?:\s*[0-9]){3,})\s*\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*(?:R\s*[5-8]|令\s*和?\s*[5-8]|202[3-6]|[5-8][1lI]?\s*[./年\-\s]\s*\d{1,2})"
+)
+_AMBIG_BAR_DATE_RE = re.compile(r"^([5-8])\s+111\s+(\d{1,2})$")
+
+
+def repair_vertical_rule_amount_from_raw_text(
+    raw_text: Optional[str],
+    cur_amt: Optional[int],
+) -> Optional[int]:
+    """Repair billion-yen amount corruption caused by dashed vertical rules parsed as leading '11'/'111'/'1111'."""
+    if not raw_text or cur_amt is None or cur_amt < 10_000_000:
+        return cur_amt
+    norm_rt = unicodedata.normalize("NFKC", str(raw_text))
+    cur_s = str(int(cur_amt))
+
+    m4 = _VERTICAL_RULE_4GRP_RE.search(norm_rt)
+    if m4:
+        g1 = re.sub(r"\s+", "", m4.group(1))
+        g2 = re.sub(r"\s+", "", m4.group(2))
+        g3 = re.sub(r"\s+", "", m4.group(3))
+        g4 = re.sub(r"\s+", "", m4.group(4))
+        # Case A: | 1 1 1 | 2 | 0 0 0 | 0 0 0 | R7/4/25 -> 2,000,000
+        if re.fullmatch(r"1{2,4}", g1) and cur_s.startswith(g1):
+            val = int(g2 + g3 + g4)
+            if val > 0:
+                return val
+        # Case B: | 1 | 1 1 1 | 1 1 0 | 0 0 0 | R7/2/17 -> 110,000
+        if cur_amt >= 100_000_000 and g1 == "1" and re.fullmatch(r"1{2,3}", g2) and cur_s.startswith(g1 + g2):
+            val = int(g3 + g4)
+            if val > 0:
+                return val
+
+    m3 = _VERTICAL_RULE_3GRP_RE.search(norm_rt)
+    if m3 and cur_amt >= 100_000_000:
+        g1 = re.sub(r"\s+", "", m3.group(1))
+        g2 = re.sub(r"\s+", "", m3.group(2))
+        g3 = re.sub(r"\s+", "", m3.group(3))
+        # Do NOT strip when g2 is '111' (e.g. actual 111,200 where vertical rules fused into '1 1 1 1')
+        if re.fullmatch(r"1{4,}", g1) and g2 != "111" and cur_s.startswith(g1):
+            val = int(g2 + g3)
+            if val > 0:
+                return val
+    return cur_amt
+
+
 def _is_valid_recovered_payee(candidate: str) -> bool:
     s = (candidate or "").strip(" ,./|")
     if not s or s in _EXP_DITTO_SET:
@@ -420,6 +482,10 @@ def _is_valid_recovered_payee(candidate: str) -> bool:
     if not re.search(r"[\u3040-\u9fffA-Za-z]", s):
         return False
     if re.fullmatch(r"[\d\-－ー丁目番号階F]+", comp):
+        return False
+    if _parse_compact_reiwa_date(s) is not None or _DATE_CELL_RE.fullmatch(s):
+        return False
+    if _SUBTOTAL_FOOTER_DETAIL_RE.search(comp):
         return False
     if any(
         hdr in comp
@@ -435,6 +501,7 @@ def _is_valid_recovered_payee(candidate: str) -> bool:
             "解散年月日",
             "告示用コード",
             "その名称",
+            "この頁の",
         )
     ):
         return False
@@ -622,9 +689,10 @@ def _find_expense_date_and_payee(
                         leaked = {int(f"{yr}{mo}{dy}"), int(f"{yr}{mo:02d}{dy:02d}")}
                         return i, f"R{yr}/{mo}/{dy}", rem_payee, p_next2 or None, list(parts[:i]), leaked
 
-        # Pattern D: single-cell date (compact/Reiwa/Western/dotted)
+        # Pattern D: single-cell date (compact/Reiwa/Western/dotted/ambiguous vertical-rule month)
         rec_d = _parse_compact_reiwa_date(p)
-        if rec_d or _DATE_CELL_RE.fullmatch(p.strip()):
+        m_amb_bar = _AMBIG_BAR_DATE_RE.fullmatch(p)
+        if rec_d or _DATE_CELL_RE.fullmatch(p.strip()) or m_amb_bar:
             cand_p = p_next
             addr = p_next2 or None
             leaked_set: Set[int] = set()
@@ -633,6 +701,8 @@ def _find_expense_date_and_payee(
                 if dg.isdigit():
                     leaked_set.add(int(dg))
             if _is_valid_recovered_payee(cand_p) or cand_p in _EXP_DITTO_SET:
+                if m_amb_bar and not rec_d:
+                    return i, None, cand_p, addr, list(parts[:i]), leaked_set
                 return i, rec_d or p, cand_p, addr, list(parts[:i]), leaked_set
 
         # Pattern E: single-cell fused date + payee, e.g. '7 12 12 宮崎県医師連盟' / 'R7/12/10 自由民主党...'
@@ -673,7 +743,10 @@ def _recover_legacy_detail_fields_from_raw(
     stale = False
     payer_comp = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", str(payer or "")))
 
-    if form_no in (14, 15):
+    if form_no in (14, 15, 16):
+        fixed_vr_amt = repair_vertical_rule_amount_from_raw_text(norm_rt, amt)
+        if fixed_vr_amt is not None and fixed_vr_amt != amt:
+            amt = fixed_vr_amt
         dt_idx, rec_d, rec_payee, rec_addr, left_cells, leaked_ints = _find_expense_date_and_payee(parts)
         if dt_idx >= 1 and rec_payee is not None:
             if rec_payee in _EXP_DITTO_SET:
@@ -694,6 +767,9 @@ def _recover_legacy_detail_fields_from_raw(
             if not dstr and rec_d:
                 dstr = rec_d
             rec_amt = _recover_expense_amount_from_left_cells(left_cells, amt, leaked_ints)
+            rec_amt = repair_vertical_rule_amount_from_raw_text(norm_rt, rec_amt)
+            if form_no == 16 and amt is None and rec_amt is not None and rec_amt >= 10_000_000:
+                rec_amt = None
             if rec_amt is not None and rec_amt != amt:
                 amt = rec_amt
         return payer, amt, dstr, addr, occ, item, stale
@@ -803,7 +879,7 @@ def _insert_detail_row(
     pref = _clean_val(r.get("prefecture"))
     cocc = _clean_val(r.get("cleaned_occupation"))
     eid = _clean_val(r.get("entity_id"))
-    if form_no in (7, 14, 15) and _classify_row_kind(r, ("detail", "page_subtotal", "other_aggregate", "total")) == "detail":
+    if form_no in (7, 14, 15, 16) and _classify_row_kind(r, ("detail", "page_subtotal", "other_aggregate", "total")) == "detail":
         payer, amt, dstr, addr, occ, item, _stale_ent = _recover_legacy_detail_fields_from_raw(
             form_no, raw_t, payer, int(amt) if amt is not None else None, dstr, addr, occ, item
         )

@@ -74,11 +74,11 @@ _OCR_SHOMEI_NOISE_RE = re.compile(
 )
 # Context-anchored party-name OCR rules (NEVER replace bare 目田/白山 so place names like 大分県目田市[=日田市] stay intact!)
 _OCR_LDP_FULL_RE = re.compile(
-    r"(?:(?<![\u4e00-\u9fff])[自目白日][由田山臼][民氏][主王生士][党覚掌常兄兒営堂]"
-    r"|^(?:由民主|目田氏|自田民|自由氏|自主民|白山民)[主王生士][党覚掌常兄兒営堂])"
+    r"(?:(?<![\u4e00-\u9fff])[自目白日][由田山臼][民氏元][主王生士][党覚掌常兄兒営堂]"
+    r"|^(?:由民主|目田氏|自田民|自由氏|自主民|白山民|自由元)[主王生士][党覚掌常兄兒営堂])"
 )
 _OCR_LDP_MISSING_TO_RE = re.compile(
-    r"(?<![\u4e00-\u9fff])[自目白日][由田山臼][民氏][主王生士](?![党覚掌常兄兒営堂])(?=(?:北海道|東京都|大阪府|京都府|(?:[\u4e00-\u9fff](?![党覚掌常兄兒営堂])){1,2}[\u4e00-\u9fff][県府]|本部|総支部|支部|参議院|衆議院))"
+    r"(?<![\u4e00-\u9fff])[自目白日][由田山臼][民氏元][主王生士](?![党覚掌常兄兒営堂])(?=(?:北海道|東京都|大阪府|京都府|(?:[\u4e00-\u9fff](?![党覚掌常兄兒営堂])){1,2}[\u4e00-\u9fff][県府]|本部|総支部|支部|参議院|衆議院))"
 )
 _OCR_CDP_FULL_RE = re.compile(r"立憲[民氏][主王生士][党覚掌常兄兒営堂]")
 _OCR_DPFP_FULL_RE = re.compile(r"国民[民氏][主王生士][党覚掌常兄兒営堂]")
@@ -89,7 +89,10 @@ _OCR_JCP_FULL_RE = re.compile(r"日本共[産產][党覚掌常兄兒堂]")
 _OCR_SOUSHIBU_TYPO_RE = re.compile(r"総文[部郡]")
 _OCR_SHIBU_AFTER_ORD_RE = re.compile(r"(?<=第[一二三四五六七八九十百0-9])(?:寸部|古部|支郡|支鄂)")
 _OCR_FUE_ORD_SHIBU_RE = re.compile(r"笛([一二三四五六七八九十0-9]+)(?:支部|寸部|寸)")
-_OCR_SENKYOKU_TYPO_RE = re.compile(r"選挙[又団]")
+_OCR_SENKYOKU_TYPO_RE = re.compile(r"(選挙|比例)[又団]")
+_OCR_SHIBU_TAIL_TYPO_RE = re.compile(r"支望$")
+_OCR_SHIBU_RENGO_KO_RE = re.compile(r"支部連(?:合)?[公]$")
+_OCR_ORD_BUNBU_TAIL_RE = re.compile(r"(?<=(?:選挙区|比例区))(第[一二三四五六七八九十百0-9]+)文部$")
 _OCR_FU_TYPO_RE = re.compile(r"(京都|大阪)付")
 _PREFECTURE_STEM_ALT = "|".join(
     sorted(
@@ -338,8 +341,13 @@ def normalize_political_org_ocr_name(text: Optional[str]) -> str:
     s = _OCR_SOUSHIBU_TYPO_RE.sub("総支部", s)
     s = _OCR_SHIBU_AFTER_ORD_RE.sub("支部", s)
     s = _OCR_FUE_ORD_SHIBU_RE.sub(r"第\1支部", s)
-    s = _OCR_SENKYOKU_TYPO_RE.sub("選挙区", s)
+    s = _OCR_SENKYOKU_TYPO_RE.sub(r"\1区", s)
+    s = _OCR_ORD_BUNBU_TAIL_RE.sub(r"\1支部", s)
+    s = _OCR_SHIBU_TAIL_TYPO_RE.sub("支部", s)
+    s = _OCR_SHIBU_RENGO_KO_RE.sub("支部連合会", s)
     s = _OCR_FU_TYPO_RE.sub(r"\1府", s)
+    if s == "小明堂":
+        s = "公明党"
     if (
         "国民政治協会" in s
         or "国民政治場会" in s

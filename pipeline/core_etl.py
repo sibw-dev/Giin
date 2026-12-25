@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Single-SSoT Core ETL: populate core_* tables and entity_clusters inside base.db."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 import csv
 import difflib
 from functools import lru_cache
@@ -1527,6 +1527,10 @@ def _finalize_core_postprocess_and_indexes(
     )
     target_fy = norm_fys[0] if len(norm_fys) == 1 else "R7"
     stats["inter_org_transfer_name_reconcile"] = reconcile_inter_org_transfers_by_date_amount(
+        conn,
+        fiscal_year=target_fy,
+    )
+    stats["expense_grant_dedup"] = deduplicate_form16_and_grant_duplicates(
         conn,
         fiscal_year=target_fy,
     )
@@ -3659,6 +3663,202 @@ def reconcile_inter_org_transfers_by_date_amount(
         conn.row_factory = old_rf
 
 
+_PAGE_REF_ADDR_RE = re.compile(r"^['`.*・,、\-\s]*\d{1,4}(?:\s+\d{1,2})?\s*$")
+_EXTRA_NON_PERSON_ORG_KEYWORDS: Tuple[str, ...] = (
+    "総支部", "連合", "委員会", "基金", "財団", "社団", "組合", "協同", "法人",
+)
+
+
+def deduplicate_form16_and_grant_duplicates(
+    conn: sqlite3.Connection,
+    *,
+    fiscal_year: str = "R7",
+) -> Dict[str, int]:
+    """Deduplicate form_16 grant sub-schedule lines against form_15 and remove misclassified その16 pages inside form_15."""
+    fy = str(fiscal_year or "R7").strip() or "R7"
+    old_rf = conn.row_factory
+    conn.row_factory = sqlite3.Row
+    stats = {
+        "form16_overlap_deleted": 0,
+        "form15_misclassified_f16_deleted": 0,
+        "misclassified_pages": 0,
+    }
+    try:
+        rows_15_16 = conn.execute(
+            """
+            SELECT e.line_uid, e.report_uid, e.form_no, e.amount, e.transaction_date,
+                   COALESCE(ec_rec.unique_entity_id, ec_pay.unique_entity_id, '') AS tgt_ueid
+              FROM core_expense_lines e
+              JOIN core_reports r ON r.report_uid = e.report_uid
+              LEFT JOIN entity_clusters ec_rec ON ec_rec.entity_id = NULLIF(e.recipient_org_entity_id, '')
+              LEFT JOIN entity_clusters ec_pay ON ec_pay.entity_id = NULLIF(e.payee_entity_id, '')
+             WHERE r.fiscal_year = ?
+               AND e.is_other_aggregate = 0
+               AND e.form_no IN (15, 16)
+               AND COALESCE(e.amount, 0) > 0
+               AND COALESCE(ec_rec.unique_entity_id, ec_pay.unique_entity_id, '') != ''
+             ORDER BY e.report_uid, e.form_no, e.line_uid
+            """,
+            (fy,),
+        ).fetchall()
+
+        f15_dates: Dict[Tuple[int, str, int], Counter[str]] = defaultdict(Counter)
+        f16_rows: List[Tuple[str, int, str, int, str]] = []
+        for r in rows_15_16:
+            ruid = int(r["report_uid"])
+            tgt = str(r["tgt_ueid"])
+            amt = int(r["amount"])
+            dt = str(r["transaction_date"] or "").strip()
+            if int(r["form_no"]) == 15:
+                f15_dates[(ruid, tgt, amt)][dt] += 1
+            else:
+                f16_rows.append((str(r["line_uid"]), ruid, tgt, amt, dt))
+
+        delete_uids: List[str] = []
+        # Phase A Pass 1: exact (report_uid, tgt_ueid, amount, non-empty date) 1-to-1 match
+        f16_rem: List[Tuple[str, int, str, int, str]] = []
+        for luid, ruid, tgt, amt, dt in f16_rows:
+            ctr = f15_dates.get((ruid, tgt, amt))
+            if dt and ctr and ctr[dt] > 0:
+                ctr[dt] -= 1
+                delete_uids.append(luid)
+            else:
+                f16_rem.append((luid, ruid, tgt, amt, dt))
+        # Phase A Pass 2: remaining same (report_uid, tgt_ueid, amount) regardless of blank/noisy date
+        for luid, ruid, tgt, amt, _dt in f16_rem:
+            ctr = f15_dates.get((ruid, tgt, amt))
+            if ctr:
+                pick = next((k for k, v in ctr.items() if v > 0), None)
+                if pick is not None:
+                    ctr[pick] -= 1
+                    delete_uids.append(luid)
+
+        stats["form16_overlap_deleted"] = len(delete_uids)
+
+        # Phase B: detect misclassified その16 pages sitting inside form_15_political_expenses
+        deleted_set = set(delete_uids)
+        pol_org_uids: Set[str] = {
+            str(r[0])
+            for r in conn.execute(
+                """
+                SELECT DISTINCT ec.unique_entity_id
+                  FROM entity_clusters ec
+                  JOIN entities e ON e.entity_id = ec.entity_id
+                 WHERE e.entity_type = 'political_org'
+                """
+            ).fetchall()
+            if r[0]
+        } | {
+            str(r[0])
+            for r in conn.execute(
+                """
+                SELECT DISTINCT ec.unique_entity_id
+                  FROM core_reports r
+                  JOIN entity_clusters ec ON ec.entity_id = r.org_entity_id
+                 WHERE r.fiscal_year = ?
+                """,
+                (fy,),
+            ).fetchall()
+            if r[0]
+        }
+
+        has_f15_tbl = bool(
+            conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='form_15_political_expenses'").fetchone()
+        )
+        if has_f15_tbl and pol_org_uids:
+            f15_meta_by_id: Dict[int, Tuple[int, int, str]] = {}
+            for mr in conn.execute(
+                "SELECT id, file_id, page_no, address_raw FROM form_15_political_expenses WHERE row_kind = 'detail'"
+            ).fetchall():
+                if mr["file_id"] is None or mr["page_no"] is None:
+                    continue
+                f15_meta_by_id[int(mr["id"])] = (
+                    int(mr["file_id"]),
+                    int(mr["page_no"]),
+                    str(mr["address_raw"] or "").strip(),
+                )
+
+            pages_by_report: Dict[int, Dict[Tuple[int, int], List[Tuple[str, str, int, str, bool]]]] = defaultdict(
+                lambda: defaultdict(list)
+            )
+            for r in rows_15_16:
+                if int(r["form_no"]) != 15:
+                    continue
+                luid = str(r["line_uid"])
+                if luid in deleted_set:
+                    continue
+                tgt = str(r["tgt_ueid"])
+                if tgt not in pol_org_uids:
+                    continue
+                parts = luid.rsplit("-15-", 1)
+                if len(parts) != 2 or not parts[1].isdigit():
+                    continue
+                meta = f15_meta_by_id.get(int(parts[1]))
+                if meta is None:
+                    continue
+                fid, pno, addr_raw = meta
+                is_page_ref = bool(addr_raw and _PAGE_REF_ADDR_RE.match(addr_raw))
+                pages_by_report[int(r["report_uid"])][(fid, pno)].append(
+                    (luid, tgt, int(r["amount"]), str(r["transaction_date"] or "").strip(), is_page_ref)
+                )
+
+            f15_dup_uids: List[str] = []
+            for _ruid, pmap in pages_by_report.items():
+                seen_dt: Counter[Tuple[str, int, str]] = Counter()
+                seen_nodt: Counter[Tuple[str, int]] = Counter()
+                for (_fid, _pno) in sorted(pmap.keys()):
+                    prows = pmap[(_fid, _pno)]
+                    tot_p = len(prows)
+                    page_ref_cnt = sum(1 for x in prows if x[4])
+                    # Copy counters for strict 1-to-1 matching against earlier pages ONLY (never self-dedup on same page)
+                    tmp_dt_used: Counter[Tuple[str, int, str]] = Counter()
+                    tmp_nodt_used: Counter[Tuple[str, int]] = Counter()
+                    matched_luids: List[str] = []
+                    for luid, tgt, amt, dt, is_pref in prows:
+                        k_dt = (tgt, amt, dt)
+                        k_nd = (tgt, amt)
+                        if dt and seen_dt[k_dt] - tmp_dt_used[k_dt] > 0:
+                            tmp_dt_used[k_dt] += 1
+                            tmp_nodt_used[k_nd] += 1
+                            matched_luids.append(luid)
+                        elif (not dt or is_pref) and seen_nodt[k_nd] - tmp_nodt_used[k_nd] > 0:
+                            tmp_nodt_used[k_nd] += 1
+                            matched_luids.append(luid)
+
+                    is_mis_page = (
+                        len(matched_luids) >= 3
+                        and (
+                            len(matched_luids) * 2 >= tot_p
+                            or (page_ref_cnt >= 2 and page_ref_cnt * 2 >= tot_p)
+                        )
+                    )
+                    if is_mis_page:
+                        stats["misclassified_pages"] += 1
+                        f15_dup_uids.extend(matched_luids)
+                        matched_set_p = set(matched_luids)
+                        for luid, tgt, amt, dt, _is_pref in prows:
+                            if luid not in matched_set_p:
+                                seen_dt[(tgt, amt, dt)] += 1
+                                seen_nodt[(tgt, amt)] += 1
+                    else:
+                        for _luid, tgt, amt, dt, _is_pref in prows:
+                            seen_dt[(tgt, amt, dt)] += 1
+                            seen_nodt[(tgt, amt)] += 1
+
+            stats["form15_misclassified_f16_deleted"] = len(f15_dup_uids)
+            delete_uids.extend(f15_dup_uids)
+
+        if delete_uids:
+            chunk = 500
+            for i in range(0, len(delete_uids), chunk):
+                part = delete_uids[i : i + chunk]
+                ph = ",".join("?" for _ in part)
+                conn.execute(f"DELETE FROM core_expense_lines WHERE line_uid IN ({ph})", part)
+        return stats
+    finally:
+        conn.row_factory = old_rf
+
+
 def build_inter_org_reconciliation(
     conn: sqlite3.Connection,
     fiscal_year: str = "R7",
@@ -3790,10 +3990,22 @@ def build_inter_org_reconciliation(
             amt = int(r["amount"] or 0)
             if not s_uid or not r_uid or s_uid == r_uid or amt <= 0 or s_uid not in pol_org_uids:
                 continue
-            if d_type == "法人その他の団体" and s_uid not in report_by_uid:
-                pk = _reconcile_key_cached(str(r["payer_name"] or name_by_uid.get(s_uid, "")))
-                if not pk or pk not in catalog_org_keys:
+            if s_uid not in report_by_uid:
+                pname_raw = str(r["payer_name"] or name_by_uid.get(s_uid, "")).strip()
+                pk = _reconcile_key_cached(pname_raw)
+                if d_type == "法人その他の団体" and (not pk or pk not in catalog_org_keys):
                     continue
+                if etype_by_uid.get(s_uid) in ("politician", "individual"):
+                    continue
+                if pk not in catalog_org_keys:
+                    p_comp = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", pname_raw))
+                    if (
+                        2 <= len(p_comp) <= 6
+                        and re.fullmatch(r"[\u4e00-\u9fff\u3040-\u309f]+", p_comp)
+                        and not any(kw in p_comp for kw in _TRANSFER_ORG_KEYWORDS)
+                        and not any(kw in p_comp for kw in _EXTRA_NON_PERSON_ORG_KEYWORDS)
+                    ):
+                        continue
             bucket = receiver_agg.setdefault((s_uid, r_uid), [0, 0])
             bucket[0] += 1
             bucket[1] += amt

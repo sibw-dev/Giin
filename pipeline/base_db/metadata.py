@@ -527,14 +527,25 @@ def _infer_form_no_from_section(section_type: Optional[str]) -> Optional[int]:
     return None
 
 
+_SUBTOTAL_FOOTER_DETAIL_RE = re.compile(
+    r"(?:この[頁ページ]{0,3}の[ハ小合]?[計記言音]|このの計|最後の頁に記載|5万[円コ1]?未満|すべて個別に記載|二の糸|^(?:小計|合計|計|頁計|ページ計)$)"
+)
+
+
 def _classify_row_kind(row: Dict[str, Any], allowed: Sequence[str] = ("detail", "page_subtotal", "other_aggregate", "total")) -> str:
-    explicit = row.get("row_kind")
-    if explicit in allowed:
-        return str(explicit)
     txt = unicodedata.normalize("NFKC", " ".join(
         str(row.get(k) or "") for k in ("item_name", "payer_or_payee", "remarks", "raw_text")
     ))
     comp = re.sub(r"[\s\|｜]+", "", txt)
+    nm_comp = re.sub(r"[\s\|｜]+", "", unicodedata.normalize("NFKC", str(row.get("payer_or_payee") or "")))
+    if (
+        "page_subtotal" in allowed
+        and (_SUBTOTAL_FOOTER_DETAIL_RE.search(nm_comp) or _SUBTOTAL_FOOTER_DETAIL_RE.search(comp))
+    ):
+        return "page_subtotal"
+    explicit = row.get("row_kind")
+    if explicit in allowed:
+        return str(explicit)
     if (
         any(k in comp for k in ("この頁の小計", "この頁計", "この小計", "この計", "頁の小計", "(小計)", "小言十"))
         or comp in ("小計", "このいな")
