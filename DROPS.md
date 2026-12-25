@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 159）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 160）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 160** | 2026-12-25 | **`[FM]` `/venues` ピン選択後の InfoWindow `×` 閉じ・選択解除時に地図ズーム・中心位置を維持するよう修正（`MapViewportFitter` `useEffect` 分離）& 本番反映（本番 DB 除外）** |
 | **Drop 159** | 2026-12-25 | **`[DP]`/`[FM]` Phase 4 Wave 3B：P4 `政党の支部` `10万〜100万円` `1,006` 件 Batch API 検証（`944` 件自動反映［案 A 昇格 `54`］・`62` 件 Muse 送付ゼロで全件直接 PDF 目視確認 → `61/62` 反映・`1` 件保留［`UID=2561`］・計 **`1,005/1,006 (99.9%)`**・実費 `\$12.26926`・`0円完全一致 79.0%`・P4 `20.4%`・P6 `1` 件）** |
 | **Drop 158** | 2026-12-25 | **`[DP]`/`[FM]` Phase 4 Wave 3A：P4 `政党の支部` `100万〜1,000万円` `434` 件 Batch API 検証（`393` 件自動反映［案 A 昇格 `77`］・`41` 件 Muse `1562〜1602` 行追記・`identity_fail=0`・実費 `\$7.144299`）＋`maxOutputTokens=8192` & 巨大整数 `ValueError` 防御（`0円完全一致 74.1%`・P4 `1M〜10M 435 → 42`）** |
 | **Drop 157** | 2026-12-25 | **`[DP]` Muse `Description` 新規様式 4 件取り込み（`91 → 95` 件：富山・大阪電子申請・千葉符号なし・徳島点線）& `verify_reports_gemini.py` `--org-category` フィルタ追加（Wave 3 見積り整備・コスト `\$0`）** |
@@ -174,6 +175,12 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 160】`[FM]` `/venues` ピン選択後の InfoWindow `×` 閉じ・選択解除時の地図ズーム・中心位置維持 & 本番反映（2026-12-25）
+- **主な変更対象**: `fundmesh/src/components/VenuesView.tsx`, `DROPS.md`, `TRACKS.md`（**本番 D1 操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **`MapViewportFitter` の `useEffect` 分離**: 単一 `useEffect([map, venues, selected])` により `×` 閉じや選択再クリックで `selected` が `null` に戻った際に `fitBounds` が再実行されていた問題を解消し、`[map, venues]`（初期・絞り込み変更時のみ `fitBounds`・選択中は `selectedRef` でスキップ）と `[map, selected]`（選択時のみ `panTo`＋ズーム、解除時は何もしない）に分離。
+  2. **検証・本番反映**: Vitest **`10` ファイル / `50` テスト合格**、`npm run build` Exit `0`（`dist/assets/index-DVBDyStL.js`）、`https://fundmesh.sibw.dev/` へ本番 D1 操作なしでデプロイ。
 
 ### 【Drop 159】`[DP]`/`[FM]` Phase 4 Wave 3B（P4 `10万〜100万円` `1,006` 件）Batch API 検証 & 全 `62` 件直接目視確認（2026-12-25）
 - **主な変更対象**: `seijishikin_overrides/R7_verified.json`, `seijishikin_summary.js`, `data/giin/member_name_db.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**実費 `\$12.26926`・Muse シート追記ゼロ・本番デプロイなし・リモート D1 操作ゼロ**）

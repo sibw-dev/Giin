@@ -60,13 +60,13 @@ const MapViewportFitter: React.FC<{
   selected: DiningVenueItem | null;
 }> = ({ venues, selected }) => {
   const map = useMap();
+  const selectedRef = useRef<DiningVenueItem | null>(selected);
+  selectedRef.current = selected;
+
+  // 初期表示・絞り込み変更（venues 変化）時のみ fitBounds を実行（選択中はスキップ）
   useEffect(() => {
     if (!map) return;
-    if (selected && selected.lat != null && selected.lng != null) {
-      map.panTo({ lat: selected.lat, lng: selected.lng });
-      if ((map.getZoom() ?? 10) < 15) {
-        map.setZoom(15);
-      }
+    if (selectedRef.current && selectedRef.current.lat != null && selectedRef.current.lng != null) {
       return;
     }
     const pts = venues.filter((v) => v.lat != null && v.lng != null);
@@ -87,7 +87,18 @@ const MapViewportFitter: React.FC<{
       if (p.lng! > maxLng) maxLng = p.lng!;
     }
     map.fitBounds({ south: minLat, west: minLng, north: maxLat, east: maxLng }, 48);
-  }, [map, venues, selected]);
+  }, [map, venues]);
+
+  // 店舗選択時のみパン＆ズーム（選択解除・×閉じ時は現在のズーム・中心位置を維持）
+  useEffect(() => {
+    if (!map) return;
+    if (!selected || selected.lat == null || selected.lng == null) return;
+    map.panTo({ lat: selected.lat, lng: selected.lng });
+    if ((map.getZoom() ?? 10) < 15) {
+      map.setZoom(15);
+    }
+  }, [map, selected]);
+
   return null;
 };
 
