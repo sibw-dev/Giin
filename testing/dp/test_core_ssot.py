@@ -1529,6 +1529,135 @@ class TestCoreSsot(unittest.TestCase):
         self.assertEqual(rec_addr, "〃")
         self.assertTrue(rec_stale)
 
+    def test_drop166_form15_split_date_recovery_kokumin_seiji_and_corp_exclusion(self) -> None:
+        from pipeline.base_db.inserters import _recover_legacy_detail_fields_from_raw
+        from pipeline.core_etl import (
+            _is_clear_political_org_name,
+            build_inter_org_reconciliation,
+            init_core_schema,
+            sync_clusters_from_entities,
+        )
+        from pipeline.domain import infer_recipient_type
+        from pipeline.entity_id.registry import register_or_get_entity
+        from pipeline.org_matching import normalize_political_org_ocr_name
+
+        # 1. Split-cell / inline date / dotted date / leaked-date-amount recovery on form_15
+        p1, a1, d1, _ad1, _o1, _i1, st1 = _recover_legacy_detail_fields_from_raw(
+            15,
+            "寄 付 | 5,000,000 | 7 | 4 | 3 | 一般財団法人 国民政治協会 | 東京都千代田区平河町2-6-1",
+            None,
+            5000000,
+            None,
+            None,
+            None,
+            "寄 付",
+        )
+        self.assertEqual((p1, a1, d1, st1), ("一般財団法人 国民政治協会", 5000000, "R7/4/3", True))
+
+        p2, a2, d2, _ad2, _o2, _i2, st2 = _recover_legacy_detail_fields_from_raw(
+            15,
+            "〃 | 2.500.000 | 7 | 12 | 18 | 一般財団法人 国民政治協会 | 東京都千代田区",
+            None,
+            71218,
+            None,
+            None,
+            None,
+            "〃",
+        )
+        self.assertEqual((p2, a2, d2, st2), ("一般財団法人 国民政治協会", 2500000, "R7/12/18", True))
+
+        p3, a3, d3, _ad3, _o3, _i3, st3 = _recover_legacy_detail_fields_from_raw(
+            15,
+            "寄付 | 100,000,000 | 7 10 | 8一般財団法人国民政治協会 | 東京都千代田区平河町2-6-1",
+            None,
+            100000000,
+            None,
+            None,
+            None,
+            "寄付",
+        )
+        self.assertEqual((p3, a3, d3, st3), ("一般財団法人国民政治協会", 100000000, "R7/10/8", True))
+
+        p4, a4, d4, _ad4, _o4, _i4, st4 = _recover_legacy_detail_fields_from_raw(
+            15,
+            "寄附 | 5,000,0000 | 7 | 4 | 25 | 一般財団法人 国民政治協会 | 東京都千代田区",
+            None,
+            None,
+            None,
+            None,
+            None,
+            "寄附",
+        )
+        self.assertEqual((p4, a4, d4, st4), ("一般財団法人 国民政治協会", 5000000, "R7/4/25", True))
+
+        p5, a5, d5, _ad5, _o5, _i5, st5 = _recover_legacy_detail_fields_from_raw(
+            15,
+            "寄附 | 200,000 R7 | 2 28 一般財団法人国民政治協会 | 東京都千代田区",
+            None,
+            200000,
+            None,
+            None,
+            None,
+            "寄附",
+        )
+        self.assertEqual((p5, a5, d5, st5), ("一般財団法人国民政治協会", 200000, "R7/2/28", True))
+
+        # 2. Prefectural branches & OCR variants of 国民政治協会 unify to 一般財団法人国民政治協会 (政治団体)
+        for raw_nm in (
+            "一般財団法人国民政治協会岡山県支部",
+            "(一財)国民政治協会富山県支部",
+            "国民政治協会鳥取県支部",
+            "一版財団法人国民政治協会富山県支部",
+            "一般財団法人国民政治協会千葉県支部。",
+            "ギ般財回法人国民政治場会長崎県",
+        ):
+            self.assertEqual(normalize_political_org_ocr_name(raw_nm), "一般財団法人国民政治協会", raw_nm)
+            self.assertEqual(infer_recipient_type(raw_nm), "政治団体", raw_nm)
+
+        # 3. Non-political trade associations labeled 法人その他の団体 must not enter inter-org reconciliation
+        self.assertFalse(_is_clear_political_org_name("香川県建設業協会高松支部"))
+        self.assertFalse(_is_clear_political_org_name("静岡県トラック運送事業経営者連盟"))
+        self.assertTrue(_is_clear_political_org_name("栃木県建設業協会政治連盟"))
+
+        conn = sqlite3.connect(":memory:")
+        try:
+            init_base_db_schema(conn)
+            init_core_schema(conn)
+            e_recv = register_or_get_entity(
+                conn, entity_type="political_org", canonical_name="一般財団法人国民政治協会",
+                entity_key="一般財団法人国民政治協会", pref_code="00",
+            )
+            e_trade = register_or_get_entity(
+                conn, entity_type="political_org", canonical_name="香川県建設業協会高松支部",
+                entity_key="香川県建設業協会高松支部", pref_code="37",
+            )
+            e_pol = register_or_get_entity(
+                conn, entity_type="political_org", canonical_name="栃木県建設業協会政治連盟",
+                entity_key="栃木県建設業協会政治連盟", pref_code="09",
+            )
+            sync_clusters_from_entities(conn)
+            conn.execute(
+                "INSERT INTO core_organizations(entity_id, org_name, org_category, pref_code) VALUES (?, '一般財団法人国民政治協会', '政治資金団体', '00')",
+                (e_recv,),
+            )
+            conn.execute(
+                "INSERT INTO core_reports(report_uid, org_entity_id, fiscal_year, fiscal_year_label) VALUES (9410, ?, 'R7', '令和7年')",
+                (e_recv,),
+            )
+            conn.execute(
+                "INSERT INTO core_income_lines(line_uid, report_uid, form_no, donor_entity_id, donor_type, category, payer_name, amount, transaction_date, is_other_aggregate) VALUES ('9410-7-1', 9410, 7, ?, '法人その他の団体', '法人その他の団体', '香川県建設業協会高松支部', 120000, '2025-05-01', 0)",
+                (e_trade,),
+            )
+            conn.execute(
+                "INSERT INTO core_income_lines(line_uid, report_uid, form_no, donor_entity_id, donor_type, category, payer_name, amount, transaction_date, is_other_aggregate) VALUES ('9410-7-2', 9410, 7, ?, '政治団体', '政治団体', '栃木県建設業協会政治連盟', 200000, '2025-06-16', 0)",
+                (e_pol,),
+            )
+            ior = build_inter_org_reconciliation(conn, fiscal_year="R7")
+            self.assertEqual(ior["total_pairs"], 1)
+            self.assertEqual(ior["counterparty_report_missing"], 1)
+        finally:
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

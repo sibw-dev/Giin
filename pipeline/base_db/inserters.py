@@ -320,22 +320,40 @@ def _insert_expense_summary13_row(
 
 
 def _parse_compact_reiwa_date(cell: str) -> Optional[str]:
-    """Parse compact Reiwa date cell tokens like '7 6 26', '752', '71215', '712 4', '7/10 21', '7 120'."""
+    """Parse compact Reiwa or Western date tokens like '7 6 26', '752', '71215', '7.12.9', '07.04.21', '2025.06.25', 'R7.5.15'."""
     s = unicodedata.normalize("NFKC", cell or "").strip()
-    if not s or not re.fullmatch(r"[\d\s/\.]+", s):
+    if not s:
         return None
-    m_sp = re.fullmatch(r"([5-8])[\s/\.]+(\d{1,2})[\s/\.]+(\d{1,2})", s)
+    # Strip trailing/leading stray slash or dot
+    s_trim = s.strip(" /.,")
+    if not s_trim:
+        return None
+    # Western date: 2025.06.25, 2025/6/25
+    m_w = re.fullmatch(r"(202[3-6])[\s/\.\-]+(\d{1,2})[\s/\.\-]+(\d{1,2})", s_trim)
+    if m_w:
+        ry, mo, dy = int(m_w.group(1)) - 2018, int(m_w.group(2)), int(m_w.group(3))
+        if 1 <= mo <= 12 and 1 <= dy <= 31:
+            return f"R{ry}/{mo}/{dy}"
+    # Explicit R / 0-prefixed Reiwa: R7.5.15, R7/10/22, 07.04.21
+    m_r = re.fullmatch(r"(?:R\s*|0)([5-8])[\s/\.\-]+(\d{1,2})[\s/\.\-]+(\d{1,2})", s_trim, re.IGNORECASE)
+    if m_r:
+        mo, dy = int(m_r.group(2)), int(m_r.group(3))
+        if 1 <= mo <= 12 and 1 <= dy <= 31:
+            return f"R{m_r.group(1)}/{mo}/{dy}"
+    if not re.fullmatch(r"[\d\s/\.]+", s_trim):
+        return None
+    m_sp = re.fullmatch(r"([5-8])[\s/\.]+(\d{1,2})[\s/\.]+(\d{1,2})", s_trim)
     if m_sp:
         mo, dy = int(m_sp.group(2)), int(m_sp.group(3))
         if 1 <= mo <= 12 and 1 <= dy <= 31:
             return f"R{m_sp.group(1)}/{mo}/{dy}"
     # e.g. '712 4' or '7/10 21' or '7 120'
-    m_2 = re.fullmatch(r"([5-8])[\s/\.]?(\d{1,2})[\s/\.]+(\d{1,2})", s)
+    m_2 = re.fullmatch(r"([5-8])[\s/\.]?(\d{1,2})[\s/\.]+(\d{1,2})", s_trim)
     if m_2:
         mo, dy = int(m_2.group(2)), int(m_2.group(3))
         if 1 <= mo <= 12 and 1 <= dy <= 31:
             return f"R{m_2.group(1)}/{mo}/{dy}"
-    m_2b = re.fullmatch(r"([5-8])[\s/\.]+(\d{3})", s)
+    m_2b = re.fullmatch(r"([5-8])[\s/\.]+(\d{3})", s_trim)
     if m_2b:
         digs = m_2b.group(2)
         for split_i in (1, 2):
@@ -343,7 +361,7 @@ def _parse_compact_reiwa_date(cell: str) -> Optional[str]:
             if 1 <= mo <= 12 and 1 <= dy <= 31:
                 return f"R{m_2b.group(1)}/{mo}/{dy}"
     # e.g. '752' or '71215' or '7120' or '71020'
-    digs_only = re.sub(r"\D", "", s)
+    digs_only = re.sub(r"\D", "", s_trim)
     if len(digs_only) in (3, 4, 5) and digs_only[0] in ("5", "6", "7", "8"):
         yr = digs_only[0]
         rest = digs_only[1:]
@@ -356,7 +374,6 @@ def _parse_compact_reiwa_date(cell: str) -> Optional[str]:
             if 10 <= mo <= 12 and 1 <= dy <= 31:
                 return f"R{yr}/{mo}/{dy}"
         elif len(rest) == 3:
-            # prefer 1-digit month when second part is valid day >= 10 unless month is 10..12
             cands_md = []
             m1, d1 = int(rest[:1]), int(rest[1:])
             if 1 <= m1 <= 9 and 10 <= d1 <= 31:
@@ -364,12 +381,242 @@ def _parse_compact_reiwa_date(cell: str) -> Optional[str]:
             m2, d2 = int(rest[:2]), int(rest[2:])
             if 10 <= m2 <= 12 and 1 <= d2 <= 9:
                 cands_md.append((m2, d2))
-            if len(cands_md) == 1:
-                return f"R{yr}/{cands_md[0][0]}/{cands_md[0][1]}"
             if cands_md:
-                # e.g. '120' -> 1/20 rather than 12/0; '115' -> 11/5 or 1/15 ambiguous, pick 1/15
                 return f"R{yr}/{cands_md[0][0]}/{cands_md[0][1]}"
     return None
+
+
+_EXP_DATE_INLINE_PAYEE_RE = re.compile(
+    r"^(?:R\s*|0)?([5-8])[\s/\.\-]+(\d{1,2})[\s/\.\-]+(\d{1,2})[\s/\.]+(.+)$",
+    re.IGNORECASE,
+)
+_EXP_YEAR_PREFIX_RE = re.compile(r"^(?:R\s*|0)?([5-8])$", re.IGNORECASE)
+_EXP_AMT_PLUS_YEAR_RE = re.compile(r"^([\d,\.\s]+?)\s+(?:R\s*|0)([5-8])$", re.IGNORECASE)
+_EXP_YEAR_MONTH_RE = re.compile(r"^(?:R\s*|0)?([5-8])[\s/\.\-]+(\d{1,2})$", re.IGNORECASE)
+_EXP_DAY_INLINE_PAYEE_RE = re.compile(r"^(\d{1,2})[\s/\.]*(.+)$")
+_EXP_MONTH_DAY_INLINE_PAYEE_RE = re.compile(r"^(\d{1,2})[\s/\.\-]+(\d{1,2})[\s/\.]*(.+)$")
+_EXP_COMMA_EXTRA_ZERO_RE = re.compile(r"^(\d{1,3}(?:,\d{3})*,000)0$")
+_EXP_DOT_THOUSANDS_RE = re.compile(r"^\d{1,3}(?:\.\d{3})+$")
+_EXP_UNIT_HDR_TOKENS_RE = re.compile(r"^(?:十億|千億|百万|万百|白万|百百|千円|千|円|万|億|TIB|\}所|日力|自力|日本|BA|D|J|T|△|\s)+$")
+_EXP_DITTO_SET = frozenset(('"', "〃", "”", "“", "II", "FF", "ff", "ll", "!!"))
+
+
+def _is_valid_recovered_payee(candidate: str) -> bool:
+    s = (candidate or "").strip(" ,./|")
+    if not s or s in _EXP_DITTO_SET:
+        return False
+    comp = re.sub(r"[\s\u3000]+", "", s)
+    if not re.search(r"[\u3040-\u9fffA-Za-z]", s):
+        return False
+    if re.fullmatch(r"[\d\-－ー丁目番号階F]+", comp):
+        return False
+    # Reject address-only fragments without org/person clue
+    if re.match(r"^(?:東京都|大阪府|京都府|北海道|(?:[\u4e00-\u9fff]{2,3}[県府]))", comp) and not any(
+        kw in comp for kw in ("支部", "協会", "連盟", "後援会", "会", "党", "事務所", "株式", "有限", "ホテル", "印刷", "郵便", "交通", "銀行", "商工", "クリニック", "病院", "組合", "社")
+    ):
+        return False
+    return True
+
+
+def _recover_expense_amount_from_left_cells(
+    left_cells: Sequence[str],
+    cur_amt: Optional[int],
+    leaked_date_ints: Set[int],
+) -> Optional[int]:
+    """Recover expense amount from cells left of the date column when missing or leaked from date digits."""
+    from ..forms import join_split_amount_cells
+
+    if cur_amt is not None and cur_amt not in leaked_date_ints:
+        return cur_amt
+
+    # Strip purpose/row_no leading text cells from the left; keep trailing numeric/unit cells
+    amt_cells: List[str] = []
+    for raw_c in reversed(left_cells):
+        c = unicodedata.normalize("NFKC", raw_c).strip()
+        if not c:
+            continue
+        if _EXP_UNIT_HDR_TOKENS_RE.fullmatch(c):
+            continue
+        # Strip inline unit prefixes like '千 6 0', '円 0 0 0', '百万 5 0 0*'
+        c_cl = re.sub(r"^(?:十億|千億|百万|万百|白万|百百|千円|千|円|万|億|白方|日方|チ|干)\s*", "", c).strip()
+        c_cl = re.sub(r"\*$", "", c_cl).strip()
+        c_cl = c_cl.replace("○", "0").replace("〇", "0").replace(";", " ")
+        c_cl = re.sub(r"\s+", " ", c_cl).strip()
+        if re.fullmatch(r"[\d,\.\s]+", c_cl):
+            amt_cells.append(c_cl)
+        else:
+            break
+    amt_cells.reverse()
+    if not amt_cells:
+        return cur_amt
+
+    # Case 1: Single formatted cell with trailing OCR extra zero: '5,000,0000' -> 5,000,000
+    if len(amt_cells) == 1:
+        c0 = amt_cells[0].replace(" ", "")
+        m_ez = _EXP_COMMA_EXTRA_ZERO_RE.fullmatch(c0)
+        if m_ez:
+            v = int(m_ez.group(1).replace(",", ""))
+            if v > 0:
+                return v
+        # Dot-separated thousands: '2.500.000' -> 2,500,000
+        if _EXP_DOT_THOUSANDS_RE.fullmatch(c0):
+            v = int(c0.replace(".", ""))
+            if v > 0:
+                return v
+        # Plain comma formatted: '5,000,000'
+        if re.fullmatch(r"\d{1,3}(?:,\d{3})+", c0):
+            v = int(c0.replace(",", ""))
+            if v > 0:
+                return v
+        if re.fullmatch(r"\d{3,9}", c0):
+            v = int(c0)
+            if v > 0:
+                return v
+
+    # Case 2: Split boxed digits (drop leading vertical border '1' / '1 1 1' when followed by 3-digit zero tail)
+    norm_tokens: List[str] = []
+    for c in amt_cells:
+        c_ns = c.replace(".", "")
+        norm_tokens.extend(t for t in c_ns.split() if t.isdigit())
+    if len(norm_tokens) >= 4 and all(len(t) == 1 for t in norm_tokens):
+        joined = "".join(norm_tokens)
+        v = int(joined)
+        if v > 0:
+            return v
+    # e.g. ['1', '810', '0 0 0'] or ['1 1 1', '8.0', '0 0 0'] or ['1', '1 0 0', '0 0 0']
+    if len(amt_cells) >= 3 and re.fullmatch(r"(?:1\s*){1,3}", amt_cells[0].strip()):
+        tail_cells = amt_cells[1:]
+        tail_digs = re.sub(r"\D", "", "".join(tail_cells))
+        if tail_digs and 4 <= len(tail_digs) <= 8:
+            v = int(tail_digs)
+            if v > 0:
+                return v
+    # e.g. ['5 0 0', '0 0 0'] -> 500000
+    all_digs = re.sub(r"\D", "", "".join(amt_cells))
+    if len(amt_cells) >= 2 and 4 <= len(all_digs) <= 9 and all(
+        re.fullmatch(r"[\d\s\.]+", c) for c in amt_cells
+    ):
+        last_d = re.sub(r"\D", "", amt_cells[-1])
+        if last_d == "000" and len(all_digs) >= 5:
+            # Guard against leading border '1' in ['1', '1 0 0', '0 0 0']
+            first_d = re.sub(r"\D", "", amt_cells[0])
+            if first_d == "1" and len(amt_cells) >= 3:
+                v = int(re.sub(r"\D", "", "".join(amt_cells[1:])))
+                if v > 0:
+                    return v
+            return int(all_digs)
+    jv = join_split_amount_cells(amt_cells, allow_zero=False)
+    if jv is not None and jv > 0:
+        return jv
+    return cur_amt
+
+
+def _find_expense_date_and_payee(
+    parts: Sequence[str],
+) -> Tuple[int, Optional[str], Optional[str], Optional[str], List[str], Set[int]]:
+    """Locate date across 1..3 cells and optional inline payee/amount in form_14/form_15 pipe-delimited raw_text.
+
+    Returns (dt_start_idx, recovered_date_str, recovered_payee, recovered_addr, left_cells, leaked_date_ints).
+    """
+    n = len(parts)
+    for i in range(1, n):
+        p = parts[i].strip()
+        p_next = parts[i + 1].strip() if i + 1 < n else ""
+        p_next2 = parts[i + 2].strip() if i + 2 < n else ""
+
+        # Pattern A: fused amount + era year, e.g. '200,000 R7' | '2 28 一般財団法人国民政治協会'
+        m_ay = _EXP_AMT_PLUS_YEAR_RE.fullmatch(p)
+        if m_ay and i + 1 < n:
+            yr = m_ay.group(2)
+            m_md = _EXP_MONTH_DAY_INLINE_PAYEE_RE.fullmatch(p_next)
+            if m_md:
+                mo, dy = int(m_md.group(1)), int(m_md.group(2))
+                rem_payee = m_md.group(3).strip()
+                if 1 <= mo <= 12 and 1 <= dy <= 31:
+                    left = list(parts[:i]) + [m_ay.group(1).strip()]
+                    leaked = {int(f"{yr}{mo}{dy}"), int(f"{yr}{mo:02d}{dy:02d}")}
+                    if _is_valid_recovered_payee(rem_payee):
+                        addr = parts[i + 2].strip() if i + 2 < n else None
+                        return i, f"R{yr}/{mo}/{dy}", rem_payee, addr, left, leaked
+                    if not rem_payee and i + 2 < n and _is_valid_recovered_payee(p_next2):
+                        addr = parts[i + 3].strip() if i + 3 < n else None
+                        return i, f"R{yr}/{mo}/{dy}", p_next2, addr, left, leaked
+
+        # Pattern B: 3-cell split date: '7' | '4' | '3' | payee (or 'R7' | '1' | '20' | payee)
+        m_yp = _EXP_YEAR_PREFIX_RE.fullmatch(p)
+        if m_yp and i + 2 < n:
+            yr = m_yp.group(1)
+            if re.fullmatch(r"\d{1,2}", p_next) and re.fullmatch(r"\d{1,2}", p_next2):
+                mo, dy = int(p_next), int(p_next2)
+                if 1 <= mo <= 12 and 1 <= dy <= 31 and i + 3 < n:
+                    cand_p = parts[i + 3].strip()
+                    addr = parts[i + 4].strip() if i + 4 < n else None
+                    leaked = {int(f"{yr}{mo}{dy}"), int(f"{yr}{mo:02d}{dy:02d}")}
+                    if _is_valid_recovered_payee(cand_p) or cand_p in _EXP_DITTO_SET:
+                        return i, f"R{yr}/{mo}/{dy}", cand_p, addr, list(parts[:i]), leaked
+            # Pattern B2: '7' | '1 8藤村広栄' or '7' | '3 31 一般財団法人国民政治協会'
+            m_md = _EXP_MONTH_DAY_INLINE_PAYEE_RE.fullmatch(p_next)
+            if m_md:
+                mo, dy = int(m_md.group(1)), int(m_md.group(2))
+                rem_payee = m_md.group(3).strip()
+                if 1 <= mo <= 12 and 1 <= dy <= 31 and _is_valid_recovered_payee(rem_payee):
+                    leaked = {int(f"{yr}{mo}{dy}"), int(f"{yr}{mo:02d}{dy:02d}")}
+                    return i, f"R{yr}/{mo}/{dy}", rem_payee, p_next2 or None, list(parts[:i]), leaked
+            # Pattern B3: '7' | '2' | '3近藤邦夫'
+            if re.fullmatch(r"\d{1,2}", p_next):
+                m_dp = _EXP_DAY_INLINE_PAYEE_RE.fullmatch(p_next2)
+                if m_dp and 1 <= int(p_next) <= 12 and 1 <= int(m_dp.group(1)) <= 31:
+                    mo, dy = int(p_next), int(m_dp.group(1))
+                    rem_payee = m_dp.group(2).strip()
+                    if _is_valid_recovered_payee(rem_payee):
+                        addr = parts[i + 3].strip() if i + 3 < n else None
+                        leaked = {int(f"{yr}{mo}{dy}"), int(f"{yr}{mo:02d}{dy:02d}")}
+                        return i, f"R{yr}/{mo}/{dy}", rem_payee, addr, list(parts[:i]), leaked
+
+        # Pattern C: 2-cell split date: 'R7 3' | '11' | payee OR '7 10' | '8一般財団法人国民政治協会'
+        m_ym = _EXP_YEAR_MONTH_RE.fullmatch(p)
+        if m_ym and i + 1 < n:
+            yr, mo = m_ym.group(1), int(m_ym.group(2))
+            if 1 <= mo <= 12:
+                if re.fullmatch(r"\d{1,2}", p_next) and i + 2 < n:
+                    dy = int(p_next)
+                    if 1 <= dy <= 31:
+                        cand_p = p_next2
+                        addr = parts[i + 3].strip() if i + 3 < n else None
+                        leaked = {int(f"{yr}{mo}{dy}"), int(f"{yr}{mo:02d}{dy:02d}")}
+                        if _is_valid_recovered_payee(cand_p) or cand_p in _EXP_DITTO_SET:
+                            return i, f"R{yr}/{mo}/{dy}", cand_p, addr, list(parts[:i]), leaked
+                m_dp = _EXP_DAY_INLINE_PAYEE_RE.fullmatch(p_next)
+                if m_dp:
+                    dy = int(m_dp.group(1))
+                    rem_payee = m_dp.group(2).strip()
+                    if 1 <= dy <= 31 and _is_valid_recovered_payee(rem_payee):
+                        leaked = {int(f"{yr}{mo}{dy}"), int(f"{yr}{mo:02d}{dy:02d}")}
+                        return i, f"R{yr}/{mo}/{dy}", rem_payee, p_next2 or None, list(parts[:i]), leaked
+
+        # Pattern D: single-cell date (compact/Reiwa/Western/dotted)
+        rec_d = _parse_compact_reiwa_date(p)
+        if rec_d or _DATE_CELL_RE.fullmatch(p.strip()):
+            cand_p = p_next
+            addr = p_next2 or None
+            leaked_set: Set[int] = set()
+            if rec_d:
+                dg = re.sub(r"\D", "", rec_d)
+                if dg.isdigit():
+                    leaked_set.add(int(dg))
+            if _is_valid_recovered_payee(cand_p) or cand_p in _EXP_DITTO_SET:
+                return i, rec_d or p, cand_p, addr, list(parts[:i]), leaked_set
+
+        # Pattern E: single-cell fused date + payee, e.g. '7 12 12 宮崎県医師連盟' / 'R7/12/10 自由民主党...'
+        m_ip = _EXP_DATE_INLINE_PAYEE_RE.fullmatch(p)
+        if m_ip:
+            yr, mo, dy = m_ip.group(1), int(m_ip.group(2)), int(m_ip.group(3))
+            rem_payee = m_ip.group(4).strip()
+            if 1 <= mo <= 12 and 1 <= dy <= 31 and _is_valid_recovered_payee(rem_payee):
+                leaked = {int(f"{yr}{mo}{dy}"), int(f"{yr}{mo:02d}{dy:02d}")}
+                return i, f"R{yr}/{mo}/{dy}", rem_payee, p_next or None, list(parts[:i]), leaked
+
+    return -1, None, None, None, [], set()
 
 
 def _recover_legacy_detail_fields_from_raw(
@@ -398,32 +645,29 @@ def _recover_legacy_detail_fields_from_raw(
     stale = False
     payer_comp = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", str(payer or "")))
 
-    if form_no == 15:
-        # Layout: purpose... | amount... | date | payee_name | address [| remarks]
-        dt_idx = -1
-        for idx_p, p in enumerate(parts):
-            if idx_p >= 1 and (_DATE_CELL_RE.search(p) or _parse_compact_reiwa_date(p)):
-                dt_idx = idx_p
-                break
-        if dt_idx >= 1 and dt_idx + 1 < len(parts):
-            raw_payee = parts[dt_idx + 1].strip()
-            raw_payee_comp = re.sub(r"[\s\u3000]+", "", raw_payee)
-            if (
-                raw_payee
-                and raw_payee not in ('"', "〃", "”", "“", "II", "FF", "ff", "ll", "!!")
-                and re.search(r"[\u3040-\u9fffA-Za-z]", raw_payee)
-                and not re.fullmatch(r"[\d\-－ー丁目番号階F]+", raw_payee_comp)
-                and (not payer_comp or payer_comp not in rt_comp)
-            ):
-                payer = raw_payee
-                if dt_idx + 2 < len(parts):
-                    addr = parts[dt_idx + 2].strip()
-                stale = True
-            elif not payer_comp and raw_payee in ('"', "〃", "”", "“", "II", "FF", "ff", "ll", "!!"):
-                payer = "〃"
-                if dt_idx + 2 < len(parts) and not addr and parts[dt_idx + 2].strip() in ('"', "〃", "”", "“", "II", "FF", "ff", "ll", "!!"):
-                    addr = "〃"
-                stale = True
+    if form_no in (14, 15):
+        dt_idx, rec_d, rec_payee, rec_addr, left_cells, leaked_ints = _find_expense_date_and_payee(parts)
+        if dt_idx >= 1 and rec_payee is not None:
+            if rec_payee in _EXP_DITTO_SET:
+                if not payer_comp:
+                    payer = "〃"
+                    if not addr and rec_addr and rec_addr.strip() in _EXP_DITTO_SET:
+                        addr = "〃"
+                    stale = True
+            else:
+                rec_payee_comp = re.sub(r"[\s\u3000]+", "", rec_payee)
+                if _is_valid_recovered_payee(rec_payee) and (
+                    not payer_comp or payer_comp not in rt_comp or (not payer and rec_payee_comp)
+                ):
+                    payer = rec_payee
+                    if rec_addr and (not addr or payer_comp == ""):
+                        addr = rec_addr
+                    stale = True
+            if not dstr and rec_d:
+                dstr = rec_d
+            rec_amt = _recover_expense_amount_from_left_cells(left_cells, amt, leaked_ints)
+            if rec_amt is not None and rec_amt != amt:
+                amt = rec_amt
         return payer, amt, dstr, addr, occ, item, stale
 
     if form_no == 7:
@@ -531,7 +775,7 @@ def _insert_detail_row(
     pref = _clean_val(r.get("prefecture"))
     cocc = _clean_val(r.get("cleaned_occupation"))
     eid = _clean_val(r.get("entity_id"))
-    if form_no in (7, 15) and _classify_row_kind(r, ("detail", "page_subtotal", "other_aggregate", "total")) == "detail":
+    if form_no in (7, 14, 15) and _classify_row_kind(r, ("detail", "page_subtotal", "other_aggregate", "total")) == "detail":
         payer, amt, dstr, addr, occ, item, _stale_ent = _recover_legacy_detail_fields_from_raw(
             form_no, raw_t, payer, int(amt) if amt is not None else None, dstr, addr, occ, item
         )

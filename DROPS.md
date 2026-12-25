@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 165）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 166）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 166** | 2026-12-25 | **`[DP]`/`[FM]` `政治資金団体` 団体間突合ペア抜本解消（`form_14/15` 汎用 `raw_text` 復元で相手先 `33,177` 行・日付 `34,072` 行・金額 `11,823` 行回復、`国民政治協会` 都道府県支部統合、`法人その他の団体` 非政治団体除外、原本目視修復、未データ化相手先 `21` PDF `280` 頁ローカル OCR → **全体 `matched 2,778 → 3,531` `+753`・`政治資金団体 matched 29 → 76`・要解消 `72 → 27` `-62.5%`・`counterparty_missing 34 → 2`・コスト `\$0`**）** |
 | **Drop 165** | 2026-12-25 | **`[DP]`/`[FM]` `form_17` 単調昇格バグ根治＆4団体再同期（`国民政治協会`/`参政党`/`自民大阪府連`/`共産豊中`）・3桁区切り罫線 `>=4`桁セル＆西暦 `'20'` 混入 L2 体系修復（`372` 金額・`549` 日付・既存完全一致 `6,569` 行保護）・`政治資金団体` 突合 `matched 1 → 29`（`国民政治協会→自民 ¥2.3B` 13tx・`未来創造党→あけど亮太後援会 ¥3.0M` 10tx・全体 `2,745 → 2,778`・コスト `\$0`）** |
 | **Drop 164** | 2026-12-25 | **`[DP]`/`[FM]` 政治団体名 OCR 誤読補正（`目田氏主/目田氏王` 等・`大分県目田市` 保護）・`batch.db` 由来連番 `entity_id` 衝突根治（`8,845` 件遮断）・7 安全ガード付き `(日付, 金額)` 決定論的突合（`matched 2,525 → 2,745` `+220` ペア・クラスタ表示統一 `6,956` 行・コスト `\$0`）** |
 | **Drop 163** | 2026-12-25 | **`[FM]` ローカル FundMesh 同期高速化（案 3：`d1_ledger` 一括差分反映＋`seed_d1` チャンク集約＋`--direct-local-sqlite` 直接投入＋`disc_radii` 200 単位量子化＋`--reuse-layout`）— 全体 **`493.46s → 149.70s`（3.3 倍）**／D1 投入 **`336.80s → 9.07s`（全件 37.1 倍）・`0.02s`（ゼロ差分）**／コスト `\$0`** |
@@ -180,6 +181,26 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 166】`[DP]`/`[FM]` `政治資金団体` 団体間突合ペア抜本解消（`form_14/15` 汎用復元・支部統合・法人除外・21相手先ローカルOCR）（2026-12-25）
+- **主な変更対象**: `pipeline/base_db/inserters.py`, `pipeline/org_matching.py`, `pipeline/domain.py`, `pipeline/donor_normalizer.py`, `pipeline/core_etl.py`, `testing/dp/test_core_ssot.py`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0`・Muse シート書込ゼロ・本番デプロイなし・リモート D1 操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **バックアップ**: `D:\local_data\Giin\backups\20261225_155913\base.db`（`1,079,025,664 B`、`quick_check=ok`）。
+  2. **`form_14` / `form_15` 汎用 `raw_text` 復元実装 & `base.db` 全量 L2 修復（`inserters.py`）**:
+     - `_parse_compact_reiwa_date()` を西暦（`2025.06.25`）・2 桁令和（`07.04.21` / `R7.5.15`）対応へ拡張し、`_find_expense_date_and_payee()`・`_recover_expense_amount_from_left_cells()` を追加（2〜3 セル分割日付、金額＋年号融合、単一セル日付＋相手先融合、カンマ末尾 `0000` 誤読、ピリオド千区切り、日付数値リーク金額）。
+     - `base.db` 適用実績（50 報告書分割コミット）: **`form_15` `3,645` 報告書 / `36,135` 行更新**（`payee=28,513`, `date=29,706`, `amt=9,796`）、**`form_14` `744` 報告書 / `6,482` 行更新**（`payee=4,664`, `date=4,366`, `amt=2,027`）。
+  3. **`国民政治協会` 都道府県支部統合 & `法人その他の団体` 非政治団体除外（`org_matching.py`, `domain.py`, `donor_normalizer.py`, `core_etl.py`）**:
+     - `_KOKUMIN_SEIJI_KYOKAI_RE`（`一版財団法人`・`ギ般財回法人`・句点揺らぎ含む）と `infer_recipient_type()` で全国 47 都道府県支部を `一般財団法人国民政治協会`（`政治団体`）へ統一（単独報告書 0 件を確認済）。
+     - `_is_clear_political_org_name()` へ業界団体除外を追加し、`build_inter_org_reconciliation()` の収入側で `donor_type != '個人'` かつ `donor_type == '法人その他の団体'` は提出済／`r7_org_catalog` 掲載政治団体に限定（`official_org_name` 列存在ガード付き）。
+  4. **原本 PDF 目視確定修復 & 未データ化相手先 `21` PDF ローカル OCR 追加データ化（コスト `\$0`）**:
+     - `uid=9410` Part 20（`p.60,61,64,65,66,68,72,80,94`：`青木一彦後援会 ¥60k`・`自由社会を守る国民会議 ¥79.7M`・`長谷川岳連合後援会 ¥360k`・`北海道を愛するみんなの会 ¥240k`・`栃木県造園建設業協会政治連盟`・`慶友会`・`富山県トラック事業政治連盟`・`島根県薬剤師連盟`・`鹿児島県薬剤師連盟` 等）と送金側（`uid=13483`, `13899`, `16084`, `21268`, `12615`, `11743`）を目視確定修復（`uid=9410 p.93` vs `uid=12256 p.35`、`uid=1926` は双方原本PDF上の実記載相違を確認し原本値保持）。
+     - `r7_org_catalog` 未データ化の相手先 `21` 冊（`栃木県造園建設業協会政治連盟` 含む計 `280` 頁）を `run_batch.py` CLI（NPU+GPU+CPU 3 ワーカー、`4m49s`、`error=0`）で追加データ化。新規 7 冊（`uid=21315, 21316, 21319, 21321, 21322, 21334, 21335`）の明細（`uid=21335 p.5=¥79,714,364` / `p.6=¥13,996,000` 含む）および `form_02_summary` 7 冊（`uid=21316, 21317, 21318, 21319, 21321, 21329, 21334`）を目視確定修復後、`build_r7_org_catalog.py --build --apply-org-names`（`953` 報告書名クリーン化）で同期。
+  5. **Stage 4 SSoT・突合改善結果 & 検証**:
+     - **全体 `core_inter_org_reconciliation.matched`**: **`2,778 → 3,531`（`+753` ペア / `+27.1%`）**。
+     - **`政治資金団体` 突合**: **`matched 29 → 76`（`+47` ペア / 2.6 倍）**、要解消 **`72 → 27`（`-45` 件 / `-62.5%`）**、`counterparty_report_missing` **`34 → 2`（`-32` 件 / `-94.1%`）**。
+     - **残余 `27` 件の内訳（次 Drop 候補）**: 法定記載基準差・原本実記載相違 `6` 件（`未来総合研究会`・`慶友会`・`日本創造研究会`・`長谷川岳連合後援会`・`東朋会`・`自民党大分県土地改良支部`）、残余 OCR/二重集計等 `21` 件（`日本薬剤師連盟`・`鹿児島県歯科医師連盟`・`東京商工連盟`・`大分県歯科医師連盟`・`東京北未来同友会` 等）。
+     - **収支一致率**: `0円完全一致` **`18,422 / 21,262 → 18,433 / 21,283 (86.6%, +11)`**（退行ゼロ、`>=1,000万円=0` 維持；新規 `21` 冊のうち `uid=21316/21317/21319` の `form_13_expense_summary` 旧桁欠落同期は次 Drop にて追補可能）。
+     - **テスト & ローカル同期**: `testing/run_test_suite.py --skip-live-abr` **Gate 1〜4 全合格 (`19.54s`)**（`test_core_ssot.py` Drop 166 回帰テスト追加 `20/20 OK`、`test_public_db_contract.py` 列存在ガード修正済）、`sync_local_fast.py` **`939.28s`**（`direct-sqlite` `283,114` 件適用、`orgs=17,666`, `nodes=253,200`, `edges=337,894`）、Port `8012` `/data/data_quality_R7.json` `HTTP 200` 確認済。
 
 ### 【Drop 165】`[DP]`/`[FM]` `form_17` 単調昇格バグ根治＆4団体再同期・3桁罫線 `>=4`桁セル＆西暦 `'20'` 混入 L2 是正・`政治資金団体` 突合解消（2026-12-25）
 - **主な変更対象**: `pipeline/base_db/metadata.py`, `pipeline/base_db/sync.py`, `pipeline/base_db/inserters.py`, `pipeline/forms/amount_cells.py`, `pipeline/org_matching.py`, `pipeline/core_etl.py`, `seijishikin_overrides/R7_verified.json`, `testing/dp/test_core_ssot.py`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0`・Muse シート書込ゼロ・本番デプロイなし・リモート D1 操作ゼロ**）

@@ -9,9 +9,9 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-25T15:30:50+09:00",
+  "last_updated": "2026-12-25T16:46:27+09:00",
   "matched_member_count": 659,
-  "matched_org_count": 2168,
+  "matched_org_count": 2169,
   "by_member_id": {
     "001": {
       "total_income": 69974688,
@@ -8584,9 +8584,9 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "237": {
-      "total_income": 32980707,
-      "total_expenditure": 42562042,
-      "org_count": 7,
+      "total_income": 39170707,
+      "total_expenditure": 45300610,
+      "org_count": 8,
       "orgs": [
         {
           "org_name": "高見康裕政策研究会",
@@ -8617,6 +8617,16 @@ window.SEIJISHIKIN_DATA = {
           "verified": "exact",
           "pdf_filename": "2025_福岡県_福田健次後援会.pdf",
           "source_url": "https://www.pref.fukuoka.lg.jp/senkyo/r7-1kai/4-r81127sonota784.pdf"
+        },
+        {
+          "org_name": "TKC高見康裕政経研究会",
+          "pref_code": "32",
+          "org_category": "その他の政治団体",
+          "income": 6190000,
+          "expenditure": 2738568,
+          "verified": "exact",
+          "pdf_filename": "2025_福岡県_福田健次後援会_4-r81127sonota785.pdf",
+          "source_url": "https://www.pref.fukuoka.lg.jp/senkyo/r7-1kai/4-r81127sonota785.pdf"
         },
         {
           "org_name": "税理士による高見康裕後援会",
@@ -17404,9 +17414,9 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "463": {
-      "total_income": 31747620,
-      "total_expenditure": 39111278,
-      "org_count": 5,
+      "total_income": 32704394,
+      "total_expenditure": 40054502,
+      "org_count": 6,
       "orgs": [
         {
           "org_name": "博友会",
@@ -17457,6 +17467,16 @@ window.SEIJISHIKIN_DATA = {
           "verified": "manual_verified",
           "pdf_filename": "2025_大阪府_博友会.pdf",
           "source_url": "https://www.pref.osaka.lg.jp/documents/141855/07ha0069.pdf"
+        },
+        {
+          "org_name": "博友会",
+          "pref_code": "40",
+          "org_category": "その他の政治団体",
+          "income": 956774,
+          "expenditure": 943224,
+          "verified": "exact",
+          "pdf_filename": "2025_福岡県_博友会_4-r81127sonota574.pdf",
+          "source_url": "https://www.pref.fukuoka.lg.jp/senkyo/r7-1kai/4-r81127sonota574.pdf"
         }
       ]
     },
@@ -23769,7 +23789,7 @@ window.SEIJISHIKIN_DATA = {
     "632": {
       "total_income": 43324861,
       "total_expenditure": 47939252,
-      "org_count": 15,
+      "org_count": 16,
       "orgs": [
         {
           "org_name": "浩政会",
@@ -23790,6 +23810,16 @@ window.SEIJISHIKIN_DATA = {
           "verified": "manual_verified",
           "pdf_filename": "2025_山形県_浩友会.pdf",
           "source_url": "https://www.pref.yamagata.jp/documents/53911/07-02-047.pdf"
+        },
+        {
+          "org_name": "浩友会",
+          "pref_code": "06",
+          "org_category": "その他の政治団体",
+          "income": 0,
+          "expenditure": 0,
+          "verified": "partial",
+          "pdf_filename": "2025_山形県_浩友会_07-03-174.pdf",
+          "source_url": "https://www.pref.yamagata.jp/documents/53911/07-03-174.pdf"
         },
         {
           "org_name": "浩友会",
@@ -27355,9 +27385,9 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-25T15:30:50+09:00",
+      "last_updated": "2026-12-25T16:46:27+09:00",
       "matched_member_count": 659,
-      "matched_org_count": 2168,
+      "matched_org_count": 2169,
       "by_member_id": {
         "001": {
           "total_income": 69974688,
@@ -35930,9 +35960,9 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "237": {
-          "total_income": 32980707,
-          "total_expenditure": 42562042,
-          "org_count": 7,
+          "total_income": 39170707,
+          "total_expenditure": 45300610,
+          "org_count": 8,
           "orgs": [
             {
               "org_name": "高見康裕政策研究会",
@@ -35963,6 +35993,16 @@ window.SEIJISHIKIN_DATA = {
               "verified": "exact",
               "pdf_filename": "2025_福岡県_福田健次後援会.pdf",
               "source_url": "https://www.pref.fukuoka.lg.jp/senkyo/r7-1kai/4-r81127sonota784.pdf"
+            },
+            {
+              "org_name": "TKC高見康裕政経研究会",
+              "pref_code": "32",
+              "org_category": "その他の政治団体",
+              "income": 6190000,
+              "expenditure": 2738568,
+              "verified": "exact",
+              "pdf_filename": "2025_福岡県_福田健次後援会_4-r81127sonota785.pdf",
+              "source_url": "https://www.pref.fukuoka.lg.jp/senkyo/r7-1kai/4-r81127sonota785.pdf"
             },
             {
               "org_name": "税理士による高見康裕後援会",
@@ -44750,9 +44790,9 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "463": {
-          "total_income": 31747620,
-          "total_expenditure": 39111278,
-          "org_count": 5,
+          "total_income": 32704394,
+          "total_expenditure": 40054502,
+          "org_count": 6,
           "orgs": [
             {
               "org_name": "博友会",
@@ -44803,6 +44843,16 @@ window.SEIJISHIKIN_DATA = {
               "verified": "manual_verified",
               "pdf_filename": "2025_大阪府_博友会.pdf",
               "source_url": "https://www.pref.osaka.lg.jp/documents/141855/07ha0069.pdf"
+            },
+            {
+              "org_name": "博友会",
+              "pref_code": "40",
+              "org_category": "その他の政治団体",
+              "income": 956774,
+              "expenditure": 943224,
+              "verified": "exact",
+              "pdf_filename": "2025_福岡県_博友会_4-r81127sonota574.pdf",
+              "source_url": "https://www.pref.fukuoka.lg.jp/senkyo/r7-1kai/4-r81127sonota574.pdf"
             }
           ]
         },
@@ -51115,7 +51165,7 @@ window.SEIJISHIKIN_DATA = {
         "632": {
           "total_income": 43324861,
           "total_expenditure": 47939252,
-          "org_count": 15,
+          "org_count": 16,
           "orgs": [
             {
               "org_name": "浩政会",
@@ -51136,6 +51186,16 @@ window.SEIJISHIKIN_DATA = {
               "verified": "manual_verified",
               "pdf_filename": "2025_山形県_浩友会.pdf",
               "source_url": "https://www.pref.yamagata.jp/documents/53911/07-02-047.pdf"
+            },
+            {
+              "org_name": "浩友会",
+              "pref_code": "06",
+              "org_category": "その他の政治団体",
+              "income": 0,
+              "expenditure": 0,
+              "verified": "partial",
+              "pdf_filename": "2025_山形県_浩友会_07-03-174.pdf",
+              "source_url": "https://www.pref.yamagata.jp/documents/53911/07-03-174.pdf"
             },
             {
               "org_name": "浩友会",

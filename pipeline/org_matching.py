@@ -91,6 +91,11 @@ _OCR_SHIBU_AFTER_ORD_RE = re.compile(r"(?<=第[一二三四五六七八九十百
 _OCR_FUE_ORD_SHIBU_RE = re.compile(r"笛([一二三四五六七八九十0-9]+)(?:支部|寸部|寸)")
 _OCR_SENKYOKU_TYPO_RE = re.compile(r"選挙[又団]")
 _OCR_FU_TYPO_RE = re.compile(r"(京都|大阪)付")
+_KOKUMIN_SEIJI_KYOKAI_RE = re.compile(
+    r"(?:(?:一般財団法人|般財団法人|一版財団法人|ギ般財回法人|公益財団法人|一般社団法人|\(一財\)|\(財\)|\(一社\)|（一財）|（財）|（一社）|一財|一社))?"
+    r"(?:国民政治協会|国民政治場会|同同政治協会|国民政治協議会)"
+    r"(?:(?:北海道|東京都|大阪府|京都府|[\u4e00-\u9fff]{1,3}県|大分国民政府.*|配児県.*)?(?:支部|支|県|府|都|道)?)*[。、,\.\s]*$"
+)
 _ARABIC_ORDINAL_KEY_RE = re.compile(r"第([0-9]{1,3})")
 
 
@@ -322,6 +327,13 @@ def normalize_political_org_ocr_name(text: Optional[str]) -> str:
     s = _OCR_FUE_ORD_SHIBU_RE.sub(r"第\1支部", s)
     s = _OCR_SENKYOKU_TYPO_RE.sub("選挙区", s)
     s = _OCR_FU_TYPO_RE.sub(r"\1府", s)
+    if (
+        "国民政治協会" in s
+        or "国民政治場会" in s
+        or "同同政治協会" in s
+        or "国民政治協議会" in s
+    ) and _KOKUMIN_SEIJI_KYOKAI_RE.search(s):
+        s = "一般財団法人国民政治協会"
     return s
 
 

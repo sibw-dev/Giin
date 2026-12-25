@@ -200,6 +200,9 @@ _NON_POL_CORP_BLOCK_RE = re.compile(
     r"一般社団法人|一般財団法人|学校法人|医療法人|社会福祉法人|宗教法人|"
     r"特定非営利活動法人|NPO法人|協同組合|銀行|信用金庫|信用組合|日本郵便|郵便局)"
 )
+_TRADE_ASSOC_NON_POL_RE = re.compile(
+    r"(?:建設業協会|建築業協会|技術協会|商工会議所|商工会|青年会議所|トラック協会|運送事業経営者連盟)"
+)
 _AGG_NOISE_BLOCK_RE = re.compile(
     r"(?:その他の寄|その附|そ他の|その害|合計|小計|不明|このページ)"
 )
@@ -212,12 +215,14 @@ _CLEAR_POL_ORG_SUFFIX_RE = re.compile(
 
 
 def _is_clear_political_org_name(name: str) -> bool:
-    """法人・公益法人・集計ノイズを除き、明確に政治団体名称である場合のみ True を返す。"""
+    """法人・公益法人・業界団体・集計ノイズを除き、明確に政治団体名称である場合のみ True を返す。"""
     s = unicodedata.normalize("NFKC", name or "").strip()
     comp = re.sub(r"[\s\u3000]+", "", s)
     if len(comp) < 4:
         return False
     if _NON_POL_CORP_BLOCK_RE.search(comp) or _AGG_NOISE_BLOCK_RE.search(comp):
+        return False
+    if _TRADE_ASSOC_NON_POL_RE.search(comp) and "政治" not in comp:
         return False
     if any(kw in comp for _, kws in PARTY_MATCH_RULES for kw in kws):
         return True
@@ -3733,11 +3738,29 @@ def build_inter_org_reconciliation(
             bucket[0] += 1
             bucket[1] += amt
 
+        catalog_org_keys: Set[str] = set()
+        has_catalog = bool(
+            conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='r7_org_catalog'"
+            ).fetchone()
+            and pfdb.has_column(conn, "r7_org_catalog", "official_org_name")
+        )
+        if has_catalog:
+            for (cname_cat,) in conn.execute(
+                "SELECT official_org_name FROM r7_org_catalog WHERE fiscal_year = ?",
+                (fy,),
+            ).fetchall():
+                ck = _reconcile_key_cached(str(cname_cat or ""))
+                if ck:
+                    catalog_org_keys.add(ck)
+
         receiver_agg: Dict[Tuple[str, str], List[int]] = {}
         for r in conn.execute(
             """
             SELECT ec_s.unique_entity_id AS sender_uid,
                    ec_r.unique_entity_id AS recv_uid,
+                   i.donor_type,
+                   i.payer_name,
                    i.amount
               FROM core_income_lines i
               JOIN core_reports r ON r.report_uid = i.report_uid
@@ -3746,14 +3769,20 @@ def build_inter_org_reconciliation(
              WHERE r.fiscal_year = ?
                AND i.is_other_aggregate = 0
                AND i.form_no IN (5, 7, 11)
+               AND i.donor_type != '個人'
             """,
             (fy,),
         ).fetchall():
             s_uid = str(r["sender_uid"] or "").strip()
             r_uid = str(r["recv_uid"] or "").strip()
+            d_type = str(r["donor_type"] or "").strip()
             amt = int(r["amount"] or 0)
             if not s_uid or not r_uid or s_uid == r_uid or amt <= 0 or s_uid not in pol_org_uids:
                 continue
+            if d_type == "法人その他の団体" and s_uid not in report_by_uid:
+                pk = _reconcile_key_cached(str(r["payer_name"] or name_by_uid.get(s_uid, "")))
+                if not pk or pk not in catalog_org_keys:
+                    continue
             bucket = receiver_agg.setdefault((s_uid, r_uid), [0, 0])
             bucket[0] += 1
             bucket[1] += amt

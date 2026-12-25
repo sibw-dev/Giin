@@ -469,6 +469,8 @@ def infer_recipient_type(
     if matched_org_id is not None:
         return "政治団体"
     name = unicodedata.normalize("NFKC", payee_name or "").strip()
+    if any(tok in name for tok in ("国民政治協会", "国民政治場会", "同同政治協会")):
+        return "政治団体"
     if CORP_RECIPIENT_RE.search(name):
         return "法人その他の団体"
     if POLITICAL_RECIPIENT_RE.search(name):
