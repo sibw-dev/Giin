@@ -444,7 +444,12 @@ _VR_CELL_UNIT_PREFIX_RE = re.compile(r"^(?:十億|千億|百万|万百|白万|�
 _VR_SPACED_11D_RE = re.compile(r"(?:1\s+1\s*[2-9]|11\s+[2-9])")
 _VR_SPACED_1D1_RE = re.compile(r"(?:1\s*([2-9])\s+1|1\s+([2-9])\s*1)")
 _COMMA_EXTRA_ZERO_TOKEN_RE = re.compile(r"(?<![\d,])(\d{1,3}(?:,\d{3})+0)(?![\d,])")
+_COMMA_DOUBLE_EXTRA_ZERO_RE = re.compile(r"(?<![\d,])(\d{1,3},\s*0000,\s*0000)(?![\d,])")
+_DOT_EXTRA_ZERO_TOKEN_RE = re.compile(r"(?<![\d\.])(\d{1,3}(?:\.\d{3})*\.0000)(?![\d\.])")
 _COMMA_MID_EXTRA_ZERO_RE = re.compile(r"(?<![\d,])(\d{1,3},\s*\d{3}0,\s*000)(?![\d,])")
+_UNIT_100_PREFIX_RE = re.compile(
+    r"\|\s*1[,\.]?00\s*\|\s*(?:[A-Za-z百千万億十]{1,4}\s*\|\s*)?([^\d|]{0,3}[0-9][0-9\s,\.]{0,5})\s*\|\s*([^\d|]{0,3}[0-9][0-9\s,\.]{0,5})\s*\|"
+)
 _LEAKED_YEAR_INLINE_RE = re.compile(r"(?<![\d,])(\d{1,3}(?:,\d{3})+)\s+R?\s*([5-8])(?:\s*\||\s|$)")
 _LEAKED_YEAR_SPLIT_BOX_RE = re.compile(
     r"\|\s*0([5-8])\s*\|\s*(?:[ァ-ヶA-Za-z]\s*)?(\d{1,2})\s*(?:\||\s)\s*(?:[ァ-ヶA-Za-z]\s*)?(\d{1,2})\s*\|"
@@ -455,11 +460,21 @@ def repair_comma_extra_zero_amount_from_raw_text(
     raw_text: Optional[str],
     cur_amt: Optional[int],
 ) -> Optional[int]:
-    """Repair 10x comma-formatted extra-zero OCR typos like '14,037,0000' -> 14,037,000 or '50,0000' -> 50,000."""
+    """Repair comma/dot extra-zero OCR typos ('14,037,0000' -> 14,037,000, '10,0000,0000' -> 10M, '10.000.0000' -> 10M)."""
     if not raw_text or cur_amt is None or cur_amt < 100_000:
         return cur_amt
     norm_rt = unicodedata.normalize("NFKC", str(raw_text))
     target = int(cur_amt)
+    for m in _COMMA_DOUBLE_EXTRA_ZERO_RE.finditer(norm_rt):
+        raw_v = int(re.sub(r"[^\d]", "", m.group(1)))
+        if raw_v == target:
+            return target // 100
+        if raw_v == target * 10:
+            return target // 10
+    for m in _DOT_EXTRA_ZERO_TOKEN_RE.finditer(norm_rt):
+        tok = m.group(1)
+        if int(tok.replace(".", "")) == target:
+            return target // 10
     for m in _COMMA_EXTRA_ZERO_TOKEN_RE.finditer(norm_rt):
         tok = m.group(1)
         if tok.endswith("0000") and int(tok.replace(",", "")) == target:
@@ -468,6 +483,30 @@ def repair_comma_extra_zero_amount_from_raw_text(
         tok = re.sub(r"\s+", "", m.group(1))
         if int(tok.replace(",", "")) == target:
             return target // 10
+    return cur_amt
+
+
+def repair_unit_100_prefix_amount_from_raw_text(
+    raw_text: Optional[str],
+    cur_amt: Optional[int],
+) -> Optional[int]:
+    """Repair '| 100 |' ('百' unit box misread as 100) prepended onto <1M amounts (e.g. 100,199,000 -> 199,000)."""
+    if not raw_text or cur_amt is None:
+        return cur_amt
+    target = int(cur_amt)
+    if not (100_000_000 < target <= 100_999_999):
+        return cur_amt
+    norm_rt = unicodedata.normalize("NFKC", str(raw_text))
+    if re.search(r"100[,\.]\s*000", norm_rt):
+        return cur_amt
+    expected_tail = target - 100_000_000
+    for m in _UNIT_100_PREFIX_RE.finditer(norm_rt):
+        d2 = re.sub(r"\D", "", m.group(1))
+        d3 = re.sub(r"\D", "", m.group(2))
+        if d2 and d3 and len(d2) <= 3 and len(d3) == 3:
+            tail_val = int(d2 + d3)
+            if 0 < tail_val < 1_000_000 and tail_val == expected_tail:
+                return tail_val
     return cur_amt
 
 
@@ -870,6 +909,9 @@ def _recover_legacy_detail_fields_from_raw(
         cz_amt = repair_comma_extra_zero_amount_from_raw_text(norm_rt, amt)
         if cz_amt is not None and cz_amt != amt:
             amt = cz_amt
+        u100_amt = repair_unit_100_prefix_amount_from_raw_text(norm_rt, amt)
+        if u100_amt is not None and u100_amt != amt:
+            amt = u100_amt
         yr_amt, yr_dstr = repair_leaked_reiwa_year_amount_from_raw_text(norm_rt, amt)
         if yr_amt is not None and yr_amt != amt:
             amt = yr_amt

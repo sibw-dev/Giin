@@ -509,7 +509,7 @@ def parse_form_detail_grid(
         forced_date_str: Optional[str] = None
 
         if date_col is None and not skip_date_detection and form_no in (5, 7, 8, 11, 12, 14, 15, 16):
-            # Pattern A: single cell with spaced era date (e.g. '7 3 31', '7 4 4', '7 / 31', '令 7 5 14')
+            # Pattern A: single cell with spaced era date (e.g. '7 3 31', '7 4 4', '7 / 31', '令 7 5 14') or missing-year '令 3.31'
             for idx in range(2, len(texts)):
                 nt_d = unicodedata.normalize("NFKC", texts[idx] or "").strip()
                 if not nt_d:
@@ -526,6 +526,28 @@ def parse_form_detail_grid(
                     forced_date_str = f"R{yr_s}/{mo_i}/{int(dy_s)}"
                     last_era_year = yr_s
                     break
+                m_my = re.fullmatch(r"令\s*(1[0-2]|0?[1-9])\.(3[01]|[12]\d|0?[1-9])", nt_d)
+                if m_my:
+                    date_col = idx
+                    date_end_col = idx + 1
+                    forced_date_str = f"R{last_era_year}/{int(m_my.group(1))}/{int(m_my.group(2))}"
+                    break
+            # Pattern C: 2 consecutive cells (year, 'M D') (e.g. | '7' | '5 14' |)
+            if date_col is None:
+                for idx in range(2, len(texts) - 1):
+                    y_c = re.sub(r"[\s\.]+", "", unicodedata.normalize("NFKC", texts[idx] or ""))
+                    md_c = unicodedata.normalize("NFKC", texts[idx + 1] or "").strip()
+                    m_y = re.fullmatch(r"(?:[R令])?([567])", y_c)
+                    m_md = re.fullmatch(r"(1[0-2]|0?[1-9])[\s\./]+(3[01]|[12]\d|0?[1-9])", md_c)
+                    if m_y is not None and m_md is not None:
+                        left_joined = " ".join(texts[:idx])
+                        if re.search(r"\d{1,3}(?:,\s*\d{3})+|\d{3,}|\b000\b|(?:0\s+){2}0", left_joined):
+                            yr_s = m_y.group(1)
+                            date_col = idx
+                            date_end_col = idx + 2
+                            forced_date_str = f"R{yr_s}/{int(m_md.group(1))}/{int(m_md.group(2))}"
+                            last_era_year = yr_s
+                            break
             # Pattern B: 3 consecutive narrow cells (year, month, day) with optional blank year (e.g. | '' | '2' | '28' |)
             if date_col is None:
                 for idx in range(2, len(texts) - 2):

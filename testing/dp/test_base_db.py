@@ -1244,6 +1244,37 @@ class TestSourcePdfUrlLookup(unittest.TestCase):
         self.assertEqual(rows[1]["amount_candidates"][0], 4500000)
         self.assertEqual(rows[1]["date_str"], "R7/2/28")
 
+    def test_parse_form05_2cell_ymd_and_missing_year_reiwa(self):
+        from pipeline.forms import parse_form_detail_grid
+
+        grid = [
+            [("自由民主党本部", 1.0), ("2 5", 1.0), ("0 0 0", 1.0), ("0 0 0", 1.0), ("7", 1.0), ("5 14", 1.0), ("千代田区永田町1-11-23", 1.0)],
+            [("〃", 1.0), ("471", 1.0), ("3 8 0", 1.0), ("令 3.31", 1.0), ("府中市八幡町2-27-28", 1.0)],
+        ]
+        rows, _ = parse_form_detail_grid(5, grid)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["amount_candidates"][0], 25000000)
+        self.assertEqual(rows[0]["date_str"], "R7/5/14")
+        self.assertEqual(rows[1]["amount_candidates"][0], 471380)
+        self.assertEqual(rows[1]["date_str"], "R7/3/31")
+
+    def test_repair_double_extra_zero_dot_and_unit_100_prefix(self):
+        from pipeline.base_db.inserters import (
+            repair_comma_extra_zero_amount_from_raw_text,
+            repair_unit_100_prefix_amount_from_raw_text,
+        )
+
+        # Double extra-zero (fresh 1B -> 10M, and once-reduced 100M -> 10M)
+        self.assertEqual(repair_comma_extra_zero_amount_from_raw_text("19 | 自由民主党本部 | 10,0000,0000 | R7/7/22", 100_000_000), 10_000_000)
+        self.assertEqual(repair_comma_extra_zero_amount_from_raw_text("19 | 自由民主党本部 | 10,0000,0000 | R7/7/22", 1_000_000_000), 10_000_000)
+        # Dot-grouped trailing .0000
+        self.assertEqual(repair_comma_extra_zero_amount_from_raw_text("東京税理士政治連盟 | 10.000.0000 | 7 | 12 | 10", 100_000_000), 10_000_000)
+        # '| 100 |' unit-box prefix
+        self.assertEqual(repair_unit_100_prefix_amount_from_raw_text("16 | 交付金 | 100 | HE | + 1 9 9 | B 0 0 0 | R7/12/15", 100_199_000), 199_000)
+        self.assertEqual(repair_unit_100_prefix_amount_from_raw_text("日本共産党湖南地区委員会 | 100 | 6 5 8 | 8 4 6 | 7. 1.31", 100_658_846), 658_846)
+        # Genuine 100M formatted amount must NOT be changed
+        self.assertEqual(repair_unit_100_prefix_amount_from_raw_text("3 | 日本維新の会 本部 | 100, 000, 000 | R7/6/14", 100_000_000), 100_000_000)
+
 
 if __name__ == "__main__":
     unittest.main()

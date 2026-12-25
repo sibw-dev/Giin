@@ -192,9 +192,13 @@ def _normalize_f5_rows(
     return cleaned, cur_name, cur_addr
 
 
-def _find_targets(conn: sqlite3.Connection, uids_filter: Optional[Sequence[int]] = None) -> List[Dict[str, Any]]:
+def _find_targets(
+    conn: sqlite3.Connection,
+    uids_filter: Optional[Sequence[int]] = None,
+    max_coverage: float = 0.5,
+) -> List[Dict[str, Any]]:
     uid_sql = ""
-    params: List[Any] = []
+    params: List[Any] = [float(max_coverage)]
     if uids_filter:
         ph = ",".join("?" for _ in uids_filter)
         uid_sql = f"AND cr.report_uid IN ({ph})"
@@ -220,13 +224,85 @@ def _find_targets(conn: sqlite3.Connection, uids_filter: Optional[Sequence[int]]
           JOIN base_reports br ON br.report_uid = cr.report_uid
           LEFT JOIN f5 ON f5.report_uid = cr.report_uid
          WHERE cr.grant_income_total >= 10000000
-           AND COALESCE(f5.detail_sum, 0) < cr.grant_income_total * 0.5
+           AND COALESCE(f5.detail_sum, 0) < cr.grant_income_total * ?
            {uid_sql}
          ORDER BY (cr.grant_income_total - COALESCE(f5.detail_sum, 0)) DESC
         """,
         params,
     ).fetchall()
     return [dict(r) for r in rows]
+
+
+def _solve_page_total_spurious_ones(cleaned: List[Dict[str, Any]], page_total: int) -> bool:
+    """Resolve 1- or 2-row spurious leading/internal '1' digits proven against printed page_total (<=0.5%)."""
+    if page_total < 10_000 or not cleaned:
+        return False
+    cur_sum = sum(int(r["amount"]) for r in cleaned)
+    if cur_sum <= int(page_total * 1.025):
+        return False
+    tol = max(100, int(page_total * 0.005))
+
+    cands_by_idx: Dict[int, List[int]] = {}
+    for i, r in enumerate(cleaned):
+        amt = int(r["amount"])
+        if amt < 100_000:
+            continue
+        raw_t = str(r.get("raw_text") or "")
+        # Skip genuine comma-formatted numbers matching amt
+        comma_vals = {int(re.sub(r"[^\d]", "", m)) for m in re.findall(r"\d{1,3}(?:,\s*\d{3})+", raw_t)}
+        if amt in comma_vals:
+            continue
+        s = str(amt)
+        seen_c: Set[int] = set()
+        for pos, ch in enumerate(s):
+            if ch == "1":
+                sub_s = s[:pos] + s[pos + 1 :]
+                if not sub_s or sub_s.startswith("0"):
+                    continue
+                v = int(sub_s)
+                if 0 < v < amt and v not in seen_c:
+                    seen_c.add(v)
+        if seen_c:
+            cands_by_idx[i] = sorted(seen_c)
+
+    if not cands_by_idx:
+        return False
+
+    # Step A: single-row spurious '1' deletion
+    best_1: Optional[Tuple[int, int, int]] = None  # (abs_err, idx, new_amt)
+    for i, cands in cands_by_idx.items():
+        old_a = int(cleaned[i]["amount"])
+        for c in cands:
+            err = abs((cur_sum - old_a + c) - page_total)
+            if err <= tol and (best_1 is None or err < best_1[0]):
+                best_1 = (err, i, c)
+    if best_1 is not None:
+        _, i, new_a = best_1
+        cleaned[i]["amount"] = new_a
+        return True
+
+    # Step B: two-row spurious '1' deletion (only when <= 16 rows)
+    if len(cleaned) <= 16:
+        idxs = sorted(cands_by_idx.keys())
+        best_2: Optional[Tuple[int, int, int, int, int]] = None
+        for a_pos in range(len(idxs)):
+            i = idxs[a_pos]
+            old_i = int(cleaned[i]["amount"])
+            for ci in cands_by_idx[i]:
+                d_i = old_i - ci
+                for b_pos in range(a_pos + 1, len(idxs)):
+                    j = idxs[b_pos]
+                    old_j = int(cleaned[j]["amount"])
+                    for cj in cands_by_idx[j]:
+                        err = abs((cur_sum - d_i - (old_j - cj)) - page_total)
+                        if err <= tol and (best_2 is None or err < best_2[0]):
+                            best_2 = (err, i, ci, j, cj)
+        if best_2 is not None:
+            _, i, ci, j, cj = best_2
+            cleaned[i]["amount"] = ci
+            cleaned[j]["amount"] = cj
+            return True
+    return False
 
 
 def _ensure_page_job_id(conn: sqlite3.Connection, base_file_id: int, page_no: int, form_no: int, now_iso: str) -> int:
@@ -565,7 +641,8 @@ def _collect_phase_4b_tasks(
             for pno in f5_ps_b:
                 f5_pages.add((base_fid, fpath, pno))
             lo = min(f2_ps) if f2_ps else 1
-            hi = min(f67_ps) if f67_ps else (max(f5_ps_b) + 2 if f5_ps_b else 15)
+            f67_after = [p for p in f67_ps if p > lo]
+            hi = min(f67_after) if f67_after else (max(f5_ps_b) + 2 if f5_ps_b else 15)
             for p in bpjs:
                 pno = int(p["page_no"])
                 fn = str(p["detected_form_no"] or "")
@@ -656,11 +733,21 @@ def _apply_report_phase_4b(
         new_sum = sum(int(r["amount"]) for r in cleaned)
         page_total = pr.get("page_total")
         if page_total is not None and int(page_total) >= 10000:
-            if new_sum > int(int(page_total) * 1.025):
-                skipped_over_pt += 1
-                continue
+            pt_int = int(page_total)
+            if new_sum > int(pt_int * 1.025):
+                if _solve_page_total_spurious_ones(cleaned, pt_int):
+                    new_sum = sum(int(r["amount"]) for r in cleaned)
+                else:
+                    skipped_over_pt += 1
+                    continue
 
-        strictly_better = (new_sum > old_sum) or (new_sum == old_sum and new_cnt > old_cnt)
+        pt_exact_match = (
+            page_total is not None
+            and int(page_total) >= 10000
+            and abs(new_sum - int(page_total)) <= max(100, int(int(page_total) * 0.025))
+            and new_sum >= old_sum
+        )
+        strictly_better = (new_sum > old_sum) or (new_sum == old_sum and new_cnt > old_cnt) or pt_exact_match
         if not strictly_better:
             continue
 
@@ -735,6 +822,7 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--phase-a-only", action="store_true")
     ap.add_argument("--phase-b-only", action="store_true")
+    ap.add_argument("--max-coverage", type=float, default=0.50)
     args = ap.parse_args()
 
     t_start = time.time()
@@ -750,7 +838,7 @@ def main() -> int:
 
     all_updated: List[Dict[str, Any]] = []
     try:
-        targets = _find_targets(base_conn, uids_filter=uids_filter)
+        targets = _find_targets(base_conn, uids_filter=uids_filter, max_coverage=args.max_coverage)
         print(
             f"[INIT] Targets: {len(targets)} reports, missing={sum(int(t['f02_grant'])-int(t['f5_sum']) for t in targets):,}, dry_run={args.dry_run}",
             flush=True,
