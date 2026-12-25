@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 160）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 161）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 161** | 2026-12-25 | **`[DP]`/`[FM]` Phase 4 Wave 3C：P4 `政党の支部` `1万〜10万円` `747` 件 Batch API 検証（`711` 件自動反映［案 A 昇格 `16`］・`36` 件 Muse 送付ゼロで全件直接 PDF 目視確認 → `35/36` 反映・`1` 件保留［`UID=4911`］・計 **`746/747 (99.9%)`**・実費 `\$8.19483`・`0円完全一致 82.5%`・調整中 `3,704 / 20,714 (17.9%)`・P4 `11.1%`）** |
 | **Drop 160** | 2026-12-25 | **`[FM]` `/venues` ピン選択後の InfoWindow `×` 閉じ・選択解除時に地図ズーム・中心位置を維持するよう修正（`MapViewportFitter` `useEffect` 分離）& 本番反映（本番 DB 除外）** |
 | **Drop 159** | 2026-12-25 | **`[DP]`/`[FM]` Phase 4 Wave 3B：P4 `政党の支部` `10万〜100万円` `1,006` 件 Batch API 検証（`944` 件自動反映［案 A 昇格 `54`］・`62` 件 Muse 送付ゼロで全件直接 PDF 目視確認 → `61/62` 反映・`1` 件保留［`UID=2561`］・計 **`1,005/1,006 (99.9%)`**・実費 `\$12.26926`・`0円完全一致 79.0%`・P4 `20.4%`・P6 `1` 件）** |
 | **Drop 158** | 2026-12-25 | **`[DP]`/`[FM]` Phase 4 Wave 3A：P4 `政党の支部` `100万〜1,000万円` `434` 件 Batch API 検証（`393` 件自動反映［案 A 昇格 `77`］・`41` 件 Muse `1562〜1602` 行追記・`identity_fail=0`・実費 `\$7.144299`）＋`maxOutputTokens=8192` & 巨大整数 `ValueError` 防御（`0円完全一致 74.1%`・P4 `1M〜10M 435 → 42`）** |
@@ -175,6 +176,29 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 161】`[DP]`/`[FM]` Phase 4 Wave 3C（P4 `1万〜10万円` `747` 件）Batch API 検証 & 全 `36` 件直接目視確認（2026-12-25）
+- **主な変更対象**: `seijishikin_overrides/R7_verified.json`, `seijishikin_summary.js`, `data/giin/member_name_db.json`, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**実費 `\$8.19483`・Muse シート追記ゼロ・本番デプロイなし・リモート D1 操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **バックアップ取得**: `D:\local_data\Giin\backups\20261225_124229\base.db`（`1,062,412,288` bytes・`quick_check=ok`）。
+  2. **Phase 4 Wave 3C Batch API 検証（`P4 政党の支部` `1万〜10万円` `747` 報告書・`gemini-helium`・`--batch --side-specific`・上限 `\$12.00`）**:
+     - **Tier 1**（`batches/67hjzpx6rn1njxp9mmlk9zmpf18dp0n2i2ar`、`minimal/MEDIUM`、`2,010` 頁、`748.69 MiB`）: **`598` pass** — **`\$5.77793`**。
+     - **Tier 2**（`batches/2ktthh0a2jp3flhxusgm6qrqrc3sjfnjjaww`、`high/HIGH`、`504` 頁、`205.96 MiB`、`140` リクエスト）: **`113` pass**（うち案 A 18 項目完全一致昇格 **`16` 件**）— **`\$2.41690`**。
+     - **合計**: **`711 / 747 (95.2%)` `R7_verified.json` 自動反映**、フォールバック **`36` 件**（`guard_reject: 27`［`zero_vs_positive_db`/`all_zero`: `9`、`magnitude_ratio`: `18`］、`parse_fail: 8`、`identity_fail: 1`）。実費 **`\$8.19483`**（**`\$0.01097/件`**、上限 `\$12.00` 内・`budget_stopped=false`・暴走課金ゼロ）。ログ: `D:\local_data\Giin\private\gemini_verify\verify_20261225_124308.{jsonl,csv}`。
+  3. **フォールバック全 `36` 件の直接 PDF 画像目視確認（`\$0`・Muse シート書込ゼロ）**:
+     - 全 `36` 報告書 / `200` PNG をレンダリングし直接目視確認（`visual_verified.json` **`35` 件**・6 恒等式エラー `0` で `R7_verified.json` へアトミック統合、`4,781 → 4,816`）。
+     - **Group A（`zero_vs_positive_db`/`all_zero` `9/9`）**: 全件 Gemini `parsed_nums` と完全一致。
+     - **Group B（`parse_fail`＋`identity_fail` `8/9`）**: `UID=3288, 5511, 5997, 6429, 7962, 8451, 8957, 10663` を原本 PDF から 1 円単位で確定（`UID=8451` 訂正印反映、`UID=3288`/`8957` 添付未渡しページ補完読取を含む）。
+     - **Group C（`magnitude_ratio` `18/18`）**: 全件 `p.2` および `その13` とも Tier 2 `parsed_nums` と完全一致（`UID=5226` `その13` 2(3)計 0 円注記、`UID=10725` 寄附小計 N 空欄注記を含む）。
+     - **保留 `1` 件（`unresolved_visual.json`）**: **`UID=4911` 自由民主党山口県防府市第二支部** — 原本 PDF `p.2` で前年繰越 `E`・党費 `J`・寄附 `K〜P` が空欄の一方、`F=G=748,456`・`I=348,456` に対し `その5`（`700,000`）＋`その6`（`56`）＝`700,056` で **`¥48,400` 不足**し、項目特定不能のため推測補完せず保留。
+     - **Wave 3C 反映合計**: `711 + 35 =` **`746 / 747 (99.9%)`**。
+  4. **Stage 4 SSoT 再構築（`237.56s`）& ローカル FundMesh 同期（`sync_local_fast.py`・`587.49s` / `644` バッチ / `255,733` 行）後メトリクス（団体ベース）**:
+     - `base_reports=21,264`、`reports_synced=21,262`、`overrides_applied`: `4,158 →` **`4,904`**（**`+746`**）。
+     - **`0円完全一致`**: `16,804 →` **`17,550 / 21,262 (82.5%, +746)`**、団体調整中: `4,433 →` **`3,704 / 20,714 (17.9%, -729)`**（`4,000` 団体・`20%` 割れ）。
+     - **P4 `政党の支部`**: `1,609 →` **`880 / 7,900 (11.1%, -729)`**（`10k〜100k`: **`749 → 3` 件**）。
+     - **P6 `資金管理団体`**: `1 / 3,897 (0.0%)` 維持。P1/P2/P3 `0.0%`・`C1 = 0 / 998` 維持。
+     - 全報告書乖離帯: `>=1,000万円: 0`（`max_diff = ¥9,999,994`）/ `100万〜1,000万円: 343` / `10万〜100万円: 518` / `1万〜10万円: 442`（`1,188 → 442`）/ `1万円未満: 2,409`、`zero_denom = 418`。
+     - ローカル FundMesh: `orgs=17,613, nodes=235,760, edges=311,435`（`public/data` & `dist/data` `176` 静的 JSON / `158.15 MB` 同期済）。
 
 ### 【Drop 160】`[FM]` `/venues` ピン選択後の InfoWindow `×` 閉じ・選択解除時の地図ズーム・中心位置維持 & 本番反映（2026-12-25）
 - **主な変更対象**: `fundmesh/src/components/VenuesView.tsx`, `DROPS.md`, `TRACKS.md`（**本番 D1 操作ゼロ**）

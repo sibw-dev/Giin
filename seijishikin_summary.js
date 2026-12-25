@@ -9,7 +9,7 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-25T11:46:01+09:00",
+  "last_updated": "2026-12-25T13:01:48+09:00",
   "matched_member_count": 658,
   "matched_org_count": 2166,
   "by_member_id": {
@@ -11523,7 +11523,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "政党の支部",
           "income": 37781416,
           "expenditure": 37194151,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_宮城県_日本共産党塩釜・多賀城・宮城・黒川地区委員会.pdf",
           "source_url": "https://www.pref.miyagi.jp/documents/66906/070146.pdf"
         },
@@ -12250,7 +12250,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "政党の支部",
           "income": 322492,
           "expenditure": 215188,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_宮崎県_自由民主党清武支部.pdf",
           "source_url": "https://www.pref.miyazaki.lg.jp/senkyo/kense/senkyo/seijishikin/public/teiki/2025/seitou/documents/1021.pdf"
         },
@@ -27328,7 +27328,7 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-25T11:46:01+09:00",
+      "last_updated": "2026-12-25T13:01:48+09:00",
       "matched_member_count": 658,
       "matched_org_count": 2166,
       "by_member_id": {
@@ -38842,7 +38842,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "政党の支部",
               "income": 37781416,
               "expenditure": 37194151,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_宮城県_日本共産党塩釜・多賀城・宮城・黒川地区委員会.pdf",
               "source_url": "https://www.pref.miyagi.jp/documents/66906/070146.pdf"
             },
@@ -39569,7 +39569,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "政党の支部",
               "income": 322492,
               "expenditure": 215188,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_宮崎県_自由民主党清武支部.pdf",
               "source_url": "https://www.pref.miyazaki.lg.jp/senkyo/kense/senkyo/seijishikin/public/teiki/2025/seitou/documents/1021.pdf"
             },
