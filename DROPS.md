@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 151）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 152）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 152** | 2026-12-25 | **`[DP]`/`[FM]` Phase 4 Wave 2：P6 `資金管理団体` `875` 件 Batch API 検証（`571` 件自動反映［案 A 昇格 `47`］・`304` 件 Muse `1258〜1561` 行送付・`identity_fail=0`・実費 `\$7.675941`・`0円完全一致 70.6%` 突破／P6 `22.5% → 7.8%`）** |
 | **Drop 151** | 2026-12-25 | **`[DP]`/`[FM]` `/venues` 飲食店全件 GSI ジオコード化（`247 → 2,001 / 2,052`・`97.5%`）＋`@googlemaps/markerclusterer` 導入 & 本番反映（本番 DB 除外）** |
 | **Drop 150** | 2026-12-25 | **`[DP]`/`[FM]` Phase 4 Wave 1：残余 P3 未送付 `259` 件 Batch API 検証（`207` 件自動反映・`52` 件 Muse `1206〜1257` 行送付・`identity_fail=0`・実費 `\$2.165256`）＋Drop 140 案 A 厳密昇格 `10` 件（P3 調整中率 `9.5% → 2.0%`）** |
 | **Drop 149** | 2026-12-25 | **`[FM]` ナビ・見出し・共有文言の「会合・飲食店」→「飲食店」変更および食べログリンク完全撤去 & 本番反映（本番 DB 除外）** |
@@ -166,6 +167,20 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 152】`[DP]`/`[FM]` Phase 4 Wave 2：P6 `資金管理団体` `875` 件 Batch API 検証（2026-12-25）
+- **主な変更対象**: `seijishikin_overrides/R7_verified.json`, `seijishikin_summary.js`, `data/giin/member_name_db.json`, `data/quality_priority_matrix_history.json`, `TRACKS.md`, `DROPS.md`（**実費 `\$7.675941` / 本番デプロイなし**）
+- **到達成果・定量数値**:
+  1. **Muse シート拡張**: `gsheets mutate raw-batch` により `Muse` タブ行数を `1,257 → 2,000` 行へ拡張。
+  2. **P6 `資金管理団体` `875` 報告書 Batch API 検証（`gemini-helium`・`--batch --side-specific`・上限 `\$10.00`・`--to-muse-sheet` なし）**:
+     - **Tier 1**（`batches/t9f7p99cuejjl5z8qenqwehf17tecruvrqfr`、`minimal/MEDIUM`、`1,506` 頁、`inc_only=637 / exp_only=102 / full=136`）: **`417` pass** / **`224` Tier 2 スキップ** / `234` 昇格 — **`\$4.62006`**。
+     - **Tier 2**（`batches/psr4xxpopxogpvo98r9p728wa0zhddsmhz71`、`high/HIGH`、`593` 頁）: **`154` pass**（うち案 A 18 項目完全一致昇格 **`47` 件**） / `80` 未通過 — **`\$3.05588`**。
+     - **合計**: **`571 / 875 (65.3%)` `R7_verified.json` 自動反映**（**`identity_fail = 0` 件**）、**`304` 件** `[GeminiFallback]` を **Muse シート `1258〜1561` 行**へ追記完了（`all_zero_guard: 177` / `tier1 zero_vs_positive_db: 71` / `tier2 magnitude_ratio: 46` / `tier2 parse_fail: 10`）。総実費 **`\$7.675941`**（平均 **`\$0.00877/件`**）。ログ: `D:\local_data\Giin\private\gemini_verify\verify_20261225_090816.{jsonl,csv}`。
+  3. **Stage 4 SSoT 再構築（`147.72s`）・ローカル FundMesh 同期（`464.88s` / `651` バッチ・`258,481` 行）後メトリクス（団体ベース）**:
+     - `overrides_applied`: `1,787 → 2,358`、**`0円完全一致`**: `14,433 → 15,004 / 21,262 (70.6%, +571・70% 突破)`、全体調整中: `6,779 → 6,208 / 20,714 (30.0%, -571)`。
+     - **P6 `資金管理団体` 調整中率**: `876 → 305 / 3,897`（**`22.5% → 7.8%`**、`304` 件 Muse 確認待ち）。
+     - P5: `849 → 689 (25.5%)`、P7: `74 → 58 (7.4%)`、P8: `3,675 → 3,120 (26.0%)`。`>=1,000万円 = 0`・`P3 >=100万円 = 0`・`C1 = 0 / 998` 維持。
+  4. **検証結果**: `testing/run_test_suite.py --skip-live-abr` **`scope=all` PASS**（`19.01s`、全 `178` Python ファイル `py_compile` OK）。
 
 ### 【Drop 151】`[DP]`/`[FM]` `/venues` 飲食店全件 GSI ジオコード化 & `@googlemaps/markerclusterer` 導入・本番反映（2026-12-25）
 - **主な変更対象**: `pipeline/dining_venues.py`, `fundmesh/package.json`, `fundmesh/package-lock.json`, `fundmesh/src/components/VenuesView.tsx`, `DROPS.md`, `TRACKS.md`（**本番 D1 操作ゼロ**）
