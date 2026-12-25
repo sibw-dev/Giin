@@ -93,7 +93,7 @@ _OCR_SENKYOKU_TYPO_RE = re.compile(r"(選挙|比例)[又団]")
 _OCR_SHIBU_TAIL_TYPO_RE = re.compile(r"支望$")
 _OCR_SHIBU_RENGO_KO_RE = re.compile(r"支部連(?:合)?[公令合金]$")
 _OCR_SHIBU_TAIL_GARBAGE_RE = re.compile(
-    r"(選挙区支部|総支部)(?:口上砿.*|製造館町.*|以上線式.*|\{+\s*)$"
+    r"(選挙区支部|総支部|国会議員団)(?:口上砿.*|製造館町.*|以上線式.*|ロナル氏.*|口上泌.*|\{+\s*)$"
 )
 _OCR_ORD_BUNBU_TAIL_RE = re.compile(r"(?<=(?:選挙区|比例区))(第[一二三四五六七八九十百0-9]+)文部$")
 _OCR_FU_TYPO_RE = re.compile(r"(京都|大阪)付")

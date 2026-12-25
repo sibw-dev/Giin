@@ -2147,6 +2147,102 @@ class TestCoreSsot(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_drop172_comma_zero_leaked_year_vr5grp_form05_and_ocr(self) -> None:
+        from pipeline.base_db.inserters import (
+            _recover_legacy_detail_fields_from_raw,
+            repair_comma_extra_zero_amount_from_raw_text,
+            repair_leaked_reiwa_year_amount_from_raw_text,
+            repair_vertical_rule_amount_from_raw_text,
+        )
+        from pipeline.org_matching import normalize_political_org_ocr_name
+
+        # 1. Comma extra-zero 10x repair
+        self.assertEqual(
+            repair_comma_extra_zero_amount_from_raw_text("705 | 寄附交付金 | 14,037,0000 | R7/12/5 | 国民民主党", 140_370_000),
+            14_037_000,
+        )
+        self.assertEqual(
+            repair_comma_extra_zero_amount_from_raw_text("128 | 寄附交付金 | 7,000,0000 | R7/8/14 | 自由民主党", 70_000_000),
+            7_000_000,
+        )
+        self.assertEqual(
+            repair_comma_extra_zero_amount_from_raw_text("16 | 寄附交付金 | 50,0000 | R7/10/11 | 自由民主党", 500_000),
+            50_000,
+        )
+        self.assertEqual(
+            repair_comma_extra_zero_amount_from_raw_text("1 | 寄附交付金 | 1,000,000 | R7/4/1 | テスト", 1_000_000),
+            1_000_000,
+        )
+
+        # 2. Leaked Reiwa year repair (Shape A1 split boxed, Shape A2 inline, and genuine 1,750,007 protected)
+        self.assertEqual(
+            repair_leaked_reiwa_year_amount_from_raw_text("立憲民主党本部 | 2 | 5 | 0 0 | 0 0 | 0 | 07 | 04 18 | 東京都千代田区", 250_000_007),
+            (2_500_000, "R7/4/18"),
+        )
+        self.assertEqual(
+            repair_leaked_reiwa_year_amount_from_raw_text("耕隆会 | 150,000 R7 | 4 25 ビル3階 | 佐藤", 1_500_007),
+            (150_000, None),
+        )
+        self.assertEqual(
+            repair_leaked_reiwa_year_amount_from_raw_text("83 | 交付金 | 1,750,007 | R7/8/31 | 上同", 1_750_007),
+            (1_750_007, None),
+        )
+
+        # 3. 5-group VR & PNG-verified spaced '1 d 1' VR
+        self.assertEqual(
+            repair_vertical_rule_amount_from_raw_text("4 | 支部総会助成費 | 1 1 1 | 1 1 | 4 7 | 0 0 0 | R7/4/5 | テスト", 1_111_147_000),
+            47_000,
+        )
+        self.assertEqual(
+            repair_vertical_rule_amount_from_raw_text("24 | 新幹線代 | 1 1 | 1 1 | 2 3 | 8 4 0 | R7/10/4 | 東海旅客鉄道", 111_123_840),
+            23_840,
+        )
+        self.assertEqual(
+            repair_vertical_rule_amount_from_raw_text("416 | 交付金 | 1 6 1 | 4 5 0 | 9 8 1 | R7/9/30 | 日本共産党福岡県委員会", 161_450_981),
+            6_450_981,
+        )
+        self.assertEqual(
+            repair_vertical_rule_amount_from_raw_text("716 | 支部活動費 | 1 5 1 | 0 0 0 | 0 0 0 | R7/5/30- | 立憲民主党神奈川県総支部連合会", 151_000_000),
+            5_000_000,
+        )
+
+        # 4. form_05 date + leaked-date amount recovery & form_15 9-digit left-cell recovery
+        _p5, a5, d5, _ad5, _o5, _i5, _st5 = _recover_legacy_detail_fields_from_raw(
+            5,
+            "01 | 立憲民主党本部 | 1.00000 | R | 7.1.31 | 東京都千代田区永田町1-11-1",
+            "立憲民主党本部",
+            7131,
+            None,
+            None,
+            None,
+            None,
+        )
+        self.assertEqual(d5, "R7/1/31")
+        self.assertIsNone(a5)
+
+        _p15, a15, d15, _ad15, _o15, _i15, _st15 = _recover_legacy_detail_fields_from_raw(
+            15,
+            "47 | 寄附金 | 1 1 1 | 1 4 0 | 0 0 0 | 0 0 0 | R7/12/1 | 日本維新の会国会議員団 | 東京都千代田区永田町2-17-3-503",
+            "日本維新の会国会議員団",
+            None,
+            "R7/12/1",
+            None,
+            None,
+            "寄附金",
+        )
+        self.assertEqual(a15, 140_000_000)
+        self.assertEqual(d15, "R7/12/1")
+
+        # 5. 国会議員団 OCR noise tail cleanup
+        self.assertEqual(
+            normalize_political_org_ocr_name("日本維新の会国会議員団 ロナル氏ハ人由技紳士士地球の組米工業"),
+            "日本維新の会国会議員団",
+        )
+        self.assertEqual(
+            normalize_political_org_ocr_name("日本維新の会国会議員団 口上泌部の人会議始し町中国以下第一部"),
+            "日本維新の会国会議員団",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

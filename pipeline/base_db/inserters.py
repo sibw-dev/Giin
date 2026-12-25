@@ -426,7 +426,7 @@ _EXP_DITTO_SET = frozenset(('"', "〃", "”", "“", "II", "FF", "ff", "ll", "!
 
 
 _VERTICAL_RULE_4GRP_RE = re.compile(
-    r"\|\s*([0-9](?:\s*[0-9]){0,4})\s*\|\s*([0-9](?:\s*[0-9]){0,3})\s*\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*(?:R\s*[5-8]|令\s*和?\s*[5-8]|202[3-6]|[5-8][1lI]?\s*[./年\-\s]\s*\d{1,2})"
+    r"\|\s*([0-9](?:\s*[0-9]){0,4})\s*\|\s*([0-9](?:\s*[0-9]){0,3})\s*\|\s*([0-9](?:\s*[0-9]){1,2})\s*\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*(?:R\s*[5-8]|令\s*和?\s*[5-8]|202[3-6]|[5-8][1lI]?\s*[./年\-\s]\s*\d{1,2})"
 )
 _VERTICAL_RULE_3GRP_RE = re.compile(
     r"\|\s*([0-9](?:\s*[0-9]){3,})\s*\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*([0-9](?:\s*[0-9]){2})\s*\|\s*(?:R\s*[5-8]|令\s*和?\s*[5-8]|202[3-6]|[5-8][1lI]?\s*[./年\-\s]\s*\d{1,2})"
@@ -439,6 +439,68 @@ _VERTICAL_RULE_3GRP_11X_RE = re.compile(
 )
 _VR_CELL_UNIT_PREFIX_RE = re.compile(r"^(?:十億|千億|百万|万百|白万|百百|千円|千|円|万|億|干|チ)\s*")
 _VR_SPACED_11D_RE = re.compile(r"(?:1\s+1\s*[2-9]|11\s+[2-9])")
+_VR_SPACED_1D1_RE = re.compile(r"1\s+([2-9])\s+1")
+_COMMA_EXTRA_ZERO_TOKEN_RE = re.compile(r"(?<![\d,])(\d{1,3}(?:,\d{3})+0)(?![\d,])")
+_LEAKED_YEAR_INLINE_RE = re.compile(r"(?<![\d,])(\d{1,3}(?:,\d{3})+)\s+R?\s*([5-8])(?:\s*\||\s|$)")
+_LEAKED_YEAR_SPLIT_BOX_RE = re.compile(
+    r"\|\s*0([5-8])\s*\|\s*(?:[ァ-ヶA-Za-z]\s*)?(\d{1,2})\s*(?:\||\s)\s*(?:[ァ-ヶA-Za-z]\s*)?(\d{1,2})\s*\|"
+)
+
+
+def repair_comma_extra_zero_amount_from_raw_text(
+    raw_text: Optional[str],
+    cur_amt: Optional[int],
+) -> Optional[int]:
+    """Repair 10x comma-formatted extra-zero OCR typos like '14,037,0000' -> 14,037,000 or '50,0000' -> 50,000."""
+    if not raw_text or cur_amt is None or cur_amt < 100_000:
+        return cur_amt
+    norm_rt = unicodedata.normalize("NFKC", str(raw_text))
+    target = int(cur_amt)
+    for m in _COMMA_EXTRA_ZERO_TOKEN_RE.finditer(norm_rt):
+        tok = m.group(1)
+        if tok.endswith("0000") and int(tok.replace(",", "")) == target:
+            return target // 10
+    return cur_amt
+
+
+def repair_leaked_reiwa_year_amount_from_raw_text(
+    raw_text: Optional[str],
+    cur_amt: Optional[int],
+) -> Tuple[Optional[int], Optional[str]]:
+    """Repair amount corrupted by trailing Reiwa year digit(s) (e.g. '150,000 R7' -> 150,000, '| 07 | 04 18 |')."""
+    if not raw_text or cur_amt is None or cur_amt < 100_000:
+        return cur_amt, None
+    norm_rt = unicodedata.normalize("NFKC", str(raw_text))
+    target = int(cur_amt)
+
+    # Shape A2: inline '<comma_amt> R7' / '<comma_amt> 7'
+    for m in _LEAKED_YEAR_INLINE_RE.finditer(norm_rt):
+        base_v = int(m.group(1).replace(",", ""))
+        yr = int(m.group(2))
+        if base_v > 0 and base_v * 10 + yr == target:
+            return base_v, None
+
+    # Shape A1: split boxed '| 07 | MM DD |' or '| 07 | MM | DD |' glued onto end of amount
+    for m in _LEAKED_YEAR_SPLIT_BOX_RE.finditer(norm_rt):
+        yr, mo, dy = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if not (1 <= mo <= 12 and 1 <= dy <= 31 and target % 100 == yr):
+            continue
+        prefix_cells = [p.strip() for p in norm_rt[: m.start()].split("|") if p.strip()]
+        num_parts: List[str] = []
+        for raw_c in reversed(prefix_cells):
+            c = _VR_CELL_UNIT_PREFIX_RE.sub("", raw_c).strip()
+            if not c:
+                continue
+            if re.fullmatch(r"[\d\s,\.]+", c):
+                num_parts.append(re.sub(r"\D", "", c))
+            else:
+                break
+        num_parts.reverse()
+        left_digs = "".join(num_parts)
+        if left_digs.isdigit() and int(left_digs) > 0 and int(left_digs) == target // 100:
+            return int(left_digs), f"R{yr}/{mo}/{dy}"
+
+    return cur_amt, None
 
 
 def repair_vertical_rule_amount_from_raw_text(
@@ -466,14 +528,14 @@ def repair_vertical_rule_amount_from_raw_text(
         g2 = re.sub(r"\s+", "", m4.group(2))
         g3 = re.sub(r"\s+", "", m4.group(3))
         g4 = re.sub(r"\s+", "", m4.group(4))
+        # Case B FIRST (handles 4- and 5-group dashed rules like | 1 1 1 | 1 1 | 4 7 | 0 0 0 | -> 47,000)
+        if cur_amt >= 100_000_000 and re.fullmatch(r"1{1,4}", g1) and re.fullmatch(r"1{2,3}", g2) and cur_s.startswith(g1 + g2):
+            val = int(g3 + g4)
+            if 0 < val < cur_amt:
+                return val
         # Case A: | 1 1 1 | 2 | 0 0 0 | 0 0 0 | R7/4/25 -> 2,000,000
         if re.fullmatch(r"1{2,4}", g1) and cur_s.startswith(g1):
             val = int(g2 + g3 + g4)
-            if 0 < val < cur_amt:
-                return val
-        # Case B: | 1 | 1 1 1 | 1 1 0 | 0 0 0 | R7/2/17 -> 110,000
-        if cur_amt >= 100_000_000 and g1 == "1" and re.fullmatch(r"1{2,3}", g2) and cur_s.startswith(g1 + g2):
-            val = int(g3 + g4)
             if 0 < val < cur_amt:
                 return val
 
@@ -488,7 +550,7 @@ def repair_vertical_rule_amount_from_raw_text(
             if 0 < val < cur_amt:
                 return val
 
-    # 3-group 9-digit '1 1 1 | g2 | g3' and spaced '1 1d | g2 | g3' (d in 2..9)
+    # 3-group 9-digit '1 1 1 | g2 | g3', spaced '1 1d | g2 | g3', and spaced '1 d 1 | g2 | g3' (d in 2..9)
     if cur_amt >= 100_000_000 and len(cur_s) == 9:
         m3x = _VERTICAL_RULE_3GRP_11X_RE.search(clean_rt)
         if m3x:
@@ -508,6 +570,12 @@ def repair_vertical_rule_amount_from_raw_text(
                     val = int(g1[2] + g2 + g3)
                     if 0 < val < cur_amt:
                         return val
+            # Case E: spaced 1 d 1 | g2 | g3 (d in 2..9) -> int(d + g2 + g3) (PNG-verified: 359091, 378679)
+            m_1d1 = _VR_SPACED_1D1_RE.fullmatch(raw_g1)
+            if m_1d1 and cur_s.startswith(g1):
+                val = int(m_1d1.group(1) + g2 + g3)
+                if 0 < val < cur_amt:
+                    return val
     return cur_amt
 
 
@@ -619,7 +687,7 @@ def _recover_expense_amount_from_left_cells(
     if len(amt_cells) >= 3 and re.fullmatch(r"(?:1\s*){1,3}", amt_cells[0].strip()):
         tail_cells = amt_cells[1:]
         tail_digs = re.sub(r"\D", "", "".join(tail_cells))
-        if tail_digs and 4 <= len(tail_digs) <= 8:
+        if tail_digs and 4 <= len(tail_digs) <= 9:
             v = int(tail_digs)
             if v > 0:
                 return v
@@ -780,6 +848,77 @@ def _recover_legacy_detail_fields_from_raw(
     stale = False
     payer_comp = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", str(payer or "")))
 
+    if form_no in (5, 7, 14, 15, 16) and amt is not None:
+        cz_amt = repair_comma_extra_zero_amount_from_raw_text(norm_rt, amt)
+        if cz_amt is not None and cz_amt != amt:
+            amt = cz_amt
+        yr_amt, yr_dstr = repair_leaked_reiwa_year_amount_from_raw_text(norm_rt, amt)
+        if yr_amt is not None and yr_amt != amt:
+            amt = yr_amt
+        if not dstr and yr_dstr:
+            dstr = yr_dstr
+
+    if form_no == 5:
+        dt_idx = -1
+        rec_d: Optional[str] = None
+        leaked_ints_5: Set[int] = set()
+        for i in range(1, len(parts)):
+            p = parts[i].strip()
+            p_next = parts[i + 1].strip() if i + 1 < len(parts) else ""
+            p_next2 = parts[i + 2].strip() if i + 2 < len(parts) else ""
+            # 1. 3-cell split date: '7 | 1 | 31' or 'R7 | 1 | 31'
+            m_yp = _EXP_YEAR_PREFIX_RE.fullmatch(p)
+            if m_yp and i + 2 < len(parts) and re.fullmatch(r"\d{1,2}", p_next) and re.fullmatch(r"\d{1,2}", p_next2):
+                yr, mo, dy = int(m_yp.group(1)), int(p_next), int(p_next2)
+                if 1 <= mo <= 12 and 1 <= dy <= 31:
+                    dt_idx, rec_d = i, f"R{yr}/{mo}/{dy}"
+                    leaked_ints_5 = {int(f"{yr}{mo}{dy}"), int(f"{yr}{mo:02d}{dy:02d}"), int(f"{2018+yr}{mo}{dy}"), int(f"{2018+yr}{mo:02d}{dy:02d}")}
+                    break
+            # 2. 2-cell split date: 'R | 7.1.31', 'R | 7/1/31', '7 1 | 31'
+            if p.upper() == "R" and p_next:
+                rd = _parse_compact_reiwa_date(f"R{p_next}")
+                if rd:
+                    m_rd = re.fullmatch(r"R(\d{1,2})/(\d{1,2})/(\d{1,2})", rd)
+                    if m_rd:
+                        yr, mo, dy = int(m_rd.group(1)), int(m_rd.group(2)), int(m_rd.group(3))
+                        dt_idx, rec_d = i, rd
+                        leaked_ints_5 = {int(f"{yr}{mo}{dy}"), int(f"{yr}{mo:02d}{dy:02d}"), int(f"{2018+yr}{mo}{dy}"), int(f"{2018+yr}{mo:02d}{dy:02d}")}
+                        break
+            m_ym = _EXP_YEAR_MONTH_RE.fullmatch(p)
+            if m_ym and re.fullmatch(r"\d{1,2}", p_next):
+                yr, mo, dy = int(m_ym.group(1)), int(p_next), int(p_next)
+                # m_ym captures (year, month) while p_next is day
+                mo = int(m_ym.group(2))
+                if 1 <= mo <= 12 and 1 <= dy <= 31:
+                    dt_idx, rec_d = i, f"R{yr}/{mo}/{dy}"
+                    leaked_ints_5 = {int(f"{yr}{mo}{dy}"), int(f"{yr}{mo:02d}{dy:02d}"), int(f"{2018+yr}{mo}{dy}"), int(f"{2018+yr}{mo:02d}{dy:02d}")}
+                    break
+            # 3. Single-cell date
+            rd_one = _parse_compact_reiwa_date(p)
+            if rd_one:
+                m_rd = re.fullmatch(r"R(\d{1,2})/(\d{1,2})/(\d{1,2})", rd_one)
+                if m_rd:
+                    yr, mo, dy = int(m_rd.group(1)), int(m_rd.group(2)), int(m_rd.group(3))
+                    dt_idx, rec_d = i, rd_one
+                    leaked_ints_5 = {int(f"{yr}{mo}{dy}"), int(f"{yr}{mo:02d}{dy:02d}"), int(f"{2018+yr}{mo}{dy}"), int(f"{2018+yr}{mo:02d}{dy:02d}")}
+                    break
+            if _DATE_CELL_RE.fullmatch(p):
+                dt_idx, rec_d = i, p
+                dg = re.sub(r"\D", "", p)
+                if dg.isdigit():
+                    leaked_ints_5.add(int(dg))
+                break
+        if dt_idx >= 1:
+            if not dstr and rec_d:
+                dstr = rec_d
+            if amt is not None and amt in leaked_ints_5:
+                rec_amt = _recover_expense_amount_from_left_cells(parts[1:dt_idx], amt, leaked_ints_5)
+                if rec_amt is not None and rec_amt > 0 and rec_amt not in leaked_ints_5:
+                    amt = rec_amt
+                else:
+                    amt = None
+        return payer, amt, dstr, addr, occ, item, stale
+
     if form_no in (14, 15, 16):
         fixed_vr_amt = repair_vertical_rule_amount_from_raw_text(norm_rt, amt)
         if fixed_vr_amt is not None and fixed_vr_amt != amt:
@@ -916,7 +1055,7 @@ def _insert_detail_row(
     pref = _clean_val(r.get("prefecture"))
     cocc = _clean_val(r.get("cleaned_occupation"))
     eid = _clean_val(r.get("entity_id"))
-    if form_no in (7, 14, 15, 16) and _classify_row_kind(r, ("detail", "page_subtotal", "other_aggregate", "total")) == "detail":
+    if form_no in (5, 7, 14, 15, 16) and _classify_row_kind(r, ("detail", "page_subtotal", "other_aggregate", "total")) == "detail":
         payer, amt, dstr, addr, occ, item, _stale_ent = _recover_legacy_detail_fields_from_raw(
             form_no, raw_t, payer, int(amt) if amt is not None else None, dstr, addr, occ, item
         )
