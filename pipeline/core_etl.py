@@ -348,7 +348,11 @@ def reconcile_political_org_clusters(
             if len(cands) == 1:
                 ceid, _cname, eff_cpcode, c_pref_nm = cands[0]
                 same_pref_nm = bool(e_pref_nm and e_pref_nm == c_pref_nm)
-                is_national_hq = bool(eff_cpcode == "00" and _cname in _HQ_ORG_TO_PARTY and not e_pref_nm)
+                is_national_hq = bool(
+                    eff_cpcode == "00"
+                    and (_cname in _HQ_ORG_TO_PARTY or _cname == "一般財団法人国民政治協会")
+                    and (not e_pref_nm or _cname == "一般財団法人国民政治協会")
+                )
                 if same_pref_nm or is_national_hq or epcode in ("00", "") or eff_cpcode in ("00", "") or epcode == eff_cpcode:
                     merges[eid] = (ceid, "pol_org_exact_reconcile")
                     exact_count += 1
@@ -1043,8 +1047,8 @@ class _EntityIndex:
             common = sum(1 for ch in set(k_line) if ch in k_ent)
             if common <= 1:
                 return False
-            if len(k_line) >= 4 and len(k_ent) >= 4 and common <= 2:
-                if difflib.SequenceMatcher(None, k_line, k_ent).ratio() < 0.35:
+            if len(k_line) >= 4 and len(k_ent) >= 4:
+                if difflib.SequenceMatcher(None, k_line, k_ent).ratio() < 0.55:
                     return False
         return True
 
@@ -2506,7 +2510,19 @@ def build_core(
 
                     rec_org_eid = ""
                     if not eff_other:
-                        if (
+                        exact_org_eid = (
+                            org_eid_by_name_key.get(pfdb.norm_org_lookup_key(b_payee))
+                            or org_eid_by_name_key.get(
+                                pfdb.norm_org_lookup_key(dnn.normalize_org_or_corp_name(b_payee, "政治団体"))
+                            )
+                            or ""
+                        )
+                        if exact_org_eid:
+                            rec_org_eid = exact_org_eid
+                            if eff_raw_eid and eff_raw_eid != exact_org_eid:
+                                entity_idx.stale_collisions_rejected += 1
+                                eff_raw_eid = ""
+                        elif (
                             eff_raw_eid
                             and eff_raw_eid in org_eids_active
                             and entity_idx.is_compatible_existing_entity(eff_raw_eid, "political_org", b_payee)
@@ -2515,13 +2531,8 @@ def build_core(
                         else:
                             if eff_raw_eid and eff_raw_eid in org_eids_active:
                                 entity_idx.stale_collisions_rejected += 1
-                            rec_org_eid = (
-                                org_eid_by_name_key.get(pfdb.norm_org_lookup_key(b_payee))
-                                or org_eid_by_name_key.get(
-                                    pfdb.norm_org_lookup_key(dnn.normalize_org_or_corp_name(b_payee, "政治団体"))
-                                )
-                                or ""
-                            )
+                                eff_raw_eid = ""
+                            rec_org_eid = ""
 
                     if eff_other:
                         rec_type = "その他集約"

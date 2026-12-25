@@ -1658,6 +1658,96 @@ class TestCoreSsot(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_drop167_kokumin_anchor_entity_collision_and_japanese_month_day(self) -> None:
+        from pipeline.base_db.inserters import _parse_compact_reiwa_date, _recover_legacy_detail_fields_from_raw
+        from pipeline.core_etl import _EntityIndex, reconcile_political_org_clusters
+        from pipeline.entity_id.registry import init_cluster_schema
+        from pipeline.org_matching import normalize_political_org_ocr_name
+
+        # 1. Start-anchored _KOKUMIN_SEIJI_KYOKAI_RE normalizes branch OCR noise without swallowing stacked cells
+        for raw_nm in (
+            "(一財) 国民政治協会岐阜支部",
+            "一般財団法人国民政治協会大分",
+            "一般財団法人国民政治協会大分 県支県",
+            "(財)国民政治協会鹿児島県児児児児県県児児児島児島県鹿島島",
+            "(一財)国民政治協会福岡県支部 197",
+            "一般財団法人国民政治協会北海道 支部",
+        ):
+            self.assertEqual(normalize_political_org_ocr_name(raw_nm), "一般財団法人国民政治協会", raw_nm)
+
+        stacked = "自由民主党参議院比例区第九十 九支部 - 自由民主党本部 自民党広島県支部連合会 (一財)国民政治協会"
+        self.assertNotEqual(normalize_political_org_ocr_name(stacked), "一般財団法人国民政治協会")
+        self.assertIn("自由民主党参議院比例区", normalize_political_org_ocr_name(stacked))
+
+        # 2. EntityIndex rejects stale D... collisions sharing only 3 common chars (e.g. 民/政/治)
+        conn = sqlite3.connect(":memory:")
+        try:
+            init_core_schema(conn)
+            init_cluster_schema(conn)
+            now = "2026-12-25T00:00:00Z"
+            ent_rows = [
+                ("D000000023438", "political_org", "一般財団法人国民政治協会", "一般財団法人国民政治協会", "東京都", "00", "", "active", now, now),
+                ("D000000021698", "political_org", "自由民主党愛媛県四国中央市第三支部", "自由民主党愛媛県四国中央市第三支部", "愛媛県", "38", "", "active", now, now),
+                ("D000000006459", "political_org", "一般財団法人国民政治協会岐阜支部", "一般財団法人国民政治協会岐阜支部", "岐阜県", "21", "", "active", now, now),
+            ]
+            conn.executemany(
+                "INSERT INTO entities(entity_id, entity_type, canonical_name, entity_key, prefecture, pref_code, corporate_number, status, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                ent_rows,
+            )
+            conn.executemany(
+                "INSERT INTO entity_clusters(entity_id, unique_entity_id, reason, updated_at) VALUES (?, ?, 'sync_initial', ?)",
+                [(r[0], r[0], now) for r in ent_rows],
+            )
+            conn.execute(
+                "INSERT INTO core_organizations(entity_id, org_name, org_category, pref_code) VALUES ('D000000023438', '一般財団法人国民政治協会', '政治資金団体', '00')"
+            )
+            idx = _EntityIndex(conn)
+            self.assertFalse(
+                idx.is_compatible_existing_entity("D000000021698", "political_org", "一般財団法人国民政治協会福島県支部")
+            )
+            self.assertTrue(
+                idx.is_compatible_existing_entity("D000000006459", "political_org", "一般財団法人国民政治協会岐阜支部")
+            )
+
+            # reconcile_political_org_clusters merges regional branch entity into national HQ D000000023438
+            reconcile_political_org_clusters(conn, muni_full=set(), muni_stems=set())
+            root = conn.execute(
+                "SELECT unique_entity_id FROM entity_clusters WHERE entity_id='D000000006459'"
+            ).fetchone()[0]
+            self.assertEqual(root, "D000000023438")
+        finally:
+            conn.close()
+
+        # 3. Japanese month-day date parsing & form_15 recovery (uid=13893) + header guard
+        self.assertEqual(_parse_compact_reiwa_date("8月8日"), "R7/8/8")
+        self.assertEqual(_parse_compact_reiwa_date("7年6月30日"), "R7/6/30")
+        self.assertEqual(_parse_compact_reiwa_date("令和7年8月8日"), "R7/8/8")
+        p_rec, a_rec, d_rec, _ad_rec, _o_rec, _i_rec, st_rec = _recover_legacy_detail_fields_from_raw(
+            15,
+            "〃 | 3 0 0 | 0 0 0 | 8月8日 | 一般財団法人国民政治協会 鹿児島県支部 | 鹿児島市真砂町52番地2号",
+            None,
+            300000,
+            None,
+            None,
+            None,
+            "寄附・交付金",
+        )
+        self.assertEqual((p_rec, a_rec, d_rec, st_rec), ("一般財団法人国民政治協会 鹿児島県支部", 300000, "R7/8/8", True))
+
+        p_hdr, _a_hdr, _d_hdr, _ad_hdr, _o_hdr, _i_hdr, st_hdr = _recover_legacy_detail_fields_from_raw(
+            15,
+            "行番号 | 支 出 項 目 | S | 額 | 年 月 日 | 交付金の供与を受けた | 主たる事務所の所在地 | 考備",
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        self.assertIsNone(p_hdr)
+        self.assertFalse(st_hdr)
+
 
 if __name__ == "__main__":
     unittest.main()

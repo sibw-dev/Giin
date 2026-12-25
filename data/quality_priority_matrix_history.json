@@ -970,8 +970,8 @@
           "adjusting_orgs": 0,
           "adjusting_rate": 0.0,
           "reconcil_total_pairs": 2183,
-          "reconcil_matched_pairs": 174,
-          "reconcil_actionable_pairs": 1829
+          "reconcil_matched_pairs": 175,
+          "reconcil_actionable_pairs": 1828
         },
         {
           "priority_rank": 2,
@@ -985,9 +985,9 @@
           "matched_orgs": 3,
           "adjusting_orgs": 0,
           "adjusting_rate": 0.0,
-          "reconcil_total_pairs": 194,
-          "reconcil_matched_pairs": 76,
-          "reconcil_actionable_pairs": 27
+          "reconcil_total_pairs": 202,
+          "reconcil_matched_pairs": 92,
+          "reconcil_actionable_pairs": 16
         },
         {
           "priority_rank": 3,
@@ -1001,9 +1001,9 @@
           "matched_orgs": 2814,
           "adjusting_orgs": 0,
           "adjusting_rate": 0.0,
-          "reconcil_total_pairs": 15504,
-          "reconcil_matched_pairs": 1597,
-          "reconcil_actionable_pairs": 7362
+          "reconcil_total_pairs": 15387,
+          "reconcil_matched_pairs": 1616,
+          "reconcil_actionable_pairs": 7274
         },
         {
           "priority_rank": 4,
@@ -1017,25 +1017,25 @@
           "matched_orgs": 7886,
           "adjusting_orgs": 14,
           "adjusting_rate": 0.2,
-          "reconcil_total_pairs": 22754,
-          "reconcil_matched_pairs": 2640,
-          "reconcil_actionable_pairs": 14240
+          "reconcil_total_pairs": 22165,
+          "reconcil_matched_pairs": 2650,
+          "reconcil_actionable_pairs": 13814
         },
         {
           "priority_rank": 5,
           "key": "transacting_with_p1_4",
           "label": "上記 1〜4 いずれかと資金授受のある政治団体 (1〜4除く)",
-          "total_orgs": 9332,
+          "total_orgs": 9267,
           "zero_excluded_orgs": null,
-          "undigitized_orgs": 6539,
-          "coverage_rate": 29.9,
-          "digitized_orgs": 2793,
-          "matched_orgs": 2098,
-          "adjusting_orgs": 695,
-          "adjusting_rate": 24.9,
-          "reconcil_total_pairs": 20202,
-          "reconcil_matched_pairs": 1875,
-          "reconcil_actionable_pairs": 12029
+          "undigitized_orgs": 6800,
+          "coverage_rate": 26.6,
+          "digitized_orgs": 2467,
+          "matched_orgs": 1857,
+          "adjusting_orgs": 610,
+          "adjusting_rate": 24.7,
+          "reconcil_total_pairs": 19992,
+          "reconcil_matched_pairs": 1911,
+          "reconcil_actionable_pairs": 11841
         },
         {
           "priority_rank": 6,
@@ -1046,12 +1046,12 @@
           "undigitized_orgs": 0,
           "coverage_rate": 100.0,
           "digitized_orgs": 3901,
-          "matched_orgs": 3898,
-          "adjusting_orgs": 3,
-          "adjusting_rate": 0.1,
-          "reconcil_total_pairs": 8586,
-          "reconcil_matched_pairs": 968,
-          "reconcil_actionable_pairs": 3155
+          "matched_orgs": 3900,
+          "adjusting_orgs": 1,
+          "adjusting_rate": 0.0,
+          "reconcil_total_pairs": 8460,
+          "reconcil_matched_pairs": 992,
+          "reconcil_actionable_pairs": 3067
         },
         {
           "priority_rank": 7,
@@ -1062,12 +1062,12 @@
           "undigitized_orgs": 1715,
           "coverage_rate": 33.0,
           "digitized_orgs": 790,
-          "matched_orgs": 740,
-          "adjusting_orgs": 50,
-          "adjusting_rate": 6.3,
-          "reconcil_total_pairs": 8170,
-          "reconcil_matched_pairs": 720,
-          "reconcil_actionable_pairs": 3766
+          "matched_orgs": 741,
+          "adjusting_orgs": 49,
+          "adjusting_rate": 6.2,
+          "reconcil_total_pairs": 8186,
+          "reconcil_matched_pairs": 731,
+          "reconcil_actionable_pairs": 3768
         },
         {
           "priority_rank": 8,
@@ -1078,12 +1078,12 @@
           "undigitized_orgs": 27527,
           "coverage_rate": 35.8,
           "digitized_orgs": 12026,
-          "matched_orgs": 9242,
-          "adjusting_orgs": 2784,
+          "matched_orgs": 9251,
+          "adjusting_orgs": 2775,
           "adjusting_rate": 23.1,
-          "reconcil_total_pairs": 12579,
-          "reconcil_matched_pairs": 1987,
-          "reconcil_actionable_pairs": 6990
+          "reconcil_total_pairs": 12283,
+          "reconcil_matched_pairs": 2024,
+          "reconcil_actionable_pairs": 6767
         }
       ],
       "mece_rows": [
@@ -1118,9 +1118,9 @@
           "key": "party_branch",
           "label": "政党の支部",
           "has_reconcil_split": true,
-          "verified_full": 417,
-          "matched_no_unmatch": 1632,
-          "matched_has_unmatch": 5837,
+          "verified_full": 439,
+          "matched_no_unmatch": 1812,
+          "matched_has_unmatch": 5635,
           "adjusting": 14,
           "zero_excluded": 245,
           "undigitized": 1,
@@ -1131,10 +1131,10 @@
           "key": "other_org",
           "label": "その他の政治団体",
           "has_reconcil_split": true,
-          "verified_full": 731,
-          "matched_no_unmatch": 6482,
-          "matched_has_unmatch": 2769,
-          "adjusting": 2834,
+          "verified_full": 766,
+          "matched_no_unmatch": 6569,
+          "matched_has_unmatch": 2657,
+          "adjusting": 2824,
           "zero_excluded": 3384,
           "undigitized": 29242,
           "total_orgs": 45442

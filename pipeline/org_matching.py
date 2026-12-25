@@ -91,10 +91,23 @@ _OCR_SHIBU_AFTER_ORD_RE = re.compile(r"(?<=第[一二三四五六七八九十百
 _OCR_FUE_ORD_SHIBU_RE = re.compile(r"笛([一二三四五六七八九十0-9]+)(?:支部|寸部|寸)")
 _OCR_SENKYOKU_TYPO_RE = re.compile(r"選挙[又団]")
 _OCR_FU_TYPO_RE = re.compile(r"(京都|大阪)付")
+_PREFECTURE_STEM_ALT = "|".join(
+    sorted(
+        {
+            p[:-1] if p.endswith(("都", "府", "県")) else p
+            for p in PREFECTURE_NAMES
+        }
+        | set(PREFECTURE_NAMES),
+        key=len,
+        reverse=True,
+    )
+)
 _KOKUMIN_SEIJI_KYOKAI_RE = re.compile(
-    r"(?:(?:一般財団法人|般財団法人|一版財団法人|ギ般財回法人|公益財団法人|一般社団法人|\(一財\)|\(財\)|\(一社\)|（一財）|（財）|（一社）|一財|一社))?"
+    r"^[\s\u3000]*"
+    r"(?:(?:一般財団法人|般財団法人|一版財団法人|ギ般財回法人|公益財団法人|一般社団法人|\(一財\)|\(財\)|\(一社\)|（一財）|（財）|（一社）|一財|一社)[\s\u3000]*)?"
     r"(?:国民政治協会|国民政治場会|同同政治協会|国民政治協議会)"
-    r"(?:(?:北海道|東京都|大阪府|京都府|[\u4e00-\u9fff]{1,3}県|大分国民政府.*|配児県.*)?(?:支部|支|県|府|都|道)?)*[。、,\.\s]*$"
+    rf"(?:[\s\u3000]*(?:{_PREFECTURE_STEM_ALT}|支部|支|県|府|都|道|児|島|鹿|配|国民政府|[0-9]{{1,4}}|[。、,\.\-]))*"
+    r"[\s\u3000]*$"
 )
 _ARABIC_ORDINAL_KEY_RE = re.compile(r"第([0-9]{1,3})")
 

@@ -340,6 +340,17 @@ def _parse_compact_reiwa_date(cell: str) -> Optional[str]:
         mo, dy = int(m_r.group(2)), int(m_r.group(3))
         if 1 <= mo <= 12 and 1 <= dy <= 31:
             return f"R{m_r.group(1)}/{mo}/{dy}"
+    # Japanese month-day date: '8月8日', '7年6月30日', '令和7年8月8日', 'R7年8月8日'
+    m_jp = re.fullmatch(
+        r"(?:(?:令和|R)\s*)?(?:([5-8])\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*日",
+        s_trim,
+        re.IGNORECASE,
+    )
+    if m_jp:
+        ry = m_jp.group(1) or "7"
+        mo, dy = int(m_jp.group(2)), int(m_jp.group(3))
+        if 1 <= mo <= 12 and 1 <= dy <= 31:
+            return f"R{ry}/{mo}/{dy}"
     if not re.fullmatch(r"[\d\s/\.]+", s_trim):
         return None
     m_sp = re.fullmatch(r"([5-8])[\s/\.]+(\d{1,2})[\s/\.]+(\d{1,2})", s_trim)
@@ -409,6 +420,23 @@ def _is_valid_recovered_payee(candidate: str) -> bool:
     if not re.search(r"[\u3040-\u9fffA-Za-z]", s):
         return False
     if re.fullmatch(r"[\d\-－ー丁目番号階F]+", comp):
+        return False
+    if any(
+        hdr in comp
+        for hdr in (
+            "支出を受けた者の",
+            "交付金の供与を受けた",
+            "主たる事務所の所在地",
+            "支出の目的",
+            "支出項目",
+            "年月日",
+            "行番号",
+            "団体コード",
+            "解散年月日",
+            "告示用コード",
+            "その名称",
+        )
+    ):
         return False
     # Reject address-only fragments without org/person clue
     if re.match(r"^(?:東京都|大阪府|京都府|北海道|(?:[\u4e00-\u9fff]{2,3}[県府]))", comp) and not any(
