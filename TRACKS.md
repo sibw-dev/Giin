@@ -2,7 +2,7 @@
 
 > 最終更新: 2026-12-25  
 > 運用規約は [GLOBAL_RULES.md](file:///C:/Users/m03k0/.gemini/antigravity/rules/GLOBAL_RULES.md) 第3章7項、および [AGENTS.md](file:///d:/dev/Giin/AGENTS.md) に準拠します。  
-> 未着手・進行中の改善構想テーマを **「Track（トラック）」** として管理します。完了した個別施策アーカイブ（**Drop 1 〜 Drop 163**）は [DROPS.md](file:///d:/dev/Giin/DROPS.md) を参照してください。  
+> 未着手・進行中の改善構想テーマを **「Track（トラック）」** として管理します。完了した個別施策アーカイブ（**Drop 1 〜 Drop 164**）は [DROPS.md](file:///d:/dev/Giin/DROPS.md) を参照してください。  
 > **運用ルール**: 実装完了した Track および CR ID は本ファイル（1. 今後の改善・開発構想 と 2. 各Trackの詳細）から削除し、[DROPS.md](file:///d:/dev/Giin/DROPS.md) の 1. 実装済 Drop一覧（Drop ID・完了日・施策名 のみ）および 2. アーカイブ：実装済み一覧（詳細）（主な変更対象・到達成果・定量数値・補足事項）へ記録します。  
 > 本ドキュメントは、**[DP]（政治資金データ基盤）**・**[FM]（FundMesh：政治資金ネットワーク可視化）**・**[GI]（Giin：国会議員属性ダッシュボード）** の3領域を横断管理するロードマップ正本です。
 
@@ -79,7 +79,7 @@
 | **CR-BA-02** | Priority 2 | **残りの `国会議員関係=1` および `資金管理=1` の段階解消**<br>`資金管理=0 ／ 国会議員関係=1`（**`0 / 1,815` 団体・`0.0%` 完全ゼロ化達成**）および `資金管理=1 ／ 国会議員関係=0`（残 **`1 / 2,899` 団体・`0.0%`**） | `scripts/verify_reports_gemini.py`<br>`scripts/reocr_100m_targets.py`<br>`scripts/sync_muse_sheet_overrides.py`<br>`seijishikin_overrides/R7_verified.json` | **ほぼ完了（P3 0.0%・P6 残 1 件）** |
 | **CR-BA-03** | Priority 3 | **`資金管理=0 ／ 国会議員関係=0` の L2 横展開＋再 OCR 削減**<br>`政党の支部`（残 **`14` 件**）・`その他の政治団体`（残 `2,824` 件）の一般残差（計 `2,837 / 15,002` 団体・`18.9%`） | `pipeline/base_db.py`<br>`scripts/reocr_100m_targets.py` | **P4 Wave 3A〜3D 完了（残: その他政治団体）** |
 | **CR-IU-01** | 団体間アンマッチ | **`core_inter_org_reconciliation` アンマッチの最新定量監査と原因別パレート分析**<br>片側未データ化・名寄せ漏れ（`unique_entity_id` 分裂）・明細 OCR 誤読・金額不一致・様式/年度ズレの構成比を最新 R7 データで集計し、優先解消対象を特定 | `pipeline/core_etl.py`<br>`scripts/reconcile_inter_org_flows.py` | 未着手 |
-| **CR-IU-02** | 団体間アンマッチ | **名寄せ漏れ・表記ゆれ・決定的 L2 パーサ起因アンマッチの一括解消**<br>支部表記ゆれ・略称等による `unique_entity_id` 分裂の統合、および `その5/7/11/15/16` の決定的パーサ修正による金額不一致・欠落の横展開解消 | `pipeline/entity_resolution/`<br>`pipeline/forms/`<br>`pipeline/core_etl.py` | 未着手 |
+| **CR-IU-02** | 団体間アンマッチ | **名寄せ漏れ・表記ゆれ・決定的 L2 パーサ起因アンマッチの一括解消**<br>支部表記ゆれ・略称等による `unique_entity_id` 分裂の統合、および `その5/7/11/15/16` の決定的パーサ修正による金額不一致・欠落の横展開解消（**Drop 164 済**: 政党誤読正規化・連番 `entity_id` 衝突 `8,845` 件遮断・7 ガード付き `(日付, 金額)` 突合で `matched 2,525 → 2,745`、`200` 件要確認 CSV 出力） | `pipeline/org_matching.py`<br>`pipeline/donor_normalizer.py`<br>`pipeline/core_etl.py` | **一部完了（Drop 164・残: 要確認 `200` 件＋`amount_mismatch` 等）** |
 | **CR-IU-03** | 団体間アンマッチ | **高額アンマッチおよび主要政党・国会議員関係団体の段階的解消（再 OCR・原本確認）**<br>金額上位のアンマッチ案件に対する対象限定再 OCR・原本確認（Muse 連携含む）による確定値反映と、FundMesh 上での資金フロー整合性検証 | `scripts/sync_muse_sheet_overrides.py`<br>`seijishikin_overrides/R7_verified.json`<br>`fundmesh/` | 未着手 |
 
 #### 推奨実行ロードマップ（5 Phase 方針・2026-12-23 改定／案 A・案 1 採用）

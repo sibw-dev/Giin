@@ -1248,6 +1248,228 @@ class TestCoreSsot(unittest.TestCase):
             finally:
                 empty_db.close()
 
+    def test_political_org_ocr_normalization_and_keys(self) -> None:
+        from pipeline.donor_normalizer import normalize_org_or_corp_name
+        from pipeline.org_matching import (
+            build_political_org_reconcile_key,
+            clean_listed_org_name,
+            normalize_political_org_ocr_name,
+        )
+
+        # Party prefix OCR misreads (full context-anchored)
+        self.assertEqual(
+            normalize_political_org_ocr_name("目田氏主党北海道第十二選挙区支部{"),
+            "自由民主党北海道第十二選挙区支部",
+        )
+        self.assertEqual(
+            normalize_political_org_ocr_name("目田氏王兒北海道支部連合会"),
+            "自由民主党北海道支部連合会",
+        )
+        self.assertEqual(
+            normalize_political_org_ocr_name("白山民主党江差支部"),
+            "自由民主党江差支部",
+        )
+        self.assertEqual(
+            normalize_political_org_ocr_name("立憲氏主党東京都第5区総文部"),
+            "立憲民主党東京都第5区総支部",
+        )
+        self.assertEqual(
+            normalize_political_org_ocr_name("自由民主党愛知県参議院選挙区第五古部"),
+            "自由民主党愛知県参議院選挙区第五支部",
+        )
+        self.assertEqual(
+            normalize_political_org_ocr_name("自由民主党京都府京都市中京区. 笛二寸部"),
+            "自由民主党京都府京都市中京区. 第二支部",
+        )
+        self.assertEqual(
+            normalize_political_org_ocr_name("自由民主党京都府支部連合会 【署名】【署名】"),
+            "自由民主党京都府支部連合会",
+        )
+        self.assertEqual(
+            normalize_political_org_ocr_name("自由民主党京都府支部巡合会"),
+            "自由民主党京都府支部連合会",
+        )
+        # Idempotency on clean LDP name
+        self.assertEqual(
+            normalize_political_org_ocr_name("自由民主党東京都第十五選挙区支部"),
+            "自由民主党東京都第十五選挙区支部",
+        )
+        # CRITICAL: Hita-shi (日田市 misread as 目田市) MUST stay intact!
+        self.assertEqual(
+            normalize_political_org_ocr_name("自由民主党大分県目田市第一支部"),
+            "自由民主党大分県目田市第一支部",
+        )
+        # donor_normalizer integrates political org OCR normalization
+        self.assertEqual(
+            normalize_org_or_corp_name("目田氏王兒兵庫県参議院選挙区第一古部", "政治団体"),
+            "自由民主党兵庫県参議院選挙区第一支部",
+        )
+        # Leading Okinawa list numbers removed only before party prefixes; 21世紀 preserved
+        self.assertEqual(clean_listed_org_name("58自由民主党沖縄県宮古島市区第一支部"), "自由民主党沖縄県宮古島市区第一支部")
+        self.assertEqual(clean_listed_org_name("13社会民主党沖縄県連合"), "社会民主党沖縄県連合")
+        self.assertEqual(clean_listed_org_name("21世紀政策研究所"), "21世紀政策研究所")
+        # Arabic vs Kanji ordinals unify in reconcile key
+        self.assertEqual(
+            build_political_org_reconcile_key("自由民主党熊本県熊本市第48支部"),
+            build_political_org_reconcile_key("自由民主党熊本県熊本市第四十八支部"),
+        )
+        self.assertEqual(
+            build_political_org_reconcile_key("参政党佐賀第1支部"),
+            build_political_org_reconcile_key("参政党佐賀第一支部"),
+        )
+
+    def test_stale_entity_id_collision_guard(self) -> None:
+        from pipeline.core_etl import _EntityIndex
+
+        conn = sqlite3.connect(":memory:")
+        try:
+            init_base_db_schema(conn)
+            init_core_schema(conn)
+            eid_wakayama = register_or_get_entity(
+                conn,
+                entity_type="political_org",
+                canonical_name="和歌山より日本を再起動飛躍の会",
+                entity_key="和歌山より日本を再起動飛躍の会",
+                pref_code="30",
+            )
+            eid_person = register_or_get_entity(
+                conn,
+                entity_type="individual",
+                canonical_name="山田太郎",
+                entity_key="山田太郎",
+                pref_code="13",
+            )
+            idx = _EntityIndex(conn)
+            # Unrelated stale D-id must be rejected and reallocated to a new entity
+            self.assertFalse(idx.is_compatible_existing_entity(eid_wakayama, "political_org", "東京都歯科医師連盟荏原支部"))
+            reallocated = idx.ensure_counterparty(
+                raw_eid=eid_wakayama,
+                alias_map={},
+                entity_type_hint="political_org",
+                name="東京都歯科医師連盟荏原支部",
+                prefecture="東京都",
+                address="",
+                occupation="",
+                pref_code="13",
+            )
+            self.assertNotEqual(reallocated, eid_wakayama)
+            self.assertEqual(idx.stale_collisions_rejected, 1)
+            # Type mismatch (org line pointing to individual entity) must be rejected
+            self.assertFalse(idx.is_compatible_existing_entity(eid_person, "political_org", "山田太郎後援会"))
+            # Compatible org name (minor OCR variant) must be accepted
+            self.assertTrue(idx.is_compatible_existing_entity(eid_wakayama, "political_org", "和歌山より日本を再起動!!飛躍の会"))
+        finally:
+            conn.close()
+
+    def test_inter_org_date_amount_reconcile_and_7_guards(self) -> None:
+        from pipeline.core_etl import (
+            _evaluate_transfer_name_safety,
+            build_inter_org_reconciliation,
+            reconcile_inter_org_transfers_by_date_amount,
+        )
+
+        muni_full = {"四日市市", "中京区", "上浦町", "直川村"}
+
+        # 7 safety guard checks
+        self.assertTrue(
+            _evaluate_transfer_name_safety("自由民主党三重県四日市市", False, {"org_name": "自由民主党三重県四日市市第三支部"}, muni_full)[0].startswith("PASS_")
+        )
+        self.assertEqual(
+            _evaluate_transfer_name_safety("自主民主党京都府参議院選挙区第五支部", False, {"org_name": "自由民主党京都府参議院選挙区第四支部"}, muni_full)[0],
+            "REJECT_ORDINAL_CONFLICT",
+        )
+        self.assertEqual(
+            _evaluate_transfer_name_safety("自由民主党千葉県第10区支部", False, {"org_name": "自由民主党千葉県支部連合会"}, muni_full)[0],
+            "REJECT_ORDINAL_ONE_SIDED",
+        )
+        self.assertEqual(
+            _evaluate_transfer_name_safety("白山民主党上浦支部", False, {"org_name": "自由民主党直川支部"}, muni_full)[0],
+            "REVIEW_AMBIGUOUS",
+        )
+        self.assertEqual(
+            _evaluate_transfer_name_safety("社会民主党中国プロック協議会", False, {"org_name": "社会民主党北信越ブロック協議会"}, muni_full)[0],
+            "REJECT_BLOCK_CONFLICT",
+        )
+        self.assertEqual(
+            _evaluate_transfer_name_safety("青木義照", False, {"org_name": "自由民主党京都府京都市中京区第二支部", "rep_name": "青木義照"}, muni_full)[0],
+            "REJECT_PERSON_NAME",
+        )
+        self.assertEqual(
+            _evaluate_transfer_name_safety("株式会社テスト政治部", False, {"org_name": "自由民主党京都府第一支部"}, muni_full)[0],
+            "REJECT_CORP_DESIGNATOR",
+        )
+
+        conn = sqlite3.connect(":memory:")
+        try:
+            init_base_db_schema(conn)
+            init_core_schema(conn)
+
+            e_send = register_or_get_entity(conn, entity_type="political_org", canonical_name="自由民主党三重県支部連合会", entity_key="自由民主党三重県支部連合会", pref_code="24")
+            e_recv = register_or_get_entity(conn, entity_type="political_org", canonical_name="自由民主党三重県四日市市第三支部", entity_key="自由民主党三重県四日市市第三支部", pref_code="24")
+            e_send2 = register_or_get_entity(conn, entity_type="political_org", canonical_name="自由民主党京都府第五選挙区支部", entity_key="自由民主党京都府第五選挙区支部", pref_code="26")
+            e_recv2 = register_or_get_entity(conn, entity_type="political_org", canonical_name="本田太郎政策研究所", entity_key="本田太郎政策研究所", pref_code="26")
+            e_trunc = register_or_get_entity(conn, entity_type="political_org", canonical_name="自由民主党三重県四日市市", entity_key="自由民主党三重県四日市市", pref_code="00")
+            e_garb_s = register_or_get_entity(conn, entity_type="political_org", canonical_name="本田太郞政策研究所", entity_key="本田太郞政策研究所", pref_code="00")
+            e_garb_r = register_or_get_entity(conn, entity_type="political_org", canonical_name="自由民主党京都府第五選挙区支", entity_key="自由民主党京都府第五選挙区支", pref_code="00")
+            e_bad5 = register_or_get_entity(conn, entity_type="political_org", canonical_name="自主民主党三重県第五支部", entity_key="自主民主党三重県第五支部", pref_code="00")
+            e_recv4 = register_or_get_entity(conn, entity_type="political_org", canonical_name="自由民主党三重県第四支部", entity_key="自由民主党三重県第四支部", pref_code="24")
+            sync_clusters_from_entities(conn)
+
+            for eid, nm, pc in (
+                (e_send, "自由民主党三重県支部連合会", "24"),
+                (e_recv, "自由民主党三重県四日市市第三支部", "24"),
+                (e_send2, "自由民主党京都府第五選挙区支部", "26"),
+                (e_recv2, "本田太郎政策研究所", "26"),
+                (e_recv4, "自由民主党三重県第四支部", "24"),
+            ):
+                conn.execute("INSERT INTO core_organizations(entity_id, org_name, org_category, pref_code) VALUES (?, ?, '政党の支部', ?)", (eid, nm, pc))
+            for ruid, eid in ((1, e_send), (2, e_recv), (3, e_send2), (4, e_recv2), (5, e_recv4)):
+                conn.execute("INSERT INTO core_reports(report_uid, org_entity_id, fiscal_year, fiscal_year_label) VALUES (?, ?, 'R7', '令和7年')", (ruid, eid))
+
+            # Layer 2A: form_15 + form_16 pair with truncated payee -> receiver anchored
+            conn.execute("INSERT INTO core_income_lines(line_uid, report_uid, form_no, donor_entity_id, donor_type, category, payer_name, amount, transaction_date, is_other_aggregate) VALUES ('2-5-1', 2, 5, ?, '政治団体', '交付金', '自由民主党三重県支部連合会', 520000, '2025-06-16', 0)", (e_send,))
+            conn.execute("INSERT INTO core_expense_lines(line_uid, report_uid, form_no, expense_group, category, payee_name, recipient_type, recipient_org_entity_id, payee_entity_id, amount, transaction_date, is_other_aggregate) VALUES ('1-15-1', 1, 15, '政治活動費', '寄附・交付金', '自由民主党三重県四日市市', '政治団体', '', ?, 520000, '2025-06-16', 0)", (e_trunc,))
+            conn.execute("INSERT INTO core_expense_lines(line_uid, report_uid, form_no, expense_group, category, payee_name, recipient_type, recipient_org_entity_id, payee_entity_id, amount, transaction_date, is_other_aggregate) VALUES ('1-16-1', 1, 16, '政治活動費', '寄附・交付金', '自由民主党三重県四日市市', '政治団体', '', ?, 520000, '2025-06-16', 0)", (e_trunc,))
+            # Another unrelated date still references e_trunc -> e_trunc MUST NOT be globally merged!
+            conn.execute("INSERT INTO core_expense_lines(line_uid, report_uid, form_no, expense_group, category, payee_name, recipient_type, recipient_org_entity_id, payee_entity_id, amount, transaction_date, is_other_aggregate) VALUES ('1-16-2', 1, 16, '政治活動費', '寄附・交付金', '自由民主党三重県四日市市', '政治団体', '', ?, 99999, '2025-07-07', 0)", (e_trunc,))
+
+            # Layer 3: both sides garbled on mutual (2025-01-10, 3000000)
+            conn.execute("INSERT INTO core_expense_lines(line_uid, report_uid, form_no, expense_group, category, payee_name, recipient_type, recipient_org_entity_id, payee_entity_id, amount, transaction_date, is_other_aggregate) VALUES ('3-15-1', 3, 15, '政治活動費', '寄附・交付金', '本田太郞政策研究所', '政治団体', '', ?, 3000000, '2025-01-10', 0)", (e_garb_s,))
+            conn.execute("INSERT INTO core_income_lines(line_uid, report_uid, form_no, donor_entity_id, donor_type, category, payer_name, amount, transaction_date, is_other_aggregate) VALUES ('4-7-1', 4, 7, ?, '政治団体', '政治団体', '自由民主党京都府第五選挙区支', 3000000, '2025-01-10', 0)", (e_garb_r,))
+
+            # Guard test: ordinal conflict 第五 vs 第四 on same date/amount MUST NOT be overwritten
+            conn.execute("INSERT INTO core_expense_lines(line_uid, report_uid, form_no, expense_group, category, payee_name, recipient_type, recipient_org_entity_id, payee_entity_id, amount, transaction_date, is_other_aggregate) VALUES ('5-15-1', 5, 15, '政治活動費', '寄附・交付金', '自由民主党三重県支部連合会', '政治団体', '', ?, 100000, '2025-01-31', 0)", (e_send,))
+            conn.execute("INSERT INTO core_income_lines(line_uid, report_uid, form_no, donor_entity_id, donor_type, category, payer_name, amount, transaction_date, is_other_aggregate) VALUES ('1-7-1', 1, 7, ?, '政治団体', '政治団体', '自主民主党三重県第五支部', 100000, '2025-01-31', 0)", (e_bad5,))
+
+            res = reconcile_inter_org_transfers_by_date_amount(conn, fiscal_year="R7", muni_full=muni_full)
+            self.assertEqual(res["layer2a_tx_fixed"], 1)
+            self.assertEqual(res["layer2a_lines_fixed"], 2)
+            self.assertEqual(res["layer3_pairs_fixed"], 1)
+            self.assertEqual(res["rejected_guard"], 1)
+
+            # Layer 2A updated both form_15 and form_16 lines
+            rows_2a = conn.execute("SELECT line_uid, payee_name, recipient_org_entity_id FROM core_expense_lines WHERE line_uid IN ('1-15-1', '1-16-1') ORDER BY line_uid").fetchall()
+            self.assertEqual(rows_2a, [("1-15-1", "自由民主党三重県四日市市第三支部", e_recv), ("1-16-1", "自由民主党三重県四日市市第三支部", e_recv)])
+            # Unmatched date line sharing e_trunc stays untouched & e_trunc is NOT merged in entity_clusters!
+            row_keep = conn.execute("SELECT payee_name, payee_entity_id FROM core_expense_lines WHERE line_uid='1-16-2'").fetchone()
+            self.assertEqual(row_keep, ("自由民主党三重県四日市市", e_trunc))
+            self.assertEqual(resolve_unique_entity_id(conn, e_trunc), e_trunc)
+
+            # Layer 3 updated both sides
+            row_l3_exp = conn.execute("SELECT payee_name, recipient_org_entity_id FROM core_expense_lines WHERE line_uid='3-15-1'").fetchone()
+            row_l3_inc = conn.execute("SELECT payer_name, donor_entity_id FROM core_income_lines WHERE line_uid='4-7-1'").fetchone()
+            self.assertEqual(row_l3_exp, ("本田太郎政策研究所", e_recv2))
+            self.assertEqual(row_l3_inc, ("自由民主党京都府第五選挙区支部", e_send2))
+
+            # Ordinal conflict stayed untouched
+            row_bad5 = conn.execute("SELECT payer_name, donor_entity_id FROM core_income_lines WHERE line_uid='1-7-1'").fetchone()
+            self.assertEqual(row_bad5, ("自主民主党三重県第五支部", e_bad5))
+
+            ior = build_inter_org_reconciliation(conn, fiscal_year="R7")
+            self.assertGreaterEqual(ior["matched"], 1)
+        finally:
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -60,6 +60,10 @@ def normalize_org_or_corp_name(name: str, donor_type: str = '法人その他の�
     s = re.sub(r'(?:\(株\)){2,}', '(株)', s)
     s = re.sub(r'(?:\(有\)){2,}', '(有)', s)
     s = s.replace('自山民主党', '自由民主党')
+    if donor_type == '政治団体' or re.search(r'[自目白日][由田山臼][民氏][主王生士]|立憲[民氏][主王生士]|国民[民氏][主王生士]|社会[民氏][主王生士]|公[明邦][党覚掌常兄兒堂]|参政[党覚掌常兄兒堂]|【署名】|\[署名\]|総文[部郡]|支部巡合会|笛[一二三四五六七八九十0-9]+(?:支部|寸部|寸)', s):
+        # Lazy import avoids circular import (org_matching does not depend on donor_normalizer at module top)
+        from .org_matching import normalize_political_org_ocr_name
+        s = normalize_political_org_ocr_name(s) or s
     s = re.sub(r'[、,]?車盟$', '連盟', s)
     s = re.sub(r"^[\s'′`^―\-]+|[\s'′`^―\-]+$", '', s).strip()
 

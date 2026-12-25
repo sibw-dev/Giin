@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 163）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 164）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 164** | 2026-12-25 | **`[DP]`/`[FM]` 政治団体名 OCR 誤読補正（`目田氏主/目田氏王` 等・`大分県目田市` 保護）・`batch.db` 由来連番 `entity_id` 衝突根治（`8,845` 件遮断）・7 安全ガード付き `(日付, 金額)` 決定論的突合（`matched 2,525 → 2,745` `+220` ペア・クラスタ表示統一 `6,956` 行・コスト `\$0`）** |
 | **Drop 163** | 2026-12-25 | **`[FM]` ローカル FundMesh 同期高速化（案 3：`d1_ledger` 一括差分反映＋`seed_d1` チャンク集約＋`--direct-local-sqlite` 直接投入＋`disc_radii` 200 単位量子化＋`--reuse-layout`）— 全体 **`493.46s → 149.70s`（3.3 倍）**／D1 投入 **`336.80s → 9.07s`（全件 37.1 倍）・`0.02s`（ゼロ差分）**／コスト `\$0`** |
 | **Drop 162** | 2026-12-25 | **`[DP]`/`[FM]` Phase 4 Wave 3D：P4 `政党の支部` `1万円未満` `873` 件 Batch API 検証（`791` 件自動反映［案 A 昇格 `12`］・`82` 件 Muse 送付ゼロで全件直接 PDF 目視確認 → `81/82` 反映・`1` 件保留［`UID=11039`］・計 **`872/873 (99.9%)`**・実費 `\$9.724958`）→ **P4 `政党の支部` 調整中 `14 / 7,900 (0.2%)`・`0円完全一致 86.6%`・調整中 `2,838 / 20,714 (13.7%)`** |
 | **Drop 161** | 2026-12-25 | **`[DP]`/`[FM]` Phase 4 Wave 3C：P4 `政党の支部` `1万〜10万円` `747` 件 Batch API 検証（`711` 件自動反映［案 A 昇格 `16`］・`36` 件 Muse 送付ゼロで全件直接 PDF 目視確認 → `35/36` 反映・`1` 件保留［`UID=4911`］・計 **`746/747 (99.9%)`**・実費 `\$8.19483`・`0円完全一致 82.5%`・調整中 `3,704 / 20,714 (17.9%)`・P4 `11.1%`）** |
@@ -178,6 +179,27 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 164】`[DP]`/`[FM]` 政治団体名 OCR 誤読補正・連番 `entity_id` 衝突根治・政治団体間 `(日付, 金額)` 決定論的突合（2026-12-25）
+- **主な変更対象**: `pipeline/org_matching.py`, `pipeline/donor_normalizer.py`, `pipeline/core_etl.py`, `testing/dp/test_core_ssot.py`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0`・Muse 書込ゼロ・原票 `form_*` 非破壊・本番デプロイ/リモート D1 操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **政党・政治団体 OCR 誤読正規化と照合キー強化（`pipeline/org_matching.py`, `pipeline/donor_normalizer.py`）**:
+     - `clean_listed_org_name()`: 沖縄県一覧由来の先頭 1〜3 桁連番を明確な政党名直前に限定して除去（`21世紀政策研究所` 等は保護）。
+     - `normalize_political_org_ocr_name()`: 表頭混入・`【署名】` ノイズ、政党名フル文脈アンカー誤読（`目田氏主`/`目田氏王`/`白山民主`/`立憲氏主` 等、**`大分県目田市`＝日田市 保護**）、支部接尾辞誤読（`総文部`/`古部`/`寸部`/`支鄂`/`笛N寸部`/`支部巡合会`）を正規化（`donor_normalizer.py` からも呼出統合）。
+     - `build_political_org_reconcile_key()`: `_int_to_kanji_ordinal()` により `第15` ⇔ `第十五`・`第48` ⇔ `第四十八` の算用/漢数字序数を照合キー上で統一。
+  2. **`batch.db` 由来連番 `entity_id` 衝突ガード追加（`pipeline/core_etl.py`）**:
+     - `_EntityIndex.is_compatible_existing_entity()` を `ensure_counterparty()` と `_append_expense()` `rec_org_eid` 判定の両方へ適用し、無関係団体/個人への連番 ID 衝突 **`8,845` 件を遮断**。
+  3. **政治団体間 `(日付, 金額)` 決定論的突合・正式団体名反映（`reconcile_inter_org_transfers_by_date_amount`）**:
+     - 7 つの安全ガード（既解決他団体保護・法人格除外・代表者/会計責任者/個人名保護・序数/院区分衝突拒否・都道府県/政党/地域ブロック/ABR 自治体衝突拒否・固有語幹 Stem 類似度・行単位更新＆孤立時のみクラスタ統合）を実装し、`build_inter_org_reconciliation()` の `recipient_type IN ('政治団体', 'political_org')` 漏れも修正。
+     - **Stage 4 再構築実測（`build_core=332.79s`・`public.db=313.55 MiB`）**:
+       - `political_org_reconcile`: **`6,522` 件統合**（`exact=5,725` / `fuzzy=564` / `corp_to_core=602` / `corp_to_cp=107` / `org_dedup=233`）
+       - `inter_org_transfer_name_reconcile`: **2A `192` 取引（`195` 行）・2B `245` 行・3 `33` ペア（`68` 行）・孤立統合 `196` 件**、クラスタ統合済表示統一（収入 **`4,123` 行** / 支出 **`2,833` 行**）、安全ガード拒否 **`128` 件**、要確認候補 CSV **`200` 件**（`inter_org_transfer_review_candidates.csv`・UTF-8 BOM・2 行ヘッダ）。
+       - **`core_inter_org_reconciliation.matched`**: **`2,525 → 2,745`（`+220` ペア / `+8.7%`）**（`total_pairs=31,803` / `amount_mismatch=4,655` / `sender_only=13,010` / `receiver_only=11,393` / `below_50k=10,240`）。
+       - 収支一致率: **`0円完全一致 18,422 / 21,262 (86.6%)`**（退行ゼロ、`overrides_applied=5,776`、`>=1,000万円=0`、`inf_count=306`）。
+       - スポットチェック: `自由民主党大分県目田市第一支部`（日田市）非破壊確認、政治団体行の `目田氏主/目田氏王` 残存 **`0` 件**、`民主党党` 誤変換 **`0` 件**。
+  4. **検証 & ローカル FundMesh 同期**:
+     - DP 単体 **`25/25 OK`**（新規 3 テストケース追加）、Giin Quality Gate (`--scope giin`) **Gate 1〜4 全合格**。
+     - `fundmesh/scripts/sync_local_fast.py`: **`166.35s`**（`direct-sqlite` `262,768` 件適用 **`17.68s`**・`dist` 差分 `1.58s`）、FundMesh Python **`61/61 OK`**・Vitest **`50/50 OK`**・`npm run build` Exit `0`。
 
 ### 【Drop 163】`[FM]` ローカル FundMesh 同期高速化（案 3：S-1 チャンク＋台帳一括 / S-2 直接 SQLite 投入 / A レイアウト安定化）（2026-12-25）
 - **主な変更対象**: `fundmesh/scripts/d1_ledger.py`, `fundmesh/scripts/seed_d1.py`, `fundmesh/scripts/export_from_giin.py`, `fundmesh/scripts/sync_local_fast.py`, `fundmesh/scripts/test_sync_local_fast.py`, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0`・リモート D1 経路非破壊・本番デプロイなし**）

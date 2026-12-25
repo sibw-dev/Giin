@@ -9,9 +9,9 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-25T13:40:11+09:00",
-  "matched_member_count": 658,
-  "matched_org_count": 2166,
+  "last_updated": "2026-12-25T14:33:55+09:00",
+  "matched_member_count": 659,
+  "matched_org_count": 2168,
   "by_member_id": {
     "001": {
       "total_income": 69974688,
@@ -6118,7 +6118,7 @@ window.SEIJISHIKIN_DATA = {
       "org_count": 1,
       "orgs": [
         {
-          "org_name": "42自由民主党沖縄県第一選挙区支部",
+          "org_name": "自由民主党沖縄県第一選挙区支部",
           "pref_code": "47",
           "org_category": "政党の支部",
           "income": 19150561,
@@ -7245,7 +7245,7 @@ window.SEIJISHIKIN_DATA = {
       "org_count": 1,
       "orgs": [
         {
-          "org_name": "43自由民主党沖縄県第三選挙区支部",
+          "org_name": "自由民主党沖縄県第三選挙区支部",
           "pref_code": "47",
           "org_category": "政党の支部",
           "income": 38621630,
@@ -11674,9 +11674,9 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "315": {
-      "total_income": 4191309,
-      "total_expenditure": 3166245,
-      "org_count": 2,
+      "total_income": 36165686,
+      "total_expenditure": 43897841,
+      "org_count": 3,
       "orgs": [
         {
           "org_name": "西銘恒三郎政治研究会",
@@ -11697,6 +11697,16 @@ window.SEIJISHIKIN_DATA = {
           "verified": "partial",
           "pdf_filename": "2025_沖縄県_476西銘恒三郎後援会.pdf",
           "source_url": "https://www.pref.okinawa.jp/_res/projects/default_project/_page_/001/042/147/476-r7nishimekosaburokoenkai.pdf"
+        },
+        {
+          "org_name": "自由民主党沖縄県第四選挙区支部",
+          "pref_code": "47",
+          "org_category": "政党の支部",
+          "income": 31974377,
+          "expenditure": 40731596,
+          "verified": "manual_verified",
+          "pdf_filename": "2025_沖縄県_45自由民主党沖縄県第四選挙区支部.pdf",
+          "source_url": "https://www.pref.okinawa.jp/_res/projects/default_project/_page_/001/042/143/045-r7jiyuminshutookinawakendaiyonsenkyokushibu.pdf"
         }
       ]
     },
@@ -15040,6 +15050,23 @@ window.SEIJISHIKIN_DATA = {
           "verified": "manual_verified",
           "pdf_filename": "2025_福岡県_自由民主党福岡県第四選挙区支部.pdf",
           "source_url": "https://www.pref.fukuoka.lg.jp/senkyo/r7-1kai/1-r81127seitou113.pdf"
+        }
+      ]
+    },
+    "404": {
+      "total_income": 20859307,
+      "total_expenditure": 22699756,
+      "org_count": 1,
+      "orgs": [
+        {
+          "org_name": "自由民主党沖縄県第二選挙区支部",
+          "pref_code": "47",
+          "org_category": "政党の支部",
+          "income": 20859307,
+          "expenditure": 22699756,
+          "verified": "manual_verified",
+          "pdf_filename": "2025_沖縄県_44自由民主党沖縄県第二選挙区支部.pdf",
+          "source_url": "https://www.pref.okinawa.jp/_res/projects/default_project/_page_/001/042/143/044-r7jiyuminshutookinawakendainisenkyokushibu.pdf"
         }
       ]
     },
@@ -27328,9 +27355,9 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-25T13:40:11+09:00",
-      "matched_member_count": 658,
-      "matched_org_count": 2166,
+      "last_updated": "2026-12-25T14:33:55+09:00",
+      "matched_member_count": 659,
+      "matched_org_count": 2168,
       "by_member_id": {
         "001": {
           "total_income": 69974688,
@@ -33437,7 +33464,7 @@ window.SEIJISHIKIN_DATA = {
           "org_count": 1,
           "orgs": [
             {
-              "org_name": "42自由民主党沖縄県第一選挙区支部",
+              "org_name": "自由民主党沖縄県第一選挙区支部",
               "pref_code": "47",
               "org_category": "政党の支部",
               "income": 19150561,
@@ -34564,7 +34591,7 @@ window.SEIJISHIKIN_DATA = {
           "org_count": 1,
           "orgs": [
             {
-              "org_name": "43自由民主党沖縄県第三選挙区支部",
+              "org_name": "自由民主党沖縄県第三選挙区支部",
               "pref_code": "47",
               "org_category": "政党の支部",
               "income": 38621630,
@@ -38993,9 +39020,9 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "315": {
-          "total_income": 4191309,
-          "total_expenditure": 3166245,
-          "org_count": 2,
+          "total_income": 36165686,
+          "total_expenditure": 43897841,
+          "org_count": 3,
           "orgs": [
             {
               "org_name": "西銘恒三郎政治研究会",
@@ -39016,6 +39043,16 @@ window.SEIJISHIKIN_DATA = {
               "verified": "partial",
               "pdf_filename": "2025_沖縄県_476西銘恒三郎後援会.pdf",
               "source_url": "https://www.pref.okinawa.jp/_res/projects/default_project/_page_/001/042/147/476-r7nishimekosaburokoenkai.pdf"
+            },
+            {
+              "org_name": "自由民主党沖縄県第四選挙区支部",
+              "pref_code": "47",
+              "org_category": "政党の支部",
+              "income": 31974377,
+              "expenditure": 40731596,
+              "verified": "manual_verified",
+              "pdf_filename": "2025_沖縄県_45自由民主党沖縄県第四選挙区支部.pdf",
+              "source_url": "https://www.pref.okinawa.jp/_res/projects/default_project/_page_/001/042/143/045-r7jiyuminshutookinawakendaiyonsenkyokushibu.pdf"
             }
           ]
         },
@@ -42359,6 +42396,23 @@ window.SEIJISHIKIN_DATA = {
               "verified": "manual_verified",
               "pdf_filename": "2025_福岡県_自由民主党福岡県第四選挙区支部.pdf",
               "source_url": "https://www.pref.fukuoka.lg.jp/senkyo/r7-1kai/1-r81127seitou113.pdf"
+            }
+          ]
+        },
+        "404": {
+          "total_income": 20859307,
+          "total_expenditure": 22699756,
+          "org_count": 1,
+          "orgs": [
+            {
+              "org_name": "自由民主党沖縄県第二選挙区支部",
+              "pref_code": "47",
+              "org_category": "政党の支部",
+              "income": 20859307,
+              "expenditure": 22699756,
+              "verified": "manual_verified",
+              "pdf_filename": "2025_沖縄県_44自由民主党沖縄県第二選挙区支部.pdf",
+              "source_url": "https://www.pref.okinawa.jp/_res/projects/default_project/_page_/001/042/143/044-r7jiyuminshutookinawakendainisenkyokushibu.pdf"
             }
           ]
         },
