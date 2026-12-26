@@ -959,6 +959,7 @@ def _insert_detail_row(
     pref = _clean_val(r.get("prefecture"))
     cocc = _clean_val(r.get("cleaned_occupation"))
     eid = _clean_val(r.get("entity_id"))
+    _amt_before_l05 = int(amt) if amt is not None else None
     if form_no in (5, 7, 14, 15, 16) and _classify_row_kind(r, ("detail", "page_subtotal", "other_aggregate", "total")) == "detail":
         payer, amt, dstr, addr, occ, item, _stale_ent = _recover_legacy_detail_fields_from_raw(
             form_no, raw_t, payer, int(amt) if amt is not None else None, dstr, addr, occ, item
@@ -1049,6 +1050,14 @@ def _insert_detail_row(
                 if not diso:
                     diso = rec_diso
                 cflags7 = _append_flag(cflags7, f"RECOVERED_SPLIT_AMOUNT_DATE:{old_lbl}->{true_amt}")
+            elif (
+                _amt_before_l05 is not None
+                and amt is not None
+                and _amt_before_l05 != int(amt)
+                and str(_amt_before_l05).startswith(str(int(amt)))
+                and len(str(_amt_before_l05)) - len(str(int(amt))) in (2, 3, 4, 5)
+            ):
+                cflags7 = _append_flag(cflags7, f"RECOVERED_SPLIT_AMOUNT_DATE:{_amt_before_l05}->{int(amt)}")
         outlier_reason = _is_form07_impossible_amount(cat7, rk, amt)
         if outlier_reason is not None:
             cflags7 = _append_flag(cflags7, f"OUTLIER_IMPOSSIBLE_AMOUNT_REJECTED:{int(amt)}")

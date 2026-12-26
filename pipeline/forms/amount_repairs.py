@@ -248,6 +248,25 @@ def repair_dot_thousands_ymd_concat_from_raw_text(
     return cur_amt, None
 
 
+def _is_standalone_later_date_cell(cell: str) -> bool:
+    """Return True only when cell itself is a standalone date (never matching street hyphens like 姫島5-1-1)."""
+    s = unicodedata.normalize("NFKC", cell or "").strip()
+    if not s:
+        return False
+    if _DATE_CELL_RE.fullmatch(s):
+        return True
+    return parse_compact_reiwa_date(s) is not None
+
+
+_VR_EMPTY_UPPER_TOKENS = frozenset({"1", "1 1", "1 1 1", "1. 1", "1.1", "10", "15"})
+_VR_DITTO_QUOTE_PREFIX_RE = re.compile(r'^["\'”’〃]+\s*')
+_VR_CELL_PLUS_F_PREFIX_RE = re.compile(r"^[+＋FfＦｆ]\s*")
+_VR_UNIT_SUFFIX_STRIP_RE = re.compile(r"\s*(?:十億|千億|百万|千円|円)$")
+_VR_SPACED_1_D_0_RE = re.compile(r"^1\s+([1-9])\s*([0-9])$")
+_VR_INSIDE_BOX_11D01_RE = re.compile(r"^1\s+1([1-9])\s+([0-9])\s+1$")
+_VR_INSIDE_BOX_1D010_RE = re.compile(r"^1\s+([1-9])\s+010$")
+
+
 def repair_glued_date_amount_from_raw_text(
     raw_text: Optional[str],
     cur_amt: Optional[int],
@@ -280,7 +299,7 @@ def repair_glued_date_amount_from_raw_text(
             parsed_d = parsed_d_vr
         else:
             continue
-        if any(_ANY_LATER_DATE_CELL_RE.search(x) for x in cells[i + 1 :]):
+        if any(_is_standalone_later_date_cell(x) for x in cells[i + 1 :]):
             continue
         if i + 1 < len(cells):
             nxt = cells[i + 1].strip()
@@ -325,7 +344,7 @@ def repair_glued_date_amount_from_raw_text(
         nxt = cells[i + 1].strip()
         if not _GLUED_DATE_NEXT_CLUE_RE.search(nxt):
             continue
-        if any(_ANY_LATER_DATE_CELL_RE.search(x) for x in cells[i + 1 :]):
+        if any(_is_standalone_later_date_cell(x) for x in cells[i + 1 :]):
             continue
         digs_candidates: List[Tuple[str, Optional[str]]] = []
         m3 = _GLUED_DATE_MISREAD_3_RE.fullmatch(c)
@@ -365,6 +384,40 @@ def repair_glued_date_amount_from_raw_text(
             base_val = int(base_s)
             if base_val >= 1_000 and left_s2 == base_s.lstrip("0"):
                 return base_val, (pd if not ex_d_raw else None)
+
+    # Pass 3: 3-cell split date '| 7 | 12 | 2 |' partially/fully concatenated onto amount (e.g. 20,000,712 -> 20,000)
+    for i in range(2, len(cells) - 2):
+        c0, c1, c2 = cells[i], cells[i + 1], cells[i + 2]
+        if not (re.fullmatch(r"[5-8]", c0) and re.fullmatch(r"\d{1,2}", c1) and re.fullmatch(r"\d{1,2}", c2)):
+            continue
+        yr3, mo3, dy3 = int(c0), int(c1), int(c2)
+        if not (1 <= mo3 <= 12 and 1 <= dy3 <= 31):
+            continue
+        if any(_is_standalone_later_date_cell(x) for x in cells[i + 3 :]):
+            continue
+        parsed_d3 = f"R{yr3}/{mo3}/{dy3}"
+        left_parts3: List[str] = []
+        for j in range(i - 1, -1, -1):
+            lc = _VR_DITTO_QUOTE_PREFIX_RE.sub("", _VR_CELL_UNIT_PREFIX_RE.sub("", cells[j]).strip()).strip()
+            if not lc:
+                continue
+            if re.fullmatch(r"[\d\s,\.]+", lc):
+                left_parts3.append(re.sub(r"\D", "", lc))
+            else:
+                break
+        left_parts3.reverse()
+        left_s3 = "".join(left_parts3).lstrip("0")
+        if not left_s3:
+            continue
+        for digs3 in (c0 + c1 + c2, c0 + c1):
+            if len(s_amt) <= len(digs3) or not s_amt.endswith(digs3):
+                continue
+            base_s3 = s_amt[: -len(digs3)]
+            if not base_s3.isdigit() or not (base_s3.endswith("00") or base_s3.endswith("000")):
+                continue
+            base_val3 = int(base_s3)
+            if base_val3 >= 1_000 and left_s3 == base_s3.lstrip("0"):
+                return base_val3, (parsed_d3 if not ex_d_raw else None)
     return cur_amt, None
 
 
@@ -546,8 +599,8 @@ def repair_vertical_rule_amount_from_raw_text(
     raw_text: Optional[str],
     cur_amt: Optional[int],
 ) -> Optional[int]:
-    """Repair billion-yen amount corruption caused by dashed vertical rules parsed as leading '11'/'111'/'1111'."""
-    if not raw_text or cur_amt is None or cur_amt < 10_000_000:
+    """Repair amount corruption caused by dashed vertical rules parsed as leading '1'/'11'/'111'/'1111' or empty-box tokens."""
+    if not raw_text or cur_amt is None or cur_amt < 1_000_000:
         return cur_amt
     norm_rt = unicodedata.normalize("NFKC", str(raw_text))
     cur_s = str(int(cur_amt))
@@ -555,43 +608,46 @@ def repair_vertical_rule_amount_from_raw_text(
     norm_cells: List[str] = []
     for raw_c in norm_rt.split("|"):
         c = _VR_CELL_UNIT_PREFIX_RE.sub("", raw_c.strip()).strip()
+        c = _VR_UNIT_SUFFIX_STRIP_RE.sub("", c).strip()
+        c = _VR_CELL_PLUS_F_PREFIX_RE.sub("", c).strip()
         if c and re.search(r"\d", c) and re.fullmatch(r"[\d\s,\.]+", c):
             c = re.sub(r"\s+", " ", c.replace(".", " ").replace(",", " ")).strip()
         norm_cells.append(c)
     clean_rt = " | ".join(norm_cells)
 
-    m4 = _VERTICAL_RULE_4GRP_RE.search(clean_rt)
-    if m4:
-        g1 = re.sub(r"\s+", "", m4.group(1))
-        g2 = re.sub(r"\s+", "", m4.group(2))
-        g3 = re.sub(r"\s+", "", m4.group(3))
-        g4 = re.sub(r"\s+", "", m4.group(4))
-        if cur_amt >= 100_000_000 and re.fullmatch(r"1{1,4}", g1) and re.fullmatch(r"1{2,3}", g2) and cur_s.startswith(g1 + g2):
-            val = int(g3 + g4)
-            if 0 < val < cur_amt:
-                return val
-        if re.fullmatch(r"1{2,4}", g1) and cur_s.startswith(g1):
-            val = int(g2 + g3 + g4)
-            if 0 < val < cur_amt:
-                return val
+    if cur_amt >= 10_000_000:
+        m4 = _VERTICAL_RULE_4GRP_RE.search(clean_rt)
+        if m4:
+            g1 = re.sub(r"\s+", "", m4.group(1))
+            g2 = re.sub(r"\s+", "", m4.group(2))
+            g3 = re.sub(r"\s+", "", m4.group(3))
+            g4 = re.sub(r"\s+", "", m4.group(4))
+            if cur_amt >= 100_000_000 and re.fullmatch(r"1{1,4}", g1) and re.fullmatch(r"1{2,3}", g2) and cur_s.startswith(g1 + g2):
+                val = int(g3 + g4)
+                if 0 < val < cur_amt:
+                    return val
+            if re.fullmatch(r"1{2,4}", g1) and cur_s.startswith(g1):
+                val = int(g2 + g3 + g4)
+                if 0 < val < cur_amt:
+                    return val
 
-    m3 = _VERTICAL_RULE_3GRP_RE.search(clean_rt)
-    if m3 and cur_amt >= 10_000_000:
-        g1 = re.sub(r"\s+", "", m3.group(1))
-        g2 = re.sub(r"\s+", "", m3.group(2))
-        g3 = re.sub(r"\s+", "", m3.group(3))
-        if re.fullmatch(r"1{4,}", g1) and g2 != "111" and cur_s.startswith(g1):
+        m3 = _VERTICAL_RULE_3GRP_RE.search(clean_rt)
+        if m3:
+            g1 = re.sub(r"\s+", "", m3.group(1))
+            g2 = re.sub(r"\s+", "", m3.group(2))
+            g3 = re.sub(r"\s+", "", m3.group(3))
+            if re.fullmatch(r"1{4,}", g1) and g2 != "111" and cur_s.startswith(g1):
+                val = int(g2 + g3)
+                if 0 < val < cur_amt:
+                    return val
+
+        m3s = _VERTICAL_RULE_3GRP_111_SHORT_RE.search(clean_rt)
+        if m3s and cur_s.startswith("111"):
+            g2 = re.sub(r"\s+", "", m3s.group(2))
+            g3 = re.sub(r"\s+", "", m3s.group(3))
             val = int(g2 + g3)
             if 0 < val < cur_amt:
                 return val
-
-    m3s = _VERTICAL_RULE_3GRP_111_SHORT_RE.search(clean_rt)
-    if m3s and cur_amt >= 10_000_000 and cur_s.startswith("111"):
-        g2 = re.sub(r"\s+", "", m3s.group(2))
-        g3 = re.sub(r"\s+", "", m3s.group(3))
-        val = int(g2 + g3)
-        if 0 < val < cur_amt:
-            return val
 
     if cur_amt >= 100_000_000 and len(cur_s) == 9:
         m3x = _VERTICAL_RULE_3GRP_11X_RE.search(clean_rt)
@@ -614,6 +670,66 @@ def repair_vertical_rule_amount_from_raw_text(
             if m_1d1 and cur_s.startswith(g1):
                 d_ch = m_1d1.group(1) or m_1d1.group(2)
                 val = int(d_ch + g2 + g3)
+                if 0 < val < cur_amt:
+                    return val
+
+    # Drop 189 deterministic rules immediately before a standalone date cell (protecting real 3-digit 千 boxes like 1,152,000)
+    nz_cells = [c for c in norm_cells if c]
+    for dt_idx in range(2, len(nz_cells)):
+        if not _is_standalone_later_date_cell(nz_cells[dt_idx]):
+            continue
+        yen_c = nz_cells[dt_idx - 1]
+        th_c = nz_cells[dt_idx - 2]
+        if not re.fullmatch(r"\d\s*\d\s*\d", yen_c):
+            continue
+        d_yen = re.sub(r"\D", "", yen_c)
+        if len(d_yen) != 3:
+            continue
+        # (c) Inside-box vertical rule: '1 12 0 1 | 0 0 0' -> 20,000 ; '1 5 010 | 0 0 0' -> 500,000
+        m_c1 = _VR_INSIDE_BOX_11D01_RE.fullmatch(th_c)
+        if m_c1:
+            d_th_clean = m_c1.group(1) + m_c1.group(2)
+            raw_th_d = re.sub(r"\D", "", th_c)
+            if cur_s == raw_th_d + d_yen:
+                val = int(d_th_clean + d_yen)
+                if 0 < val < cur_amt:
+                    return val
+        m_c2 = _VR_INSIDE_BOX_1D010_RE.fullmatch(th_c)
+        if m_c2:
+            d_th_clean = m_c2.group(1) + "00"
+            raw_th_d = re.sub(r"\D", "", th_c)
+            if cur_s == raw_th_d + d_yen:
+                val = int(d_th_clean + d_yen)
+                if 0 < val < cur_amt:
+                    return val
+        if dt_idx < 3:
+            continue
+        hi_c = nz_cells[dt_idx - 3]
+        if hi_c not in _VR_EMPTY_UPPER_TOKENS:
+            continue
+        upper_digs: List[str] = []
+        for uj in range(dt_idx - 3, -1, -1):
+            uc = nz_cells[uj]
+            if uc in _VR_EMPTY_UPPER_TOKENS:
+                upper_digs.append(re.sub(r"\D", "", uc))
+            else:
+                break
+        upper_digs.reverse()
+        hi_d = "".join(upper_digs)
+        # (b) Spaced '1 1 | 1 d 0 | 0 0 0' -> keep full 3-digit 千 box '1d0' (e.g. 120,000 / 150,000 / 100,000)
+        if hi_c == "1 1" and cur_amt >= 10_000_000:
+            m_b = _VR_SPACED_1_D_0_RE.fullmatch(th_c)
+            if m_b:
+                d_th_b = "1" + m_b.group(1) + m_b.group(2)
+                if cur_s == hi_d + d_th_b + d_yen:
+                    val = int(d_th_b + d_yen)
+                    if 0 < val < cur_amt:
+                        return val
+        # (a) Empty upper box(es) + 1..2 digit 千 box + 3-digit 円 box
+        if re.fullmatch(r"\d(?:\s*\d)?", th_c):
+            d_th = re.sub(r"\D", "", th_c)
+            if 1 <= len(d_th) <= 2 and (cur_s == hi_d + d_th + d_yen or cur_s == hi_d + d_yen):
+                val = int(d_th + d_yen)
                 if 0 < val < cur_amt:
                     return val
     return cur_amt

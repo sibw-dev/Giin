@@ -1745,6 +1745,7 @@ def build_core(
             org_map: Dict[str, Tuple[str, str, str, str, str, str, str, str, str]] = {}
             org_eid_by_name_pref: Dict[Tuple[str, str], str] = {}
             org_eid_by_name_key: Dict[str, str] = {}
+            org_eids_by_name_key: Dict[str, List[str]] = defaultdict(list)
             org_eids_active: Set[str] = set()
             pending_org_merges: Dict[str, Tuple[str, str]] = {}
             pol_link_rows: Dict[Tuple[str, str, str], Tuple[Any, ...]] = {}
@@ -2080,10 +2081,20 @@ def build_core(
                         org_src_pdf,
                     )
                     org_eids_active.add(org_eid)
-                org_eid_by_name_key.setdefault(pfdb.norm_org_lookup_key(org_name), org_eid)
-                norm_onm = pfdb.norm_org_lookup_key(dnn.normalize_org_or_corp_name(org_name, "政治団体"))
-                if norm_onm:
-                    org_eid_by_name_key.setdefault(norm_onm, org_eid)
+                is_hq_priority = bool(
+                    hq_party or (org_cat in ("政党", "政治資金団体") and str(pref_code or "00").zfill(2) == "00")
+                )
+                for _nk_cand in (
+                    pfdb.norm_org_lookup_key(org_name),
+                    pfdb.norm_org_lookup_key(dnn.normalize_org_or_corp_name(org_name, "政治団体")),
+                ):
+                    if not _nk_cand:
+                        continue
+                    _cand_list = org_eids_by_name_key[_nk_cand]
+                    if org_eid not in _cand_list:
+                        _cand_list.append(org_eid)
+                    if is_hq_priority or _nk_cand not in org_eid_by_name_key:
+                        org_eid_by_name_key[_nk_cand] = org_eid
 
                 verified_status = compute_report_verified_status(sr)
                 for idx_m, (pid_m, mstatus, cand_nm) in enumerate(pol_matches):
@@ -2592,18 +2603,41 @@ def build_core(
 
                     rec_org_eid = ""
                     if not eff_other:
-                        exact_org_eid = (
-                            org_eid_by_name_key.get(pfdb.norm_org_lookup_key(b_payee))
-                            or org_eid_by_name_key.get(
-                                pfdb.norm_org_lookup_key(dnn.normalize_org_or_corp_name(b_payee, "政治団体"))
-                            )
-                            or ""
-                        )
-                        if exact_org_eid:
-                            rec_org_eid = exact_org_eid
-                            if eff_raw_eid and eff_raw_eid != exact_org_eid:
-                                entity_idx.stale_collisions_rejected += 1
-                                eff_raw_eid = ""
+                        _nk_b1 = pfdb.norm_org_lookup_key(b_payee)
+                        _nk_b2 = pfdb.norm_org_lookup_key(dnn.normalize_org_or_corp_name(b_payee, "政治団体"))
+                        _cand_eids: List[str] = []
+                        for _nkb in (_nk_b1, _nk_b2):
+                            for _ce in org_eids_by_name_key.get(_nkb, ()):
+                                if _ce not in _cand_eids:
+                                    _cand_eids.append(_ce)
+                        exact_org_eid = org_eid_by_name_key.get(_nk_b1) or org_eid_by_name_key.get(_nk_b2) or ""
+                        if _cand_eids:
+                            if eff_raw_eid and eff_raw_eid in _cand_eids:
+                                rec_org_eid = eff_raw_eid
+                            else:
+                                _addr_pref_code = _PREF_NAME_TO_CODE.get(_resolve_pref_fast(eff_pref_in, eff_addr, ""), "")
+                                _pref_cands = (
+                                    [
+                                        _ce for _ce in _cand_eids
+                                        if _ce in org_map and str(org_map[_ce][8] or "00").zfill(2) == _addr_pref_code
+                                    ]
+                                    if _addr_pref_code and _addr_pref_code != "00"
+                                    else []
+                                )
+                                _hq_cands = [
+                                    _ce for _ce in _cand_eids
+                                    if _ce in org_map and str(org_map[_ce][8] or "00").zfill(2) == "00"
+                                ]
+                                if len(_pref_cands) == 1:
+                                    chosen_org_eid = _pref_cands[0]
+                                elif _hq_cands:
+                                    chosen_org_eid = _hq_cands[0]
+                                else:
+                                    chosen_org_eid = exact_org_eid or _cand_eids[0]
+                                rec_org_eid = chosen_org_eid
+                                if eff_raw_eid and eff_raw_eid != chosen_org_eid:
+                                    entity_idx.stale_collisions_rejected += 1
+                                    eff_raw_eid = ""
                         elif (
                             eff_raw_eid
                             and eff_raw_eid in org_eids_active
@@ -4390,10 +4424,10 @@ def build_inter_org_reconciliation(
             r"(?:交付|寄附|寄付|負担|納付|上納|活動費|助成|補助|公認|陣中|推薦|賛助|支援|会費|パーティ|励ます|集い|セミナー|フォーラム|シンポジウム|祝賀|懇親|朝食|昼食|勉強会|講演会)"
         )
         _non_transfer_purp_excl_re = re.compile(
-            r"(?:印刷|ポスター|ビラ|パンフ|チラシ|月刊公明|月刊|機関紙購読|機関紙|機関誌|自由民主$|自由民主代|党報|新聞代|赤旗|購読料|グッズ|物品購入|仕入|講師料|講演料|研修費|書籍購入|書籍|広告|宣伝物|看板|家賃|賃料|室料|会場借上|駐車場|光熱|電気|ガス|水道|電話|通信|切手|郵送|送料|宅配|備品|消耗品|名刺|封筒|文具|車両|ガソリン|燃料|修繕|保険|業務委託|委託費|清掃|警備|立替|精算|返還|返金|払戻|供託|積立|預り)"
+            r"(?:印刷|ポスター|ビラ|パンフ|チラシ|月刊公明|月刊|機関紙購読|機関紙|機関誌|自由民主$|自由民主代|党報|新聞代|赤旗|購読料|グッズ|物品購入|仕入|講師料|講演料|研修費|書籍購入|書籍代|書籍|お土産|お土產|土産代|広告|宣伝物|看板|家賃|賃料|室料|会場借上|駐車場|光熱|電気|ガス|水道|電話|通信|切手|郵送|送料|宅配|備品|消耗品|名刺|封筒|文具|車両|ガソリン|燃料|修繕|保険|業務委託|委託費|清掃|警備|立替|精算|返還|返金|払戻|供託|積立|預り)"
         )
         _explicit_non_transfer_override_re = re.compile(
-            r"(?:月刊公明|機関紙購入|機関紙購読|自由民主代|グッズ仕入|グッズ購入|党グッズ|講師料|講演料)"
+            r"(?:月刊公明|機関紙購入|機関紙購読|自由民主代|グッズ仕入|グッズ購入|党グッズ|講師料|講演料|書籍代|お土産代|お土產代|パーティお土産|パーティお土產)"
         )
         _dues_fee_purp_re = re.compile(
             r"(?:党費|年会費|議員会費|県連会費|支部会費|本部会費|連盟会費|党費納入|会費納入|^会費$)"
@@ -4731,11 +4765,25 @@ def build_inter_org_reconciliation(
                 rec["triage"] = "cross_entity_attribution"
 
         # (4b) Cross-entity attribution: 1:1 exact-amount match between sibling orgs sharing politician_entity_id / rep
+        #      or politician-name-prefixed org (e.g. '俊風会' <=> 'あべ俊子政策研究会' ¥525,000, including counterparty_report_missing)
+        _pol_prefixed_org_re = re.compile(
+            r"^([\u4e00-\u9fff\u3040-\u309f\u30a0-\u30ff]{3,8}?)(?:後援会|政策研究会|政経|事務所|を育てる会|を励ます会|を支える会|と語る会)"
+        )
         recv_only_by_key: Dict[Tuple[str, str, int], List[int]] = defaultdict(list)
         for idx_p, rec in enumerate(pair_records):
-            if rec["m_status"] == "receiver_only" and rec["triage"] == "both_parsed_omission_or_ocr_suspect" and rec["r_amt"] > 50_000:
+            if (
+                rec["m_status"] == "receiver_only"
+                and rec["triage"] in ("both_parsed_omission_or_ocr_suspect", "counterparty_report_missing")
+                and rec["r_amt"] > 50_000
+            ):
                 for pkey in org_pol_keys.get(rec["s_uid"], ()):
                     recv_only_by_key[(rec["r_uid"], pkey, rec["r_amt"])].append(idx_p)
+                if rec["triage"] == "counterparty_report_missing":
+                    _snm_comp = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", name_by_uid.get(rec["s_uid"], "")))
+                    _m_pn = _pol_prefixed_org_re.match(_snm_comp)
+                    if _m_pn:
+                        _pnorm = _m_pn.group(1)
+                        recv_only_by_key[(rec["r_uid"], f"pname:{_pnorm}", rec["r_amt"])].append(idx_p)
 
         used_recv_only_idx: Set[int] = set()
         for idx_s, rec in enumerate(pair_records):
@@ -4751,6 +4799,12 @@ def build_inter_org_reconciliation(
                 for idx_r in recv_only_by_key.get((rec["r_uid"], pkey, rec["s_amt"]), ()):
                     if idx_r != idx_s and idx_r not in used_recv_only_idx and pair_records[idx_r]["s_uid"] != rec["s_uid"]:
                         cand_indices.add(idx_r)
+            if not cand_indices:
+                for _pn_s in org_person_norms.get(rec["s_uid"], ()):
+                    if len(_pn_s) >= 3:
+                        for idx_r in recv_only_by_key.get((rec["r_uid"], f"pname:{_pn_s}", rec["s_amt"]), ()):
+                            if idx_r != idx_s and idx_r not in used_recv_only_idx and pair_records[idx_r]["s_uid"] != rec["s_uid"]:
+                                cand_indices.add(idx_r)
             if len(cand_indices) == 1:
                 idx_r = next(iter(cand_indices))
                 used_recv_only_idx.add(idx_r)

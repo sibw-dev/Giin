@@ -13,11 +13,11 @@ import numpy as np
 from ..validator import extract_amount_candidates, normalize_text, split_unstruck_and_struck, strip_strikethrough_tags
 
 _EMPTY_MILLION_HDR_RE = re.compile(
-    r"^(?:百万|万百|百百|白万|億十億|日力|日\)|自力|白力|白カ|白人|白!|白石|西天|日方|日乃|自分|日本|西|百|Bor)$"
+    r"^(?:百万|万百|百百|白万|白白|億十億|日力|日\)|自力|白力|白カ|白人|白!|白石|西天|日方|日乃|自分|日本|西|百|Bor)$"
 )
 
 _UNIT_HDR_STRIP_RE = re.compile(
-    r"(?:千億|十億|十例|億十億|百万|万百|百百|白万|日力|日\)|自力|白力|白カ|白人|白!|白石|西天|日方|日乃|自分|日本|Bor|[百千万干チ円])"
+    r"(?:千億|十億|十例|億十億|百万|万百|百百|白万|白白|日力|日\)|自力|白力|白カ|白人|白!|白石|西天|日方|日乃|自分|日本|Bor|[百千万干チ円])"
 )
 
 

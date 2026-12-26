@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 188）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 189）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 189** | 2026-12-26 | **`[DP]`/`[FM]` `u7054` 日本保守党本部優先紐付＋`^会費$` 縦罫線/3分割日付/住所ハイフン誤爆 L0.5 恒久修正＋小計スパイク・`u9691 form_05`（`54,720,000` 完全一致）・`u2455 form_16`・`purpose_raw` 復元・`(4b)` `pname:` 名義差拡張** — **`matched 6,812 → 6,862 (+50)`・非一致 `ABS(diff) ¥25.40B → ¥25.09B (-¥309M)`・`科目差 ¥119.36M → ¥71.78M (-39.9%)`・`名義差 7 → 17 (+10)`・P1/P2 残余 A-2 `25 → 17 (-82.8% vs Drop 187)`・小計 `ABS(diff) ¥2.10T → ¥243.43B (-88.4%)`**・`0円完全一致 18,537 / 21,333` 維持・コスト `\$0` |
 | **Drop 188** | 2026-12-26 | **`[DP]`/`[FM]` 団体間突合 5区分 MECE 拡張（新区分 `科目差`・`名義差`）＋A-2 パターン一括是正（`form_07` 継続頁 `615` 行再分類・事業対価除外・`E 本維新の会` 補正・`form_05/07` 短縮支部解決・括弧代表者紐付）＋`u9691` 連結日付/小計スパイク L2 修復** — **`matched 6,646 → 6,812 (+166)`・非一致 `ABS(diff) ¥27.42B → ¥25.40B (-¥2.02B)`・P1 `matched 674 → 739 (+65)` / `片側漏れ 210 → 145 (-65)`・P1/P2 残余 A-2 `99 → 25 (-74.7%)`・小計 `ABS(diff) ¥12.37T → ¥2.10T (-83.0%)`**・`0円完全一致 18,537 / 21,333` 維持・コスト `\$0` |
 | **Drop 187** | 2026-12-26 | **`[DP]`/`[FM]` 案A（団体間突合 3区分 `一致/法定基準差/要解消` ＋ 非一致内訳 MECE 4区分 `金額不一致/片側漏れ/未データ化/相手先欠落`・原本ミス除外）一括反映 ＋ P1/P2 `片側漏れ`・`相手先欠落` Shift-Left 解消（L0 2段セル/文字幅取消線・`508` 頁局所再 OCR・`form_05` `57/59` 冊復旧・L1 再分類 `13,757` 行/一意前方一致 `583` 件）** — **`matched 6,460 → 6,646 (+186)`・P1 `matched 550 → 674 (+124)` / `片側漏れ 276 → 210 (-66)` / `金額不一致 892 → 838 (-54)`**・`0円完全一致 18,537 / 21,333` 維持・コスト `\$0` |
 | **Drop 186** | 2026-12-26 | **`[DP]`/`[FM]` 政党（P1）・政治資金団体（P2）と資金授受のある未データ化 `5` 団体（`49` 頁）全件データ化＋`run_batch.py` `import sqlite3` 修正＋`TRACKS.md` Matrix 非一致内訳 6 区分拡張** — **P1/P2 相手先の未データ化（R7 PDF あり）`0` 件達成**・`5/5` 全件 `0円完全一致`（`18,532 → 18,537 / 21,333`）・団体間突合 **`matched 6,458 → 6,460 (+2)`**・コスト `\$0` |
@@ -203,6 +204,26 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 189】`[DP]`/`[FM]` 日本保守党本部優先＋`^会費$` 縦罫線/3分割日付 L0.5 修復＋小計スパイク＆残余 A-2 解消（`\$0`）（2026-12-26）
+- **主な変更対象**: `pipeline/forms/amount_cells.py`, `pipeline/forms/amount_repairs.py`, `pipeline/base_db/inserters.py`, `pipeline/core_etl.py`, `scripts/repair_drop189_spikes_and_a2.py`, `testing/dp/test_drop189_hq_priority_and_vr_repairs.py`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・Muse 書込ゼロ・本番デプロイ/リモート D1 なし**）
+- **主な内容・定量結果**:
+  1. **事前バックアップ**: `D:\local_data\Giin\backups\20261226_204535\base.db`（`1,108,459,520 B`, `quick_check=ok`）。
+  2. **Shift-Left L0.5 / L1.5 / L3 恒久修正**:
+     - `pipeline/forms/amount_cells.py`: `_EMPTY_MILLION_HDR_RE` / `_UNIT_HDR_STRIP_RE` へ `白白` 追加。
+     - `pipeline/forms/amount_repairs.py`: 住所ハイフン（`姫島5-1-1` / `水前寺6-41-24`）誤爆を防止する `_is_standalone_later_date_cell` 導入、3 セル分割日付部分連結（`20,000,712 → 20,000`）Pass 3 追加、`repair_vertical_rule_amount_from_raw_text` 閾値を `1_000_000` へ引き下げ Rules (a) 空上位枠＋1〜2桁 `千` 枠 / (b) `1 1 | 1 d 0 | 0 0 0` → `1d0,000`（`日本の未来研究所` 月額 `60,000`×2 ヶ月等で実証） / (c) 枠内縦罫線（`1 12 0 1 | 0 0 0` → `20,000`, `1 5 010 | 0 0 0` → `500,000`）を追加（`1,152,000` 等正当 3 桁 `千` 枠は保護）。
+     - `pipeline/base_db/inserters.py`: L0.5 Pass 3 先行修復時にも `RECOVERED_SPLIT_AMOUNT_DATE` 監査フラグを付与し後方互換を維持。
+     - `pipeline/core_etl.py`: `org_eids_by_name_key` と本部優先ルール（`hq_party` または `org_cat in ('政党','政治資金団体') and pref_code=='00'`）＋支出側有効 `eff_raw_eid` 維持を実装（`u7054 → 日本保守党` `D000000028470` 固定）。`_non_transfer_purp_excl_re` / `_explicit_non_transfer_override_re` へ `書籍代`/`お土産代`/`お土產代` を追加し、`(4b)` `cross_entity_attribution` を `counterparty_report_missing` の議員名接頭辞団体（`pname:`、例：`俊風会` ⇔ `あべ俊子政策研究会` `¥525,000`）へ拡張。
+  3. **修復スクリプト `scripts/repair_drop189_spikes_and_a2.py` 実行結果（`20s`, `\$0`）**:
+     - **Pass 1（保護頁除外済 L2 金額・小計修復）**: (1a) 明細 **`356`** 行（`f5=1, f7=105, f14=70, f15=170, f16=10`）、(1b) 単一小計大幅超過修復 **`6`** 行（`f15=3, f16=3`、`58867 → 11,194,121` / `59101 → 24,167,105` / `59869 → 500,000`）、(1c) 小計スパイク修復/NULL 化 **`40`** 行（`f5=1, f7=3, f15=33, f16=3`、`trail3_0`・桁倍率ガード適用）。
+     - **Pass 2（誤分類頁・列ズレ修復）**: (2a) `u9691 form_05` `file_id=9786 p.2` **`12`** 行削除＋`50765/50766/50772` **`3`** 行復元 → 明細合計 **`54,720,000 == form_02.grant_income_total`** 完全一致、(2b) `u2455 form_16 page_no>=21` **`28`** 行削除、(2c) `form_15` 数字ズレ `purpose_raw` **`3,733`** 行復元。
+     - **Pass 3（`form_07` 複数行合算紐付）**: **`16`** 行紐付（`憲政会(田村 憲久)` `7` 行 / `清流会(松山 政司)` `1` 行 / `真政会(石田 真敏)` `8` 行）。`entity_sequences` 双方同期済（`D=45,606 / U=35,434 / M=1,466 / P=181,227`）。
+  4. **Stage 4 前後比較・テスト結果**:
+     - `0円完全一致`: **`18,537 / 21,333 (86.9%)`**（後退ゼロ維持）。`quality_priority_matrix` **全 8 行 二重 MECE `(True, True)`**。
+     - 全体突合: `matched` **`6,812 → 6,862 (+50)`**・非一致総 `ABS(diff)` **`¥25.40B → ¥25.09B (-¥309M)`**・`科目差` **`312 → 307`（`¥119.36M → ¥71.78M`, `-39.9%`）**・`名義差` **`7 → 17 (+10)`**・`片側漏れ` **`5,789 → 5,656 (-133)`**。
+     - **P1 政党**: `matched 739 → 742 (+3)`・`名義差 0 → 2`・`片側漏れ 145 → 131 (-14)`・`相手先欠落 702 → 696 (-6)`。**P1/P2 残余 A-2**: **`25 → 17 (-8, Drop 187 比 -82.8%)`**。
+     - **明細頁小計アンカー監査（`audit_detail_page_subtotals.py --no-csv`）**: **`4,966 / 7,295 (68.07%) → 4,970 / 7,280 (68.27%)`**・`total_abs_diff_yen` **`¥2,101.80B → ¥243.43B (-88.4% / -¥1.86T、Drop 187 比 -98.0%)`**。
+     - **検証**: `testing/dp/test_drop189_hq_priority_and_vr_repairs.py`（`5/5`）、`testing/run_test_suite.py --skip-live-abr`（Gate 1〜4 全 PASS・`29.26s`）、FundMesh ローカル同期（`orgs=17,948 / nodes=255,780 / edges=340,980`・`data_quality_R7.json` HTTP `200`）・Python `65/65`・Vitest `53/53`・Vite build OK。
 
 ### 【Drop 188】`[DP]`/`[FM]` 団体間突合 5区分 MECE 拡張（`科目差`・`名義差`）＋A-2 一括是正＋`u9691` スパイク L2 修復（`\$0`）（2026-12-26）
 - **主な変更対象**: `pipeline/forms/amount_repairs.py`, `pipeline/forms/details.py`, `pipeline/cleansing/name.py`, `pipeline/core_schema.py`, `pipeline/core_etl.py`, `pipeline/exporters.py`, `scripts/repair_drop188_a2_and_taxonomy.py`, `testing/dp/test_drop188_a2_and_5bucket_matrix.py`, `fundmesh/scripts/export_from_giin.py`, `fundmesh/src/types/graph.ts`, `fundmesh/src/components/DataQualityView.tsx`, `fundmesh/src/components/__tests__/DataQualityView.test.tsx`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・Muse 書込ゼロ・本番デプロイ/リモート D1 なし**）
