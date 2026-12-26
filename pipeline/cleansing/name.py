@@ -105,7 +105,12 @@ _OCR_SHOMEI_NOISE_RE = re.compile(
 # Context-anchored party-name OCR rules (NEVER replace bare 目田/白山 so place names like 大分県目田市[=日田市] stay intact!)
 _OCR_LDP_FULL_RE = re.compile(
     r"(?:(?<![\u4e00-\u9fff])[自目白日][由田山臼][民氏元][主王生士][党覚掌常兄兒営堂]"
-    r"|^(?:由民主|目田氏|自田民|自由氏|自主民|白山民|自由元)[主王生士][党覚掌常兄兒営堂])"
+    r"|^(?:由民主|目田氏|自田民|自由氏|自主民|白山民|自由元|巨庄民|自在民|自庄民|巨由民|自臼民|巨民|自民)[主王生士][党覚掌常兄兒営堂])"
+)
+_OCR_YAMAGUCHI_CITY_TYPOS: Tuple[Tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(?<=山口県)岩[玉目]市"), "岩国市"),
+    (re.compile(r"(?<=山口県)周[西區]市"), "周南市"),
+    (re.compile(r"(?<=山口県)山陽ハ野田行"), "山陽小野田市"),
 )
 _OCR_LDP_MISSING_TO_RE = re.compile(
     r"(?<![\u4e00-\u9fff])[自目白日][由田山臼][民氏元][主王生士](?![党覚掌常兄兒営堂])(?=(?:北海道|東京都|大阪府|京都府|(?:[\u4e00-\u9fff](?![党覚掌常兄兒営堂])){1,2}[\u4e00-\u9fff][県府]|本部|総支部|支部|参議院|衆議院))"
@@ -120,9 +125,25 @@ _OCR_ISHIN_PREFIX_RE = re.compile(r"(?<![\u4e00-\u9fffA-Za-z])[三ヨ口目曰E�
 _OCR_SOUSHIBU_TYPO_RE = re.compile(r"総文[部郡]")
 _OCR_SHIBU_AFTER_ORD_RE = re.compile(r"(?<=第[一二三四五六七八九十百0-9])(?:寸部|古部|支郡|支鄂)")
 _OCR_FUE_ORD_SHIBU_RE = re.compile(r"笛([一二三四五六七八九十0-9]+)(?:支部|寸部|寸)")
-_OCR_SENKYOKU_TYPO_RE = re.compile(r"(選挙|比例)[又団]")
+_OCR_SENKYOKU_TYPO_RE = re.compile(r"(選挙|比例)[又団✕×xX]")
 _OCR_SENKYOKU_SHIBU_SWAP_RE = re.compile(r"(?<=[一二三四五六七八九十百0-9])選挙部支区")
 _OCR_LDP_INVERTED_2LINE_RE = re.compile(r"^区支部(?:自由民)?主党(.+選挙)$")
+_OCR_LDP_INVERTED_PREF_RE = re.compile(
+    r"^(?:区|又|白山)支部.*?(北海道|東京都|大阪府|京都府|[\u4e00-\u9fff]{2,3}県)(第[一二三四五六七八九十百0-9]+選挙)$"
+)
+_OCR_LDP_KI_BRANCH_RE = re.compile(
+    r"^季[X✕×]?支部(北海道|東京都|大阪府|京都府|[\u4e00-\u9fff]{2,3}県)(第[一二三四五六七八九十百0-9]+)選(?:挙)?$"
+)
+_OCR_LDP_MISSING_JI_RE = re.compile(
+    r"^由民主党(?=.+(?:北海道|東京都|大阪府|京都府|県|支部|選挙区|比例区|本部))"
+)
+_OCR_ORD_YON_HI_RE = re.compile(r"第匹(?=支部|総支部|選挙区)")
+_OCR_ORD_ICHI_KO_RE = re.compile(r"第工(?=選挙|支部)")
+_OCR_COMPLETE_BRANCH_UNSPACED_GARBAGE_RE = re.compile(
+    r"^((?:自由民主党|立憲民主党|公明党|日本維新の会|国民民主党|日本共産党|参政党|れいわ新選組|社会民主党|日本保守党)"
+    r"[^\s\u3000]+?(?:総支部連合会|支部連合会|選挙区支部|比例区第[一二三四五六七八九十百0-9]+(?:総支部|支部)))"
+    r"(?!$|[\(（]|青年|女性|学生|常任|選挙対策|選対|事務局|本部|政策|後援会|連絡|会計|支部|の会|公(?:\s|$))([\u30a1-\u30f6\u30fc\u4e00-\u9fff]{4,})$"
+)
 _OCR_PROPORTIONAL_HYPHEN_RE = re.compile(
     r"((?:立憲民主党|自由民主党|公明党|日本維新の会|国民民主党)参議院比例(?:区)?第)(\d)-(\d)(総支部|支部)"
 )
@@ -295,7 +316,16 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = _OCR_FUE_ORD_SHIBU_RE.sub(r"第\1支部", s)
     s = _OCR_SENKYOKU_TYPO_RE.sub(r"\1区", s)
     s = _OCR_SENKYOKU_SHIBU_SWAP_RE.sub("選挙区支部", s)
+    s = _OCR_LDP_MISSING_JI_RE.sub("自由民主党", s)
+    s = _OCR_ORD_YON_HI_RE.sub("第四", s)
+    s = _OCR_ORD_ICHI_KO_RE.sub("第一", s)
+    s = s.replace("熊木県", "熊本県").replace("烏取県", "鳥取県")
+    for _pat, _rep in _OCR_YAMAGUCHI_CITY_TYPOS:
+        s = _pat.sub(_rep, s)
     s = _OCR_LDP_INVERTED_2LINE_RE.sub(r"自由民主党\1区支部", s)
+    s = _OCR_LDP_INVERTED_PREF_RE.sub(r"自由民主党\1\2区支部", s)
+    s = _OCR_LDP_KI_BRANCH_RE.sub(r"自由民主党\1\2選挙区支部", s)
+    s = _OCR_COMPLETE_BRANCH_UNSPACED_GARBAGE_RE.sub(r"\1", s)
     s = _OCR_PROPORTIONAL_HYPHEN_RE.sub(r"\1\2\3\4", s)
     s = _OCR_ORD_BUNBU_TAIL_RE.sub(r"\1支部", s)
     s = _OCR_SHIBU_TAIL_TYPO_RE.sub("支部", s)

@@ -48,7 +48,7 @@ _PREF_PREFIX_SPLIT_RE = re.compile(
 )
 _LEADING_MUNI_CODE_RE = re.compile(r"^\d{3,5}_(?=\S)")
 _LEADING_LIST_NUM_PARTY_RE = re.compile(
-    r"^\d{1,3}\s*(?=(?:自由民主党|立憲民主党|公明党|日本維新の会|国民民主党|日本共産党|社会民主党|参政党|れいわ新選組|日本保守党|チームみらい))"
+    r"^\d{1,3}\s*(?=(?:自由民主党|立憲民主党|公明党|日本維新の会|国民民主党|日本共産党|社会民主党|参政党|れいわ新選組|日本保守党|チームみらい|おきなわ維新の会|大阪維新の会|東京維新の会|京都維新の会|兵庫維新の会|神奈川維新の会|福岡維新の会))"
 )
 _DUPLICATE_LATIN_UNDERSCORE_RE = re.compile(r"^([a-zA-Z0-9]+)_\1$")
 _TRAILING_PDF_CODE_RES: Tuple[re.Pattern[str], ...] = (
@@ -105,12 +105,13 @@ _OLD_KANJI_TRANS = str.maketrans({
     "澤": "沢", "濱": "浜", "櫻": "桜", "淺": "浅", "德": "徳",
     "國": "国", "學": "学", "齊": "斉", "齋": "斎", "廣": "広",
     "餘": "余", "吳": "呉", "產": "産", "藏": "蔵", "ヶ": "ケ", "ヵ": "カ",
+    "耀": "燿",
 })
 _KANSUJI_OCR_1_RE = re.compile(r"([二三四五六七八九])一([一二三四五六七八九])")
 _KANSUJI_OCR_2_RE = re.compile(r"第一([二三四五六七八九])(?=(?:選挙|区|支|総|比))")
 _KANSUJI_OCR_3_RE = re.compile(r"第([二三四五六七八九])([一二三四五六七八九])(?=(?:選挙|区|支|総|比))")
 _KANSUJI_OCR_4_RE = re.compile(r"第([二三四五六七八九])一(?=(?:支部|総支部))")
-_RECONCILE_NOISE_RE = re.compile(r"[\s\u3000\u200b\u200c\u200d\ufeff、,\.。・\*」\)）\(（!\-－ー―‐]+")
+_RECONCILE_NOISE_RE = re.compile(r"[\s\u3000\u200b\u200c\u200d\ufeff、,\.。・\*「」\)）\(（!\-－ー―‐]+")
 _RECONCILE_SENKYOKU_RE = re.compile(r"(?:選挙|連挙|選拳|選局|陸挙)(?=(?:区|支|総))")
 
 
