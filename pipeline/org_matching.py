@@ -246,6 +246,10 @@ def load_seijishikin_overrides_map(overrides_dir: Optional[str] = None) -> Dict[
                 for opt_col in _OVERRIDE_OPTIONAL_BREAKDOWN_COLS:
                     if opt_col in entry:
                         payload[opt_col] = int(entry[opt_col]) if entry[opt_col] is not None else 0
+                se_flag = bool(entry.get("source_error")) or bool(str(entry.get("source_error_note") or "").strip())
+                if se_flag:
+                    payload["source_error"] = True  # type: ignore[assignment]
+                    payload["source_error_note"] = str(entry.get("source_error_note") or entry.get("note") or "").strip()  # type: ignore[assignment]
                 norm_key = Path(str(pdf_key)).name
                 out[(fy_tag, norm_key)] = payload
                 if entry.get("report_uid") is not None:
@@ -323,8 +327,16 @@ def normalize_political_org_ocr_name(text: Optional[str]) -> str:
     if not s:
         return ""
     s = s.replace("自臼民主党", "自由民主党")
+    s = s.replace("自由民三党", "自由民主党")
     s = s.replace("目田民主", "自由民主")
     s = s.replace("目田氏王", "自由民主")
+    s = s.replace("公明覚", "公明党")
+    s = s.replace("蓮剤師", "薬剤師")
+    s = s.replace("税理土", "税理士")
+    s = s.replace("県部連合会", "県支部連合会")
+    s = s.replace("府部連合会", "府支部連合会")
+    s = s.replace("都部連合会", "都支部連合会")
+    s = s.replace("道部連合会", "道支部連合会")
     s = _OCR_LDP_FULL_RE.sub("自由民主党", s)
     s = _OCR_LDP_MISSING_TO_RE.sub("自由民主党", s)
     s = _OCR_CDP_FULL_RE.sub("立憲民主党", s)

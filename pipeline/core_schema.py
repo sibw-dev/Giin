@@ -147,6 +147,7 @@ CREATE TABLE IF NOT EXISTS core_reports (
     org_source_pdf_name TEXT NOT NULL DEFAULT '',
     parse_status TEXT NOT NULL DEFAULT 'parsed',
     verified_status TEXT NOT NULL DEFAULT '',
+    source_error_note TEXT,
     page_used INTEGER,
     parsed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     grant_expense_total INTEGER,
@@ -469,6 +470,7 @@ SELECT
     r.org_source_pdf_name,
     r.parse_status,
     r.verified_status,
+    r.source_error_note,
     r.page_used,
     r.parsed_at,
     r.grant_expense_total,
@@ -658,6 +660,7 @@ CREATE TABLE reports (
     org_source_pdf_name TEXT NOT NULL DEFAULT '',
     parse_status TEXT NOT NULL DEFAULT 'parsed',
     verified_status TEXT NOT NULL DEFAULT '',
+    source_error_note TEXT,
     page_used INTEGER,
     parsed_at TEXT NOT NULL DEFAULT '',
     grant_expense_total INTEGER,
@@ -824,13 +827,16 @@ def ensure_core_organizations_columns(conn: sqlite3.Connection) -> int:
 
 
 def ensure_core_reports_columns(conn: sqlite3.Connection) -> int:
-    """Non-destructively add missing breakdown columns to an existing core_reports table."""
+    """Non-destructively add missing breakdown / source_error columns to an existing core_reports table."""
     existing = {str(r[1]) for r in conn.execute("PRAGMA table_info(core_reports)").fetchall()}
     added = 0
     for col in CORE_REPORTS_BREAKDOWN_COLS:
         if col not in existing:
             conn.execute(f"ALTER TABLE core_reports ADD COLUMN {col} INTEGER")
             added += 1
+    if "source_error_note" not in existing:
+        conn.execute("ALTER TABLE core_reports ADD COLUMN source_error_note TEXT")
+        added += 1
     return added
 
 

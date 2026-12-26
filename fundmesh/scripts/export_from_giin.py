@@ -1053,6 +1053,10 @@ def build_graph_for_year(
     rep_cols = _table_columns(conn, 'reports')
     avail_bd_cols = [c for c in BREAKDOWN_COLS if c in rep_cols]
     bd_select_sql = (', ' + ', '.join(f'r.{c}' for c in avail_bd_cols)) if avail_bd_cols else ''
+    has_vs_col = 'verified_status' in rep_cols
+    has_sen_col = 'source_error_note' in rep_cols
+    vs_sql = ", COALESCE(r.verified_status, '') AS verified_status" if has_vs_col else ", '' AS verified_status"
+    sen_sql = ", COALESCE(r.source_error_note, '') AS source_error_note" if has_sen_col else ", '' AS source_error_note"
     org_cols = _table_columns(conn, 'organizations')
     org_attr_sql = (
         f", COALESCE(o.law_clause, '') AS law_clause" if 'law_clause' in org_cols else ", '' AS law_clause"
@@ -1072,7 +1076,7 @@ def build_graph_for_year(
                   COALESCE(NULLIF(r.org_source_pdf_name, ''), NULLIF(o.org_source_pdf_name, ''), r.source_pdf_name, o.source_pdf_name, '') AS src_pdf,
                   COALESCE(r.pdf_url, '') AS src_pdf_url,
                   o.org_name, COALESCE(o.org_category, '') AS org_category{org_attr_sql},
-                  COALESCE(pf.pref_name, '') AS pref_name{bd_select_sql}
+                  COALESCE(pf.pref_name, '') AS pref_name{vs_sql}{sen_sql}{bd_select_sql}
            FROM reports r
            JOIN organizations o ON o.unique_entity_id = r.org_unique_entity_id
            LEFT JOIN prefectures pf ON pf.pref_code = o.pref_code
@@ -1190,6 +1194,9 @@ def build_graph_for_year(
                 'src_pdf_url': r['src_pdf_url'],
                 'breakdown_sums': [0] * len(BREAKDOWN_COLS),
                 'has_breakdown': False,
+                'has_unverified_diff': False,
+                'has_source_error_diff': False,
+                'source_error_notes': [],
             }
         else:
             if rep_vol > org_meta[org_uid]['best_rep_vol']:
@@ -1215,6 +1222,17 @@ def build_graph_for_year(
                 if val_bd is not None:
                     org_meta[org_uid]['breakdown_sums'][idx_bd] += int(val_bd)
                     org_meta[org_uid]['has_breakdown'] = True
+        if avail_bd_cols:
+            r_inc_sum = sum(int(r[c] or 0) for c in avail_bd_cols[:9])
+            r_exp_sum = sum(int(r[c] or 0) for c in avail_bd_cols[9:11])
+            if abs(int(r['inc_curr']) - r_inc_sum) > 0 or abs(int(r['exp_tot']) - r_exp_sum) > 0:
+                if str(r['verified_status'] or '') == 'source_error':
+                    org_meta[org_uid]['has_source_error_diff'] = True
+                    sen = str(r['source_error_note'] or '').strip()
+                    if sen and sen not in org_meta[org_uid]['source_error_notes']:
+                        org_meta[org_uid]['source_error_notes'].append(sen)
+                else:
+                    org_meta[org_uid]['has_unverified_diff'] = True
         if not org_meta[org_uid]['src_pdf'] and r['src_pdf']:
             org_meta[org_uid]['src_pdf'] = r['src_pdf']
         if not org_meta[org_uid]['src_pdf_url'] and r['src_pdf_url']:
@@ -1451,7 +1469,10 @@ def build_graph_for_year(
             own_vol = om['inc_curr'] + om['exp_tot']
             nodes[p_nid]['total_volume'] = own_vol if own_vol > 0 else om['volume']
             if om['has_breakdown']:
-                nodes[p_nid]['_breakdown'] = list(om['breakdown_sums'])
+                bd_list = list(om['breakdown_sums'])
+                if om.get('has_source_error_diff') and not om.get('has_unverified_diff'):
+                    bd_list.extend([1, ' / '.join(om.get('source_error_notes') or [])])
+                nodes[p_nid]['_breakdown'] = bd_list
             continue
 
         parties = [p for p in org_party_map.get(org_uid, []) if _is_real_party(p)]
@@ -1484,7 +1505,10 @@ def build_graph_for_year(
         nodes[org_nid]['total_out'] = om['exp_tot']
         nodes[org_nid]['total_volume'] = om['volume']
         if om['has_breakdown']:
-            nodes[org_nid]['_breakdown'] = list(om['breakdown_sums'])
+            bd_list = list(om['breakdown_sums'])
+            if om.get('has_source_error_diff') and not om.get('has_unverified_diff'):
+                bd_list.extend([1, ' / '.join(om.get('source_error_notes') or [])])
+            nodes[org_nid]['_breakdown'] = bd_list
 
         p_nid = ''
         if _is_real_party(primary_party):
@@ -2843,12 +2867,13 @@ def build_donor_analytics_for_year(
     }
 
 
-def _make_quality_row(label: str, total: int, adjusting: int) -> Dict[str, Any]:
-    matched = total - adjusting
+def _make_quality_row(label: str, total: int, adjusting: int, source_error: int = 0) -> Dict[str, Any]:
+    matched = total - adjusting - source_error
     return {
         'label': label,
         'total': total,
         'matched': matched,
+        'source_error': source_error,
         'adjusting': adjusting,
         'adjusting_rate': _round_pct(adjusting, total),
     }
@@ -2957,8 +2982,12 @@ def build_data_quality_for_year(
     """Compute deterministic data-quality metrics matching DetailPopup checkOrganizationBalance."""
     conn.row_factory = sqlite3.Row
     fy = str(fiscal_year or '').strip()
+    rep_cols = _table_columns(conn, 'reports')
+    vs_sql = "COALESCE(r.verified_status, '') AS verified_status" if 'verified_status' in rep_cols else "'' AS verified_status"
+    sen_sql = "COALESCE(r.source_error_note, '') AS source_error_note" if 'source_error_note' in rep_cols else "'' AS source_error_note"
+    pdf_url_sql = "COALESCE(r.pdf_url, '') AS pdf_url" if 'pdf_url' in rep_cols else "'' AS pdf_url"
     rows = conn.execute(
-        """
+        f"""
         SELECT
             r.report_uid,
             r.fiscal_year_label,
@@ -2976,10 +3005,14 @@ def build_data_quality_for_year(
             r.other_income_total,
             r.ordinary_expense_total,
             r.political_expense_total,
+            o.org_name,
             o.org_category,
             o.law_clause,
             o.is_fund_management_org,
-            o.is_diet_member_related_org
+            o.is_diet_member_related_org,
+            {vs_sql},
+            {sen_sql},
+            {pdf_url_sql}
         FROM reports r
         JOIN organizations o ON o.unique_entity_id = r.org_unique_entity_id
         WHERE r.fiscal_year = ?
@@ -2990,6 +3023,8 @@ def build_data_quality_for_year(
     fy_label = fy
     report_total = 0
     report_exact_match = 0
+    report_source_error = 0
+    source_error_items: List[Dict[str, Any]] = []
 
     org_state: Dict[str, Dict[str, Any]] = {}
     for r in rows:
@@ -3012,8 +3047,22 @@ def build_data_quality_for_year(
         exp_diff = abs(int(r['total_expense'] or 0) - exp_sum)
         has_inc_mismatch = inc_diff > 0
         has_exp_mismatch = exp_diff > 0
+        is_rep_source_error = (has_inc_mismatch or has_exp_mismatch) and str(r['verified_status'] or '') == 'source_error'
         if not has_inc_mismatch and not has_exp_mismatch:
             report_exact_match += 1
+        elif is_rep_source_error:
+            report_source_error += 1
+            source_error_items.append({
+                'report_uid': int(r['report_uid']),
+                'org_id': str(r['org_unique_entity_id']),
+                'org_name': str(r['org_name'] or ''),
+                'org_category': str(r['org_category'] or '').strip() or '未分類',
+                'diff_amount': max(inc_diff, exp_diff),
+                'income_diff': inc_diff,
+                'expense_diff': exp_diff,
+                'note': str(r['source_error_note'] or ''),
+                'pdf_url': str(r['pdf_url'] or ''),
+            })
 
         oid = str(r['org_unique_entity_id'])
         st = org_state.get(oid)
@@ -3025,38 +3074,44 @@ def build_data_quality_for_year(
                 'is_diet': int(r['is_diet_member_related_org'] or 0) == 1,
                 'has_inc': False,
                 'has_exp': False,
+                'has_source_error': False,
                 'max_diff': 0,
             }
             org_state[oid] = st
-        if has_inc_mismatch:
-            st['has_inc'] = True
-        if has_exp_mismatch:
-            st['has_exp'] = True
-        cur_max = max(inc_diff, exp_diff)
-        if cur_max > st['max_diff']:
-            st['max_diff'] = cur_max
+        if is_rep_source_error:
+            st['has_source_error'] = True
+        else:
+            if has_inc_mismatch:
+                st['has_inc'] = True
+            if has_exp_mismatch:
+                st['has_exp'] = True
+            cur_max = max(inc_diff, exp_diff)
+            if cur_max > st['max_diff']:
+                st['max_diff'] = cur_max
 
     org_total = len(org_state)
     org_adjusting = 0
-    cat_counts: Dict[str, List[int]] = defaultdict(lambda: [0, 0])
+    org_source_error = 0
+    cat_counts: Dict[str, List[int]] = defaultdict(lambda: [0, 0, 0])
     flag_counts: Dict[str, List[int]] = {
-        'fund_1': [0, 0],
-        'fund_0': [0, 0],
-        'diet_1': [0, 0],
-        'diet_0': [0, 0],
+        'fund_1': [0, 0, 0],
+        'fund_0': [0, 0, 0],
+        'diet_1': [0, 0, 0],
+        'diet_0': [0, 0, 0],
     }
     cross_counts: Dict[Tuple[bool, bool], List[int]] = {
-        (True, True): [0, 0],
-        (True, False): [0, 0],
-        (False, True): [0, 0],
-        (False, False): [0, 0],
+        (True, True): [0, 0, 0],
+        (True, False): [0, 0, 0],
+        (False, True): [0, 0, 0],
+        (False, False): [0, 0, 0],
     }
-    clause_counts: Dict[str, List[int]] = defaultdict(lambda: [0, 0])
+    clause_counts: Dict[str, List[int]] = defaultdict(lambda: [0, 0, 0])
     mismatch_type = {'income_only': 0, 'expense_only': 0, 'both': 0}
     diff_buckets: Dict[str, int] = {lbl: 0 for lbl, _ in DIFF_BUCKET_SPECS}
 
     for st in org_state.values():
         is_adj = st['has_inc'] or st['has_exp']
+        is_se = (not is_adj) and st['has_source_error']
         if is_adj:
             org_adjusting += 1
             if st['has_inc'] and st['has_exp']:
@@ -3066,11 +3121,15 @@ def build_data_quality_for_year(
             else:
                 mismatch_type['expense_only'] += 1
             diff_buckets[_bucket_label_for_diff(st['max_diff'])] += 1
+        elif is_se:
+            org_source_error += 1
 
         c_b = cat_counts[st['org_category']]
         c_b[0] += 1
         if is_adj:
             c_b[1] += 1
+        elif is_se:
+            c_b[2] += 1
 
         fk = 'fund_1' if st['is_fund'] else 'fund_0'
         dk = 'diet_1' if st['is_diet'] else 'diet_0'
@@ -3079,28 +3138,35 @@ def build_data_quality_for_year(
         if is_adj:
             flag_counts[fk][1] += 1
             flag_counts[dk][1] += 1
+        elif is_se:
+            flag_counts[fk][2] += 1
+            flag_counts[dk][2] += 1
 
         xb = cross_counts[(st['is_fund'], st['is_diet'])]
         xb[0] += 1
         if is_adj:
             xb[1] += 1
+        elif is_se:
+            xb[2] += 1
 
         if st['is_diet']:
             clb = clause_counts[st['law_clause']]
             clb[0] += 1
             if is_adj:
                 clb[1] += 1
+            elif is_se:
+                clb[2] += 1
 
     ordered_cats = [c for c in MECE_CATEGORY_ORDER if c in cat_counts] + sorted(
         c for c in cat_counts if c not in MECE_CATEGORY_ORDER
     )
-    by_category = [_make_quality_row(c, cat_counts[c][0], cat_counts[c][1]) for c in ordered_cats]
+    by_category = [_make_quality_row(c, cat_counts[c][0], cat_counts[c][1], cat_counts[c][2]) for c in ordered_cats]
 
     by_flags = {
-        'fund_management_1': _make_quality_row('資金管理団体（指定あり）', flag_counts['fund_1'][0], flag_counts['fund_1'][1]),
-        'fund_management_0': _make_quality_row('資金管理団体（指定なし）', flag_counts['fund_0'][0], flag_counts['fund_0'][1]),
-        'diet_related_1': _make_quality_row('国会議員関係政治団体（該当）', flag_counts['diet_1'][0], flag_counts['diet_1'][1]),
-        'diet_related_0': _make_quality_row('国会議員関係政治団体（非該当）', flag_counts['diet_0'][0], flag_counts['diet_0'][1]),
+        'fund_management_1': _make_quality_row('資金管理団体（指定あり）', flag_counts['fund_1'][0], flag_counts['fund_1'][1], flag_counts['fund_1'][2]),
+        'fund_management_0': _make_quality_row('資金管理団体（指定なし）', flag_counts['fund_0'][0], flag_counts['fund_0'][1], flag_counts['fund_0'][2]),
+        'diet_related_1': _make_quality_row('国会議員関係政治団体（該当）', flag_counts['diet_1'][0], flag_counts['diet_1'][1], flag_counts['diet_1'][2]),
+        'diet_related_0': _make_quality_row('国会議員関係政治団体（非該当）', flag_counts['diet_0'][0], flag_counts['diet_0'][1], flag_counts['diet_0'][2]),
     }
 
     cross_specs = (
@@ -3110,12 +3176,12 @@ def build_data_quality_for_year(
         ((False, False), 'その他の一般団体'),
     )
     by_flag_cross = [
-        _make_quality_row(label, cross_counts[key][0], cross_counts[key][1])
+        _make_quality_row(label, cross_counts[key][0], cross_counts[key][1], cross_counts[key][2])
         for key, label in cross_specs
     ]
 
     by_law_clause = [
-        _make_quality_row(clause, vals[0], vals[1])
+        _make_quality_row(clause, vals[0], vals[1], vals[2])
         for clause, vals in sorted(clause_counts.items(), key=lambda kv: (-kv[1][0], kv[0]))
     ]
 
@@ -3167,11 +3233,13 @@ def build_data_quality_for_year(
     coverage_by_category: List[Dict[str, Any]] = []
     coverage_by_attribute: List[Dict[str, Any]] = []
     coverage_by_prefecture: List[Dict[str, Any]] = []
-    if _table_columns(conn, 'quality_org_coverage'):
+    qcov_cols = _table_columns(conn, 'quality_org_coverage')
+    if qcov_cols:
+        se_qcov_sql = 'source_error_orgs' if 'source_error_orgs' in qcov_cols else '0 AS source_error_orgs'
         qcov_rows = conn.execute(
-            """
+            f"""
             SELECT dimension, dim_key, dim_label, total_orgs, matched_orgs,
-                   adjusting_orgs, zero_excluded_orgs, undigitized_orgs
+                   {se_qcov_sql}, adjusting_orgs, zero_excluded_orgs, undigitized_orgs
             FROM quality_org_coverage
             WHERE fiscal_year = ?
             ORDER BY dimension, sort_order, dim_key
@@ -3181,10 +3249,11 @@ def build_data_quality_for_year(
         for qr in qcov_rows:
             tot = int(qr['total_orgs'] or 0)
             matched = int(qr['matched_orgs'] or 0)
+            source_err = int(qr['source_error_orgs'] or 0)
             adjusting = int(qr['adjusting_orgs'] or 0)
             zero_ex = int(qr['zero_excluded_orgs'] or 0)
             undig = int(qr['undigitized_orgs'] or 0)
-            digitized = matched + adjusting
+            digitized = matched + source_err + adjusting
             processed = digitized + zero_ex
             item = {
                 'key': str(qr['dim_key']),
@@ -3192,6 +3261,7 @@ def build_data_quality_for_year(
                 'total_orgs': tot,
                 'digitized_orgs': digitized,
                 'matched_orgs': matched,
+                'source_error_orgs': source_err,
                 'adjusting_orgs': adjusting,
                 'zero_excluded_orgs': zero_ex,
                 'undigitized_orgs': undig,
@@ -3208,10 +3278,11 @@ def build_data_quality_for_year(
         if coverage_by_category:
             tot_all = sum(r['total_orgs'] for r in coverage_by_category)
             m_all = sum(r['matched_orgs'] for r in coverage_by_category)
+            se_all = sum(r['source_error_orgs'] for r in coverage_by_category)
             a_all = sum(r['adjusting_orgs'] for r in coverage_by_category)
             z_all = sum(r['zero_excluded_orgs'] for r in coverage_by_category)
             u_all = sum(r['undigitized_orgs'] for r in coverage_by_category)
-            d_all = m_all + a_all
+            d_all = m_all + se_all + a_all
             p_all = d_all + z_all
             coverage_summary = {
                 'key': 'all',
@@ -3219,6 +3290,7 @@ def build_data_quality_for_year(
                 'total_orgs': tot_all,
                 'digitized_orgs': d_all,
                 'matched_orgs': m_all,
+                'source_error_orgs': se_all,
                 'adjusting_orgs': a_all,
                 'zero_excluded_orgs': z_all,
                 'undigitized_orgs': u_all,
@@ -3227,12 +3299,14 @@ def build_data_quality_for_year(
             }
 
     priority_matrix: List[Dict[str, Any]] = []
-    if _table_columns(conn, 'quality_priority_matrix'):
+    pm_cols = _table_columns(conn, 'quality_priority_matrix')
+    if pm_cols:
+        se_pm_sql = 'source_error_orgs' if 'source_error_orgs' in pm_cols else '0 AS source_error_orgs'
         pm_rows = conn.execute(
-            """
+            f"""
             SELECT priority_rank, attr_key, attr_label, is_known_only,
                    total_orgs, zero_excluded_orgs, undigitized_orgs, digitized_orgs,
-                   matched_orgs, adjusting_orgs,
+                   matched_orgs, {se_pm_sql}, adjusting_orgs,
                    reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs,
                    reconcil_below_50k_pairs, reconcil_amount_mismatch, reconcil_omission_suspect,
                    reconcil_counterparty_missing, phase_label
@@ -3249,6 +3323,7 @@ def build_data_quality_for_year(
             undig = int(pr['undigitized_orgs'] or 0)
             dig = int(pr['digitized_orgs'] or 0)
             mat = int(pr['matched_orgs'] or 0)
+            se = int(pr['source_error_orgs'] or 0)
             adj = int(pr['adjusting_orgs'] or 0)
             cov_num = dig + (zero_ex if zero_ex is not None else 0)
             priority_matrix.append({
@@ -3262,6 +3337,7 @@ def build_data_quality_for_year(
                 'coverage_rate': _round_pct(cov_num, tot),
                 'digitized_orgs': dig,
                 'matched_orgs': mat,
+                'source_error_orgs': se,
                 'adjusting_orgs': adj,
                 'adjusting_rate': _round_pct(adj, dig),
                 'reconcil_total_pairs': int(pr['reconcil_total_pairs'] or 0),
@@ -3275,13 +3351,15 @@ def build_data_quality_for_year(
             })
 
     priority_matrix_history: List[Dict[str, Any]] = []
-    if _table_columns(conn, 'quality_priority_matrix_history'):
+    pmh_cols = _table_columns(conn, 'quality_priority_matrix_history')
+    if pmh_cols:
+        se_pmh_sql = 'source_error_orgs' if 'source_error_orgs' in pmh_cols else '0 AS source_error_orgs'
         pmh_rows = conn.execute(
-            """
+            f"""
             SELECT snapshot_order, snapshot_id, recorded_at, snapshot_label,
                    priority_rank, attr_key, attr_label,
                    total_orgs, zero_excluded_orgs, undigitized_orgs, coverage_rate,
-                   digitized_orgs, matched_orgs, adjusting_orgs, adjusting_rate,
+                   digitized_orgs, matched_orgs, {se_pmh_sql}, adjusting_orgs, adjusting_rate,
                    reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs
             FROM quality_priority_matrix_history
             WHERE fiscal_year = ?
@@ -3313,6 +3391,7 @@ def build_data_quality_for_year(
                 'coverage_rate': round(float(hr['coverage_rate'] or 0.0), 1),
                 'digitized_orgs': int(hr['digitized_orgs'] or 0),
                 'matched_orgs': int(hr['matched_orgs'] or 0),
+                'source_error_orgs': int(hr['source_error_orgs'] or 0),
                 'adjusting_orgs': int(hr['adjusting_orgs'] or 0),
                 'adjusting_rate': round(float(hr['adjusting_rate'] or 0.0), 1),
                 'reconcil_total_pairs': int(hr['reconcil_total_pairs'] or 0),
@@ -3321,13 +3400,15 @@ def build_data_quality_for_year(
             })
 
     mece_history: List[Dict[str, Any]] = []
-    if _table_columns(conn, 'quality_mece_history'):
+    mh_cols = _table_columns(conn, 'quality_mece_history')
+    if mh_cols:
+        se_mh_sql = 'source_error' if 'source_error' in mh_cols else '0 AS source_error'
         mh_rows = conn.execute(
-            """
+            f"""
             SELECT snapshot_order, snapshot_id, recorded_at, snapshot_label,
                    category_order, category_key, category_label, has_reconcil_split,
                    verified_full, matched_no_unmatch, matched_has_unmatch,
-                   adjusting, zero_excluded, undigitized, total_orgs
+                   {se_mh_sql}, adjusting, zero_excluded, undigitized, total_orgs
             FROM quality_mece_history
             WHERE fiscal_year = ?
             ORDER BY snapshot_order, category_order
@@ -3355,13 +3436,14 @@ def build_data_quality_for_year(
                 'verified_full': int(mr['verified_full'] or 0),
                 'matched_no_unmatch': int(mr['matched_no_unmatch'] or 0),
                 'matched_has_unmatch': int(mr['matched_has_unmatch'] or 0),
+                'source_error': int(mr['source_error'] or 0),
                 'adjusting': int(mr['adjusting'] or 0),
                 'zero_excluded': int(mr['zero_excluded'] or 0),
                 'undigitized': int(mr['undigitized'] or 0),
                 'total_orgs': int(mr['total_orgs'] or 0),
             })
 
-    org_matched = org_total - org_adjusting
+    org_matched = org_total - org_adjusting - org_source_error
     return {
         'fiscal_year': fy,
         'fiscal_year_label': fy_label,
@@ -3369,11 +3451,14 @@ def build_data_quality_for_year(
         'summary': {
             'org_total': org_total,
             'org_matched': org_matched,
+            'org_source_error': org_source_error,
+            'org_source_error_rate': _round_pct(org_source_error, org_total),
             'org_adjusting': org_adjusting,
             'org_adjusting_rate': _round_pct(org_adjusting, org_total),
             'report_total': report_total,
             'report_exact_match': report_exact_match,
             'report_exact_match_rate': _round_pct(report_exact_match, report_total),
+            'report_source_error': report_source_error,
         },
         'by_category': by_category,
         'by_flags': by_flags,
@@ -3389,6 +3474,7 @@ def build_data_quality_for_year(
         'priority_matrix': priority_matrix,
         'priority_matrix_history': priority_matrix_history,
         'mece_history': mece_history,
+        'source_error_items': sorted(source_error_items, key=lambda x: (-x['diff_amount'], x['report_uid'])),
     }
 
 

@@ -185,4 +185,30 @@ describe('DetailPopup smoke tests', () => {
 
     expect(await screen.findByText(/目視レビュー記録/)).toBeTruthy();
   });
+
+  it('shows violet 原本記載ミス badge and explanation note instead of データ調整中 when flagged', () => {
+    vi.spyOn(api, 'isLocalhostClient').mockReturnValue(false);
+    const sourceErrorBreakdown: OrgCategoryBreakdown = {
+      ...mismatchedBreakdown,
+      is_source_error: true,
+      source_error_note: '公開原本の党費・会費欄が空欄（原本差額 ¥48,400）',
+    };
+    render(
+      <DetailPopup
+        selectedNode={orgNode}
+        selectedEdge={null}
+        getNodeById={lookup}
+        neighborEdges={sampleEdges}
+        breakdown={sourceErrorBreakdown}
+        isLoadingNeighbors={false}
+        onClose={() => {}}
+        onFocusNode={() => {}}
+      />
+    );
+
+    expect(screen.getByText('原本記載ミス')).toBeTruthy();
+    expect(screen.getByText(/原本記載ミス（公開原本上の記載不整合）/)).toBeTruthy();
+    expect(screen.getByText(/公開原本の党費・会費欄が空欄（原本差額 ¥48,400）/)).toBeTruthy();
+    expect(screen.queryByText(/データ調整中（本年の収支とカテゴリ内訳合計が一致していません）/)).toBeNull();
+  });
 });

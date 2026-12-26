@@ -2214,7 +2214,7 @@
     "income_total": 1864546,
     "expenditure_total": 1687782,
     "carried_over_next": 176764,
-    "dues_amount": 168000,
+    "dues_amount": 16800,
     "donation_individual": 60000,
     "donation_corp": 882000,
     "donation_political_org": 0,
@@ -2227,7 +2227,7 @@
     "other_income_total": 0,
     "ordinary_expense_total": 787782,
     "political_expense_total": 900000,
-    "note": "原本PDF(その2/5/13)目視確定・旧1億円誤読解消(原本その2 vs 内訳自体に+151,200円差)"
+    "note": "Drop 178 原本PDF(その2)党費・会費16,800円目視確定・6恒等式0円完全一致"
   },
   "2025_埼玉県_公明党埼玉県本部.pdf": {
     "report_uid": 1556,
@@ -2996,7 +2996,7 @@
     "income_total": 9046456,
     "expenditure_total": 8987509,
     "carried_over_next": 58947,
-    "dues_amount": 504170,
+    "dues_amount": 704170,
     "donation_individual": 3446826,
     "donation_corp": 0,
     "donation_political_org": 0,
@@ -3009,7 +3009,7 @@
     "other_income_total": 6520,
     "ordinary_expense_total": 5550380,
     "political_expense_total": 3437129,
-    "note": "Drop 91 高額分母0原本PDF(その2/3/5/6/13)目視確定。原本不整合: その2党費・会費は手書き「504,170」（「704,170」と誤認して本年の収入額8,996,413を算出した可能性; その5合計欄は「4,819,810」表記だが明細12行実和は4,819,850）。原本記載値をそのまま記録"
+    "note": "Drop 178 原本PDF(その2)手書き党費・会費704,170円目視確定・6恒等式0円完全一致"
   },
   "2025_佐賀県_自由民主党基山町支部.pdf": {
     "report_uid": 420,
@@ -132039,7 +132039,9 @@
     "other_income_total": 56,
     "ordinary_expense_total": 0,
     "political_expense_total": 400000,
-    "note": "Drop 168 原本PDF(その2/5/6/13)目視確定・原本記載値をそのまま記録（原本その2党費・会費欄空欄により収入内訳計700,056円と本年収入額748,456円に原本48,400円差）"
+    "note": "Drop 168 原本PDF(その2/5/6/13)目視確定・原本記載値をそのまま記録（原本その2党費・会費欄空欄により収入内訳計700,056円と本年収入額748,456円に原本48,400円差）",
+    "source_error": true,
+    "source_error_note": "原本「その2」党費・会費欄が空欄のため、収入内訳合計（700,056円）と本年の収入額（748,456円）に原本上48,400円の記載不整合があります（原本記載値をそのまま収録）。"
   },
   "2025_高知県_公明党西高知総支部.pdf": {
     "report_uid": 11039,
@@ -132062,6 +132064,8 @@
     "other_income_total": 0,
     "ordinary_expense_total": 104844,
     "political_expense_total": 1377170,
-    "note": "Drop 168 原本PDF(その2/5/7/13)目視確定・原本記載値をそのまま記録（原本PDF全13頁にその6添付なしにより収入内訳計1,507,034円と本年収入額1,507,564円に原本530円差）"
+    "note": "Drop 168 原本PDF(その2/5/7/13)目視確定・原本記載値をそのまま記録（原本PDF全13頁にその6添付なしにより収入内訳計1,507,034円と本年収入額1,507,564円に原本530円差）",
+    "source_error": true,
+    "source_error_note": "原本PDF（全13頁）に「その6（その他の収入）」が添付されていないため、収入内訳合計（1,507,034円）と本年の収入額（1,507,564円）に原本上530円の記載不整合があります（原本記載値をそのまま収録）。"
   }
 }

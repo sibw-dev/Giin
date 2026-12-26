@@ -7,6 +7,7 @@ type TierKey =
   | 'verified_full'
   | 'matched_no_unmatch'
   | 'matched_has_unmatch'
+  | 'source_error'
   | 'adjusting'
   | 'zero_excluded'
   | 'undigitized';
@@ -15,6 +16,7 @@ const TIERS_STACK_ORDER: { key: TierKey; label: string; shortLabel: string; samp
   { key: 'verified_full', label: '収支一致・突合ペア一致・要解消なし', shortLabel: '突合ペア一致＆要解消なし', sampleHex: '#1e3a8a' },
   { key: 'matched_no_unmatch', label: '収支一致・要解消なし', shortLabel: '要解消アンマッチなし', sampleHex: '#1d4ed8' },
   { key: 'matched_has_unmatch', label: '収支一致（突合残あり）', shortLabel: '収支一致・突合残', sampleHex: '#3b82f6' },
+  { key: 'source_error', label: '原本記載ミス', shortLabel: '原本記載ミス', sampleHex: '#7c3aed' },
   { key: 'adjusting', label: 'データ調整中', shortLabel: 'データ調整中', sampleHex: '#60a5fa' },
   { key: 'zero_excluded', label: '0円除外', shortLabel: '0円除外', sampleHex: '#93c5fd' },
   { key: 'undigitized', label: '未データ化', shortLabel: '未データ化', sampleHex: '#dbeafe' },
@@ -26,6 +28,7 @@ const CATEGORY_PALETTES: Record<string, Record<TierKey, string>> = {
     verified_full: '#7f1d1d',
     matched_no_unmatch: '#991b1b',
     matched_has_unmatch: '#dc2626',
+    source_error: '#7c3aed',
     adjusting: '#f87171',
     zero_excluded: '#fca5a5',
     undigitized: '#fee2e2',
@@ -34,6 +37,7 @@ const CATEGORY_PALETTES: Record<string, Record<TierKey, string>> = {
     verified_full: '#4c1d95',
     matched_no_unmatch: '#6d28d9',
     matched_has_unmatch: '#8b5cf6',
+    source_error: '#7c3aed',
     adjusting: '#a78bfa',
     zero_excluded: '#c4b5fd',
     undigitized: '#ede9fe',
@@ -42,6 +46,7 @@ const CATEGORY_PALETTES: Record<string, Record<TierKey, string>> = {
     verified_full: '#1e3a8a',
     matched_no_unmatch: '#1d4ed8',
     matched_has_unmatch: '#3b82f6',
+    source_error: '#7c3aed',
     adjusting: '#60a5fa',
     zero_excluded: '#93c5fd',
     undigitized: '#dbeafe',
@@ -50,6 +55,7 @@ const CATEGORY_PALETTES: Record<string, Record<TierKey, string>> = {
     verified_full: '#064e3b',
     matched_no_unmatch: '#047857',
     matched_has_unmatch: '#10b981',
+    source_error: '#7c3aed',
     adjusting: '#34d399',
     zero_excluded: '#6ee7b7',
     undigitized: '#d1fae5',
@@ -384,6 +390,7 @@ export const MeceStackedAreaChart: React.FC<{
               <th className="py-1 px-2 text-right font-medium">突合ペア一致＆要解消なし</th>
               <th className="py-1 px-2 text-right font-medium">要解消なし</th>
               <th className="py-1 px-2 text-right font-medium">収支一致・突合残</th>
+              <th className="py-1 px-2 text-right font-medium">原本記載ミス</th>
               <th className="py-1 px-2 text-right font-medium">調整中</th>
               <th className="py-1 px-2 text-right font-medium">0円除外</th>
               <th className="py-1 px-2 text-right font-medium">未データ化</th>
@@ -408,6 +415,7 @@ export const MeceStackedAreaChart: React.FC<{
                     {r.has_reconcil_split ? fmt(r.matched_no_unmatch) : '—'}
                   </td>
                   <td className="py-1.5 px-2 text-right font-mono tabular-nums">{fmt(r.matched_has_unmatch)}</td>
+                  <td className="py-1.5 px-2 text-right font-mono tabular-nums text-violet-400">{fmt(r.source_error ?? 0)}</td>
                   <td className="py-1.5 px-2 text-right font-mono tabular-nums">{fmt(r.adjusting)}</td>
                   <td className="py-1.5 px-2 text-right font-mono tabular-nums opacity-75">{fmt(r.zero_excluded)}</td>
                   <td className="py-1.5 px-2 text-right font-mono tabular-nums opacity-65">{fmt(r.undigitized)}</td>

@@ -304,11 +304,15 @@ export function unpackBundleJson(rawJson: string) {
   const edges = Array.isArray(parsed[2]) ? parsed[2].map((r) => mapTuple(STATIC_EDGE_COLS, r)) : [];
   const other_income_amount = Number(parsed[3]) || 0;
   const other_expense_amount = Number(parsed[4]) || 0;
-  let breakdown: Record<string, number> | null = null;
+  let breakdown: Record<string, number | boolean | string> | null = null;
   if (parsed.length >= 6 && Array.isArray(parsed[5])) {
     breakdown = {};
     for (let i = 0; i < ORG_BREAKDOWN_COLS.length; i++) {
       breakdown[ORG_BREAKDOWN_COLS[i]] = Number(parsed[5][i]) || 0;
+    }
+    if (parsed[5].length >= 12 && Number(parsed[5][11]) === 1) {
+      breakdown.is_source_error = true;
+      breakdown.source_error_note = String(parsed[5][12] || '');
     }
   }
   return { node, neighbors, edges, other_income_amount, other_expense_amount, breakdown };

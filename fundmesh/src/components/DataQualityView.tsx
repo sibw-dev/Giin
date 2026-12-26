@@ -57,9 +57,11 @@ const CoverageBar: React.FC<{ row: QualityOrgCoverageRow; heightClass?: string }
   heightClass = 'h-2.5',
 }) => {
   const mPct = pctOf(row.matched_orgs, row.total_orgs);
+  const seOrgs = row.source_error_orgs ?? 0;
+  const sePct = pctOf(seOrgs, row.total_orgs);
   const aPct = pctOf(row.adjusting_orgs, row.total_orgs);
   const zPct = pctOf(row.zero_excluded_orgs, row.total_orgs);
-  const tip = `収支一致 ${row.matched_orgs.toLocaleString('ja-JP')} (${mPct}%) / データ調整中 ${row.adjusting_orgs.toLocaleString('ja-JP')} (${aPct}%) / 対象外(0円) ${row.zero_excluded_orgs.toLocaleString('ja-JP')} (${zPct}%) / 未データ化 ${row.undigitized_orgs.toLocaleString('ja-JP')} (${pctOf(row.undigitized_orgs, row.total_orgs)}%)`;
+  const tip = `収支一致 ${row.matched_orgs.toLocaleString('ja-JP')} (${mPct}%) / 原本記載ミス ${seOrgs.toLocaleString('ja-JP')} (${sePct}%) / データ調整中 ${row.adjusting_orgs.toLocaleString('ja-JP')} (${aPct}%) / 対象外(0円) ${row.zero_excluded_orgs.toLocaleString('ja-JP')} (${zPct}%) / 未データ化 ${row.undigitized_orgs.toLocaleString('ja-JP')} (${pctOf(row.undigitized_orgs, row.total_orgs)}%)`;
 
   return (
     <div
@@ -68,6 +70,7 @@ const CoverageBar: React.FC<{ row: QualityOrgCoverageRow; heightClass?: string }
       title={tip}
     >
       <div className="bg-emerald-500/85" style={{ width: `${mPct}%` }} />
+      {seOrgs > 0 && <div className="bg-violet-500/85" style={{ width: `${sePct}%` }} />}
       <div className="bg-amber-500/90" style={{ width: `${aPct}%` }} />
       <div className="bg-slate-400/75" style={{ width: `${zPct}%` }} />
     </div>
@@ -90,6 +93,7 @@ const CoverageTable: React.FC<{
       <td className="py-2.5 pr-3 whitespace-nowrap">{row.label}</td>
       <td className="py-2.5 px-2 text-right font-mono tabular-nums">{row.total_orgs.toLocaleString('ja-JP')}</td>
       <td className="py-2.5 px-2 text-right font-mono tabular-nums text-emerald-400">{row.matched_orgs.toLocaleString('ja-JP')}</td>
+      <td className="py-2.5 px-2 text-right font-mono tabular-nums text-violet-400">{(row.source_error_orgs ?? 0).toLocaleString('ja-JP')}</td>
       <td className="py-2.5 px-2 text-right font-mono tabular-nums text-amber-400">{row.adjusting_orgs.toLocaleString('ja-JP')}</td>
       <td className="py-2.5 px-2 text-right font-mono tabular-nums text-slate-400">{row.zero_excluded_orgs.toLocaleString('ja-JP')}</td>
       <td className="py-2.5 px-2 text-right font-mono tabular-nums opacity-70">{row.undigitized_orgs.toLocaleString('ja-JP')}</td>
@@ -126,6 +130,7 @@ const CoverageTable: React.FC<{
             <th className="py-1.5 pr-3 text-left font-medium">区分</th>
             <th className="py-1.5 px-2 text-right font-medium">総団体数</th>
             <th className="py-1.5 px-2 text-right font-medium">収支一致</th>
+            <th className="py-1.5 px-2 text-right font-medium">原本記載ミス</th>
             <th className="py-1.5 px-2 text-right font-medium">データ調整中</th>
             <th className="py-1.5 px-2 text-right font-medium">対象外(0円)</th>
             <th className="py-1.5 px-2 text-right font-medium">未データ化</th>
@@ -166,7 +171,7 @@ const PriorityMatrixTable: React.FC<{
             <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">0円除外</th>
             <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">未データ化</th>
             <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">カバー率</th>
-            <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">データ化済 (一致 / 調整中)</th>
+            <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">データ化済 (一致 / 原本ミス / 調整中)</th>
             <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">調整中率</th>
             <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">団体間突合ペア (一致 / 要解消 / 5万円以下)</th>
             <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">要解消アンマッチ内訳 (金額不一致 / 片側漏れ / 相手先欠落)</th>
@@ -208,6 +213,7 @@ const PriorityMatrixTable: React.FC<{
                 {fmt(row.digitized_orgs)}{' '}
                 <span className="text-[11px]">
                   (<span className="text-emerald-400">{fmt(row.matched_orgs)}</span> /{' '}
+                  <span className="text-violet-400">{fmt(row.source_error_orgs ?? 0)}</span> /{' '}
                   <span className="text-amber-400">{fmt(row.adjusting_orgs)}</span>)
                 </span>
               </td>
@@ -531,6 +537,12 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
                     <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500/85 inline-block" />
                     収支一致 {summary.matched_orgs.toLocaleString('ja-JP')} ({pctOf(summary.matched_orgs, summary.total_orgs)}%)
                   </span>
+                  {(summary.source_error_orgs ?? 0) > 0 && (
+                    <span className="inline-flex items-center gap-1.5 text-violet-400">
+                      <span className="w-2.5 h-2.5 rounded-sm bg-violet-500/85 inline-block" />
+                      原本記載ミス {(summary.source_error_orgs ?? 0).toLocaleString('ja-JP')} ({pctOf(summary.source_error_orgs ?? 0, summary.total_orgs)}%)
+                    </span>
+                  )}
                   <span className="inline-flex items-center gap-1.5 text-amber-400">
                     <span className="w-2.5 h-2.5 rounded-sm bg-amber-500/90 inline-block" />
                     データ調整中 {summary.adjusting_orgs.toLocaleString('ja-JP')} ({pctOf(summary.adjusting_orgs, summary.total_orgs)}%)
@@ -577,6 +589,51 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
               subtitle="資金管理団体・国会議員関係政治団体それぞれの該当団体数（上記 4 区分と重複します）"
               rows={data.coverage_by_attribute || []}
             />
+
+            {/* 2b. 原本記載ミス一覧 */}
+            {data.source_error_items && data.source_error_items.length > 0 && (
+              <section
+                id="source-error-items-section"
+                className="rounded-2xl border p-5 shadow-sm overflow-x-auto"
+                style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
+              >
+                <div className="mb-3">
+                  <h2 className="text-sm font-bold text-violet-500 dark:text-violet-300">
+                    原本記載ミス（公開原本上の記載不整合）: {data.source_error_items.length.toLocaleString('ja-JP')} 件
+                  </h2>
+                  <p className="text-[11px] mt-0.5 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    原本 PDF の目視確認により、システム側の読取誤りではなく公開原本自体に記載不整合・添付欠落が確認された報告書です。原本記載値をそのまま収録し、「データ調整中」から分離しています。
+                  </p>
+                </div>
+                <table className="w-full min-w-[680px] border-collapse text-xs">
+                  <thead>
+                    <tr className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                      <th className="py-1.5 pr-3 text-left font-medium">政治団体名</th>
+                      <th className="py-1.5 px-2 text-left font-medium">区分</th>
+                      <th className="py-1.5 px-2 text-right font-medium">原本差額</th>
+                      <th className="py-1.5 pl-3 text-left font-medium">確認内容</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.source_error_items.map((item) => (
+                      <tr key={item.report_uid} className="border-t" style={{ borderColor: 'var(--border-color)' }}>
+                        <td className="py-2 pr-3 font-medium whitespace-nowrap">
+                          {item.org_name}
+                          <span className="ml-1.5 text-[10px] font-mono opacity-60">u{item.report_uid}</span>
+                        </td>
+                        <td className="py-2 px-2 whitespace-nowrap opacity-80">{item.org_category}</td>
+                        <td className="py-2 px-2 text-right font-mono tabular-nums text-violet-400 whitespace-nowrap">
+                          ¥{item.diff_amount.toLocaleString('ja-JP')}
+                        </td>
+                        <td className="py-2 pl-3 text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                          {item.note}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+            )}
 
             {/* Mismatch Type & Diff Magnitude */}
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
@@ -680,7 +737,7 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
                     1. 収支整合の判定基準
                   </h3>
                   <p>
-                    収支報告書「その2（収支の状況）」の<strong>本年の収入額</strong>と収入内訳9項目の合計、および<strong>支出総額</strong>と経常経費・政治活動費の合計を比較し、1円以上の差異がある場合に「データ調整中」と表示しています。
+                    収支報告書「その2（収支の状況）」の<strong>本年の収入額</strong>と収入内訳9項目の合計、および<strong>支出総額</strong>と経常経費・政治活動費の合計を比較し、1円以上の差異がある場合に「データ調整中」と表示しています。ただし、原本 PDF 目視により公開原本自体の空欄・添付欠落等の記載不整合が確定した案件は「原本記載ミス」として分離表示しています。
                   </p>
                 </div>
                 <div>

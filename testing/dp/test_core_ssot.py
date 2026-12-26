@@ -2452,6 +2452,141 @@ class TestCoreSsot(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_drop178_ocr_normalization_slot_er_and_source_error(self) -> None:
+        from pipeline.core_etl import _evaluate_transfer_name_safety, reconcile_political_org_clusters
+        from pipeline.exporters import compute_summary_discrepancy_metrics
+        from pipeline.org_matching import normalize_political_org_ocr_name
+
+        # 1. OCR typo normalization
+        self.assertEqual(normalize_political_org_ocr_name("自由民三党神奈川県参議院比例区第七一五支部"), "自由民主党神奈川県参議院比例区第七一五支部")
+        self.assertEqual(normalize_political_org_ocr_name("公明覚'"), "公明党")
+        self.assertEqual(normalize_political_org_ocr_name("広島県蓮剤師連盟"), "広島県薬剤師連盟")
+        self.assertEqual(normalize_political_org_ocr_name("東京税理土政治連盟"), "東京税理士政治連盟")
+        self.assertEqual(normalize_political_org_ocr_name("自由民主党広島県部連合会"), "自由民主党広島県支部連合会")
+
+        # 2. Truncated federation transfer safety pass
+        reason, score = _evaluate_transfer_name_safety(
+            "全日本電機・電子・情報関連産",
+            False,
+            {"org_name": "電機連合政治活動委員会", "rep_name": "", "trs_name": ""},
+            set(),
+        )
+        self.assertEqual(reason, "PASS_TRUNCATED_FEDERATION")
+        self.assertGreaterEqual(score, 0.85)
+
+        # 3. Structured party-branch slot ER & source_error 3-way classification
+        conn = sqlite3.connect(":memory:")
+        try:
+            init_base_db_schema(conn)
+            init_core_schema(conn)
+            e_fed = register_or_get_entity(conn, entity_type="political_org", canonical_name="自由民主党広島県支部連合会", entity_key="jimin_hiro_fed", pref_code="34")
+            e_fed_typo = register_or_get_entity(conn, entity_type="political_org", canonical_name="自由民主党広島県部連合会", entity_key="jimin_hiro_fed_typo", pref_code="34")
+            e_hr1 = register_or_get_entity(conn, entity_type="political_org", canonical_name="立憲民主党東京都第1区総支部", entity_key="cdp_t1", pref_code="13")
+            e_hr1_alt = register_or_get_entity(conn, entity_type="political_org", canonical_name="立憲民主党東京都衆議院小選挙区第1総支部", entity_key="cdp_t1_alt", pref_code="00")
+            e_hr2_diff = register_or_get_entity(conn, entity_type="political_org", canonical_name="立憲民主党東京都第2区総支部", entity_key="cdp_t2_diff", pref_code="13")
+            e_stem_diff = register_or_get_entity(conn, entity_type="political_org", canonical_name="立憲民主党東京都第1区総支部青年局", entity_key="cdp_t1_youth", pref_code="13")
+            sync_clusters_from_entities(conn)
+            conn.executemany(
+                "INSERT INTO core_organizations(entity_id, org_name, org_category, pref_code) VALUES (?, ?, '政党の支部', ?)",
+                [(e_fed, "自由民主党広島県支部連合会", "34"), (e_hr1, "立憲民主党東京都第1区総支部", "13")],
+            )
+            reconcile_political_org_clusters(
+                conn,
+                org_map={
+                    e_fed: (e_fed, "自由民主党広島県支部連合会", "34"),
+                    e_hr1: (e_hr1, "立憲民主党東京都第1区総支部", "13"),
+                },
+            )
+            self.assertEqual(resolve_unique_entity_id(conn, e_fed_typo), e_fed)
+            self.assertEqual(resolve_unique_entity_id(conn, e_hr1_alt), e_hr1)
+            # Different ordinal / non-empty remaining stem must NOT merge
+            self.assertEqual(resolve_unique_entity_id(conn, e_hr2_diff), e_hr2_diff)
+            self.assertEqual(resolve_unique_entity_id(conn, e_stem_diff), e_stem_diff)
+
+            # source_error stored in core_reports & 3-way mutually exclusive classification in exporters.py
+            from pipeline.exporters import populate_public_quality_org_coverage
+            import tempfile
+
+            conn.execute(
+                """
+                INSERT INTO core_reports(
+                    report_uid, org_entity_id, fiscal_year, fiscal_year_label,
+                    income_current_year, total_expense, dues_amount,
+                    verified_status, source_error_note, parse_status
+                ) VALUES (4911, ?, 'R7', '令和7年', 748456, 0, 700056, 'source_error', '公開原本上の不整合', 'ok')
+                """,
+                (e_hr1,),
+            )
+            conn.execute(
+                """
+                INSERT INTO core_reports(
+                    report_uid, org_entity_id, fiscal_year, fiscal_year_label,
+                    income_current_year, total_expense, dues_amount,
+                    verified_status, source_error_note, parse_status
+                ) VALUES (4912, ?, 'R7', '令和7年', 100000, 0, 100000, 'verified', '', 'ok')
+                """,
+                (e_fed,),
+            )
+            with tempfile.TemporaryDirectory() as td:
+                src_p = str(Path(td) / "src.db")
+                src_c = sqlite3.connect(src_p)
+                try:
+                    src_c.execute("CREATE TABLE core_prefectures(pref_code TEXT PRIMARY KEY, pref_name TEXT)")
+                    src_c.execute("INSERT INTO core_prefectures VALUES ('13', '東京都')")
+                    src_c.execute(
+                        """
+                        CREATE TABLE r7_org_catalog(
+                            fiscal_year TEXT, org_key TEXT, pref_code TEXT, official_org_name TEXT,
+                            org_category TEXT, is_fund_management_org INTEGER, is_diet_member_related_org INTEGER,
+                            status TEXT, report_uid INTEGER
+                        )
+                        """
+                    )
+                    src_c.executemany(
+                        "INSERT INTO r7_org_catalog VALUES ('R7', ?, '13', ?, '政党の支部', 0, 0, 'digitized', ?)",
+                        [("k1", "立憲民主党東京都第1区総支部", 4911), ("k2", "自由民主党広島県支部連合会", 4912)],
+                    )
+                    src_c.commit()
+                finally:
+                    src_c.close()
+
+                dst_c = sqlite3.connect(":memory:")
+                try:
+                    dst_c.execute(
+                        """
+                        CREATE TABLE reports(
+                            report_uid INTEGER PRIMARY KEY, org_unique_entity_id TEXT, fiscal_year TEXT,
+                            income_current_year INTEGER, total_expense INTEGER,
+                            dues_amount INTEGER, donation_individual INTEGER, donation_corp INTEGER,
+                            donation_political_org INTEGER, donation_anonymous INTEGER,
+                            business_income_total INTEGER, loan_income_total INTEGER,
+                            grant_income_total INTEGER, other_income_total INTEGER,
+                            ordinary_expense_total INTEGER, political_expense_total INTEGER,
+                            verified_status TEXT
+                        )
+                        """
+                    )
+                    dst_c.executemany(
+                        "INSERT INTO reports VALUES (?, ?, 'R7', ?, 0, ?, 0,0,0,0,0,0,0,0,0,0, ?)",
+                        [(4911, e_hr1, 748456, 700056, "source_error"), (4912, e_fed, 100000, 100000, "verified")],
+                    )
+                    dst_c.execute(
+                        "CREATE TABLE organizations(unique_entity_id TEXT PRIMARY KEY, pref_code TEXT, org_category TEXT, is_fund_management_org INTEGER, is_diet_member_related_org INTEGER)"
+                    )
+                    dst_c.executemany(
+                        "INSERT INTO organizations VALUES (?, '13', '政党の支部', 0, 0)",
+                        [(e_hr1,), (e_fed,)],
+                    )
+                    populate_public_quality_org_coverage(dst_c, src_p, fiscal_year="R7")
+                    row_cov = dst_c.execute(
+                        "SELECT total_orgs, matched_orgs, source_error_orgs, adjusting_orgs FROM quality_org_coverage WHERE fiscal_year='R7' AND dimension='category' AND dim_key='政党の支部'"
+                    ).fetchone()
+                    self.assertEqual(row_cov, (2, 1, 1, 0))
+                finally:
+                    dst_c.close()
+        finally:
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

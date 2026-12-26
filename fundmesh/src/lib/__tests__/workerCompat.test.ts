@@ -191,6 +191,20 @@ describe('worker bundle backward compatibility', () => {
     expect(decoded.node?.occupation).toBe('東京都知事');
     expect(decoded.node?.incumbency_status).toBe('unknown');
   });
+
+  it('decodes both 11-element legacy and 13-element source_error breakdown tuples', () => {
+    const bd11 = [100, 200, 0, 0, 0, 0, 0, 0, 0, 50, 25];
+    const dec11 = unpackBundleJson(JSON.stringify([null, [], [], 0, 0, bd11]));
+    expect(dec11.breakdown?.dues_amount).toBe(100);
+    expect(dec11.breakdown?.political_expense_total).toBe(25);
+    expect(dec11.breakdown?.is_source_error).toBeUndefined();
+
+    const bd13 = [700056, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, '党費・会費欄が空欄（原本差額 ¥48,400）'];
+    const dec13 = unpackBundleJson(JSON.stringify([null, [], [], 0, 0, bd13]));
+    expect(dec13.breakdown?.dues_amount).toBe(700056);
+    expect(dec13.breakdown?.is_source_error).toBe(true);
+    expect(dec13.breakdown?.source_error_note).toBe('党費・会費欄が空欄（原本差額 ¥48,400）');
+  });
 });
 
 describe('partitionDetailEdges inter-org reconciliation', () => {

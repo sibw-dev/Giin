@@ -126,6 +126,8 @@ export interface OrgCategoryBreakdown {
   other_income_total: number;
   ordinary_expense_total: number;
   political_expense_total: number;
+  is_source_error?: boolean;
+  source_error_note?: string;
 }
 
 export interface NodeNeighborsResponse {
@@ -271,6 +273,7 @@ export interface QualityBreakdownRow {
   label: string;
   total: number;
   matched: number;
+  source_error?: number;
   adjusting: number;
   adjusting_rate: number;
 }
@@ -302,6 +305,7 @@ export interface QualityOrgCoverageRow {
   total_orgs: number;
   digitized_orgs: number;
   matched_orgs: number;
+  source_error_orgs?: number;
   adjusting_orgs: number;
   zero_excluded_orgs: number;
   undigitized_orgs: number;
@@ -320,6 +324,7 @@ export interface QualityPriorityMatrixRow {
   coverage_rate: number;
   digitized_orgs: number;
   matched_orgs: number;
+  source_error_orgs?: number;
   adjusting_orgs: number;
   adjusting_rate: number;
   reconcil_total_pairs: number;
@@ -342,6 +347,7 @@ export interface QualityPriorityMatrixHistoryRow {
   coverage_rate: number;
   digitized_orgs: number;
   matched_orgs: number;
+  source_error_orgs?: number;
   adjusting_orgs: number;
   adjusting_rate: number;
   reconcil_total_pairs: number;
@@ -364,6 +370,7 @@ export interface QualityMeceHistoryRow {
   verified_full: number;
   matched_no_unmatch: number;
   matched_has_unmatch: number;
+  source_error?: number;
   adjusting: number;
   zero_excluded: number;
   undigitized: number;
@@ -377,6 +384,18 @@ export interface QualityMeceHistorySnapshot {
   rows: QualityMeceHistoryRow[];
 }
 
+export interface SourceErrorItem {
+  report_uid: number;
+  org_id: string;
+  org_name: string;
+  org_category: string;
+  diff_amount: number;
+  income_diff: number;
+  expense_diff: number;
+  note: string;
+  pdf_url: string;
+}
+
 export interface DataQualityPayload {
   fiscal_year: string;
   fiscal_year_label: string;
@@ -384,11 +403,14 @@ export interface DataQualityPayload {
   summary: {
     org_total: number;
     org_matched: number;
+    org_source_error?: number;
+    org_source_error_rate?: number;
     org_adjusting: number;
     org_adjusting_rate: number;
     report_total: number;
     report_exact_match: number;
     report_exact_match_rate: number;
+    report_source_error?: number;
   };
   by_category: QualityBreakdownRow[];
   by_flags: {
@@ -405,6 +427,7 @@ export interface DataQualityPayload {
     both: number;
   };
   by_diff_bucket: DataQualityDiffBucket[];
+  source_error_items?: SourceErrorItem[];
   pdf_coverage?: PdfCoverageSummary | null;
   coverage_summary?: QualityOrgCoverageRow | null;
   coverage_by_category?: QualityOrgCoverageRow[];

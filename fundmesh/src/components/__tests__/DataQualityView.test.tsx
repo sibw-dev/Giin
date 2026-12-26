@@ -266,7 +266,7 @@ describe('DataQualityView smoke tests', () => {
       '0円除外',
       '未データ化',
       'カバー率',
-      'データ化済 (一致 / 調整中)',
+      'データ化済 (一致 / 原本ミス / 調整中)',
       '調整中率',
       '団体間突合ペア (一致 / 要解消 / 5万円以下)',
       '要解消アンマッチ内訳 (金額不一致 / 片側漏れ / 相手先欠落)',
@@ -355,5 +355,62 @@ describe('DataQualityView smoke tests', () => {
     );
 
     expect(await screen.findByText(/HTTP 500|取得に失敗/)).toBeTruthy();
+  });
+
+  it('renders 原本記載ミス section and priority matrix column when present', async () => {
+    const payloadWithSourceError: DataQualityPayload = {
+      ...samplePayload,
+      summary: {
+        ...samplePayload.summary,
+        org_source_error: 2,
+        org_source_error_rate: 2.0,
+        report_source_error: 2,
+      },
+      priority_matrix: samplePayload.priority_matrix?.map((r) =>
+        r.priority_rank === 4
+          ? { ...r, adjusting_orgs: 0, adjusting_rate: 0.0, source_error_orgs: 2 }
+          : r
+      ),
+      source_error_items: [
+        {
+          report_uid: 4911,
+          org_id: 'D000000020755',
+          org_name: '自由民主党山口県防府市第二支部',
+          org_category: '政党の支部',
+          diff_amount: 48400,
+          income_diff: 48400,
+          expense_diff: 0,
+          note: '公開原本の党費・会費欄が空欄のため差額発生',
+          pdf_url: 'https://example.com/u4911.pdf',
+        },
+        {
+          report_uid: 11039,
+          org_id: 'D000000016052',
+          org_name: '公明党西高知総支部',
+          org_category: '政党の支部',
+          diff_amount: 530,
+          income_diff: 530,
+          expense_diff: 0,
+          note: 'その6未添付による原本差額',
+          pdf_url: 'https://example.com/u11039.pdf',
+        },
+      ],
+    };
+    vi.spyOn(api, 'fetchDataQuality').mockResolvedValue(payloadWithSourceError);
+    render(
+      <DataQualityView
+        years={[{ fiscal_year: 'R7', label: '令和7年', org_count: 100, node_count: 500, edge_count: 800, total_income: 1000, total_expense: 900 }]}
+        fiscalYear="R7"
+        theme="dark"
+        onChangeFiscalYear={() => {}}
+        onToggleTheme={() => {}}
+        onNavigate={() => {}}
+      />
+    );
+
+    expect(await screen.findByText(/原本記載ミス（公開原本上の記載不整合）: 2 件/)).toBeTruthy();
+    expect(screen.getByText('自由民主党山口県防府市第二支部')).toBeTruthy();
+    expect(screen.getByText('公明党西高知総支部')).toBeTruthy();
+    expect(screen.getByText('公開原本の党費・会費欄が空欄のため差額発生')).toBeTruthy();
   });
 });

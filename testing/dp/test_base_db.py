@@ -1425,6 +1425,33 @@ class TestSourcePdfUrlLookup(unittest.TestCase):
             21_911_081,
         )
 
+    def test_drop178_leading_1_spaced_digits_repair(self):
+        from pipeline.base_db.inserters import repair_leading_1_spaced_digits_from_raw_text
+
+        self.assertEqual(
+            repair_leading_1_spaced_digits_from_raw_text(
+                "上 納 金 | 1 18640000 | 2025/12/25 | 公明覚' | 東京都新宿区南元町17番地",
+                118_640_000,
+            ),
+            18_640_000,
+        )
+        self.assertEqual(
+            repair_leading_1_spaced_digits_from_raw_text(
+                "総支部交付金 | 1 1058600 | / 2025/02/14 | 公明党西山口総支部",
+                11_058_600,
+            ),
+            1_058_600,
+        )
+        # Guard: below 10M threshold or non-matching pattern must stay untouched
+        self.assertEqual(
+            repair_leading_1_spaced_digits_from_raw_text("寄附 | 1 500000 | 2025/02/14 | テスト", 1_500_000),
+            1_500_000,
+        )
+        self.assertEqual(
+            repair_leading_1_spaced_digits_from_raw_text("寄附 | 12 345678 | 2025/02/14 | テスト", 12_345_678),
+            12_345_678,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 177）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 178）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 178** | 2026-12-26 | **`[DP]`/`[FM]` 団体間不一致 抜本改善 **Step 3**＋残余 P4 4 冊完全解消＋新分類「**原本記載ミス (`source_error`)**」UI/API/集計分離＋上位未データ化相手先 `45` PDF/`743` 頁 ローカル OCR** — **P1〜P4 すべて `データ調整中 0.0%` 完全ゼロ化達成**（`政党の支部`: 一致 `8,001`/原本ミス `2`/調整中 `0`）・**`0円完全一致 18,527 / 21,328 (86.9%, +22)`**・`u4478`/`u982` 確定・`u4911`/`u11039` 分離・`f15` 縦罫線 `'1 '` 誤膨張 `-¥130M`・`u9416` 重複頁 `-¥59.07M`・`電機連合→国民参比1 ¥30M`／`公明党兵庫→公明党 ¥18.99M` 完全一致・コスト `\$0` |
 | **Drop 177** | 2026-12-26 | **`[DP]`/`[FM]` 団体間不一致 抜本改善 **Step 2**（柱 2：`form_13.exp_grants` `raw_text` 補完 `+4,062`［主要 7 本部全件］・日付連結金額除去・集計/総括漏出再分類・重複頁 dedup・`NULL` クリーン枠復元［`f15`: `¥80M` 含む `95` 行 / `f16`: 末尾 `' 1'` ガード適用後 `148` 行 `+¥1.43B`］・`batch.db→base.db` `form_07` 回収 `122` 冊/`+¥1.18B`・PNG 目視 `u=9459`/`u=1784`）— **`matched 6,224→6,365 (+141)`・`自民→現地プロジェクト実施部 ¥158M`／`公明党高知→公明党 ¥6.21M`／`自民茨城連→守谷支部 ¥555k` 完全一致・`form_05 > summary` 超過 `-50.1%`・非一致総 `ABS(diff) ¥27.22B→¥26.72B`・`0円完全一致 86.9%` 維持・コスト `\$0`** |
 | **Drop 176** | 2026-12-26 | **`[DP]`/`[FM]` 団体間不一致 抜本改善 **Step 1**（柱 1 取引性質別フィルタ・柱 3 `form_15×16` 相互検証［`225` 行＋ETL `6` 行］／中段 3 桁枠復元／ドット `.0000.`＆日付番地連結［`101` 行］／3 列日付 ditto［`83` 行］・柱 4-①② 他県同名 `1,157` 分離／過年度重複報告書除外）— **`立憲→立憲東京` `matched ¥150,676,000`・`全国商工→自民熊本参1` `matched ¥4,500,000`・`amount_mismatch 3,751→3,522 (-229 / ¥11.92B→¥10.97B, -7.9%)`・非一致総 `ABS(diff) ¥28.83B→¥27.22B (-723 / -5.6%)`・P1 `matched 500→545 (+45 / 3.11倍)`・`0円完全一致 86.9%` 維持・コスト `\$0`** |
 | **Drop 175** | 2026-12-26 | **`[DP]`/`[FM]` 残余 `form_05` 局所再 OCR（`96` 報告書 / `235` 頁 → `32` 件更新・`+¥895.6M`・`>=¥10M かつ <50%`: `28` 件 / `¥900.5M`）＋団体間 ditto 整合（`1,938` 行）・二重余剰ゼロ/`.0000`/`| 100 |` 単位枠除去（`32` 行 `-¥1.74B`）・PNG 目視 5 件修復（`-¥636.6M`）— **`matched 6,216 → 6,232 (+16)`・`amount_mismatch diff ¥12.98B → ¥11.92B (-8.2%)`・非一致総 `ABS(diff) ¥31.07B → ¥28.83B (-7.2%・¥30B 割れ)`・P1 `500`（`2.86倍`）・`共産京都→与謝` 完全一致・`0円完全一致 86.9%` 維持・コスト `\$0`** |
@@ -192,6 +193,29 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 178】`[DP]`/`[FM]` 団体間不一致 抜本改善 Step 3＋残余 P4 4 冊解消＋新分類「原本記載ミス (`source_error`)」＋上位未データ化相手先 45 PDF ローカル OCR（`\$0`）（2026-12-26）
+- **主な変更対象**: `seijishikin_overrides/R7_verified.json`, `pipeline/core_schema.py`, `pipeline/org_matching.py`, `pipeline/exporters.py`, `pipeline/base_db/inserters.py`, `pipeline/core_etl.py`, `scripts/repair_drop178_step3.py`, `scripts/digitize_top_missing_counterparties.py`, `fundmesh/scripts/export_from_giin.py`, `fundmesh/worker/index.ts`, `fundmesh/src/types/graph.ts`, `fundmesh/src/components/{DataQualityView,DetailPopup,MeceStackedAreaChart}.tsx`, `data/quality_priority_matrix_history.json`, 各単体テスト（`test_base_db.py`, `test_core_ssot.py`, `test_analytics_and_quality.py`, `workerCompat.test.ts`, `DataQualityView.test.tsx`, `DetailPopup.test.tsx`）, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0`・Muse シート書込ゼロ・本番デプロイなし・リモート D1 操作ゼロ**）
+- **主な内容・定量結果**:
+  1. **バックアップ**: `D:\local_data\Giin\backups\20261226_090830\base.db`（`1,097,715,712 B`、`quick_check=ok`）。
+  2. **残余 P4 `政党の支部` 4 冊 PNG 目視確定 & 新分類「原本記載ミス (`source_error`)」実装**:
+     - `u4478`（`日本共産党宮崎県北部地区委員会`）: 手書き党費・会費 **`704,170`** 反映 → `8,996,413 == 8,996,413`（`manual_verified`・`0円完全一致`）。
+     - `u982`（`自由民主党北海道札幌市白石区第四支部`）: 手書き党費・会費 `168,000 →` **`16,800`** 反映 → `1,374,800 == 1,374,800`・`1,687,782 == 1,687,782`（`manual_verified`・`0円完全一致`）。
+     - `u4911`（`自由民主党山口県防府市第二支部`）: 原本「その2」党費・会費欄空欄（差額 `¥48,400`）→ `source_error`（調整中から分離）。
+     - `u11039`（`公明党西高知総支部`）: 原本 PDF 全 13 頁に「その6」未添付（差額 `¥530`）→ `source_error`（調整中から分離）。
+     - `core_schema.py` / `exporters.py` / `export_from_giin.py` / `worker/index.ts`（13 要素 `breakdown` 後方互換デコード）/ `DataQualityView.tsx` / `DetailPopup.tsx` / `MeceStackedAreaChart.tsx` に `source_error`（紫バッジ・説明バナー・一覧セクション・3 値排他分類）を統合。
+  3. **Step 3 決定的修復（`scripts/repair_drop178_step3.py`・OCR ゼロ）**:
+     - **Pass 1（縦罫線先頭 `'1 '` 誤膨張修復）**: `form_15` `4` 行 / **`-¥130,000,000`**（`u=452 id=507664/507652`, `u=4796 id=272607/272602`）。
+     - **Pass 2（順序金額重複頁 dedup・均一少額誤爆防止ガード付き）**: `form_07` `u=9416 中田宏事務所` `p.6` `13` 行 / **`-¥59,069,286`** を `page_subtotal` へ再分類（`amt_match_ratio=1.0`, `date_match_ratio=0.923`, `detail_sum_after=59,069,286 == summary`）。
+     - OCR 誤読正規化（`自由民三党`/`公明覚'`/`蓮剤師`/`税理土`/`[県府都道]部連合会→支部連合会`）・構造化スロット ER（`pref_fed`/`hc_prop`/`hc_const`/`hr_const`＋`第N区` 安全ガード）・`PASS_TRUNCATED_FEDERATION` 追加。
+  4. **上位未データ化相手先 45 PDF ローカル OCR & 差分同期（`scripts/digitize_top_missing_counterparties.py`）**:
+     - O(1) フラットディレクトリ探索で `1,861` 候補から **`45 PDF / 743 頁`（対象差額 `¥903,241,389`）** を選定し、5 ワーカー（`auto`: NPU/GPU/CPU）で全件ローカル OCR・L1 エンリッチ（`error=0`, `631.51s`, `1.18 p/s`）＆差分 `base.db` 同期（`45` 報告書 / `214` 固定様式 / `2,747` 明細行, `97.08s`）。
+  5. **Stage 4 SSoT・主要到達点**:
+     - **P1〜P4 すべて `データ調整中 0.0%` 完全ゼロ化達成**（P1 `13/13`, P2 `3/3`, P3 `2,857/2,857`, **P4 `8,003`＝一致 `8,001` / 原本ミス `2` / 調整中 `0`**）。
+     - **`0円完全一致`**: `18,505` → **`18,527 / 21,328 (86.9%, +22)`**（団体調整中 `2,798 / 21,055 (13.3%)`、`org_source_error=2`）。
+     - **主要ペア**: `公明党兵庫県本部→公明党` **`matched ¥18,985,103`**・`公明党兵庫県本部→公明党中央神戸総支部` **`matched ¥2,353,065`**・`公明党山口県本部→公明党` **`matched ¥1,505,200`**・`電機連合政治活動委員会→国民民主党参議院比例区第1総支部` **`matched ¥30,000,000`**・`未来経営研究会→中田宏事務所` `¥34M vs ¥34.95M (-¥950k)`・`兵庫県医師連盟→日本医師連盟` **`matched ¥47.6M`**・`北海道医師連盟→自民群馬参比35` **`matched ¥5.0M`**。
+     - **次 Drop 179 候補**: 新規同期 45 冊の確認時に検知した `batch.db` ↔ `base.db` `entity_sequences` 同期漏れ＆`_copy_entities_to_base` `INSERT OR REPLACE` 衝突ガード修正（例: `u=21337` の `神戸市医師連盟!` → `D000000021720` `自由民主党愛媛県石油販売業支部`）。
+  6. **検証結果**: FundMesh Python **`65/65 OK`**、Vitest **`53/53 OK`**、`tsc -b && vite build` 成功、`testing/run_test_suite.py --skip-live-abr` **Gate 1〜4 全合格（`py_compile` 185 件・`23.45s`）**、`sync_local_fast.py` **`404.51s`**（`orgs=17,944`, `nodes=257,243`, `edges=342,770`）、Port `8012` 資産マニフェスト再読込＆`/data/data_quality_R7.json`・`/api/node/:id/neighbors`・実ブラウザ確認済。
 
 ### 【Drop 177】`[DP]`/`[FM]` 団体間不一致 抜本改善 Step 2（柱 2：様式間整合・`form_13.exp_grants` 補完・`batch.db` `form_07` 回収・PNG 目視・OCR ゼロ・`\$0`）（2026-12-26）
 - **主な変更対象**: `pipeline/base_db/inserters.py`, `pipeline/core_etl.py`, `scripts/repair_drop177_step2_cross_form.py`, `testing/dp/test_base_db.py`, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0`・OCR ゼロ・Muse シート書込ゼロ・本番デプロイなし・リモート D1 操作ゼロ**）

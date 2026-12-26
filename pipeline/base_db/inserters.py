@@ -485,6 +485,27 @@ _LEAKED_YEAR_SPLIT_BOX_RE = re.compile(
 )
 
 
+_VR_LEADING_1_SPACED_RE = re.compile(r"(?:^|\|)\s*1\s+(\d{6,8})\s*\|")
+
+
+def repair_leading_1_spaced_digits_from_raw_text(
+    raw_text: Optional[str],
+    cur_amt: Optional[int],
+) -> Optional[int]:
+    """Strip vertical-rule leading '1' fused before a 6-8 digit amount cell (e.g. '| 1 18640000 |' -> 18,640,000)."""
+    if not raw_text or cur_amt is None or int(cur_amt) < 10_000_000 or "|" not in str(raw_text):
+        return cur_amt
+    norm_rt = unicodedata.normalize("NFKC", str(raw_text))
+    target = int(cur_amt)
+    for m in _VR_LEADING_1_SPACED_RE.finditer(norm_rt):
+        tail_s = m.group(1)
+        if int("1" + tail_s) == target:
+            tail_v = int(tail_s)
+            if tail_v > 0:
+                return tail_v
+    return cur_amt
+
+
 def repair_comma_extra_zero_amount_from_raw_text(
     raw_text: Optional[str],
     cur_amt: Optional[int],
@@ -1243,6 +1264,9 @@ def _recover_legacy_detail_fields_from_raw(
             amt = gd_amt
         if not dstr and gd_dstr:
             dstr = gd_dstr
+        l1_amt = repair_leading_1_spaced_digits_from_raw_text(norm_rt, amt)
+        if l1_amt is not None and l1_amt != amt:
+            amt = l1_amt
 
     if form_no == 5:
         dt_idx = -1

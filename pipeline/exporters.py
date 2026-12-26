@@ -160,12 +160,19 @@ CREATE TABLE IF NOT EXISTS quality_org_coverage (
     sort_order INTEGER NOT NULL DEFAULT 0,
     total_orgs INTEGER NOT NULL DEFAULT 0,
     matched_orgs INTEGER NOT NULL DEFAULT 0,
+    source_error_orgs INTEGER NOT NULL DEFAULT 0,
     adjusting_orgs INTEGER NOT NULL DEFAULT 0,
     zero_excluded_orgs INTEGER NOT NULL DEFAULT 0,
     undigitized_orgs INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (fiscal_year, dimension, dim_key)
 );
 """
+
+
+def _ensure_column(conn: sqlite3.Connection, table: str, col: str, col_def: str) -> None:
+    cols = {str(r[1]) for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+    if cols and col not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {col_def}")
 
 
 def populate_public_quality_org_coverage(
@@ -177,6 +184,7 @@ def populate_public_quality_org_coverage(
     fy = keys.fiscal_year_code(fiscal_year)
     with dst_conn:
         dst_conn.execute(_QUALITY_ORG_COVERAGE_TABLE_DDL)
+        _ensure_column(dst_conn, "quality_org_coverage", "source_error_orgs", "INTEGER NOT NULL DEFAULT 0")
         dst_conn.execute("DELETE FROM quality_org_coverage WHERE fiscal_year = ?", (fy,))
 
     src = sqlite3.connect(f"file:{os.path.abspath(core_db_path)}?mode=ro", uri=True, timeout=60.0)
@@ -186,20 +194,24 @@ def populate_public_quality_org_coverage(
         if "r7_org_catalog" not in tables:
             return 0
 
-        # Compute per-org adjusting status from dst_conn's reports (same rule as FundMesh DetailPopup)
+        # Compute per-org adjusting / source_error status from dst_conn's reports (same rule as FundMesh DetailPopup)
         org_adjusting: Dict[str, bool] = {}
+        org_source_error: Dict[str, bool] = {}
         report_to_org: Dict[int, str] = {}
         dst_tables = {str(r[0]) for r in dst_conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         if "reports" in dst_tables:
+            rep_cols = {str(r[1]) for r in dst_conn.execute("PRAGMA table_info(reports)").fetchall()}
+            vs_expr = "verified_status" if "verified_status" in rep_cols else "''"
             for r in dst_conn.execute(
-                """
+                f"""
                 SELECT report_uid, org_unique_entity_id,
                        income_current_year, total_expense,
                        dues_amount, donation_individual, donation_corp,
                        donation_political_org, donation_anonymous,
                        business_income_total, loan_income_total,
                        grant_income_total, other_income_total,
-                       ordinary_expense_total, political_expense_total
+                       ordinary_expense_total, political_expense_total,
+                       {vs_expr} AS verified_status
                 FROM reports WHERE fiscal_year = ?
                 """,
                 (fy,),
@@ -209,8 +221,12 @@ def populate_public_quality_org_coverage(
                 report_to_org[uid] = oid
                 inc_sum = sum(int(r[i] or 0) for i in range(4, 13))
                 exp_sum = int(r[13] or 0) + int(r[14] or 0)
-                is_adj = abs(int(r[2] or 0) - inc_sum) > 0 or abs(int(r[3] or 0) - exp_sum) > 0
-                org_adjusting[oid] = org_adjusting.get(oid, False) or is_adj
+                has_diff = abs(int(r[2] or 0) - inc_sum) > 0 or abs(int(r[3] or 0) - exp_sum) > 0
+                if has_diff:
+                    if str(r[15] or "") == "source_error":
+                        org_source_error[oid] = True
+                    else:
+                        org_adjusting[oid] = True
 
         org_meta: Dict[str, Tuple[str, str, bool, bool]] = {}
         if "organizations" in dst_tables:
@@ -235,8 +251,8 @@ def populate_public_quality_org_coverage(
         attr_order = ("資金管理団体", "国会議員関係政治団体")
 
         def _empty() -> List[int]:
-            # [total, matched, adjusting, zero_excluded, undigitized]
-            return [0, 0, 0, 0, 0]
+            # [total, matched, source_error, adjusting, zero_excluded, undigitized]
+            return [0, 0, 0, 0, 0, 0]
 
         cat_buckets: Dict[str, List[int]] = {k: _empty() for k in cat_order}
         attr_buckets: Dict[str, List[int]] = {k: _empty() for k in attr_order}
@@ -267,11 +283,16 @@ def populate_public_quality_org_coverage(
                     seen_digitized_oids.add(oid)
                     if oid in org_meta:
                         pcode, cat, is_fund, is_diet = org_meta[oid]
-                idx = 2 if org_adjusting.get(oid, False) else 1
+                if org_adjusting.get(oid, False):
+                    idx = 3
+                elif org_source_error.get(oid, False):
+                    idx = 2
+                else:
+                    idx = 1
             elif st == "zero_excluded":
-                idx = 3
-            else:
                 idx = 4
+            else:
+                idx = 5
 
             if cat not in cat_buckets:
                 cat = "未判定"
@@ -307,8 +328,8 @@ def populate_public_quality_org_coverage(
                 """
                 INSERT OR REPLACE INTO quality_org_coverage (
                     fiscal_year, dimension, dim_key, dim_label, sort_order,
-                    total_orgs, matched_orgs, adjusting_orgs, zero_excluded_orgs, undigitized_orgs
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    total_orgs, matched_orgs, source_error_orgs, adjusting_orgs, zero_excluded_orgs, undigitized_orgs
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 insert_rows,
             )
@@ -329,6 +350,7 @@ CREATE TABLE IF NOT EXISTS quality_priority_matrix (
     undigitized_orgs INTEGER NOT NULL DEFAULT 0,
     digitized_orgs INTEGER NOT NULL DEFAULT 0,
     matched_orgs INTEGER NOT NULL DEFAULT 0,
+    source_error_orgs INTEGER NOT NULL DEFAULT 0,
     adjusting_orgs INTEGER NOT NULL DEFAULT 0,
     reconcil_total_pairs INTEGER NOT NULL DEFAULT 0,
     reconcil_matched_pairs INTEGER NOT NULL DEFAULT 0,
@@ -352,6 +374,7 @@ def populate_public_quality_priority_matrix(
     fy = keys.fiscal_year_code(fiscal_year)
     with dst_conn:
         dst_conn.execute(_QUALITY_PRIORITY_MATRIX_TABLE_DDL)
+        _ensure_column(dst_conn, "quality_priority_matrix", "source_error_orgs", "INTEGER NOT NULL DEFAULT 0")
         dst_conn.execute("DELETE FROM quality_priority_matrix WHERE fiscal_year = ?", (fy,))
 
     src = sqlite3.connect(f"file:{os.path.abspath(core_db_path)}?mode=ro", uri=True, timeout=60.0)
@@ -362,17 +385,21 @@ def populate_public_quality_priority_matrix(
 
         dst_tables = {str(r[0]) for r in dst_conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         org_adjusting: Dict[str, bool] = {}
+        org_source_error: Dict[str, bool] = {}
         report_to_org: Dict[int, str] = {}
         if "reports" in dst_tables:
+            rep_cols = {str(r[1]) for r in dst_conn.execute("PRAGMA table_info(reports)").fetchall()}
+            vs_expr = "verified_status" if "verified_status" in rep_cols else "''"
             for r in dst_conn.execute(
-                """
+                f"""
                 SELECT report_uid, org_unique_entity_id,
                        income_current_year, total_expense,
                        dues_amount, donation_individual, donation_corp,
                        donation_political_org, donation_anonymous,
                        business_income_total, loan_income_total,
                        grant_income_total, other_income_total,
-                       ordinary_expense_total, political_expense_total
+                       ordinary_expense_total, political_expense_total,
+                       {vs_expr} AS verified_status
                 FROM reports WHERE fiscal_year = ?
                 """,
                 (fy,),
@@ -382,10 +409,14 @@ def populate_public_quality_priority_matrix(
                 report_to_org[uid] = oid
                 inc_sum = sum(int(r[i] or 0) for i in range(4, 13))
                 exp_sum = int(r[13] or 0) + int(r[14] or 0)
-                is_adj = abs(int(r[2] or 0) - inc_sum) > 0 or abs(int(r[3] or 0) - exp_sum) > 0
-                org_adjusting[oid] = org_adjusting.get(oid, False) or is_adj
+                has_diff = abs(int(r[2] or 0) - inc_sum) > 0 or abs(int(r[3] or 0) - exp_sum) > 0
+                if has_diff:
+                    if str(r[15] or "") == "source_error":
+                        org_source_error[oid] = True
+                    else:
+                        org_adjusting[oid] = True
 
-        pub_orgs: Dict[str, Tuple[str, str, int, int, bool]] = {}
+        pub_orgs: Dict[str, Tuple[str, str, int, int, bool, bool]] = {}
         if "organizations" in dst_tables:
             for r in dst_conn.execute(
                 """
@@ -395,16 +426,19 @@ def populate_public_quality_priority_matrix(
                 """
             ).fetchall():
                 oid = str(r[0])
+                is_adj = org_adjusting.get(oid, False)
+                is_se = (not is_adj) and org_source_error.get(oid, False)
                 pub_orgs[oid] = (
                     str(r[1] or "00").zfill(2),
                     str(r[2] or "未判定"),
                     int(r[3] or 0),
                     int(r[4] or 0),
-                    org_adjusting.get(oid, False),
+                    is_adj,
+                    is_se,
                 )
 
         p1_4_uids = {
-            oid for oid, (_pc, cat, _fm, dm, _adj) in pub_orgs.items()
+            oid for oid, (_pc, cat, _fm, dm, _adj, _se) in pub_orgs.items()
             if cat in ("政党", "政治資金団体", "政党の支部") or dm == 1
         }
 
@@ -463,8 +497,8 @@ def populate_public_quality_priority_matrix(
                             cp_miss += 1
             return total_pairs, matched, actionable, below_50k, amt_mm, omis, cp_miss
 
-        def _calc_catalog(filter_fn) -> Tuple[int, int, int, int, int, set[str]]:
-            total = matched = adjusting = zero_ex = undig = 0
+        def _calc_catalog(filter_fn) -> Tuple[int, int, int, int, int, int, set[str]]:
+            total = matched = source_err = adjusting = zero_ex = undig = 0
             seen_dig: set[str] = set()
             dig_uids: set[str] = set()
             for pref_raw, cat_raw, fm_raw, dm_raw, st_raw, ruid_raw in cat_rows:
@@ -478,13 +512,15 @@ def populate_public_quality_priority_matrix(
                     if oid in seen_dig:
                         continue
                     seen_dig.add(oid)
-                    pcode, cat, is_fm, is_dm, is_adj = pub_orgs[oid]
+                    pcode, cat, is_fm, is_dm, is_adj, is_se = pub_orgs[oid]
                     if not filter_fn(cat, is_fm, is_dm, pcode):
                         continue
                     total += 1
                     dig_uids.add(oid)
                     if is_adj:
                         adjusting += 1
+                    elif is_se:
+                        source_err += 1
                     else:
                         matched += 1
                 else:
@@ -497,7 +533,7 @@ def populate_public_quality_priority_matrix(
                         undig += 1
                     elif st == "digitized":
                         matched += 1
-            return total, matched, adjusting, zero_ex, undig, dig_uids
+            return total, matched, source_err, adjusting, zero_ex, undig, dig_uids
 
         def _phase_for_catalog(undig: int, adj: int, attr_key: str) -> str:
             if undig == 0 and adj == 0:
@@ -520,12 +556,12 @@ def populate_public_quality_priority_matrix(
 
         insert_rows: List[Tuple[Any, ...]] = []
         for rank, akey, label, fn in defs:
-            total, matched, adjusting, zero_ex, undig, dig_uids = _calc_catalog(fn)
-            dig = matched + adjusting
+            total, matched, source_err, adjusting, zero_ex, undig, dig_uids = _calc_catalog(fn)
+            dig = matched + source_err + adjusting
             rec = _calc_reconcil(dig_uids)
             insert_rows.append((
                 fy, rank, akey, label, 0,
-                total, zero_ex, undig, dig, matched, adjusting,
+                total, zero_ex, undig, dig, matched, source_err, adjusting,
                 *rec, _phase_for_catalog(undig, adjusting, akey),
             ))
 
@@ -533,12 +569,13 @@ def populate_public_quality_priority_matrix(
         p5_total = len(p5_excl_all)
         p5_dig = len(p5_excl_dig)
         p5_adj = sum(1 for oid in p5_excl_dig if pub_orgs[oid][4])
-        p5_mat = p5_dig - p5_adj
+        p5_se = sum(1 for oid in p5_excl_dig if pub_orgs[oid][5])
+        p5_mat = p5_dig - p5_adj - p5_se
         p5_undig = p5_total - p5_dig
         p5_rec = _calc_reconcil(p5_excl_all)
         insert_rows.append((
             fy, 5, "transacting_with_p1_4", "上記 1〜4 いずれかと資金授受のある政治団体 (1〜4除く)", 1,
-            p5_total, None, p5_undig, p5_dig, p5_mat, p5_adj,
+            p5_total, None, p5_undig, p5_dig, p5_mat, p5_se, p5_adj,
             *p5_rec, "相手先特定・データ化/名寄せ待ち",
         ))
 
@@ -549,11 +586,11 @@ def populate_public_quality_priority_matrix(
                 INSERT OR REPLACE INTO quality_priority_matrix (
                     fiscal_year, priority_rank, attr_key, attr_label, is_known_only,
                     total_orgs, zero_excluded_orgs, undigitized_orgs, digitized_orgs,
-                    matched_orgs, adjusting_orgs,
+                    matched_orgs, source_error_orgs, adjusting_orgs,
                     reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs,
                     reconcil_below_50k_pairs, reconcil_amount_mismatch, reconcil_omission_suspect,
                     reconcil_counterparty_missing, phase_label
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 insert_rows,
             )
@@ -578,6 +615,7 @@ CREATE TABLE IF NOT EXISTS quality_priority_matrix_history (
     coverage_rate REAL NOT NULL,
     digitized_orgs INTEGER NOT NULL,
     matched_orgs INTEGER NOT NULL,
+    source_error_orgs INTEGER NOT NULL DEFAULT 0,
     adjusting_orgs INTEGER NOT NULL,
     adjusting_rate REAL NOT NULL,
     reconcil_total_pairs INTEGER NOT NULL,
@@ -601,6 +639,7 @@ CREATE TABLE IF NOT EXISTS quality_mece_history (
     verified_full INTEGER NOT NULL DEFAULT 0,
     matched_no_unmatch INTEGER NOT NULL DEFAULT 0,
     matched_has_unmatch INTEGER NOT NULL DEFAULT 0,
+    source_error INTEGER NOT NULL DEFAULT 0,
     adjusting INTEGER NOT NULL DEFAULT 0,
     zero_excluded INTEGER NOT NULL DEFAULT 0,
     undigitized INTEGER NOT NULL DEFAULT 0,
@@ -633,17 +672,21 @@ def _compute_live_mece_rows(
         dst_tables = {str(r[0]) for r in dst_conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
 
         org_adj: Dict[str, bool] = {}
+        org_se: Dict[str, bool] = {}
         report_to_org: Dict[int, str] = {}
         if "reports" in dst_tables:
+            rep_cols = {str(r[1]) for r in dst_conn.execute("PRAGMA table_info(reports)").fetchall()}
+            vs_expr = "verified_status" if "verified_status" in rep_cols else "''"
             for r in dst_conn.execute(
-                """
+                f"""
                 SELECT report_uid, org_unique_entity_id,
                        income_current_year, total_expense,
                        dues_amount, donation_individual, donation_corp,
                        donation_political_org, donation_anonymous,
                        business_income_total, loan_income_total,
                        grant_income_total, other_income_total,
-                       ordinary_expense_total, political_expense_total
+                       ordinary_expense_total, political_expense_total,
+                       {vs_expr} AS verified_status
                 FROM reports WHERE fiscal_year = ?
                 """,
                 (fy,),
@@ -652,8 +695,12 @@ def _compute_live_mece_rows(
                 report_to_org[uid] = oid
                 inc_sum = sum(int(r[i] or 0) for i in range(4, 13))
                 exp_sum = int(r[13] or 0) + int(r[14] or 0)
-                is_adj = abs(int(r[2] or 0) - inc_sum) > 0 or abs(int(r[3] or 0) - exp_sum) > 0
-                org_adj[oid] = org_adj.get(oid, False) or is_adj
+                has_diff = abs(int(r[2] or 0) - inc_sum) > 0 or abs(int(r[3] or 0) - exp_sum) > 0
+                if has_diff:
+                    if str(r[15] or "") == "source_error":
+                        org_se[oid] = True
+                    else:
+                        org_adj[oid] = True
 
         org_cat: Dict[str, str] = {}
         if "organizations" in dst_tables:
@@ -684,6 +731,7 @@ def _compute_live_mece_rows(
                 "verified_full": 0,
                 "matched_no_unmatch": 0,
                 "matched_has_unmatch": 0,
+                "source_error": 0,
                 "adjusting": 0,
                 "zero_excluded": 0,
                 "undigitized": 0,
@@ -710,6 +758,8 @@ def _compute_live_mece_rows(
                     cat = "その他の政治団体"
                 if org_adj.get(oid, False):
                     buckets[cat]["adjusting"] += 1
+                elif org_se.get(oid, False):
+                    buckets[cat]["source_error"] += 1
                 elif not has_reconcil:
                     buckets[cat]["matched_has_unmatch"] += 1
                 else:
@@ -760,6 +810,7 @@ def _matrix_rows_fingerprint(rows: Sequence[Dict[str, Any]]) -> Tuple[Tuple[Any,
                 int(r["total_orgs"]),
                 int(r["digitized_orgs"]),
                 int(r["matched_orgs"]),
+                int(r.get("source_error_orgs") or 0),
                 int(r["adjusting_orgs"]),
                 int(r["reconcil_actionable_pairs"]),
             )
@@ -784,8 +835,10 @@ def populate_public_quality_priority_matrix_history(
     fy = keys.fiscal_year_code(fiscal_year)
     with dst_conn:
         dst_conn.execute(_QUALITY_PRIORITY_MATRIX_HISTORY_TABLE_DDL)
+        _ensure_column(dst_conn, "quality_priority_matrix_history", "source_error_orgs", "INTEGER NOT NULL DEFAULT 0")
         dst_conn.execute("DELETE FROM quality_priority_matrix_history WHERE fiscal_year = ?", (fy,))
         dst_conn.execute(_QUALITY_MECE_HISTORY_TABLE_DDL)
+        _ensure_column(dst_conn, "quality_mece_history", "source_error", "INTEGER NOT NULL DEFAULT 0")
         dst_conn.execute("DELETE FROM quality_mece_history WHERE fiscal_year = ?", (fy,))
 
     hpath = Path(history_path) if history_path is not None else _DEFAULT_MATRIX_HISTORY_PATH
@@ -806,11 +859,13 @@ def populate_public_quality_priority_matrix_history(
     )
     current_rows: List[Dict[str, Any]] = []
     if has_pm:
+        pm_cols = {str(r[1]) for r in dst_conn.execute("PRAGMA table_info(quality_priority_matrix)").fetchall()}
+        se_sel = "source_error_orgs" if "source_error_orgs" in pm_cols else "0"
         pm_raw = dst_conn.execute(
-            """
+            f"""
             SELECT priority_rank, attr_key, attr_label,
                    total_orgs, zero_excluded_orgs, undigitized_orgs, digitized_orgs,
-                   matched_orgs, adjusting_orgs,
+                   matched_orgs, {se_sel}, adjusting_orgs,
                    reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs
             FROM quality_priority_matrix
             WHERE fiscal_year = ?
@@ -824,7 +879,8 @@ def populate_public_quality_priority_matrix_history(
             undig = int(r[5] or 0)
             dig = int(r[6] or 0)
             mat = int(r[7] or 0)
-            adj = int(r[8] or 0)
+            se = int(r[8] or 0)
+            adj = int(r[9] or 0)
             cov_num = dig + (zero_ex if zero_ex is not None else 0)
             current_rows.append(
                 {
@@ -837,11 +893,12 @@ def populate_public_quality_priority_matrix_history(
                     "coverage_rate": _round_rate_pct(cov_num, tot),
                     "digitized_orgs": dig,
                     "matched_orgs": mat,
+                    "source_error_orgs": se,
                     "adjusting_orgs": adj,
                     "adjusting_rate": _round_rate_pct(adj, dig),
-                    "reconcil_total_pairs": int(r[9] or 0),
-                    "reconcil_matched_pairs": int(r[10] or 0),
-                    "reconcil_actionable_pairs": int(r[11] or 0),
+                    "reconcil_total_pairs": int(r[10] or 0),
+                    "reconcil_matched_pairs": int(r[11] or 0),
+                    "reconcil_actionable_pairs": int(r[12] or 0),
                 }
             )
 
@@ -905,6 +962,7 @@ def populate_public_quality_priority_matrix_history(
                     float(row.get("coverage_rate") or 0.0),
                     int(row.get("digitized_orgs") or 0),
                     int(row.get("matched_orgs") or 0),
+                    int(row.get("source_error_orgs") or 0),
                     int(row.get("adjusting_orgs") or 0),
                     float(row.get("adjusting_rate") or 0.0),
                     int(row.get("reconcil_total_pairs") or 0),
@@ -927,6 +985,7 @@ def populate_public_quality_priority_matrix_history(
                     int(mr.get("verified_full") or 0),
                     int(mr.get("matched_no_unmatch") or 0),
                     int(mr.get("matched_has_unmatch") or 0),
+                    int(mr.get("source_error") or 0),
                     int(mr.get("adjusting") or 0),
                     int(mr.get("zero_excluded") or 0),
                     int(mr.get("undigitized") or 0),
@@ -942,9 +1001,9 @@ def populate_public_quality_priority_matrix_history(
                     fiscal_year, snapshot_order, snapshot_id, recorded_at, snapshot_label,
                     priority_rank, attr_key, attr_label,
                     total_orgs, zero_excluded_orgs, undigitized_orgs, coverage_rate,
-                    digitized_orgs, matched_orgs, adjusting_orgs, adjusting_rate,
+                    digitized_orgs, matched_orgs, source_error_orgs, adjusting_orgs, adjusting_rate,
                     reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 insert_rows,
             )
@@ -956,8 +1015,8 @@ def populate_public_quality_priority_matrix_history(
                     fiscal_year, snapshot_order, snapshot_id, recorded_at, snapshot_label,
                     category_order, category_key, category_label, has_reconcil_split,
                     verified_full, matched_no_unmatch, matched_has_unmatch,
-                    adjusting, zero_excluded, undigitized, total_orgs
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    source_error, adjusting, zero_excluded, undigitized, total_orgs
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 mece_insert_rows,
             )

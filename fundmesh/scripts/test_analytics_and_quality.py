@@ -485,6 +485,29 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
         self.assertEqual(payload['venues'][0]['venue_name'], '新橋亭')
         self.assertEqual(payload['party_colors']['自民'], '#D32F2F')
 
+    def test_source_error_excluded_from_adjusting_and_emitted_in_breakdown(self):
+        conn = self._build_fixture_db()
+        try:
+            conn.execute("ALTER TABLE reports ADD COLUMN verified_status TEXT NOT NULL DEFAULT ''")
+            conn.execute("ALTER TABLE reports ADD COLUMN source_error_note TEXT NOT NULL DEFAULT ''")
+            conn.execute("ALTER TABLE reports ADD COLUMN pdf_url TEXT NOT NULL DEFAULT ''")
+            conn.execute(
+                "UPDATE reports SET verified_status='source_error', source_error_note='公開原本上の不整合', pdf_url='https://example.com/u2.pdf' WHERE report_uid=2"
+            )
+            dq = export_from_giin.build_data_quality_for_year(conn, 'R7')
+            # report_uid=2 is now source_error (not adjusting!)
+            self.assertEqual(dq['summary']['org_source_error'], 1)
+            self.assertEqual(dq['summary']['report_source_error'], 1)
+            self.assertEqual(dq['summary']['org_adjusting'], 2)
+            self.assertEqual(dq['summary']['org_matched'], 1)
+            self.assertEqual(dq['by_mismatch_type'], {'income_only': 0, 'expense_only': 1, 'both': 1})
+            self.assertEqual(len(dq['source_error_items']), 1)
+            self.assertEqual(dq['source_error_items'][0]['report_uid'], 2)
+            self.assertEqual(dq['source_error_items'][0]['note'], '公開原本上の不整合')
+            self.assertEqual(dq['source_error_items'][0]['diff_amount'], 50000)
+        finally:
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

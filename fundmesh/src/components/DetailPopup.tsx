@@ -445,14 +445,22 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
             </span>
             {orgBalance && !orgBalance.incomeMatches && (
               <span
-                className="text-[10px] font-semibold px-1 py-0.5 rounded border shrink-0"
-                style={{
-                  backgroundColor: 'var(--notice-bg)',
-                  borderColor: 'var(--notice-border)',
-                  color: 'var(--notice-text)',
-                }}
+                className={
+                  breakdown?.is_source_error
+                    ? 'text-[10px] font-semibold px-1 py-0.5 rounded border shrink-0 border-violet-500/40 bg-violet-500/15 text-violet-600 dark:text-violet-300'
+                    : 'text-[10px] font-semibold px-1 py-0.5 rounded border shrink-0'
+                }
+                style={
+                  breakdown?.is_source_error
+                    ? undefined
+                    : {
+                        backgroundColor: 'var(--notice-bg)',
+                        borderColor: 'var(--notice-border)',
+                        color: 'var(--notice-text)',
+                      }
+                }
               >
-                データ調整中
+                {breakdown?.is_source_error ? '原本記載ミス' : 'データ調整中'}
               </span>
             )}
           </div>
@@ -469,14 +477,22 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
             </span>
             {orgBalance && !orgBalance.expenseMatches && (
               <span
-                className="text-[10px] font-semibold px-1 py-0.5 rounded border shrink-0"
-                style={{
-                  backgroundColor: 'var(--notice-bg)',
-                  borderColor: 'var(--notice-border)',
-                  color: 'var(--notice-text)',
-                }}
+                className={
+                  breakdown?.is_source_error
+                    ? 'text-[10px] font-semibold px-1 py-0.5 rounded border shrink-0 border-violet-500/40 bg-violet-500/15 text-violet-600 dark:text-violet-300'
+                    : 'text-[10px] font-semibold px-1 py-0.5 rounded border shrink-0'
+                }
+                style={
+                  breakdown?.is_source_error
+                    ? undefined
+                    : {
+                        backgroundColor: 'var(--notice-bg)',
+                        borderColor: 'var(--notice-border)',
+                        color: 'var(--notice-text)',
+                      }
+                }
               >
-                データ調整中
+                {breakdown?.is_source_error ? '原本記載ミス' : 'データ調整中'}
               </span>
             )}
           </div>
@@ -490,16 +506,31 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
       {orgBalance && !orgBalance.isConsistent && (
         <div
           id="detail-balance-mismatch-notice"
-          className="mb-3 px-2.5 py-2 rounded-xl border text-[11px] flex items-start gap-2 leading-snug"
-          style={{
-            backgroundColor: 'var(--notice-bg)',
-            borderColor: 'var(--notice-border)',
-            color: 'var(--notice-text)',
-          }}
+          className={
+            breakdown?.is_source_error
+              ? 'mb-3 px-2.5 py-2 rounded-xl border text-[11px] flex items-start gap-2 leading-snug border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-200'
+              : 'mb-3 px-2.5 py-2 rounded-xl border text-[11px] flex items-start gap-2 leading-snug'
+          }
+          style={
+            breakdown?.is_source_error
+              ? undefined
+              : {
+                  backgroundColor: 'var(--notice-bg)',
+                  borderColor: 'var(--notice-border)',
+                  color: 'var(--notice-text)',
+                }
+          }
         >
           <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
           <div className="space-y-0.5 min-w-0">
-            <div className="font-semibold">データ調整中（本年の収支とカテゴリ内訳合計が一致していません）</div>
+            <div className="font-semibold">
+              {breakdown?.is_source_error
+                ? '原本記載ミス（公開原本上の記載不整合）'
+                : 'データ調整中（本年の収支とカテゴリ内訳合計が一致していません）'}
+            </div>
+            {breakdown?.is_source_error && breakdown.source_error_note && (
+              <div className="opacity-95 text-[10px] leading-relaxed">{breakdown.source_error_note}</div>
+            )}
             {!orgBalance.incomeMatches && (
               <div className="opacity-90 font-mono text-[10px] break-all">
                 本年の収入 ≠ 収入内訳合計（合計 {formatYen(orgBalance.incomeSum)}）

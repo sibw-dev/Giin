@@ -267,6 +267,52 @@ def reconcile_political_org_clusters(
     # Build normalized indexes from canonical submitted orgs
     by_norm: Dict[str, List[Tuple[str, str, str, str]]] = defaultdict(list)
     by_party_prefix: Dict[str, List[Tuple[str, str, str, str, str, List[int], str, Set[str]]]] = defaultdict(list)
+    by_branch_slot: Dict[Tuple[str, str, str, Tuple[int, ...]], List[Tuple[str, str]]] = defaultdict(list)
+
+    _SLOT_BOILERPLATE_RE = re.compile(
+        r"(?:衆議院|参議院|小選挙区|選挙区|比例区|比例|総支部連合会|支部連合会|総支部|支部|県本部|都本部|府本部|道本部|本部|県委員会|都委員会|府委員会|道委員会|委員会)"
+    )
+
+    def _extract_branch_slot(nk_val: str, pref_code_val: str) -> Optional[Tuple[str, str, str, Tuple[int, ...], str]]:
+        pp_s = next((pp for pp in _PARTY_RECONCILE_PREFIXES if nk_val.startswith(pp)), None)
+        if not pp_s:
+            return None
+        p_nm = _extract_pref47_name(nk_val)
+        pc_eff = _PREF_NAME_TO_CODE.get(p_nm, "") if p_nm else (pref_code_val if pref_code_val not in ("00", "") else "")
+        nums_t = tuple(_extract_ordinal_numbers(nk_val))
+        has_fed = any(k in nk_val for k in ("支部連合会", "総支部連合会", "県本部", "都本部", "府本部", "道本部", "県委員会", "都委員会", "府委員会"))
+        if has_fed and not nums_t and pc_eff:
+            slot = "pref_fed"
+        elif "参議院" in nk_val and "比例" in nk_val and nums_t:
+            slot = "hc_prop"
+        elif "参議院" in nk_val and "選挙区" in nk_val and "比例" not in nk_val and nums_t and pc_eff:
+            slot = "hc_const"
+        elif (
+            (
+                ("衆議院" in nk_val and "比例" not in nk_val)
+                or ("選挙区" in nk_val and "参議院" not in nk_val)
+                or (
+                    re.search(r"第[0-9一二三四五六七八九十百]+区(?=(?:総支部|支部|$))", nk_val)
+                    and "比例" not in nk_val
+                    and "参議院" not in nk_val
+                )
+            )
+            and nums_t
+            and pc_eff
+        ):
+            slot = "hr_const"
+        else:
+            return None
+        rem = nk_val[len(pp_s):]
+        if p_nm:
+            rem = rem.replace(p_nm, "", 1)
+        rem = re.sub(r"第[0-9一二三四五六七八九十百]+(?:選挙区|区|総支部|支部)?", "", rem)
+        rem = _SLOT_BOILERPLATE_RE.sub("", rem)
+        rem = re.sub(r"[\s\u3000・･\-ーの()（）]+", "", rem)
+        if rem:
+            return None
+        return (pp_s, pc_eff, slot, nums_t, "".join(ch for ch in ("東", "西", "南", "北") if ch in nk_val))
+
     hq_alias_candidates: Dict[str, Tuple[str, str, str, str]] = {}
     for ceid, (cname, cpcode) in canonical_orgs.items():
         cnk = _reconcile_key_cached(cname)
@@ -275,6 +321,9 @@ def reconcile_political_org_clusters(
         c_pref_nm = _extract_pref47_name(cnk)
         eff_cpcode = _PREF_NAME_TO_CODE.get(c_pref_nm, cpcode) if (cpcode in ("00", "") and c_pref_nm) else cpcode
         by_norm[cnk].append((ceid, cname, eff_cpcode, c_pref_nm))
+        bs = _extract_branch_slot(cnk, eff_cpcode)
+        if bs is not None:
+            by_branch_slot[(bs[0], bs[1], bs[2], bs[3])].append((ceid, bs[4]))
         if eff_cpcode == "00" and cname in _HQ_ORG_TO_PARTY:
             if cnk.endswith("本部"):
                 alt_nk = cnk[:-2]
@@ -426,6 +475,15 @@ def reconcile_political_org_clusters(
                     merges[eid] = (winner, "pol_org_fuzzy_ocr_reconcile")
                     fuzzy_count += 1
                     continue
+
+        # (c2) Structured party-branch slot matching (strict empty-stem, pref, slot, ordinal, dir, unique)
+        e_bs = _extract_branch_slot(nk, epcode)
+        if e_bs is not None:
+            s_cands = by_branch_slot.get((e_bs[0], e_bs[1], e_bs[2], e_bs[3]), [])
+            if len(s_cands) == 1 and s_cands[0][1] == e_bs[4]:
+                merges[eid] = (s_cands[0][0], "pol_org_structured_slot_reconcile")
+                exact_count += 1
+                continue
 
         # (d) Clean Japanese OCR whitespace on remaining unmerged counterparty names
         cleaned_disp = strip_japanese_ocr_spaces(raw_name)
@@ -2221,9 +2279,15 @@ def build_core(
                             if k_bd != "report_uid" and k_bd not in sr:
                                 sr[k_bd] = v_bd
                 if ov_match is not None:
-                    sr.update(ov_match)
-                    sr["verified_status"] = "manual_verified"
-                    verified_status = "manual_verified"
+                    se_flag = bool(ov_match.get("source_error"))
+                    se_note = str(ov_match.get("source_error_note") or "").strip() if se_flag else None
+                    for ov_k, ov_v in ov_match.items():
+                        if ov_k in ("source_error", "source_error_note"):
+                            continue
+                        sr[ov_k] = ov_v
+                    sr["verified_status"] = "source_error" if se_flag else "manual_verified"
+                    sr["source_error_note"] = se_note
+                    verified_status = sr["verified_status"]
                     stats["overrides_applied"] += 1
 
                 eligible_items.append((uid, sr, org_eid, org_name, pref_code, norm_fy, pdf_url, local_pdf, src_pdf))
@@ -2336,8 +2400,8 @@ def build_core(
                 fy_label = keys.fiscal_year_label(norm_fy)
                 report_pref_name = pref_name_by_code.get(pref_code, "")
                 verified_status = compute_report_verified_status(sr)
-                if str(sr.get("verified_status") or "") == "manual_verified":
-                    verified_status = "manual_verified"
+                if str(sr.get("verified_status") or "") in ("manual_verified", "source_error"):
+                    verified_status = str(sr["verified_status"])
 
                 # --- Income lines ---
                 income_candidates: List[Tuple[int, Dict[str, Any], str, str, str, str, str, str, str, str, int, str]] = []
@@ -2966,6 +3030,7 @@ def build_core(
                         org_src_pdf,
                         "parsed",
                         verified_status,
+                        sr.get("source_error_note"),
                         None,
                         g_tgt,
                         grant_itemized_sum,
@@ -3020,13 +3085,13 @@ def build_core(
                         report_uid, org_entity_id, fiscal_year, fiscal_year_label, carry_over_prev,
                         income_current_year, total_income, total_expense, carry_over_next,
                         pdf_url, local_pdf_path, source_pdf_name, org_source_pdf_name, parse_status,
-                        verified_status, page_used, grant_expense_total, grant_expense_itemized_total,
+                        verified_status, source_error_note, page_used, grant_expense_total, grant_expense_itemized_total,
                         grant_expense_other_total, grant_reconcile_status, expense_reconcile_status,
                         dues_amount, donation_individual, donation_corp, donation_political_org,
                         donation_anonymous, business_income_total, loan_income_total,
                         grant_income_total, other_income_total, ordinary_expense_total,
                         political_expense_total
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     report_rows_batch,
                 )
@@ -3124,7 +3189,7 @@ def apply_overrides_fast(
         rows = conn.execute(
             f"""
             SELECT report_uid, org_entity_id, fiscal_year, source_pdf_name, org_source_pdf_name,
-                   verified_status, {col_sql}
+                   verified_status, source_error_note, {col_sql}
               FROM core_reports
              WHERE fiscal_year IN ({ph})
              ORDER BY report_uid
@@ -3157,8 +3222,14 @@ def apply_overrides_fast(
                 continue
             overrides_matched += 1
 
+            se_flag = bool(ov_match.get("source_error"))
+            target_vs = "source_error" if se_flag else "manual_verified"
+            target_se_note = str(ov_match.get("source_error_note") or "").strip() if se_flag else None
             new_vals: List[Optional[int]] = []
-            changed = str(r["verified_status"] or "") != "manual_verified"
+            changed = (
+                str(r["verified_status"] or "") != target_vs
+                or (r["source_error_note"] or None) != target_se_note
+            )
             for idx_c, col in enumerate(_OVERRIDE_REPORT_COLS):
                 cur_raw = r[col]
                 cur_val = int(cur_raw) if cur_raw is not None else None
@@ -3172,9 +3243,9 @@ def apply_overrides_fast(
                 new_vals.append(target_val)
 
             if changed:
-                updates.append((*new_vals, "manual_verified", uid))
+                updates.append((*new_vals, target_vs, target_se_note, uid))
 
-        set_clause = ", ".join(f"{c} = ?" for c in _OVERRIDE_REPORT_COLS) + ", verified_status = ?"
+        set_clause = ", ".join(f"{c} = ?" for c in _OVERRIDE_REPORT_COLS) + ", verified_status = ?, source_error_note = ?"
         batch_sz = max(1, int(commit_batch_size))
         for start in range(0, len(updates), batch_sz):
             chunk = updates[start : start + batch_sz]
@@ -3315,6 +3386,15 @@ def _evaluate_transfer_name_safety(
     full_ratio = difflib.SequenceMatcher(None, g_enh, t_enh).ratio()
     if stem_ratio >= 0.50 and stem_common >= 2 and full_ratio >= 0.60:
         return ("PASS_STEM_SIMILAR", round(stem_ratio, 3))
+    # Truncated formal industry/union federation names (e.g. '全日本電機・電子・情報関連産' vs '電機連合政治活動委員会')
+    _IND_STEMS = ("電機", "電力", "自動車", "情報", "基幹", "交通", "郵政", "繊維", "金属", "化学", "鉄鋼", "通信", "建設")
+    _UNION_CLUE = re.compile(r"(?:連合|労組|労働|連盟|産)")
+    if (
+        _UNION_CLUE.search(g_enh)
+        and _UNION_CLUE.search(t_enh)
+        and any(tok in g_enh and tok in t_enh for tok in _IND_STEMS)
+    ):
+        return ("PASS_TRUNCATED_FEDERATION", 0.85)
     return ("REVIEW_AMBIGUOUS", round(stem_ratio, 3))
 
 
