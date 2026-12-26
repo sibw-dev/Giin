@@ -333,6 +333,7 @@ export interface QualityPriorityMatrixRow {
   reconcil_below_50k_pairs: number;
   reconcil_amount_mismatch: number;
   reconcil_omission_suspect: number;
+  reconcil_undigitized?: number;
   reconcil_counterparty_missing: number;
   phase_label: string;
 }

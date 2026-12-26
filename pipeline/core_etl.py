@@ -4385,6 +4385,15 @@ def build_inter_org_reconciliation(
                 if ck:
                     catalog_org_keys.add(ck)
 
+        sender_agg_filtered: Dict[Tuple[str, str], List[int]] = {}
+        for (s_uid, r_uid), bkt in sender_agg.items():
+            if r_uid not in report_by_uid:
+                rnm = name_by_uid.get(r_uid, "")
+                if rnm.endswith("選挙事務所") and _reconcile_key_cached(rnm) not in catalog_org_keys:
+                    continue
+            sender_agg_filtered[(s_uid, r_uid)] = bkt
+        sender_agg = sender_agg_filtered
+
         receiver_agg: Dict[Tuple[str, str], List[int]] = {}
         for r in conn.execute(
             """
@@ -4416,6 +4425,8 @@ def build_inter_org_reconciliation(
             if s_uid not in report_by_uid:
                 pname_raw = str(r["payer_name"] or name_by_uid.get(s_uid, "")).strip()
                 pk = _reconcile_key_cached(pname_raw)
+                if pname_raw.endswith("選挙事務所") and pk not in catalog_org_keys:
+                    continue
                 if d_type == "法人その他の団体" and (not pk or pk not in catalog_org_keys):
                     continue
                 if etype_by_uid.get(s_uid) in ("politician", "individual"):

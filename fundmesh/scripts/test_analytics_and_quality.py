@@ -298,14 +298,15 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
                 reconcil_below_50k_pairs INTEGER NOT NULL DEFAULT 0,
                 reconcil_amount_mismatch INTEGER NOT NULL DEFAULT 0,
                 reconcil_omission_suspect INTEGER NOT NULL DEFAULT 0,
+                reconcil_undigitized INTEGER NOT NULL DEFAULT 0,
                 reconcil_counterparty_missing INTEGER NOT NULL DEFAULT 0,
                 phase_label TEXT NOT NULL DEFAULT '',
                 PRIMARY KEY (fiscal_year, priority_rank)
             );
             INSERT INTO quality_priority_matrix VALUES
-                ('R7', 3, 'diet_member_related', '国会議員関係政治団体', 0, 2751, 156, 0, 2595, 2026, 569, 13956, 1267, 6621, 6068, 1666, 3666, 1289, 'データ化済・調整中＆突合残'),
-                ('R7', 4, 'party_branch', '政党の支部', 0, 8126, 245, 0, 7881, 4153, 3728, 20436, 1938, 13038, 5460, 3978, 5603, 3457, 'データ化済・調整中＆突合残'),
-                ('R7', 5, 'transacting_with_p1_4', '上記 1〜4 いずれかと資金授受のある政治団体 (1〜4除く)', 1, 8143, NULL, 6163, 1980, 1215, 765, 16330, 1108, 9814, 5408, 828, 2761, 6225, '相手先特定・データ化/名寄せ待ち');
+                ('R7', 3, 'diet_member_related', '国会議員関係政治団体', 0, 2751, 156, 0, 2595, 2026, 569, 13956, 1267, 6621, 6068, 1666, 3666, 239, 1050, 'データ化済・調整中＆突合残'),
+                ('R7', 4, 'party_branch', '政党の支部', 0, 8126, 245, 0, 7881, 4153, 3728, 20436, 1938, 13038, 5460, 3978, 5603, 280, 3177, 'データ化済・調整中＆突合残'),
+                ('R7', 5, 'transacting_with_p1_4', '上記 1〜4 いずれかと資金授受のある政治団体 (1〜4除く)', 1, 8143, NULL, 6163, 1980, 1215, 765, 16330, 1108, 9814, 5408, 828, 2761, 1910, 4315, '相手先特定・データ化/名寄せ待ち');
             '''
         )
         try:
@@ -364,6 +365,15 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
         self.assertEqual(pm[1]['label'], '政党の支部')
         self.assertEqual(pm[0]['coverage_rate'], 100.0)
         self.assertEqual(pm[0]['adjusting_rate'], round(569 / 2595 * 100, 1))
+        self.assertEqual(pm[0]['reconcil_undigitized'], 239)
+        self.assertEqual(pm[0]['reconcil_counterparty_missing'], 1050)
+        self.assertEqual(
+            pm[0]['reconcil_amount_mismatch']
+            + pm[0]['reconcil_omission_suspect']
+            + pm[0]['reconcil_undigitized']
+            + pm[0]['reconcil_counterparty_missing'],
+            pm[0]['reconcil_actionable_pairs'],
+        )
         self.assertIsNone(pm[2]['zero_excluded_orgs'])
         self.assertTrue(pm[2]['is_known_only'])
 

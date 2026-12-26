@@ -298,35 +298,62 @@ def _split_horizontal_text_bands(img_bgr: np.ndarray, pad: int = 4) -> List[np.n
         if end_y - start_y >= 10:
             bands.append((start_y, end_y))
 
-    # Split tall fused bands ONLY when an internal horizontal strikethrough line (>=75% width) joins 2 text lines
+    # Split tall fused bands:
+    # (a) internal horizontal strikethrough line (>=75% of tight text X span) joining 2 text lines
+    # (b) narrow-gap (1-3px) standard 2-line printed cell (e.g. LDP HQ '自由民主党岩手県第一選挙 / 区支部')
     refined_bands: List[Tuple[int, int]] = []
     for y1, y2 in bands:
         bh = y2 - y1
-        if bh >= 42 and w >= 60:
+        if bh >= 36 and w >= 48:
             sub_gray = gray[y1:y2, :]
             sub_bw = (sub_gray < 200).astype(np.uint8) * 255
-            bridged = cv2.morphologyEx(sub_bw, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (5, 1)))
+            col_hits = np.where(np.sum(sub_bw > 0, axis=0) >= 2)[0]
+            if col_hits.size >= 2 and int(col_hits[-1] - col_hits[0] + 1) >= 32:
+                x0_t, x1_t = int(col_hits[0]), int(col_hits[-1]) + 1
+                roi_bw = sub_bw[:, x0_t:x1_t]
+            else:
+                roi_bw = sub_bw
+            bridged = cv2.morphologyEx(roi_bw, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (5, 1)))
             mid_a, mid_b = int(bh * 0.18), int(bh * 0.88)
             row_dens = np.mean(bridged[mid_a:mid_b, :] > 0, axis=1) if mid_b > mid_a else np.array([])
+            did_split = False
             if row_dens.size > 0 and float(np.max(row_dens)) >= 0.75:
                 y_strike_rel = mid_a + int(np.argmax(row_dens))
                 if y_strike_rel >= bh * 0.45:
-                    s_a, s_b = y1 + 12, min(y2 - 12, y1 + y_strike_rel - 5)
+                    s_a, s_b = y1 + 11, min(y2 - 11, y1 + y_strike_rel - 4)
                 else:
-                    s_a, s_b = max(y1 + 12, y1 + y_strike_rel + 5), y2 - 12
+                    s_a, s_b = max(y1 + 11, y1 + y_strike_rel + 4), y2 - 11
                 if s_b > s_a:
                     win = row_counts[s_a:s_b]
                     if int(np.min(win)) <= max(5, int(w * 0.06)):
                         y_split = s_a + int(np.argmin(win))
                         if (
-                            y_split - y1 >= 12
-                            and y2 - (y_split + 1) >= 12
+                            y_split - y1 >= 11
+                            and y2 - (y_split + 1) >= 11
                             and int(np.max(row_counts[y1:y_split])) >= 5
                             and int(np.max(row_counts[y_split + 1 : y2])) >= 5
                         ):
                             refined_bands.append((y1, y_split))
                             refined_bands.append((y_split + 1, y2))
-                            continue
+                            did_split = True
+            if not did_split:
+                v_a = y1 + max(12, int(bh * 0.28))
+                v_b = y2 - max(10, int(bh * 0.22))
+                if v_b > v_a:
+                    val_win = row_counts[v_a:v_b]
+                    y_val = v_a + int(np.argmin(val_win))
+                    if (
+                        int(row_counts[y_val]) <= max(2, int(w * 0.02))
+                        and (y_val - y1) >= 11
+                        and (y2 - (y_val + 1)) >= 11
+                        and int(np.max(row_counts[y1:y_val])) >= max(6, int(w * 0.08))
+                        and int(np.max(row_counts[y_val + 1 : y2])) >= max(6, int(w * 0.08))
+                    ):
+                        refined_bands.append((y1, y_val))
+                        refined_bands.append((y_val + 1, y2))
+                        did_split = True
+            if did_split:
+                continue
         refined_bands.append((y1, y2))
     bands = refined_bands
 
@@ -388,7 +415,7 @@ _UNIT_ONLY_BAND_RE = re.compile(
 
 
 def compute_band_strikethrough_score(band_bgr: np.ndarray) -> float:
-    """Measure max horizontal ink density across the middle vertical band to detect strikethrough lines."""
+    """Measure max horizontal ink density across the middle vertical band (over tight ink X span) to detect strikethrough lines."""
     if band_bgr is None or band_bgr.size == 0:
         return 0.0
     bh, bw = band_bgr.shape[:2]
@@ -400,9 +427,61 @@ def compute_band_strikethrough_score(band_bgr: np.ndarray) -> float:
         return 0.0
     gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY) if roi.ndim == 3 else roi
     bw_mask = (gray < 200).astype(np.uint8) * 255
-    bridged = cv2.morphologyEx(bw_mask, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (5, 1)))
+    xs = np.where(np.sum(bw_mask > 0, axis=0) >= 2)[0]
+    if xs.size >= 2 and int(xs[-1] - xs[0] + 1) >= 28:
+        bw_span = bw_mask[:, int(xs[0]) : int(xs[-1]) + 1]
+    else:
+        bw_span = bw_mask
+    bridged = cv2.morphologyEx(bw_span, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (5, 1)))
     row_density = np.mean(bridged > 0, axis=1)
     return float(np.max(row_density)) if row_density.size else 0.0
+
+
+def _merge_cell_bands_with_strikethrough(
+    valid_items: List[Tuple[str, float, np.ndarray]],
+    cell_width: int,
+) -> Tuple[str, float]:
+    """Merge recognized cell bands, tagging struck-through lines with `⟦STRIKE:...⟧` when >=2 content bands exist."""
+    is_struck = [False] * len(valid_items)
+    if cell_width >= 48 and len(valid_items) >= 2:
+        content_indices = [
+            i
+            for i, (t, _, _) in enumerate(valid_items)
+            if not _UNIT_ONLY_BAND_RE.match(unicodedata.normalize("NFKC", t))
+        ]
+        if len(content_indices) >= 2:
+            scores = [compute_band_strikethrough_score(c) for _, _, c in valid_items]
+            c_scores = [scores[i] for i in content_indices]
+            min_sc = min(c_scores)
+            max_sc = max(c_scores)
+            max_cw = max(valid_items[i][2].shape[1] for i in content_indices)
+            if max_sc >= 0.72 and (max_sc - min_sc) >= 0.22:
+                for i in content_indices:
+                    cw_i = valid_items[i][2].shape[1]
+                    if max_cw >= 200 and cw_i < max_cw * 0.25 and cw_i < 110 and scores[i] < 0.88:
+                        continue
+                    if scores[i] >= 0.72 and (scores[i] - min_sc) >= 0.22:
+                        is_struck[i] = True
+                if all(is_struck[i] for i in content_indices):
+                    is_struck = [False] * len(valid_items)
+
+    unstruck_lines: List[str] = []
+    unstruck_confs: List[float] = []
+    struck_lines: List[str] = []
+    all_confs: List[float] = []
+    for (txt, conf, _), struck_flag in zip(valid_items, is_struck):
+        all_confs.append(conf)
+        if struck_flag:
+            struck_lines.append(f"⟦STRIKE:{txt}⟧")
+        else:
+            unstruck_lines.append(txt)
+            unstruck_confs.append(conf)
+
+    if any(is_struck):
+        ordered_lines = unstruck_lines + struck_lines
+        final_conf = float(min(unstruck_confs)) if unstruck_confs else float(min(all_confs))
+        return "\n".join(ordered_lines), final_conf
+    return "\n".join(unstruck_lines), float(min(all_confs))
 
 
 def remove_dashed_vertical_lines(img_bgr: np.ndarray) -> np.ndarray:
@@ -812,47 +891,7 @@ class NdlOcrEngine:
         if not valid_items:
             return "", 1.0
 
-        is_struck = [False] * len(valid_items)
-        if img_bgr.shape[1] >= 48 and len(valid_items) >= 2:
-            content_indices = [
-                i
-                for i, (t, _, _) in enumerate(valid_items)
-                if not _UNIT_ONLY_BAND_RE.match(unicodedata.normalize("NFKC", t))
-            ]
-            if len(content_indices) >= 2:
-                scores = [compute_band_strikethrough_score(c) for _, _, c in valid_items]
-                c_scores = [scores[i] for i in content_indices]
-                min_sc = min(c_scores)
-                max_sc = max(c_scores)
-                max_cw = max(valid_items[i][2].shape[1] for i in content_indices)
-                if max_sc >= 0.72 and (max_sc - min_sc) >= 0.22:
-                    for i in content_indices:
-                        cw_i = valid_items[i][2].shape[1]
-                        if max_cw >= 200 and cw_i < max_cw * 0.25 and cw_i < 110 and scores[i] < 0.88:
-                            continue
-                        if scores[i] >= 0.72 and (scores[i] - min_sc) >= 0.22:
-                            is_struck[i] = True
-                    # Keep at least one non-struck content band; if tied/all marked, abort marking
-                    if all(is_struck[i] for i in content_indices):
-                        is_struck = [False] * len(valid_items)
-
-        unstruck_lines: List[str] = []
-        unstruck_confs: List[float] = []
-        struck_lines: List[str] = []
-        all_confs: List[float] = []
-        for (txt, conf, _), struck_flag in zip(valid_items, is_struck):
-            all_confs.append(conf)
-            if struck_flag:
-                struck_lines.append(f"⟦STRIKE:{txt}⟧")
-            else:
-                unstruck_lines.append(txt)
-                unstruck_confs.append(conf)
-
-        if any(is_struck):
-            ordered_lines = unstruck_lines + struck_lines
-            final_conf = float(min(unstruck_confs)) if unstruck_confs else float(min(all_confs))
-            return "\n".join(ordered_lines), final_conf
-        return "\n".join(unstruck_lines), float(min(all_confs))
+        return _merge_cell_bands_with_strikethrough(valid_items, img_bgr.shape[1])
 
     def recognize_cell_topk(
         self,
@@ -1064,16 +1103,14 @@ class RapidOcrEngine:
         if not line_crops:
             return "", 1.0
 
-        lines: List[str] = []
-        confs: List[float] = []
+        valid_items: List[Tuple[str, float, np.ndarray]] = []
         for crop in line_crops:
             for raw_txt, conf in self._run_rec_crop(crop):
                 if raw_txt and not _is_ocr_hallucination(raw_txt, conf):
-                    lines.append(raw_txt)
-                    confs.append(conf)
-        if not lines:
+                    valid_items.append((raw_txt, float(conf), crop))
+        if not valid_items:
             return "", 1.0
-        return "\n".join(lines), float(min(confs))
+        return _merge_cell_bands_with_strikethrough(valid_items, img_bgr.shape[1])
 
     def recognize_region(self, img_bgr: np.ndarray) -> Tuple[str, float]:
         """Recognize text on a borderless region/page using RapidOCR det+rec."""

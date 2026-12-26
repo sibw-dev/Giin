@@ -217,6 +217,7 @@ def enrich_file_rows(
                 if is_org and (
                     "政治団体" in page_cat
                     or "その5" in section_type
+                    or bool(name_field.extra.get("is_political_org_hint"))
                     or any(kw in name_field.entity_key for kw in _POLITICAL_ORG_KEYWORDS)
                 ):
                     ent_type = "political_org"

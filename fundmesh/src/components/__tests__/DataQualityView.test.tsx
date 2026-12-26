@@ -110,7 +110,8 @@ const samplePayload: DataQualityPayload = {
       reconcil_below_50k_pairs: 6068,
       reconcil_amount_mismatch: 1666,
       reconcil_omission_suspect: 3666,
-      reconcil_counterparty_missing: 1289,
+      reconcil_undigitized: 239,
+      reconcil_counterparty_missing: 1050,
       phase_label: 'データ化済・調整中＆突合残',
     },
     {
@@ -132,7 +133,8 @@ const samplePayload: DataQualityPayload = {
       reconcil_below_50k_pairs: 5460,
       reconcil_amount_mismatch: 3978,
       reconcil_omission_suspect: 5603,
-      reconcil_counterparty_missing: 3457,
+      reconcil_undigitized: 280,
+      reconcil_counterparty_missing: 3177,
       phase_label: 'データ化済・調整中＆突合残',
     },
     {
@@ -154,7 +156,8 @@ const samplePayload: DataQualityPayload = {
       reconcil_below_50k_pairs: 5408,
       reconcil_amount_mismatch: 828,
       reconcil_omission_suspect: 2761,
-      reconcil_counterparty_missing: 6225,
+      reconcil_undigitized: 1910,
+      reconcil_counterparty_missing: 4315,
       phase_label: '相手先特定・データ化/名寄せ待ち',
     },
   ],
@@ -268,8 +271,8 @@ describe('DataQualityView smoke tests', () => {
       'カバー率',
       'データ化済 (一致 / 原本ミス / 調整中)',
       '調整中率',
-      '団体間突合ペア (一致 / 要解消 / 5万円以下)',
-      '要解消アンマッチ内訳 (金額不一致 / 片側漏れ / 相手先欠落)',
+      '団体間突合ペア (一致 / 法定基準差 / 要解消)',
+      '非一致内訳 (金額不一致 / 片側漏れ / 未データ化 / 相手先欠落)',
       '整備フェーズ',
     ]);
     const bodyRows = Array.from(matrixSection.querySelectorAll('tbody tr'));

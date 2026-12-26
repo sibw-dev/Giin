@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 from . import keys
 from .core_schema import PUBLIC_DB_INDEXES_DDL, PUBLIC_DB_TABLES_DDL, STD_7_ORG_CATEGORIES
 from .diet_members_db import build_member_name_db_dict_from_db, load_diet_members_from_db
+from .org_matching import build_political_org_reconcile_key
 from .domain import (
     DEFAULT_BASE_DB_PATH,
     DEFAULT_DATA_JS,
@@ -358,6 +359,7 @@ CREATE TABLE IF NOT EXISTS quality_priority_matrix (
     reconcil_below_50k_pairs INTEGER NOT NULL DEFAULT 0,
     reconcil_amount_mismatch INTEGER NOT NULL DEFAULT 0,
     reconcil_omission_suspect INTEGER NOT NULL DEFAULT 0,
+    reconcil_undigitized INTEGER NOT NULL DEFAULT 0,
     reconcil_counterparty_missing INTEGER NOT NULL DEFAULT 0,
     phase_label TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (fiscal_year, priority_rank)
@@ -375,6 +377,7 @@ def populate_public_quality_priority_matrix(
     with dst_conn:
         dst_conn.execute(_QUALITY_PRIORITY_MATRIX_TABLE_DDL)
         _ensure_column(dst_conn, "quality_priority_matrix", "source_error_orgs", "INTEGER NOT NULL DEFAULT 0")
+        _ensure_column(dst_conn, "quality_priority_matrix", "reconcil_undigitized", "INTEGER NOT NULL DEFAULT 0")
         dst_conn.execute("DELETE FROM quality_priority_matrix WHERE fiscal_year = ?", (fy,))
 
     src = sqlite3.connect(f"file:{os.path.abspath(core_db_path)}?mode=ro", uri=True, timeout=60.0)
@@ -442,13 +445,23 @@ def populate_public_quality_priority_matrix(
             if cat in ("政党", "政治資金団体", "政党の支部") or dm == 1
         }
 
-        reconcil_rows: List[Tuple[str, str, str, str]] = []
+        reconcil_rows: List[Tuple[str, str, str, str, str, str, Optional[int], Optional[int]]] = []
         if "core_inter_org_reconciliation" in src_tables:
             reconcil_rows = [
-                (str(s or ""), str(r or ""), str(ms or ""), str(tc or ""))
-                for s, r, ms, tc in src.execute(
+                (
+                    str(s or ""),
+                    str(r or ""),
+                    str(ms or ""),
+                    str(tc or ""),
+                    str(sn or ""),
+                    str(rn or ""),
+                    int(s_ruid) if s_ruid is not None else None,
+                    int(r_ruid) if r_ruid is not None else None,
+                )
+                for s, r, ms, tc, sn, rn, s_ruid, r_ruid in src.execute(
                     """
-                    SELECT sender_unique_entity_id, receiver_unique_entity_id, match_status, triage_category
+                    SELECT sender_unique_entity_id, receiver_unique_entity_id, match_status, triage_category,
+                           sender_name, receiver_name, sender_report_uid, receiver_report_uid
                     FROM core_inter_org_reconciliation
                     WHERE fiscal_year = ?
                     """,
@@ -458,7 +471,7 @@ def populate_public_quality_priority_matrix(
 
         p5_excl_all: set[str] = set()
         p5_excl_dig: set[str] = set()
-        for s_uid, r_uid, _ms, _tc in reconcil_rows:
+        for s_uid, r_uid, _ms, _tc, _sn, _rn, _sr, _rr in reconcil_rows:
             if s_uid in p1_4_uids and r_uid and r_uid not in p1_4_uids:
                 p5_excl_all.add(r_uid)
                 if r_uid in pub_orgs:
@@ -471,16 +484,23 @@ def populate_public_quality_priority_matrix(
         cat_rows = src.execute(
             """
             SELECT pref_code, org_category, COALESCE(is_fund_management_org, 0),
-                   COALESCE(is_diet_member_related_org, 0), status, report_uid
+                   COALESCE(is_diet_member_related_org, 0), status, report_uid, official_org_name
             FROM r7_org_catalog
             WHERE fiscal_year = ? AND status != 'non_report'
             """,
             (fy,),
         ).fetchall()
 
-        def _calc_reconcil(target_uids: set[str]) -> Tuple[int, int, int, int, int, int, int]:
-            total_pairs = matched = actionable = below_50k = amt_mm = omis = cp_miss = 0
-            for s_uid, r_uid, ms, tc in reconcil_rows:
+        undigitized_cat_keys: Set[str] = set()
+        for _pc, _cat, _fm, _dm, st_raw, _ruid, oname_raw in cat_rows:
+            if str(st_raw or "") == "undigitized":
+                rk = build_political_org_reconcile_key(str(oname_raw or ""))
+                if rk:
+                    undigitized_cat_keys.add(rk)
+
+        def _calc_reconcil(target_uids: set[str]) -> Tuple[int, int, int, int, int, int, int, int]:
+            total_pairs = matched = actionable = below_50k = amt_mm = omis = undig_pairs = cp_miss = 0
+            for s_uid, r_uid, ms, tc, s_nm, r_nm, s_ruid, r_ruid in reconcil_rows:
                 if s_uid in target_uids or r_uid in target_uids:
                     total_pairs += 1
                     if ms == "matched":
@@ -494,14 +514,19 @@ def populate_public_quality_priority_matrix(
                         elif tc == "both_parsed_omission_or_ocr_suspect":
                             omis += 1
                         elif tc == "counterparty_report_missing":
-                            cp_miss += 1
-            return total_pairs, matched, actionable, below_50k, amt_mm, omis, cp_miss
+                            miss_nm = r_nm if r_ruid is None else s_nm
+                            rk = build_political_org_reconcile_key(miss_nm)
+                            if rk and rk in undigitized_cat_keys:
+                                undig_pairs += 1
+                            else:
+                                cp_miss += 1
+            return total_pairs, matched, actionable, below_50k, amt_mm, omis, undig_pairs, cp_miss
 
         def _calc_catalog(filter_fn) -> Tuple[int, int, int, int, int, int, set[str]]:
             total = matched = source_err = adjusting = zero_ex = undig = 0
             seen_dig: set[str] = set()
             dig_uids: set[str] = set()
-            for pref_raw, cat_raw, fm_raw, dm_raw, st_raw, ruid_raw in cat_rows:
+            for pref_raw, cat_raw, fm_raw, dm_raw, st_raw, ruid_raw, _oname in cat_rows:
                 pcode = str(pref_raw or "00").zfill(2)
                 cat = str(cat_raw or "未判定")
                 is_fm = int(fm_raw or 0)
@@ -589,8 +614,8 @@ def populate_public_quality_priority_matrix(
                     matched_orgs, source_error_orgs, adjusting_orgs,
                     reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs,
                     reconcil_below_50k_pairs, reconcil_amount_mismatch, reconcil_omission_suspect,
-                    reconcil_counterparty_missing, phase_label
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    reconcil_undigitized, reconcil_counterparty_missing, phase_label
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 insert_rows,
             )

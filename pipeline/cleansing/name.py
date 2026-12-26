@@ -35,7 +35,8 @@ _JP_INTERNAL_SPACE_RE = re.compile(rf"([{_JP_CHAR_CLASS}])[\s\u3000]+([{_JP_CHAR
 _LEADING_DITTO_PREFIX_RE = re.compile(r"^(?:[〃\"”“″′]|同上|上同)[\s\u3000]+(?=[\u4e00-\u9fff\u3040-\u30ffA-Za-z（(])")
 _TRAIL_STANDALONE_ICHI_RE = re.compile(r"[\s\u3000]+一$")
 _LEAD_PARTY_INDEX_RE = re.compile(
-    r"^\d{1,3}[\s\u3000]*(?=(?:自由民主党|立憲民主党|公明党|日本共産党|国民民主党|日本維新の会|参政党|れいわ新選組|社会民主党|日本保守党|チームみらい))"
+    r"^\d{1,3}[\s\u3000]*(?=(?:自由民主党|立憲民主党|公明党|日本共産党|国民民主党|日本維新の会|参政党|れいわ新選組|社会民主党|日本保守党|チームみらい|"
+    r"おきなわ維新の会|おおいた維新の会|広島維新の会|徳島維新の会|大阪維新の会|東京維新の会|兵庫維新の会|京都維新の会|福岡維新の会|神奈川維新の会))"
 )
 _TRAIL_KOFUKIN_RE = re.compile(r"(本部|総支部連合会|支部連合会|総支部|支部)交付金$")
 _TRAIL_SHIBUCHO_RE = re.compile(r"(支部)支部長[\u4e00-\u9fff\u3040-\u30ff]{2,8}$")
@@ -115,17 +116,41 @@ _OCR_SDP_FULL_RE = re.compile(r"社会[民氏][主王生士][党覚掌常兄兒�
 _OCR_KOMEI_FULL_RE = re.compile(r"公[明邦][党覚掌常兄兒堂]")
 _OCR_SANSEI_FULL_RE = re.compile(r"参政[党覚掌常兄兒堂]")
 _OCR_JCP_FULL_RE = re.compile(r"日本共[産產][党覚掌常兄兒堂]")
+_OCR_ISHIN_PREFIX_RE = re.compile(r"(?<![\u4e00-\u9fff])[三ヨ口目曰]本維新の会")
 _OCR_SOUSHIBU_TYPO_RE = re.compile(r"総文[部郡]")
 _OCR_SHIBU_AFTER_ORD_RE = re.compile(r"(?<=第[一二三四五六七八九十百0-9])(?:寸部|古部|支郡|支鄂)")
 _OCR_FUE_ORD_SHIBU_RE = re.compile(r"笛([一二三四五六七八九十0-9]+)(?:支部|寸部|寸)")
 _OCR_SENKYOKU_TYPO_RE = re.compile(r"(選挙|比例)[又団]")
+_OCR_SENKYOKU_SHIBU_SWAP_RE = re.compile(r"(?<=[一二三四五六七八九十百0-9])選挙部支区")
+_OCR_LDP_INVERTED_2LINE_RE = re.compile(r"^区支部(?:自由民)?主党(.+選挙)$")
+_OCR_PROPORTIONAL_HYPHEN_RE = re.compile(
+    r"((?:立憲民主党|自由民主党|公明党|日本維新の会|国民民主党)参議院比例(?:区)?第)(\d)-(\d)(総支部|支部)"
+)
 _OCR_SHIBU_TAIL_TYPO_RE = re.compile(r"支望$")
-_OCR_SHIBU_RENGO_KO_RE = re.compile(r"支部連(?:合)?[公令合金]$")
+_OCR_SHIBU_RENGO_KO_RE = re.compile(r"(?:総)?支部連(?:合)?[公令合金]$")
+_OCR_TRAILING_ROW_NUM_RE = re.compile(
+    r"(総支部連合会|支部連合会|選挙区支部|総支部|支部|本部|委員会|後援会|政治連盟|国会議員団)(?:[\(（]\d{1,3}[\)）]|\d{1,2})$"
+)
+_OCR_COMPLETE_PARTY_BRANCH_TAIL_RE = re.compile(
+    r"^((?:自由民主党|立憲民主党|公明党|日本維新の会|国民民主党|日本共産党|参政党|れいわ新選組|社会民主党|日本保守党)"
+    r"[^\s\u3000]+?(?:総支部連合会|支部連合会|選挙区支部|比例区第[一二三四五六七八九十百0-9]+(?:総支部|支部)|第[一二三四五六七八九十百0-9]+(?:総支部|支部)|[都道府県]総支部|国会議員団))"
+    r"[\s\u3000]+(?!青年|女性|学生|常任|選挙対策|選対|事務局|本部|政策)(.+)$"
+)
 _OCR_SHIBU_TAIL_GARBAGE_RE = re.compile(
     r"(選挙区支部|総支部|国会議員団)(?:口上砿.*|製造館町.*|以上線式.*|ロナル氏.*|口上泌.*|\{+\s*)$"
 )
 _OCR_ORD_BUNBU_TAIL_RE = re.compile(r"(?<=(?:選挙区|比例区))(第[一二三四五六七八九十百0-9]+)文部$")
 _OCR_FU_TYPO_RE = re.compile(r"(京都|大阪)付")
+_POLITICAL_PARTY_PREFIXES: Tuple[str, ...] = (
+    "自由民主党", "立憲民主党", "公明党", "日本維新の会", "国民民主党",
+    "日本共産党", "参政党", "れいわ新選組", "いのちの党", "社会民主党",
+    "日本保守党", "チームみらい", "みんなでつくる党", "国民政治協会",
+)
+_POLITICAL_ORG_HINT_KEYWORDS: Tuple[str, ...] = (
+    "選挙区", "参議院選", "参議院比", "衆議院選", "衆議院比",
+    "支部連", "総支部連", "後援会", "政治連盟", "政策研究会",
+    "政党支部", "総支部", "支部連合会", "支部", "維新の会",
+)
 
 
 def strip_attached_ditto_noise(name: Optional[str]) -> str:
@@ -236,6 +261,7 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
         return ""
     s = s.replace("自臼民主党", "自由民主党")
     s = s.replace("自由民三党", "自由民主党")
+    s = re.sub(r"(自由|立憲|国民|社会)[\.・･,、](民主党)", r"\1\2", s)
     s = s.replace("目田民主", "自由民主")
     s = s.replace("目田氏王", "自由民主")
     s = s.replace("公明覚", "公明党")
@@ -253,6 +279,8 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = _OCR_KOMEI_FULL_RE.sub("公明党", s)
     s = _OCR_SANSEI_FULL_RE.sub("参政党", s)
     s = _OCR_JCP_FULL_RE.sub("日本共産党", s)
+    s = _OCR_ISHIN_PREFIX_RE.sub("日本維新の会", s)
+    s = s.replace("選举", "選挙").replace("支邹", "支部").replace("宫城", "宮城").replace("宫崎", "宮崎")
     s = s.replace("覚注創造覚", "未来創造党")
     s = _OCR_PARTY_KAKU_RE.sub(r"\1党", s)
     s = _OCR_NIHON_KIKU_RE.sub("日本", s)
@@ -266,14 +294,26 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = _OCR_SHIBU_AFTER_ORD_RE.sub("支部", s)
     s = _OCR_FUE_ORD_SHIBU_RE.sub(r"第\1支部", s)
     s = _OCR_SENKYOKU_TYPO_RE.sub(r"\1区", s)
+    s = _OCR_SENKYOKU_SHIBU_SWAP_RE.sub("選挙区支部", s)
+    s = _OCR_LDP_INVERTED_2LINE_RE.sub(r"自由民主党\1区支部", s)
+    s = _OCR_PROPORTIONAL_HYPHEN_RE.sub(r"\1\2\3\4", s)
     s = _OCR_ORD_BUNBU_TAIL_RE.sub(r"\1支部", s)
     s = _OCR_SHIBU_TAIL_TYPO_RE.sub("支部", s)
-    s = _OCR_SHIBU_RENGO_KO_RE.sub("支部連合会", s)
+    s = _OCR_SHIBU_RENGO_KO_RE.sub(lambda m: "総支部連合会" if m.group(0).startswith("総") else "支部連合会", s)
     s = _OCR_SHIBU_TAIL_GARBAGE_RE.sub(r"\1", s)
+    s = _OCR_TRAILING_ROW_NUM_RE.sub(r"\1", s)
     s = _OCR_FU_TYPO_RE.sub(r"\1府", s)
     if s == "小明堂":
         s = "公明党"
     return s
+
+
+def _strip_complete_party_branch_trailing_garbage(text: str) -> str:
+    """Drop trailing strikethrough garbage after a complete party branch name (preserving official sub-units)."""
+    m = _OCR_COMPLETE_PARTY_BRANCH_TAIL_RE.match(text)
+    if not m:
+        return text
+    return m.group(1).strip()
 
 
 def _has_matching_close(rest: str, op: str, cl: str) -> bool:
@@ -442,7 +482,7 @@ def clean_name(raw_text: Optional[str]) -> CleansedField:
             cleaned_text="",
             entity_key="",
             confidence_flags=["NAME_EMPTY"],
-            extra={"is_organization": False},
+            extra={"is_organization": False, "is_political_org_hint": False},
         )
 
     misreads = load_dictionary("ocr_misreads.json")
@@ -459,11 +499,14 @@ def clean_name(raw_text: Optional[str]) -> CleansedField:
     if kana_map:
         s = _fix_kanji_adjacent_kana(s, kana_map)
 
-    # 3. Strip honorifics, attached ditto noise, OCR edge symbols, Wave 1 noise, JP internal spaces, stutters, and party OCR misreads
+    # 3. Strip honorifics, attached ditto noise, OCR edge symbols, Wave 1 noise, trailing strike garbage, JP internal spaces, stutters, and party OCR misreads
     s = _HONORIFIC_TAIL_RE.sub("", s).strip()
     s = strip_attached_ditto_noise(s)
     s = strip_ocr_edge_symbols(s)
     s = strip_wave1_name_noise(s)
+    if re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", s):
+        s = _OCR_ISHIN_PREFIX_RE.sub("日本維新の会", s)
+        s = _strip_complete_party_branch_trailing_garbage(s)
     s = collapse_japanese_internal_spaces(s)
     s = collapse_stuttered_name(s)
     if re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", s):
@@ -474,8 +517,13 @@ def clean_name(raw_text: Optional[str]) -> CleansedField:
     # 4. Detect corporate/organization entity
     compact = re.sub(r"[\s　]+", "", cleaned_text)
     corp_keywords: Tuple[str, ...] = tuple(misreads.get("corp_keywords", ()))
+    is_political_org_hint = (
+        compact.startswith(_POLITICAL_PARTY_PREFIXES)
+        or any(kw in compact for kw in _POLITICAL_ORG_HINT_KEYWORDS)
+    )
     is_org = (
-        any(kw in compact for kw in corp_keywords)
+        is_political_org_hint
+        or any(kw in compact for kw in corp_keywords)
         or bool(_CORP_BRAND_PREFIX_RE.search(cleaned_text))
         or bool(_CORP_MIXED_SHOP_RE.search(cleaned_text))
     )
@@ -505,5 +553,5 @@ def clean_name(raw_text: Optional[str]) -> CleansedField:
         cleaned_text=cleaned_text,
         entity_key=entity_key,
         confidence_flags=flags,
-        extra={"is_organization": is_org},
+        extra={"is_organization": is_org, "is_political_org_hint": is_political_org_hint},
     )

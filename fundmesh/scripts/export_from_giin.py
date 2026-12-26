@@ -3302,6 +3302,7 @@ def build_data_quality_for_year(
     pm_cols = _table_columns(conn, 'quality_priority_matrix')
     if pm_cols:
         se_pm_sql = 'source_error_orgs' if 'source_error_orgs' in pm_cols else '0 AS source_error_orgs'
+        undig_pm_sql = 'reconcil_undigitized' if 'reconcil_undigitized' in pm_cols else '0 AS reconcil_undigitized'
         pm_rows = conn.execute(
             f"""
             SELECT priority_rank, attr_key, attr_label, is_known_only,
@@ -3309,7 +3310,7 @@ def build_data_quality_for_year(
                    matched_orgs, {se_pm_sql}, adjusting_orgs,
                    reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs,
                    reconcil_below_50k_pairs, reconcil_amount_mismatch, reconcil_omission_suspect,
-                   reconcil_counterparty_missing, phase_label
+                   {undig_pm_sql}, reconcil_counterparty_missing, phase_label
             FROM quality_priority_matrix
             WHERE fiscal_year = ?
             ORDER BY priority_rank
@@ -3346,6 +3347,7 @@ def build_data_quality_for_year(
                 'reconcil_below_50k_pairs': int(pr['reconcil_below_50k_pairs'] or 0),
                 'reconcil_amount_mismatch': int(pr['reconcil_amount_mismatch'] or 0),
                 'reconcil_omission_suspect': int(pr['reconcil_omission_suspect'] or 0),
+                'reconcil_undigitized': int(pr['reconcil_undigitized'] or 0),
                 'reconcil_counterparty_missing': int(pr['reconcil_counterparty_missing'] or 0),
                 'phase_label': str(pr['phase_label'] or ''),
             })
