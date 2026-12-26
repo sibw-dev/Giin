@@ -1,0 +1,331 @@
+# -*- coding: utf-8 -*-
+"""100% offline unit tests for Drop 180 (Priorities 1-6 OCR pipeline improvements)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sqlite3
+import tempfile
+import unittest
+
+import cv2
+import numpy as np
+from PIL import Image
+
+from pipeline.base_db import init_base_db_schema
+from pipeline.column_constraints import (
+    apply_logit_mask_and_decode_topk,
+    get_allowed_chars,
+)
+from pipeline.detail_page_auditor import (
+    audit_detail_page_subtotals,
+    export_mismatches_csv,
+)
+from pipeline.extractor import (
+    RapidOcrEngine,
+    detect_red_stamp,
+    remove_red_stamp_ink,
+)
+from pipeline.gemini_summary_verifier import (
+    ALL_18_KEYS,
+    _crop_page_table_region,
+    build_gemini_request_payload,
+    verify_single_report,
+)
+from pipeline.identity_solver import (
+    parse_candidate_int,
+    solve_summary_identities_from_candidates,
+)
+from pipeline.ocr_goldset import (
+    classify_goldset_stratum,
+    evaluate_predictions_against_goldset,
+)
+from pipeline.table_centernet_fallback import cells_to_grid_boxes
+
+
+def _valid_18() -> dict[str, int]:
+    return {
+        "carried_over_prev": 100_000,
+        "income_current_year": 500_000,
+        "income_total": 600_000,
+        "expenditure_total": 400_000,
+        "carried_over_next": 200_000,
+        "dues_amount": 50_000,
+        "donation_individual": 200_000,
+        "donation_corp": 100_000,
+        "donation_political_org": 50_000,
+        "donation_subtotal": 350_000,
+        "donation_anonymous": 0,
+        "donation_total": 350_000,
+        "business_income_total": 0,
+        "loan_income_total": 0,
+        "grant_income_total": 100_000,
+        "other_income_total": 0,
+        "ordinary_expense_total": 150_000,
+        "political_expense_total": 250_000,
+    }
+
+
+class TestDrop180OcrImprovements(unittest.TestCase):
+    # --- Priority 1: Gold Set ---
+    def test_goldset_classification_and_false_pass_metrics(self) -> None:
+        self.assertEqual(
+            classify_goldset_stratum({"note": "原本不整合あり"}, {"source_pdf_name": "a.pdf"}),
+            "source_error",
+        )
+        self.assertEqual(
+            classify_goldset_stratum({"note": "手書き訂正印"}, {"source_pdf_name": "a.pdf"}),
+            "correction_or_handwritten",
+        )
+        self.assertEqual(
+            classify_goldset_stratum({"note": ""}, {"source_pdf_name": "2025_東京都_支部.pdf"}),
+            "dual_column_pref",
+        )
+        self.assertEqual(
+            classify_goldset_stratum({"note": ""}, {"source_pdf_name": "a.pdf", "has_multipage_56": True}),
+            "multipage_56",
+        )
+        self.assertEqual(
+            classify_goldset_stratum({"note": ""}, {"source_pdf_name": "2025_総務省_団体.pdf"}),
+            "national_soumu",
+        )
+        self.assertEqual(
+            classify_goldset_stratum({"note": ""}, {"source_pdf_name": "2025_福岡県_団体.pdf"}),
+            "standard_pref",
+        )
+
+        truth_ok = _valid_18()
+        # False pass: swaps U and V -> 6 identities still pass, but NOT exact_all18!
+        pred_uv_swap = dict(truth_ok)
+        pred_uv_swap["ordinary_expense_total"], pred_uv_swap["political_expense_total"] = (
+            truth_ok["political_expense_total"],
+            truth_ok["ordinary_expense_total"],
+        )
+        # Source-error truth (unbalanced) vs overcorrected identity-passing prediction
+        truth_src_err = dict(truth_ok)
+        truth_src_err["income_current_year"] = 505_000
+
+        items = [
+            {"report_uid": 1, "stratum": "standard_pref", "truth": truth_ok, "truth_identity_errors": []},
+            {"report_uid": 2, "stratum": "source_error", "truth": truth_src_err, "truth_identity_errors": ["mismatch"]},
+        ]
+        preds = {1: pred_uv_swap, 2: truth_ok}
+        report = evaluate_predictions_against_goldset(items, preds)
+        ov = report["overall"]
+        self.assertEqual(ov["total"], 2)
+        self.assertEqual(ov["evaluated"], 2)
+        self.assertEqual(ov["identity_pass_count"], 2)
+        self.assertEqual(ov["false_pass_count"], 2)
+        self.assertEqual(ov["uv_swap_count"], 1)
+        self.assertEqual(ov["source_error_overcorrection_count"], 1)
+        self.assertEqual(ov["report_exact_all18"], 0)
+
+    # --- Priority 2: PARSeq Top-K & Identity Solver ---
+    def test_amount_chars_include_minus_and_topk_decode(self) -> None:
+        allowed = get_allowed_chars("amount")
+        assert allowed is not None
+        for sym in ("△", "▲", "-", "ー", "−"):
+            self.assertIn(sym, allowed)
+
+        # charlist indices (1-based in logits; 0 is EOS)
+        charlist = ["1", "7", "0", "A"]
+        # Step 0: '1' slightly beats '7' (ambiguous), Step 1: '0' confident, Step 2: EOS
+        logits = np.array(
+            [
+                [-5.0, 2.0, 1.8, -1.0, 9.0],  # 'A' masked out for amount
+                [-5.0, -2.0, -2.0, 6.0, -5.0],
+                [6.0, -2.0, -2.0, -2.0, -2.0],
+            ],
+            dtype=np.float32,
+        )
+        best_txt, best_conf, cands = apply_logit_mask_and_decode_topk(
+            logits, charlist, "amount", top_k=2, low_conf_thresh=0.85
+        )
+        self.assertEqual(best_txt, "10")
+        self.assertLess(best_conf, 0.85)
+        cand_texts = [t for t, _ in cands]
+        self.assertIn("10", cand_texts)
+        self.assertIn("70", cand_texts)
+        self.assertFalse(any("A" in t for t in cand_texts))
+
+    def test_identity_solver_unique_and_ambiguous_guards(self) -> None:
+        self.assertEqual(parse_candidate_int("123,456円"), 123_456)
+        self.assertIsNone(parse_candidate_int("△1,000"))
+        self.assertIsNone(parse_candidate_int(""))
+
+        good = _valid_18()
+        self.assertEqual(solve_summary_identities_from_candidates(good, {}).status, "already_valid")
+
+        # Misread dues_amount: 50,000 read as 40,000, candidate offers 50,000 -> unique_solved
+        bad = dict(good)
+        bad["dues_amount"] = 40_000
+        res = solve_summary_identities_from_candidates(
+            bad,
+            {"dues_amount": [(50_000, 0.42), (30_000, 0.12)]},
+            max_fields_changed=2,
+            min_candidate_prob=0.08,
+        )
+        self.assertEqual(res.status, "unique_solved")
+        self.assertEqual(res.resolved_values["dues_amount"], 50_000)
+        self.assertEqual(res.min_edit_distance, 1)
+
+        # Ambiguous: both fixing dues_amount (+10k) OR reducing income_current_year (-10k) can satisfy
+        # when both carry_over_next/income_total also allow, so construct direct U/V ambiguity:
+        amb_base = dict(good)
+        amb_base["ordinary_expense_total"] = 140_000  # 10k short of 150k
+        res_amb = solve_summary_identities_from_candidates(
+            amb_base,
+            {
+                "ordinary_expense_total": [(150_000, 0.40)],
+                "political_expense_total": [(260_000, 0.35)],
+            },
+            max_fields_changed=2,
+            min_candidate_prob=0.08,
+        )
+        self.assertEqual(res_amb.status, "ambiguous")
+        self.assertIsNone(res_amb.resolved_values)
+        self.assertEqual(res_amb.solution_count, 2)
+
+    # --- Priority 3: Gemini Tier-2 High-DPI/Crop & Implicit Cache Prefix ---
+    def test_gemini_payload_prefix_order_mime_and_tier2_loader(self) -> None:
+        p1 = build_gemini_request_payload(
+            [(2, "image/png", "AAAA"), (5, "image/png", "BBBB")],
+            thinking_level="medium",
+            media_resolution="MEDIA_RESOLUTION_HIGH",
+            prefecture_hint="[自治体様式ヒント: 東京都]",
+        )
+        txt = p1["contents"][0]["parts"][0]["text"]
+        self.assertTrue(txt.startswith("以下の政治資金収支報告書ページ画像から 18 項目"))
+        self.assertLess(txt.index("東京都"), txt.index("[対象ページ:"))
+        self.assertEqual(p1["contents"][0]["parts"][2]["inlineData"]["mimeType"], "image/png")
+
+        # Backwards compatibility with 2-tuple JPEG images
+        p2 = build_gemini_request_payload(
+            [(2, "CCCC")],
+            thinking_level="minimal",
+            media_resolution="MEDIA_RESOLUTION_MEDIUM",
+        )
+        self.assertEqual(p2["contents"][0]["parts"][2]["inlineData"]["mimeType"], "image/jpeg")
+
+        # Table crop trims large blank margins
+        canvas = np.full((1000, 1000, 3), 255, dtype=np.uint8)
+        cv2.rectangle(canvas, (300, 300), (600, 600), (0, 0, 0), 4)
+        cropped = _crop_page_table_region(Image.fromarray(canvas))
+        self.assertLess(cropped.width, 500)
+        self.assertLess(cropped.height, 500)
+
+        # tier2_images_loader is called on escalation
+        loader_called = {"n": 0}
+
+        def fake_call(_key, model, payload, client=None):
+            if model == "gemini-3.5-flash-lite":
+                bad = _valid_18()
+                bad["income_total"] = 999_999
+                return {
+                    "candidates": [{"content": {"parts": [{"text": json.dumps({**bad, "form_layout": "national"})}]}}],
+                    "usageMetadata": {"promptTokenCount": 100, "candidatesTokenCount": 50, "thoughtsTokenCount": 0},
+                }
+            # Verify Tier 2 received PNG from tier2_images_loader
+            mime = payload["contents"][0]["parts"][2]["inlineData"]["mimeType"]
+            assert mime == "image/png", f"expected image/png, got {mime}"
+            return {
+                "candidates": [{"content": {"parts": [{"text": json.dumps({**_valid_18(), "form_layout": "national"})}]}}],
+                "usageMetadata": {"promptTokenCount": 200, "candidatesTokenCount": 50, "thoughtsTokenCount": 0},
+            }
+
+        def fake_t2_loader():
+            loader_called["n"] += 1
+            return [(2, "image/png", "PNGDATA")]
+
+        rec = verify_single_report(
+            report_meta={"report_uid": 77, "source_pdf_name": "x.pdf", "db_context": {"income_current_year": 500_000, "total_expense": 400_000}},
+            images_b64=[(2, "JPEGDATA")],
+            api_key="dummy",
+            tier1_cfg={"model": "gemini-3.5-flash-lite", "thinking_level": "minimal", "media_resolution": "MEDIA_RESOLUTION_MEDIUM"},
+            tier2_cfg={"model": "gemini-helium", "thinking_level": "medium", "media_resolution": "MEDIA_RESOLUTION_HIGH"},
+            tier2_images_loader=fake_t2_loader,
+            call_fn=fake_call,
+        )
+        self.assertEqual(loader_called["n"], 1)
+        self.assertEqual(rec["final_status"], "pass")
+        self.assertEqual(rec["final_tier"], "tier2")
+
+    # --- Priority 4: HSV Red-Stamp Ink Removal ---
+    def test_remove_red_stamp_ink_preserves_black_digits(self) -> None:
+        img = np.full((80, 160, 3), 255, dtype=np.uint8)
+        # Black vertical stroke (digit '1')
+        cv2.rectangle(img, (30, 15), (36, 65), (0, 0, 0), -1)
+        # Red stamp circle (BGR: 0, 0, 220)
+        cv2.circle(img, (100, 40), 22, (0, 0, 220), 4)
+        self.assertTrue(detect_red_stamp(img)[0])
+
+        cleaned = remove_red_stamp_ink(img)
+        self.assertFalse(detect_red_stamp(cleaned)[0])
+        # Black pixels remain intact
+        self.assertLess(int(np.mean(cleaned[20:60, 31:35])), 20)
+
+    # --- Priority 5: Detail-page Subtotal Auditor ---
+    def test_detail_page_subtotal_auditor_and_csv(self) -> None:
+        conn = sqlite3.connect(":memory:")
+        init_base_db_schema(conn)
+        now = "2026-12-26T00:00:00Z"
+        conn.execute(
+            "INSERT INTO base_reports (report_uid, fiscal_year, pref_code, jurisdiction_type, report_group_key, filing_type, revision_no, is_active, created_at, updated_at) "
+            "VALUES (1, 'R7', '13', 'prefecture', 'G|1', 'regular', 0, 1, ?, ?)",
+            (now, now),
+        )
+        conn.execute(
+            "INSERT INTO pdf_files (file_id, report_uid, part_no, total_parts, file_path, file_hash, total_pages, registered_at) "
+            "VALUES (1, 1, 1, 1, 'sample.pdf', 'h1', 5, ?)",
+            (now,),
+        )
+        # Page 3: exact match (10000 + 5000 == 15000)
+        conn.executemany(
+            "INSERT INTO form_07_donations (report_uid, file_id, job_id, page_no, row_index, extracted_at, row_kind, amount) VALUES (1,1,1,3,?,?,?,?)",
+            [(0, now, "detail", 10_000), (1, now, "other_aggregate", 5_000), (2, now, "page_subtotal", 15_000)],
+        )
+        # Page 4: under-extracted (10000 vs 25000 -> diff -15000)
+        conn.executemany(
+            "INSERT INTO form_07_donations (report_uid, file_id, job_id, page_no, row_index, extracted_at, row_kind, amount) VALUES (1,1,2,4,?,?,?,?)",
+            [(0, now, "detail", 10_000), (1, now, "page_subtotal", 25_000)],
+        )
+        res = audit_detail_page_subtotals(conn, form_nos=[7])
+        self.assertEqual(res["total_anchored_pages"], 2)
+        self.assertEqual(res["total_exact_pages"], 1)
+        self.assertEqual(res["total_mismatch_pages"], 1)
+        mm = res["mismatches"][0]
+        self.assertEqual(mm["page_no"], 4)
+        self.assertEqual(mm["diff_yen"], -15_000)
+        self.assertEqual(mm["issue_type"], "under_extracted")
+
+        with tempfile.TemporaryDirectory() as td:
+            csv_p = Path(td) / "mm.csv"
+            export_mismatches_csv(res["mismatches"], csv_p)
+            lines = csv_p.read_text(encoding="utf-8-sig").splitlines()
+            self.assertEqual(len(lines), 3)
+            self.assertTrue(lines[0].startswith("form_no,"))
+            self.assertTrue(lines[1].startswith("様式番号,"))
+
+    # --- Priority 6: Modern RapidOCR config & TableCenterNet grid conversion ---
+    def test_rapidocr_defaults_and_table_centernet_grid_conversion(self) -> None:
+        eng = RapidOcrEngine()
+        self.assertEqual(eng.lang, "japan")
+        self.assertEqual(eng.ocr_version, "PPOCRV5")
+        self.assertEqual(eng.model_type, "mobile")
+
+        sample_cells = [
+            {"row_start": 1, "col_start": 1, "bbox": [200, 100, 350, 140]},
+            {"row_start": 0, "col_start": 0, "bbox": [10, 10, 190, 80]},
+            {"row_start": 1, "col_start": 0, "polygon": [[10, 100], [190, 100], [190, 140], [10, 140]]},
+            {"row_start": 0, "col_start": 1, "bbox": [200, 10, 350, 80]},
+        ]
+        grid = cells_to_grid_boxes(sample_cells, (500, 400, 3))
+        self.assertEqual(len(grid), 2)
+        self.assertEqual(len(grid[0]), 2)
+        self.assertEqual(grid[0][0], (10, 10, 190, 80))
+        self.assertEqual(grid[1][0], (10, 100, 190, 140))
+
+
+if __name__ == "__main__":
+    unittest.main()

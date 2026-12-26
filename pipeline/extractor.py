@@ -895,19 +895,100 @@ class NdlOcrEngine:
 
 
 class RapidOcrEngine:
-    """Lazy-loaded CPU ONNX wrapper around rapidocr-onnxruntime (Apache-2.0)."""
+    """Lazy-loaded CPU ONNX wrapper preferring modern `rapidocr` (Japanese PP-OCRv5/v4).
 
-    def __init__(self) -> None:
+    Falls back to legacy `rapidocr-onnxruntime` only when `rapidocr` is unavailable.
+    """
+
+    def __init__(
+        self,
+        *,
+        lang: str = "japan",
+        ocr_version: str = "PPOCRV5",
+        model_type: str = "mobile",
+    ) -> None:
+        self.lang = (lang or "japan").strip().lower()
+        self.ocr_version = (ocr_version or "PPOCRV5").strip().upper()
+        self.model_type = (model_type or "mobile").strip().lower()
+        self._backend: str = ""
         self._ocr_rec = None
         self._ocr_full = None
 
     def _ensure_loaded(self) -> None:
         if self._ocr_rec is not None:
             return
-        from rapidocr_onnxruntime import RapidOCR
+        try:
+            from rapidocr import EngineType, LangRec, ModelType, OCRVersion, RapidOCR
 
-        self._ocr_rec = RapidOCR(use_det=False, use_cls=False, use_rec=True)
-        self._ocr_full = RapidOCR(use_det=True, use_cls=False, use_rec=True)
+            ver_map = {
+                "PPOCRV6": getattr(OCRVersion, "PPOCRV6", getattr(OCRVersion, "PPOCRV5", OCRVersion.PPOCRV4)),
+                "PPOCRV5": getattr(OCRVersion, "PPOCRV5", OCRVersion.PPOCRV4),
+                "PPOCRV4": OCRVersion.PPOCRV4,
+            }
+            mtype_map = {
+                "mobile": ModelType.MOBILE,
+                "server": ModelType.SERVER,
+            }
+            lang_val = getattr(LangRec, self.lang.upper(), self.lang)
+            ocr_ver = ver_map.get(self.ocr_version, getattr(OCRVersion, "PPOCRV5", OCRVersion.PPOCRV4))
+            m_type = mtype_map.get(self.model_type, ModelType.MOBILE)
+            common_params = {
+                "Rec.engine_type": EngineType.ONNXRUNTIME,
+                "Rec.lang_type": lang_val,
+                "Rec.ocr_version": ocr_ver,
+                "Rec.model_type": m_type,
+                "Det.engine_type": EngineType.ONNXRUNTIME,
+            }
+            self._ocr_rec = RapidOCR(params={**common_params, "Global.use_det": False, "Global.use_cls": False, "Global.use_rec": True})
+            self._ocr_full = RapidOCR(params={**common_params, "Global.use_det": True, "Global.use_cls": False, "Global.use_rec": True})
+            self._backend = "rapidocr"
+            return
+        except ImportError:
+            pass
+
+        from rapidocr_onnxruntime import RapidOCR as LegacyRapidOCR
+
+        print(
+            "[WARN] Using legacy rapidocr-onnxruntime (default model may be Chinese/English). Install `rapidocr` for Japanese PP-OCRv5/v4.",
+            file=sys.stderr,
+            flush=True,
+        )
+        self._ocr_rec = LegacyRapidOCR(use_det=False, use_cls=False, use_rec=True)
+        self._ocr_full = LegacyRapidOCR(use_det=True, use_cls=False, use_rec=True)
+        self._backend = "rapidocr_onnxruntime"
+
+    def _run_rec_crop(self, crop: np.ndarray) -> List[Tuple[str, float]]:
+        assert self._ocr_rec is not None
+        if self._backend == "rapidocr":
+            out = self._ocr_rec(crop, use_det=False, use_cls=False, use_rec=True)
+            txts = getattr(out, "txts", None) or ()
+            scores = getattr(out, "scores", None) or ()
+            return [(str(t or "").strip(), float(s)) for t, s in zip(txts, scores)]
+        res, _ = self._ocr_rec(crop, use_det=False, use_cls=False, use_rec=True)
+        if not res:
+            return []
+        return [(str(res[0][0] or "").strip(), float(res[0][1]))]
+
+    def _run_full_region(self, img_bgr: np.ndarray) -> List[Tuple[Tuple[float, float], str, float]]:
+        assert self._ocr_full is not None
+        if self._backend == "rapidocr":
+            out = self._ocr_full(img_bgr, use_det=True, use_cls=False, use_rec=True)
+            txts = getattr(out, "txts", None) or ()
+            scores = getattr(out, "scores", None) or ()
+            boxes = getattr(out, "boxes", None)
+            items: List[Tuple[Tuple[float, float], str, float]] = []
+            for idx, (txt, sc) in enumerate(zip(txts, scores)):
+                if boxes is not None and idx < len(boxes):
+                    y0 = float(boxes[idx][0][1])
+                    x0 = float(boxes[idx][0][0])
+                else:
+                    y0, x0 = float(idx * 20), 0.0
+                items.append(((y0, x0), str(txt or "").strip(), float(sc)))
+            return items
+        res, _ = self._ocr_full(img_bgr, use_det=True, use_cls=False, use_rec=True)
+        if not res:
+            return []
+        return [((float(box[0][1]), float(box[0][0])), str(txt or "").strip(), float(conf)) for box, txt, conf in res]
 
     def recognize_cell(self, img_bgr: np.ndarray) -> Tuple[str, float]:
         """Recognize text inside an OpenCV-cropped cell using RapidOCR rec-only mode."""
@@ -915,8 +996,6 @@ class RapidOcrEngine:
             return "", 1.0
 
         self._ensure_loaded()
-        assert self._ocr_rec is not None
-
         clean_cell = remove_dashed_vertical_lines(img_bgr)
         line_crops = _split_horizontal_text_bands(clean_cell)
         if not line_crops:
@@ -925,14 +1004,10 @@ class RapidOcrEngine:
         lines: List[str] = []
         confs: List[float] = []
         for crop in line_crops:
-            res, _ = self._ocr_rec(crop, use_det=False, use_cls=False, use_rec=True)
-            if not res:
-                continue
-            raw_txt = str(res[0][0] or "").strip()
-            conf = float(res[0][1])
-            if raw_txt and not _is_ocr_hallucination(raw_txt, conf):
-                lines.append(raw_txt)
-                confs.append(conf)
+            for raw_txt, conf in self._run_rec_crop(crop):
+                if raw_txt and not _is_ocr_hallucination(raw_txt, conf):
+                    lines.append(raw_txt)
+                    confs.append(conf)
         if not lines:
             return "", 1.0
         return "\n".join(lines), float(min(confs))
@@ -943,19 +1018,17 @@ class RapidOcrEngine:
             return "", 1.0
 
         self._ensure_loaded()
-        assert self._ocr_full is not None
-        res, _ = self._ocr_full(img_bgr, use_det=True, use_cls=False, use_rec=True)
-        if not res:
+        items = self._run_full_region(img_bgr)
+        if not items:
             return "", 1.0
 
-        res_sorted = sorted(res, key=lambda item: (round(float(item[0][0][1]) / 12.0), float(item[0][0][0])))
+        items_sorted = sorted(items, key=lambda item: (round(item[0][0] / 12.0), item[0][1]))
         lines: List[str] = []
         confs: List[float] = []
-        for _box, txt, conf in res_sorted:
-            s = str(txt or "").strip()
-            if s:
-                lines.append(s)
-                confs.append(float(conf))
+        for _pos, txt, conf in items_sorted:
+            if txt:
+                lines.append(txt)
+                confs.append(conf)
         if not lines:
             return "", 1.0
         return "\n".join(lines), float(min(confs))
@@ -978,6 +1051,23 @@ def detect_red_stamp(
     ratio = red_pixels / float(total_pixels)
     detected = red_pixels >= min_red_pixels and ratio >= ratio_threshold
     return detected, float(ratio)
+
+
+def remove_red_stamp_ink(img_bgr: np.ndarray) -> np.ndarray:
+    """Replace red correction-stamp ink pixels with white via HSV masking (preserves dark ink)."""
+    if img_bgr is None or img_bgr.size == 0 or img_bgr.ndim != 3:
+        return img_bgr
+    hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV)
+    mask1 = cv2.inRange(hsv, np.array([0, 70, 60]), np.array([10, 255, 255]))
+    mask2 = cv2.inRange(hsv, np.array([170, 70, 60]), np.array([180, 255, 255]))
+    red_mask = cv2.bitwise_or(mask1, mask2)
+    if int(cv2.countNonZero(red_mask)) == 0:
+        return img_bgr
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+    dilated = cv2.dilate(red_mask, kernel, iterations=1)
+    out = img_bgr.copy()
+    out[dilated > 0] = (255, 255, 255)
+    return out
 
 
 def _cluster_line_coords(coords: np.ndarray, tol: int = 6) -> List[int]:
@@ -2161,6 +2251,7 @@ def extract_page_raw(
     forms_mode: str = "all",
     subdivide_tall_bands: bool = False,
     force_form_no: Optional[int] = None,
+    enable_table_centernet_fallback: bool = False,
 ) -> PageExtractionResult:
     """Execute Steps 1-3 on a single PDF page (1-indexed page_no)."""
     is_fundmesh_mode = (forms_mode or "all").strip().lower() == "fundmesh"
@@ -2285,6 +2376,13 @@ def extract_page_raw(
                     if form_no == 5 and not use_subdivide:
                         use_subdivide = True
                         cells_grid = detect_table_cells(img_bgr, subdivide_tall_bands=True)
+    if enable_table_centernet_fallback and not cells_grid:
+        try:
+            from .table_centernet_fallback import detect_table_cells_centernet
+
+            cells_grid = detect_table_cells_centernet(img_bgr)
+        except Exception as exc:
+            print(f"[WARN] TableCenterNet fallback failed on page {page_no}: {exc}", file=sys.stderr, flush=True)
     has_red_stamp = False
 
     if cells_grid and len(cells_grid) <= 80 and max(len(r) for r in cells_grid) <= 25:
@@ -2349,6 +2447,21 @@ def extract_page_raw(
                         txt, conf = _call_cell_ocr(cell_fn, comp_crop, column_profile="single_digit")
                 if not txt:
                     txt, conf = _call_cell_ocr(cell_fn, crop, column_profile=prof)
+                # Priority 4: 2-pass decode with HSV red-stamp ink removal on stamped amount cells
+                if stamped and (prof in ("amount", "single_digit") or is_wide_f5_amt):
+                    cleaned_crop = remove_red_stamp_ink(crop)
+                    if is_wide_f5_amt:
+                        comp_clean, nd_clean = compact_wide_digit_cell(cleaned_crop)
+                        if nd_clean >= 2 and comp_clean.shape[1] < cleaned_crop.shape[1] * 0.75:
+                            txt2, conf2 = _call_cell_ocr(cell_fn, comp_clean, column_profile="single_digit")
+                        else:
+                            txt2, conf2 = _call_cell_ocr(cell_fn, cleaned_crop, column_profile=prof)
+                    else:
+                        txt2, conf2 = _call_cell_ocr(cell_fn, cleaned_crop, column_profile=prof)
+                    has_digits_1 = bool(re.search(r"[0-9０-９]", txt or ""))
+                    has_digits_2 = bool(re.search(r"[0-9０-９]", txt2 or ""))
+                    if has_digits_2 and (not has_digits_1 or float(conf2) > float(conf) + 0.02):
+                        txt, conf = txt2, conf2
                 if "⟦STRIKE:" in (txt or ""):
                     has_red_stamp = True
                 row_res.append((txt, conf))

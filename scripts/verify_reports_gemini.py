@@ -51,6 +51,7 @@ from pipeline.gemini_summary_verifier import (  # noqa: E402
     format_prefecture_hint_block,
     load_prefecture_format_notes,
     poll_batch_job,
+    render_pages_image_b64,
     render_pages_jpeg_b64,
     select_summary_pages,
     should_skip_tier2_for_guard,
@@ -348,6 +349,9 @@ def _execute_batch(
     pref_notes: Optional[Dict[str, Any]] = None,
     side_specific: bool = False,
     crosscheck_promote_magnitude: bool = True,
+    tier2_dpi: int = 300,
+    tier2_format: str = "png",
+    tier2_crop_table: bool = False,
 ) -> Tuple[List[Dict[str, Any]], float, bool]:
     """Run synchronous batch with Resumable JSONL cache and hard USD budget stop."""
     import httpx
@@ -450,6 +454,20 @@ def _execute_batch(
                     fconn.close()
                 return render_pages_jpeg_b64(finfo["file_path"], finfo["page_nos"], dpi=dpi)
 
+            def _load_tier2_imgs() -> List[Tuple[int, str, str]]:
+                fconn = sqlite3.connect(f"file:{base_db_path}?mode=ro", uri=True, timeout=30.0)
+                try:
+                    finfo = select_summary_pages(fconn, uid, max_pages=max_pages, side_mode="full")
+                finally:
+                    fconn.close()
+                return render_pages_image_b64(
+                    finfo["file_path"],
+                    finfo["page_nos"],
+                    dpi=tier2_dpi,
+                    image_format=tier2_format,
+                    crop_table=tier2_crop_table,
+                )
+
             with httpx.Client(timeout=120.0) as client:
                 return verify_single_report(
                     report_meta=t,
@@ -463,6 +481,7 @@ def _execute_batch(
                     side_mode=side_mode,
                     db_known_fields=db_known,
                     full_images_loader=(_load_full_imgs if (tier2_cfg is not None and side_mode != "full") else None),
+                    tier2_images_loader=(_load_tier2_imgs if tier2_cfg is not None else None),
                     crosscheck_promote_magnitude=crosscheck_promote_magnitude,
                     client=client,
                 )
@@ -514,6 +533,8 @@ def _run_one_batch_tier(
     prior_records_by_uid: Optional[Dict[int, Dict[str, Any]]] = None,
     resume_state_path: Optional[Path] = None,
     crosscheck_promote_magnitude: bool = True,
+    image_format: str = "jpeg",
+    crop_table: bool = False,
 ) -> Tuple[Dict[int, Dict[str, Any]], bool]:
     """Build, upload, create, poll, download, and evaluate one Gemini Batch API tier."""
     import httpx
@@ -598,7 +619,13 @@ def _run_one_batch_tier(
                     continue
                 pref = extract_prefecture_from_report(t.get("source_pdf_name", ""), t.get("prefecture", ""))
                 pref_hint = format_prefecture_hint_block(pref, pref_notes)
-                imgs = render_pages_jpeg_b64(pinfo["file_path"], pinfo["page_nos"], dpi=dpi)
+                imgs = render_pages_image_b64(
+                    pinfo["file_path"],
+                    pinfo["page_nos"],
+                    dpi=dpi,
+                    image_format=image_format,
+                    crop_table=crop_table,
+                )
                 payload = build_gemini_request_payload(
                     imgs,
                     thinking_level=thinking,
@@ -615,7 +642,7 @@ def _run_one_batch_tier(
                     "report_meta": t,
                     "side_mode": side_mode,
                     "db_known_fields": db_known,
-                    "page_nos": [pno for pno, _ in imgs],
+                    "page_nos": [int(item[0]) for item in imgs],
                 }
                 total_pages_tier += len(imgs)
         finally:
@@ -755,6 +782,9 @@ def _execute_batch_api(
     timeout_sec: float = 7200.0,
     resume_batch_state: str = "",
     crosscheck_promote_magnitude: bool = True,
+    tier2_dpi: int = 300,
+    tier2_format: str = "png",
+    tier2_crop_table: bool = False,
 ) -> Tuple[List[Dict[str, Any]], float, bool]:
     """Execute Tier 1 (and optional Tier 2 full-page) via Gemini Batch API (50% OFF)."""
     resume_jsonl.parent.mkdir(parents=True, exist_ok=True)
@@ -827,7 +857,7 @@ def _execute_batch_api(
                 tag=tag,
                 max_cost_usd=max_cost_usd,
                 spent_so_far=spent_usd,
-                dpi=dpi,
+                dpi=tier2_dpi,
                 max_pages=max_pages,
                 temperature=temperature,
                 pref_notes=pref_notes,
@@ -837,6 +867,8 @@ def _execute_batch_api(
                 prior_records_by_uid=results,
                 resume_state_path=(resume_path if resume_tier == "tier2" else None),
                 crosscheck_promote_magnitude=crosscheck_promote_magnitude,
+                image_format=tier2_format,
+                crop_table=tier2_crop_table,
             )
             if t2_recs:
                 _append_records_jsonl(resume_jsonl, list(t2_recs.values()))
@@ -879,6 +911,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--resume-batch-state", default="", help="Resume polling an already-submitted Batch state JSON")
     parser.add_argument("--temperature", type=float, default=None, help="Omitted by default (Gemini 3/4 convention)")
     parser.add_argument("--dpi", type=int, default=160)
+    parser.add_argument("--tier2-dpi", type=int, default=300, help="Higher DPI for Tier 2 escalation (default 300)")
+    parser.add_argument("--tier2-format", choices=["png", "jpeg"], default="png", help="Image format for Tier 2 escalation")
+    parser.add_argument("--tier2-crop-table", action="store_true", help="Tight-crop outer whitespace on Tier 2 images")
     parser.add_argument("--max-pages", type=int, default=10)
     parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument("--max-cost-usd", type=float, default=1.00)
@@ -1047,6 +1082,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 timeout_sec=float(args.batch_timeout_sec),
                 resume_batch_state=str(args.resume_batch_state or ""),
                 crosscheck_promote_magnitude=bool(args.crosscheck_promote_magnitude),
+                tier2_dpi=int(args.tier2_dpi),
+                tier2_format=str(args.tier2_format),
+                tier2_crop_table=bool(args.tier2_crop_table),
             )
         else:
             recs, spent, stopped = _execute_batch(
@@ -1064,6 +1102,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 pref_notes=pref_notes,
                 side_specific=bool(args.side_specific),
                 crosscheck_promote_magnitude=bool(args.crosscheck_promote_magnitude),
+                tier2_dpi=int(args.tier2_dpi),
+                tier2_format=str(args.tier2_format),
+                tier2_crop_table=bool(args.tier2_crop_table),
             )
         csv_p = jsonl_p.with_suffix(".csv")
         _write_two_row_csv(csv_p, recs)

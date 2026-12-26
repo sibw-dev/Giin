@@ -11,7 +11,8 @@ pandas
 pypdfium2
 pdfplumber
 opencv-python-headless
-rapidocr-onnxruntime
+# 日本語 PP-OCRv5/v4 対応の現行パッケージ（旧 rapidocr-onnxruntime から移行）
+rapidocr
 reportlab
 ndlocr-lite
 cryptography

@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 179）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 180）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 180** | 2026-12-26 | **`[DP]` OCR パイプライン優先度 1〜6 一括実装（層別ゴールドセット `n=240`＋PARSeq Top-K ＆一意性ガード付き 6 恒等式ソルバ＋Gemini Tier 2 高 DPI PNG/表クロップ/暗黙キャッシュ最適化＋HSV 朱肉除去 2 パス＋明細頁小計アンカー監査＋`rapidocr 3.10.1` 日本語化＆`TableCenterNet` 遅延フォールバック）** — ゴールドセット生 OCR 基準 **`26.8%` (`64/239`・`dual_column_pref 0.0%`)**、明細頁小計監査 **`1,700 / 7,253 (23.4%)`**（`5,553` 頁 CSV 特定・コスト `\$0`） |
 | **Drop 179** | 2026-12-26 | **`[DP]`/`[FM]` `batch.db` ↔ `base.db` `entity_sequences` 双方同期・非破壊衝突ガード恒久実装＋衝突 `677` 件無損失復元・`1,075` 明細行再採番＋新規同期 P6/P7 5 団体 PNG 目視確定** — **P1/P2/P3/P4/P6/P7 すべて `データ調整中 0.0%` 完全ゼロ化達成**・**`0円完全一致 18,532 / 21,328 (86.9%, +5)`**・**`matched 6,361→6,451 (+90)`**・**非一致総 `ABS(diff) ¥26.70B→¥26.09B (-¥610.1M)`**・`u=21337` 愛媛誤リンク `0` 件・コスト `\$0` |
 | **Drop 178** | 2026-12-26 | **`[DP]`/`[FM]` 団体間不一致 抜本改善 **Step 3**＋残余 P4 4 冊完全解消＋新分類「**原本記載ミス (`source_error`)**」UI/API/集計分離＋上位未データ化相手先 `45` PDF/`743` 頁 ローカル OCR** — **P1〜P4 すべて `データ調整中 0.0%` 完全ゼロ化達成**（`政党の支部`: 一致 `8,001`/原本ミス `2`/調整中 `0`）・**`0円完全一致 18,527 / 21,328 (86.9%, +22)`**・`u4478`/`u982` 確定・`u4911`/`u11039` 分離・`f15` 縦罫線 `'1 '` 誤膨張 `-¥130M`・`u9416` 重複頁 `-¥59.07M`・`電機連合→国民参比1 ¥30M`／`公明党兵庫→公明党 ¥18.99M` 完全一致・コスト `\$0` |
 | **Drop 177** | 2026-12-26 | **`[DP]`/`[FM]` 団体間不一致 抜本改善 **Step 2**（柱 2：`form_13.exp_grants` `raw_text` 補完 `+4,062`［主要 7 本部全件］・日付連結金額除去・集計/総括漏出再分類・重複頁 dedup・`NULL` クリーン枠復元［`f15`: `¥80M` 含む `95` 行 / `f16`: 末尾 `' 1'` ガード適用後 `148` 行 `+¥1.43B`］・`batch.db→base.db` `form_07` 回収 `122` 冊/`+¥1.18B`・PNG 目視 `u=9459`/`u=1784`）— **`matched 6,224→6,365 (+141)`・`自民→現地プロジェクト実施部 ¥158M`／`公明党高知→公明党 ¥6.21M`／`自民茨城連→守谷支部 ¥555k` 完全一致・`form_05 > summary` 超過 `-50.1%`・非一致総 `ABS(diff) ¥27.22B→¥26.72B`・`0円完全一致 86.9%` 維持・コスト `\$0`** |
@@ -194,6 +195,17 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 180】`[DP]` OCR パイプライン改善（優先度 1〜6：層別ゴールドセット・PARSeq Top-K ソルバ・Gemini Tier 2 高 DPI/キャッシュ最適化・朱肉除去・明細頁小計監査・`rapidocr` 日本語化/`TableCenterNet`）（`\$0`）（2026-12-26）
+- **主な変更対象**: `pipeline/ocr_goldset.py`, `scripts/eval_ocr_goldset.py`, `pipeline/column_constraints.py`, `pipeline/identity_solver.py`, `pipeline/gemini_summary_verifier.py`, `scripts/verify_reports_gemini.py`, `pipeline/extractor.py`, `pipeline/detail_page_auditor.py`, `scripts/audit_detail_page_subtotals.py`, `pipeline/table_centernet_fallback.py`, `scripts/benchmark_table_detectors.py`, `requirements.txt`, `testing/dp/test_ocr_improvements_drop180.py`, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0`・`base.db`/`public.db` 書込ゼロ・本番デプロイなし・`git push` なし**）
+- **主な内容・定量結果**:
+  1. **優先度 1（層別ゴールドセット `goldset_r7_v1.json`・`n=240`）**: `R7_verified.json`（5,748 件）から 6 層（`source_error=63`, `correction_or_handwritten=17`, `dual_column_pref=40`, `multipage_56=40`, `national_soumu=40`, `standard_pref=40`）を固定。`base.db` 生 OCR（オーバーライド前）のベースライン評価は **`report_exact_all18 = 64 / 239 (26.8%)`**・**`field_exact = 3,377 / 4,302 (78.5%)`**・**`identity_pass = 60 / 239 (25.1%)`**・`false_pass = 0`・`klm_swap = 1`（`dual_column_pref` は **`0 / 40 (0.0%)`**）。
+  2. **優先度 2（PARSeq Top-K ロジット＆一意性ガード付き 6 恒等式ソルバ）**: `_AMOUNT_CHARS` へ `△▲-ー−` を追加、`apply_logit_mask_and_decode_topk()` を新設。`pipeline/identity_solver.py` は最小変更距離で解が**厳密に 1 件**のときのみ `unique_solved` を返し、2 件以上は `ambiguous` として自動確定を拒否。
+  3. **優先度 3（Gemini Tier 2 高 DPI PNG / 表クロップ / 暗黙キャッシュ最適化）**: `render_pages_image_b64()`・`_crop_page_table_region()`・`tier2_images_loader` を追加し、`verify_reports_gemini.py` に `--tier2-dpi 300` / `--tier2-format png` / `--tier2-crop-table` を配線。`build_gemini_request_payload()` の `parts[0]` を「固定指示 → 都道府県ヒント → 可変ページ番号」順に再配置。
+  4. **優先度 4（HSV 赤色訂正印除去 2 パスデコード）**: `remove_red_stamp_ink()` を追加し、赤色検知された金額セル（`amount`/`single_digit`/幅広 `form_05`）で朱肉除去後の再 OCR 結果を比較採用。
+  5. **優先度 5（明細頁小計アンカー監査）**: `form_05`/`07`/`14`/`15`/`16` の単一小計頁 **`7,253` 頁**を監査し、**`1,700` 頁一致（`23.4%`）・`5,553` 頁不一致**（内訳: `form_05: 37/76`, `form_07: 259/1,281`, `form_14: 41/370`, `form_15: 1,273/5,369`, `form_16: 90/157`）を 2 行ヘッダ UTF-8-BOM CSV（`D:\local_data\Giin\private\detail_page_subtotal_mismatches.csv`）へ出力。`form_15` の `R7` 日付連結（末尾 `155`/`157`）等の大規模な小計誤読パターンを特定。
+  6. **優先度 6（`rapidocr 3.10.1` 日本語化＋`TableCenterNet` 遅延フォールバック）**: `rapidocr 3.10.1` を導入し `RapidOcrEngine` を `LangRec.JAPAN` + `PPOCRV5` 優先構成へ移行（旧 `rapidocr-onnxruntime` は未導入時フォールバックのみ）。同梱 `tablecenternet` の遅延ラッパー（`enable_table_centernet_fallback=False` 既定）と比較 CLI（`scripts/benchmark_table_detectors.py`）を追加。
+  7. **検証**: `py_compile` 全 12 ファイル正常、`test_ocr_improvements_drop180.py` 全 7 件合格、関連 DP テスト（`test_gemini_summary_verifier`/`test_cr_ba_05_l0_preprocessing`/`test_abr_and_nta_api`/`test_pipeline_batch`）62 件（スキップ 3 件除く）全合格、`testing/run_test_suite.py --scope giin` Gate 1〜4 全合格（1.44s）。
 
 ### 【Drop 179】`[DP]`/`[FM]` `batch.db` ↔ `base.db` `entity_sequences` 同期・衝突ガード恒久修正＋衝突 `677` 件無損失復元＋P6/P7 5 団体 PNG 目視確定（`\$0`）（2026-12-26）
 - **主な変更対象**: `pipeline/entity_id/registry.py`, `pipeline/entity_id/__init__.py`, `pipeline/base_db/inserters.py`, `pipeline/base_db/sync.py`, `run_batch.py`, `scripts/repair_drop179_entity_collisions.py`, `testing/dp/test_base_db.py`, `seijishikin_overrides/R7_verified.json`, `data/quality_priority_matrix_history.json`, `seijishikin_summary.js`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0`・Muse シート書込ゼロ・本番デプロイなし・リモート D1 操作ゼロ**）

@@ -668,17 +668,46 @@ def merge_side_specific_fields(
     return merged
 
 
-def render_pages_jpeg_b64(
+def _crop_page_table_region(pil_img: Any, *, margin_ratio: float = 0.03) -> Any:
+    """Tight-crop outer whitespace around dark ink bbox (no-op if bbox covers >85%)."""
+    import numpy as np
+
+    arr = np.array(pil_img.convert("L"))
+    h, w = arr.shape[:2]
+    if h == 0 or w == 0:
+        return pil_img
+    ys, xs = np.where(arr < 220)
+    if xs.size < 20 or ys.size < 20:
+        return pil_img
+    x1, x2 = int(xs.min()), int(xs.max())
+    y1, y2 = int(ys.min()), int(ys.max())
+    if (x2 - x1 + 1) * (y2 - y1 + 1) > int(0.85 * h * w):
+        return pil_img
+    mx = max(8, int(w * float(margin_ratio)))
+    my = max(8, int(h * float(margin_ratio)))
+    return pil_img.crop((max(0, x1 - mx), max(0, y1 - my), min(w, x2 + mx + 1), min(h, y2 + my + 1)))
+
+
+def render_pages_image_b64(
     pdf_path: str,
     page_nos: Sequence[int],
     *,
     dpi: int = 160,
+    image_format: str = "jpeg",
     quality: int = 85,
-) -> List[Tuple[int, str]]:
-    """Render 1-based PDF pages into `(page_no, base64_jpeg)` pairs (thread-safe)."""
+    crop_table: bool = False,
+) -> List[Tuple[int, str, str]]:
+    """Render 1-based PDF pages into `(page_no, mime_type, base64_data)` tuples (thread-safe)."""
+    fmt = (image_format or "jpeg").strip().lower()
+    if fmt == "jpg":
+        fmt = "jpeg"
+    if fmt not in ("jpeg", "png"):
+        raise ValueError(f"Unsupported image_format: {image_format!r}")
+    mime = "image/png" if fmt == "png" else "image/jpeg"
+
     with _PDFIUM_LOCK:
         doc = pdfium.PdfDocument(pdf_path)
-        out: List[Tuple[int, str]] = []
+        out: List[Tuple[int, str, str]] = []
         try:
             n_pages = len(doc)
             scale = dpi / 72.0
@@ -687,16 +716,41 @@ def render_pages_jpeg_b64(
                 if idx < 0 or idx >= n_pages:
                     continue
                 pil = doc[idx].render(scale=scale).to_pil().convert("RGB")
+                if crop_table:
+                    pil = _crop_page_table_region(pil)
                 buf = io.BytesIO()
-                pil.save(buf, format="JPEG", quality=quality)
-                out.append((int(pno), base64.b64encode(buf.getvalue()).decode("ascii")))
+                if fmt == "png":
+                    pil.save(buf, format="PNG", optimize=True)
+                else:
+                    pil.save(buf, format="JPEG", quality=quality)
+                out.append((int(pno), mime, base64.b64encode(buf.getvalue()).decode("ascii")))
         finally:
             doc.close()
         return out
 
 
+def render_pages_jpeg_b64(
+    pdf_path: str,
+    page_nos: Sequence[int],
+    *,
+    dpi: int = 160,
+    quality: int = 85,
+) -> List[Tuple[int, str]]:
+    """Render 1-based PDF pages into `(page_no, base64_jpeg)` pairs (thread-safe)."""
+    return [
+        (pno, b64)
+        for pno, _mime, b64 in render_pages_image_b64(
+            pdf_path,
+            page_nos,
+            dpi=dpi,
+            image_format="jpeg",
+            quality=quality,
+        )
+    ]
+
+
 def build_gemini_request_payload(
-    images_b64: Sequence[Tuple[int, str]],
+    images_b64: Sequence[Tuple[Any, ...]],
     *,
     thinking_level: str,
     media_resolution: str,
@@ -706,14 +760,26 @@ def build_gemini_request_payload(
     omitted_forms: Sequence[str] = (),
     side_mode: str = "full",
 ) -> Dict[str, Any]:
-    """Build Gemini 3/4 REST `generateContent` payload with optional scoped hints."""
-    page_label = ", ".join(f"p.{pno}" for pno, _ in images_b64)
+    """Build Gemini 3/4 REST `generateContent` payload ordered for Implicit Caching prefix reuse."""
+    norm_images: List[Tuple[int, str, str]] = []
+    for item in images_b64:
+        if len(item) == 3:
+            norm_images.append((int(item[0]), str(item[1]), str(item[2])))
+        elif len(item) == 2:
+            norm_images.append((int(item[0]), "image/jpeg", str(item[1])))
+        else:
+            raise ValueError(f"Expected 2- or 3-tuple image entry, got len={len(item)}")
+
+    page_label = ", ".join(f"p.{pno}" for pno, _, _ in norm_images)
+    # Fixed instruction first, then shared prefecture hint, then per-report variables.
     header_lines = [
-        f"以下の政治資金収支報告書ページ画像（{page_label}）から 18 項目を厳密に読み取り JSON で返してください。"
+        "以下の政治資金収支報告書ページ画像から 18 項目を厳密に読み取り JSON で返してください。"
     ]
     if prefecture_hint:
         header_lines.append("")
         header_lines.append(prefecture_hint)
+    header_lines.append("")
+    header_lines.append(f"[対象ページ: {page_label}]")
     if omitted_forms:
         header_lines.append("")
         header_lines.append(
@@ -739,9 +805,9 @@ def build_gemini_request_payload(
         )
 
     parts: List[Dict[str, Any]] = [{"text": "\n".join(header_lines)}]
-    for pno, b64 in images_b64:
+    for pno, mime, b64 in norm_images:
         parts.append({"text": f"[ページ p.{pno}]"})
-        parts.append({"inlineData": {"mimeType": "image/jpeg", "data": b64}})
+        parts.append({"inlineData": {"mimeType": mime, "data": b64}})
 
     gen_cfg: Dict[str, Any] = {
         "responseMimeType": "application/json",
@@ -1154,7 +1220,7 @@ def call_gemini_generate_content(
 def verify_single_report(
     *,
     report_meta: Dict[str, Any],
-    images_b64: Sequence[Tuple[int, str]],
+    images_b64: Sequence[Tuple[Any, ...]],
     api_key: str,
     tier1_cfg: Dict[str, Any],
     tier2_cfg: Optional[Dict[str, Any]] = None,
@@ -1163,8 +1229,9 @@ def verify_single_report(
     omitted_forms: Sequence[str] = (),
     side_mode: str = "full",
     db_known_fields: Optional[Dict[str, int]] = None,
-    full_images_b64: Optional[Sequence[Tuple[int, str]]] = None,
-    full_images_loader: Optional[Callable[[], Sequence[Tuple[int, str]]]] = None,
+    full_images_b64: Optional[Sequence[Tuple[Any, ...]]] = None,
+    full_images_loader: Optional[Callable[[], Sequence[Tuple[Any, ...]]]] = None,
+    tier2_images_loader: Optional[Callable[[], Sequence[Tuple[Any, ...]]]] = None,
     crosscheck_promote_magnitude: bool = True,
     client: Optional[Any] = None,
     call_fn: Callable[..., Dict[str, Any]] = call_gemini_generate_content,
@@ -1187,7 +1254,7 @@ def verify_single_report(
     final_tier = ""
     final_model = ""
     final_obj: Optional[Dict[str, Any]] = None
-    used_images: Sequence[Tuple[int, str]] = images_b64
+    used_images: Sequence[Tuple[Any, ...]] = images_b64
     guard_promoted = False
     tier1_verdict: Optional[Dict[str, Any]] = None
 
@@ -1195,7 +1262,11 @@ def verify_single_report(
         model = str(cfg["model"])
         thinking = str(cfg["thinking_level"])
         resolution = str(cfg["media_resolution"])
-        if tier_name == "tier2" and side_mode != "full":
+        if tier_name == "tier2" and tier2_images_loader is not None:
+            cur_images = tier2_images_loader()
+            cur_side_mode = "full"
+            cur_known = None
+        elif tier_name == "tier2" and side_mode != "full":
             if full_images_b64 is not None:
                 cur_images = full_images_b64
                 cur_side_mode = "full"
@@ -1244,7 +1315,7 @@ def verify_single_report(
             "thinking_level": thinking,
             "media_resolution": resolution,
             "side_mode": cur_side_mode,
-            "page_nos": [pno for pno, _ in cur_images],
+            "page_nos": [int(item[0]) for item in cur_images],
             "status": verdict["status"],
             "identity_errors": verdict["identity_errors"],
             "guard_errors": verdict["guard_errors"],
@@ -1301,7 +1372,7 @@ def verify_single_report(
         "org_unique_entity_id": str(report_meta.get("org_unique_entity_id") or ""),
         "source_pdf_name": str(report_meta.get("source_pdf_name") or ""),
         "canonical_name": str(report_meta.get("canonical_name") or ""),
-        "page_nos": [pno for pno, _ in used_images],
+        "page_nos": [int(item[0]) for item in used_images],
         "final_status": final_verdict["status"],
         "final_tier": final_tier,
         "final_model": final_model,
