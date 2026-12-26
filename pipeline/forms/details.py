@@ -640,27 +640,64 @@ def parse_form_detail_grid(
                     last_group_boundary = len(raw_rows)
                 continue
 
+        # Fused footer containing both page subtotal ("この計"/"このの計"/"この頁の小計") and other_aggregate ("その他の支出"/"その他の寄附")
+        is_merged_page_total_and_other = (
+            date_col is None
+            and any(kw in clean_all for kw in ("この計", "このの計", "この頁の小計", "この頁の計", "頁の小計", "この小計"))
+            and any(kw in clean_all for kw in ("その他の支出", "その他の寄附", "その他の寄付", "その他支出", "その他寄附", "その他寄付"))
+        )
+        if is_merged_page_total_and_other:
+            norm_joined = re.sub(r"(?<=\d)\.(?=\d{3}(?!\d))", ",", unicodedata.normalize("NFKC", raw_joined))
+            fused_nums = [
+                int(re.sub(r"[^\d]", "", m.group(0)))
+                for m in re.finditer(r"\d{1,3}(?:,\s*\d{3})+|\d{3,}", norm_joined)
+            ]
+            if len(fused_nums) >= 2:
+                page_total = fused_nums[0]
+                is_don_oth = any(k in clean_all for k in ("寄附", "寄付")) or form_no in (7, 8)
+                oth_lbl = "その他の寄附" if is_don_oth else "その他の支出"
+                raw_rows.append({
+                    "section_type": section,
+                    "row_kind": "other_aggregate",
+                    "item_name": None if is_don_oth else oth_lbl,
+                    "amount_candidates": [fused_nums[1]],
+                    "date_str": None,
+                    "payer_or_payee": oth_lbl if is_don_oth else None,
+                    "address": None,
+                    "occupation": None,
+                    "remarks": None,
+                    "raw_text": raw_joined,
+                    "confidence": row_conf,
+                })
+                seen_other_agg_on_page = True
+                other_agg_indices.append(len(raw_rows) - 1)
+                last_group_boundary = len(raw_rows)
+                continue
+
         is_other_agg = date_col is None and (
             any(
                 kw in clean_all
                 for kw in (
                     "その他の寄附", "の他の寄附", "そ他寄附", "その他寄附", "その寄附", "他寄附",
+                    "その他の寄付", "の他の寄付", "そ他寄付", "その他寄付", "その寄付", "他寄付",
                     "その他の支出", "の他の支出", "そ他支出", "その他支出", "その支出", "他支出",
                     "1件10万円未満", "1件5万円未満",
                 )
             )
-            or any(kw in clean_head for kw in ("その寄附", "その支出", "他寄附", "他支出"))
+            or any(kw in clean_head for kw in ("その寄附", "その寄付", "その支出", "他寄附", "他寄付", "他支出"))
         )
         is_page_total = (not is_other_agg) and date_col is None and (
             any(
                 kw in clean_head
                 for kw in (
                     "この頁の小計", "この頁計", "この頁の計", "この小計", "この計",
+                    "このの計", "このの小計", "このの頁", "の頁の計", "この小叶",
                     "頁の小計", "頁の計", "頁の小", "頁の小叶", "この頁の小叶", "の頁の小叶",
                     "この頁の小言", "頁の小言",
                     "頁計", "ページ計", "の頁の小", "小言十",
                 )
             )
+            or bool(re.search(r"この.{0,2}の小?計", clean_head))
             or any(kw in clean_all for kw in ("この頁の小", "の頁の小", "小言十"))
             or (clean_head == "計" and not seen_other_agg_on_page)
         )
@@ -687,7 +724,9 @@ def parse_form_detail_grid(
                 ac_comp = re.sub(r"\s+", "", unicodedata.normalize("NFKC", ac))
                 if any(nf in ac_comp for nf in ("(注", "最後の頁", "項目別区分", "記載", "万円")):
                     break
-                amt_cells.append(ac)
+                # Normalize OCR period-as-comma thousands separators (e.g. '4,937.181' -> '4,937,181')
+                ac_norm = re.sub(r"(?<=\d)\.(?=\d{3}(?!\d))", ",", unicodedata.normalize("NFKC", ac))
+                amt_cells.append(ac_norm)
             tot_val = join_split_amount_cells(amt_cells, allow_zero=True)
             if tot_val is None:
                 for t in reversed(amt_cells or non_empty):

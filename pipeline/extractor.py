@@ -895,7 +895,7 @@ class NdlOcrEngine:
 
 
 class RapidOcrEngine:
-    """Lazy-loaded CPU ONNX wrapper preferring modern `rapidocr` (Japanese PP-OCRv5/v4).
+    """Lazy-loaded CPU ONNX wrapper preferring modern `rapidocr` (Japanese PP-OCRv6 small).
 
     Falls back to legacy `rapidocr-onnxruntime` only when `rapidocr` is unavailable.
     """
@@ -904,12 +904,12 @@ class RapidOcrEngine:
         self,
         *,
         lang: str = "japan",
-        ocr_version: str = "PPOCRV5",
-        model_type: str = "mobile",
+        ocr_version: str = "PPOCRV6",
+        model_type: str = "small",
     ) -> None:
         self.lang = (lang or "japan").strip().lower()
-        self.ocr_version = (ocr_version or "PPOCRV5").strip().upper()
-        self.model_type = (model_type or "mobile").strip().lower()
+        self.ocr_version = (ocr_version or "PPOCRV6").strip().upper()
+        self.model_type = (model_type or "small").strip().lower()
         self._backend: str = ""
         self._ocr_rec = None
         self._ocr_full = None
@@ -926,12 +926,18 @@ class RapidOcrEngine:
                 "PPOCRV4": OCRVersion.PPOCRV4,
             }
             mtype_map = {
+                "tiny": getattr(ModelType, "TINY", ModelType.MOBILE),
+                "small": getattr(ModelType, "SMALL", ModelType.MOBILE),
+                "medium": getattr(ModelType, "MEDIUM", ModelType.SERVER),
                 "mobile": ModelType.MOBILE,
                 "server": ModelType.SERVER,
             }
             lang_val = getattr(LangRec, self.lang.upper(), self.lang)
-            ocr_ver = ver_map.get(self.ocr_version, getattr(OCRVersion, "PPOCRV5", OCRVersion.PPOCRV4))
-            m_type = mtype_map.get(self.model_type, ModelType.MOBILE)
+            ocr_ver = ver_map.get(self.ocr_version, getattr(OCRVersion, "PPOCRV6", OCRVersion.PPOCRV4))
+            default_mt = getattr(ModelType, "SMALL", ModelType.MOBILE) if self.ocr_version == "PPOCRV6" else ModelType.MOBILE
+            m_type = mtype_map.get(self.model_type, default_mt)
+            if self.ocr_version == "PPOCRV6" and self.model_type not in ("tiny", "small", "medium"):
+                m_type = default_mt
             common_params = {
                 "Rec.engine_type": EngineType.ONNXRUNTIME,
                 "Rec.lang_type": lang_val,
@@ -939,6 +945,9 @@ class RapidOcrEngine:
                 "Rec.model_type": m_type,
                 "Det.engine_type": EngineType.ONNXRUNTIME,
             }
+            if self.ocr_version == "PPOCRV6":
+                common_params["Det.ocr_version"] = ocr_ver
+                common_params["Det.model_type"] = m_type
             self._ocr_rec = RapidOCR(params={**common_params, "Global.use_det": False, "Global.use_cls": False, "Global.use_rec": True})
             self._ocr_full = RapidOCR(params={**common_params, "Global.use_det": True, "Global.use_cls": False, "Global.use_rec": True})
             self._backend = "rapidocr"

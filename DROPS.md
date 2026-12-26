@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 180）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 181）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 181** | 2026-12-26 | **`[DP]` `RapidOcrEngine` 既定値を `PPOCRV6` / `small`（`LangRec.JAPAN`）へ修正＋明細頁小計行混入パーサ修正（`このの計`/ピリオド桁区切り/融合フッタ `この計 その他の支出`/`その他の寄付`）＋明細頁小計アンカー監査 `other_aggregate` 除外** — 実 PDF 4 頁 **8/8（NDL/V6-S 両系 `diff=0`）**・明細頁小計一致率 **`23.4% → 55.0%`（`3,992 / 7,253`・`+2,292` 頁、`form_15`: `61.1%`）**・コスト `\$0` |
 | **Drop 180** | 2026-12-26 | **`[DP]` OCR パイプライン優先度 1〜6 一括実装（層別ゴールドセット `n=240`＋PARSeq Top-K ＆一意性ガード付き 6 恒等式ソルバ＋Gemini Tier 2 高 DPI PNG/表クロップ/暗黙キャッシュ最適化＋HSV 朱肉除去 2 パス＋明細頁小計アンカー監査＋`rapidocr 3.10.1` 日本語化＆`TableCenterNet` 遅延フォールバック）** — ゴールドセット生 OCR 基準 **`26.8%` (`64/239`・`dual_column_pref 0.0%`)**、明細頁小計監査 **`1,700 / 7,253 (23.4%)`**（`5,553` 頁 CSV 特定・コスト `\$0`） |
 | **Drop 179** | 2026-12-26 | **`[DP]`/`[FM]` `batch.db` ↔ `base.db` `entity_sequences` 双方同期・非破壊衝突ガード恒久実装＋衝突 `677` 件無損失復元・`1,075` 明細行再採番＋新規同期 P6/P7 5 団体 PNG 目視確定** — **P1/P2/P3/P4/P6/P7 すべて `データ調整中 0.0%` 完全ゼロ化達成**・**`0円完全一致 18,532 / 21,328 (86.9%, +5)`**・**`matched 6,361→6,451 (+90)`**・**非一致総 `ABS(diff) ¥26.70B→¥26.09B (-¥610.1M)`**・`u=21337` 愛媛誤リンク `0` 件・コスト `\$0` |
 | **Drop 178** | 2026-12-26 | **`[DP]`/`[FM]` 団体間不一致 抜本改善 **Step 3**＋残余 P4 4 冊完全解消＋新分類「**原本記載ミス (`source_error`)**」UI/API/集計分離＋上位未データ化相手先 `45` PDF/`743` 頁 ローカル OCR** — **P1〜P4 すべて `データ調整中 0.0%` 完全ゼロ化達成**（`政党の支部`: 一致 `8,001`/原本ミス `2`/調整中 `0`）・**`0円完全一致 18,527 / 21,328 (86.9%, +22)`**・`u4478`/`u982` 確定・`u4911`/`u11039` 分離・`f15` 縦罫線 `'1 '` 誤膨張 `-¥130M`・`u9416` 重複頁 `-¥59.07M`・`電機連合→国民参比1 ¥30M`／`公明党兵庫→公明党 ¥18.99M` 完全一致・コスト `\$0` |
@@ -195,6 +196,18 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 181】`[DP]` `RapidOcrEngine` 既定 `PPOCRV6`/`small` 修正＋明細頁小計行混入パーサ修正＋小計監査 `other_aggregate` 除外（`\$0`）（2026-12-26）
+- **主な変更対象**: `pipeline/extractor.py`, `pipeline/forms/details.py`, `pipeline/detail_page_auditor.py`, `testing/dp/test_ocr_improvements_drop180.py`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・`base.db`/`public.db` 書込ゼロ・本番デプロイなし**）
+- **主な内容・定量結果**:
+  1. **`RapidOcrEngine` 既定修正（`pipeline/extractor.py`）**: `rapidocr 3.10.1` 実測で `PP-OCRv5` モバイルが `japan` 非対応（`ValueError`）と判明し、4 者比較（NDLOCR-Lite v2.0 / `PP-OCRv4` JP / `PP-OCRv6 small` / `PP-OCRv6 medium`）で `PP-OCRv6 small` が最速（`1,510.5 ms`・`medium` 比 4.89 倍高速）かつ小計検出 `10/15`・平均信頼度 `0.798` だったため、既定を **`PPOCRV6` / `small`（`ModelType.SMALL`, `LangRec.JAPAN`）** へ変更（`tiny`/`small`/`medium`/`mobile`/`server` 対応）。
+  2. **小計行混入・融合フッタ修正（`pipeline/forms/details.py`）**:
+     - `is_merged_page_total_and_other` を新設し、`こ の 計 その他の支出 | 143,900 87,512` 等の融合フッタを `page_total=143,900` と `other_aggregate=[87,512]` へ正しく分離。
+     - `is_page_total` に `このの計` / `このの小計` / `このの頁` / `の頁の計` / `この小叶` / `re.search(r"この.{0,2}の小?計", clean_head)` を追加し、ピリオド桁区切り（`4,937.181 → 4,937,181`）を正規化。
+     - `is_other_agg` に新字体「`その他の寄付`」系キーワードを追加。
+  3. **明細頁小計アンカー監査の比較基準修正（`pipeline/detail_page_auditor.py`）**: `この頁の小計` が `other_aggregate`（その他の寄附/支出）を含まないため、`detail_sum` 集計を `row_kind = 'detail'` 限定へ修正（`other_agg_sum` は別列で出力）。**`7,253` 頁中の一致頁が `1,700 (23.4%) → 3,992 (55.0%)`（`+2,292` 頁、`form_07`: `20.2%→33.7%`, `form_14`: `11.1%→41.9%`, `form_15`: `23.7%→61.1%`）**。
+  4. **実 PDF 4 頁再検証（`1210 p.9`, `3729 p.7`, `25 p.12`, `32 p.11`）**: NDLOCR-Lite v2.0 および既定 `RapidOcrEngine()`（`PPOCRV6`/`small`）の**双方とも 4/4（計 8/8）すべて `diff=0` 完全一致**を確認。
+  5. **検証**: `py_compile` 全 4 ファイル Exit `0`、DP 関連単体テスト（`test_ocr_improvements_drop180` 8 件＋`test_pipeline_batch`＋`test_cr_ba_05_l0_preprocessing`＋`test_gemini_summary_verifier`）全合格、`testing/run_test_suite.py --scope giin` Gate 1〜4 全合格（`1.37s`）。
 
 ### 【Drop 180】`[DP]` OCR パイプライン改善（優先度 1〜6：層別ゴールドセット・PARSeq Top-K ソルバ・Gemini Tier 2 高 DPI/キャッシュ最適化・朱肉除去・明細頁小計監査・`rapidocr` 日本語化/`TableCenterNet`）（`\$0`）（2026-12-26）
 - **主な変更対象**: `pipeline/ocr_goldset.py`, `scripts/eval_ocr_goldset.py`, `pipeline/column_constraints.py`, `pipeline/identity_solver.py`, `pipeline/gemini_summary_verifier.py`, `scripts/verify_reports_gemini.py`, `pipeline/extractor.py`, `pipeline/detail_page_auditor.py`, `scripts/audit_detail_page_subtotals.py`, `pipeline/table_centernet_fallback.py`, `scripts/benchmark_table_detectors.py`, `requirements.txt`, `testing/dp/test_ocr_improvements_drop180.py`, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0`・`base.db`/`public.db` 書込ゼロ・本番デプロイなし・`git push` なし**）

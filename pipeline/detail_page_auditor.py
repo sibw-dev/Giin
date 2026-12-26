@@ -33,6 +33,7 @@ CSV_COLUMNS: Tuple[Tuple[str, str], ...] = (
     ("org_category", "団体属性カテゴリ"),
     ("detail_rows", "明細行数"),
     ("detail_sum", "明細合計額"),
+    ("other_agg_sum", "その他合計額"),
     ("subtotal_amount", "頁小計額"),
     ("diff_yen", "差額_明細計マイナス頁小計"),
     ("abs_diff_yen", "絶対差額"),
@@ -62,7 +63,7 @@ def audit_detail_page_subtotals(
     form_nos: Optional[Sequence[int]] = None,
     min_diff: int = 1,
 ) -> Dict[str, Any]:
-    """Audit `SUM(detail+other_aggregate) == page_subtotal` on single-subtotal pages."""
+    """Audit `SUM(detail) == page_subtotal` on single-subtotal pages (`other_aggregate` excluded)."""
     wanted = {int(f) for f in form_nos} if form_nos else {f for f, _, _ in DETAIL_FORM_TABLES}
     org_meta = _load_org_meta(public_conn)
     per_form: List[Dict[str, Any]] = []
@@ -77,8 +78,9 @@ def audit_detail_page_subtotals(
                 t.report_uid,
                 t.file_id,
                 t.page_no,
-                SUM(CASE WHEN t.row_kind IN ('detail', 'other_aggregate') THEN 1 ELSE 0 END) AS detail_rows,
-                SUM(CASE WHEN t.row_kind IN ('detail', 'other_aggregate') THEN COALESCE(t.amount, 0) ELSE 0 END) AS detail_sum,
+                SUM(CASE WHEN t.row_kind = 'detail' THEN 1 ELSE 0 END) AS detail_rows,
+                SUM(CASE WHEN t.row_kind = 'detail' THEN COALESCE(t.amount, 0) ELSE 0 END) AS detail_sum,
+                SUM(CASE WHEN t.row_kind = 'other_aggregate' THEN COALESCE(t.amount, 0) ELSE 0 END) AS other_agg_sum,
                 SUM(CASE WHEN t.row_kind = 'page_subtotal' THEN 1 ELSE 0 END) AS subtotal_rows,
                 MAX(CASE WHEN t.row_kind = 'page_subtotal' THEN t.amount ELSE NULL END) AS subtotal_amount,
                 pf.file_path
@@ -94,8 +96,9 @@ def audit_detail_page_subtotals(
         under = 0
         over = 0
         form_abs_diff = 0
-        for uid, fid, pno, d_rows, d_sum, _s_rows, s_amt, fpath in rows:
+        for uid, fid, pno, d_rows, d_sum, o_sum, _s_rows, s_amt, fpath in rows:
             d_sum_i = int(d_sum or 0)
+            o_sum_i = int(o_sum or 0)
             s_amt_i = int(s_amt)
             diff = d_sum_i - s_amt_i
             abs_diff = abs(diff)
@@ -123,6 +126,7 @@ def audit_detail_page_subtotals(
                     "org_category": org_cat,
                     "detail_rows": int(d_rows or 0),
                     "detail_sum": d_sum_i,
+                    "other_agg_sum": o_sum_i,
                     "subtotal_amount": s_amt_i,
                     "diff_yen": diff,
                     "abs_diff_yen": abs_diff,

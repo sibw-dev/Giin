@@ -280,10 +280,10 @@ class TestDrop180OcrImprovements(unittest.TestCase):
             "VALUES (1, 1, 1, 1, 'sample.pdf', 'h1', 5, ?)",
             (now,),
         )
-        # Page 3: exact match (10000 + 5000 == 15000)
+        # Page 3: exact match on detail rows only (other_aggregate 5000 excluded from page_subtotal 10000)
         conn.executemany(
             "INSERT INTO form_07_donations (report_uid, file_id, job_id, page_no, row_index, extracted_at, row_kind, amount) VALUES (1,1,1,3,?,?,?,?)",
-            [(0, now, "detail", 10_000), (1, now, "other_aggregate", 5_000), (2, now, "page_subtotal", 15_000)],
+            [(0, now, "detail", 10_000), (1, now, "other_aggregate", 5_000), (2, now, "page_subtotal", 10_000)],
         )
         # Page 4: under-extracted (10000 vs 25000 -> diff -15000)
         conn.executemany(
@@ -311,8 +311,8 @@ class TestDrop180OcrImprovements(unittest.TestCase):
     def test_rapidocr_defaults_and_table_centernet_grid_conversion(self) -> None:
         eng = RapidOcrEngine()
         self.assertEqual(eng.lang, "japan")
-        self.assertEqual(eng.ocr_version, "PPOCRV5")
-        self.assertEqual(eng.model_type, "mobile")
+        self.assertEqual(eng.ocr_version, "PPOCRV6")
+        self.assertEqual(eng.model_type, "small")
 
         sample_cells = [
             {"row_start": 1, "col_start": 1, "bbox": [200, 100, 350, 140]},
@@ -325,6 +325,45 @@ class TestDrop180OcrImprovements(unittest.TestCase):
         self.assertEqual(len(grid[0]), 2)
         self.assertEqual(grid[0][0], (10, 10, 190, 80))
         self.assertEqual(grid[1][0], (10, 100, 190, 140))
+
+    # --- Drop 181: Subtotal leakage & simplified-kanji other_aggregate fixes ---
+    def test_subtotal_leakage_and_fused_footer_fixes(self) -> None:
+        from pipeline.forms.details import parse_form_detail_grid
+
+        # 1) form_05 OCR jitter 'こ の の 計' + period-as-comma '4,937.181'
+        grid5 = [
+            [("日本共産党千葉県印旛地区委員会", 0.99), ("222,296", 0.99), ("2025.1.31", 0.99), ("佐倉市鏑木町487-5", 0.99)],
+            [("日本共産党千葉県印旛地区委員会", 0.99), ("230,345", 0.99), ("2025.2.28", 0.99), ("佐倉市鏑木町487-5", 0.99)],
+            [("こ の の 計", 0.95), ("4,937.181", 0.95), ("/", 0.99), ("", 1.0)],
+        ]
+        rows5, pt5 = parse_form_detail_grid(5, grid5)
+        self.assertEqual(pt5, 4_937_181)
+        self.assertEqual(len(rows5), 2)
+        self.assertFalse(any("の 計" in str(r.get("payer_or_payee") or "") for r in rows5))
+
+        # 2) form_14 fused footer 'こ の 計 その他の支出 | 143,900 87,512'
+        grid14 = [
+            [("1", 0.99), ("火災保険料", 0.99), ("11,900", 0.99), ("R7/12/15", 0.99), ("三井住友海上", 0.99), ("東京都千代田区", 0.99)],
+            [("2", 0.99), ("監査報酬", 0.99), ("132,000", 0.99), ("R7/5/16", 0.99), ("塚本義弘", 0.99), ("大阪市中央区", 0.99)],
+            [("こ の 計 その他の支出", 0.95), ("143,900 87,512", 0.95), ("", 1.0), ("", 1.0), ("", 1.0), ("", 1.0)],
+        ]
+        rows14, pt14 = parse_form_detail_grid(14, grid14)
+        self.assertEqual(pt14, 143_900)
+        det14 = [r for r in rows14 if r.get("row_kind", "detail") == "detail"]
+        oth14 = [r for r in rows14 if r.get("row_kind") == "other_aggregate"]
+        self.assertEqual(len(det14), 2)
+        self.assertEqual(len(oth14), 1)
+        self.assertEqual(oth14[0]["amount_candidates"], [87_512])
+
+        # 3) form_07 simplified kanji 'その他の寄付' recognized as other_aggregate
+        grid7 = [
+            [("鈴木 加奈子", 0.99), ("1,014,800", 0.99), ("2025年12月26日", 0.99), ("度会郡玉城町", 0.99), ("無職", 0.99)],
+            [("その他の寄付", 0.99), ("1,197,090", 0.99), ("", 1.0), ("", 1.0), ("", 1.0)],
+        ]
+        rows7, _pt7 = parse_form_detail_grid(7, grid7)
+        oth7 = [r for r in rows7 if r.get("row_kind") == "other_aggregate"]
+        self.assertEqual(len(oth7), 1)
+        self.assertEqual(oth7[0]["amount_candidates"], [1_197_090])
 
 
 if __name__ == "__main__":
