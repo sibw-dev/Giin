@@ -9,9 +9,9 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-26T17:56:58+09:00",
+  "last_updated": "2026-12-26T23:41:34+09:00",
   "matched_member_count": 659,
-  "matched_org_count": 2198,
+  "matched_org_count": 2199,
   "by_member_id": {
     "001": {
       "total_income": 67053860,
@@ -2249,9 +2249,9 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "059": {
-      "total_income": 91443564,
-      "total_expenditure": 84401332,
-      "org_count": 3,
+      "total_income": 99232702,
+      "total_expenditure": 92051450,
+      "org_count": 4,
       "orgs": [
         {
           "org_name": "今枝宗一郎君を内閣総理大臣にする会",
@@ -2262,6 +2262,16 @@ window.SEIJISHIKIN_DATA = {
           "verified": "manual_verified",
           "pdf_filename": "2025_総務省_今枝宗一郎君を内閣総理大臣にする会.pdf",
           "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/100560_0008.pdf"
+        },
+        {
+          "org_name": "医政宗一会",
+          "pref_code": "23",
+          "org_category": "その他の政治団体",
+          "income": 7789138,
+          "expenditure": 7650118,
+          "verified": "exact",
+          "pdf_filename": "2025_愛知県_医政宗一会.pdf",
+          "source_url": "https://www.pref.aichi.jp/senkyo/081127/z/c07z0241.pdf"
         },
         {
           "org_name": "税理士による今枝宗一郎後援会",
@@ -27235,9 +27245,9 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-26T17:56:58+09:00",
+      "last_updated": "2026-12-26T23:41:34+09:00",
       "matched_member_count": 659,
-      "matched_org_count": 2198,
+      "matched_org_count": 2199,
       "by_member_id": {
         "001": {
           "total_income": 67053860,
@@ -29475,9 +29485,9 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "059": {
-          "total_income": 91443564,
-          "total_expenditure": 84401332,
-          "org_count": 3,
+          "total_income": 99232702,
+          "total_expenditure": 92051450,
+          "org_count": 4,
           "orgs": [
             {
               "org_name": "今枝宗一郎君を内閣総理大臣にする会",
@@ -29488,6 +29498,16 @@ window.SEIJISHIKIN_DATA = {
               "verified": "manual_verified",
               "pdf_filename": "2025_総務省_今枝宗一郎君を内閣総理大臣にする会.pdf",
               "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/100560_0008.pdf"
+            },
+            {
+              "org_name": "医政宗一会",
+              "pref_code": "23",
+              "org_category": "その他の政治団体",
+              "income": 7789138,
+              "expenditure": 7650118,
+              "verified": "exact",
+              "pdf_filename": "2025_愛知県_医政宗一会.pdf",
+              "source_url": "https://www.pref.aichi.jp/senkyo/081127/z/c07z0241.pdf"
             },
             {
               "org_name": "税理士による今枝宗一郎後援会",

@@ -104,8 +104,8 @@ _OCR_SHOMEI_NOISE_RE = re.compile(
 )
 # Context-anchored party-name OCR rules (NEVER replace bare 目田/白山 so place names like 大分県目田市[=日田市] stay intact!)
 _OCR_LDP_FULL_RE = re.compile(
-    r"(?:(?<![\u4e00-\u9fff])[自目白日][由田山臼][民氏元][主王生士][党覚掌常兄兒営堂]"
-    r"|^(?:由民主|目田氏|自田民|自由氏|自主民|白山民|自由元|巨庄民|自在民|自庄民|巨由民|自臼民|巨民|自民)[主王生士][党覚掌常兄兒営堂])"
+    r"(?:(?<![\u4e00-\u9fff])[自目白日3３ヨ][由田山臼][民氏元][主王生士][党覚掌常兄兒営堂光]"
+    r"|^(?:由民主|目田氏|自田民|自由氏|自主民|白山民|自由元|巨庄民|自在民|自庄民|巨由民|自臼民|巨民|自民|山山共)[主王生士][党覚掌常兄兒営堂光])"
 )
 _OCR_YAMAGUCHI_CITY_TYPOS: Tuple[Tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?<=山口県)岩[玉目]市"), "岩国市"),
@@ -135,7 +135,7 @@ _OCR_LDP_KI_BRANCH_RE = re.compile(
     r"^季[X✕×]?支部(北海道|東京都|大阪府|京都府|[\u4e00-\u9fff]{2,3}県)(第[一二三四五六七八九十百0-9]+)選(?:挙)?$"
 )
 _OCR_LDP_MISSING_JI_RE = re.compile(
-    r"^由民主党(?=.+(?:北海道|東京都|大阪府|京都府|県|支部|選挙区|比例区|本部))"
+    r"^[3３ヨ]?由民主党(?=.+(?:北海道|東京都|大阪府|京都府|県|支部|選挙区|比例区|本部))"
 )
 _OCR_ORD_YON_HI_RE = re.compile(r"第匹(?=支部|総支部|選挙区)")
 _OCR_ORD_ICHI_KO_RE = re.compile(r"第工(?=選挙|支部)")
