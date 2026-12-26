@@ -15,7 +15,12 @@ import unicodedata
 
 from giin import member_name_db as mndb
 
-from .cleansing.name import clean_name, strip_ocr_edge_symbols
+from .cleansing.name import (
+    clean_name,
+    repair_political_org_ocr_misreads,
+    strip_japanese_ocr_spaces,
+    strip_ocr_edge_symbols,
+)
 from .domain import (
     CORP_RECIPIENT_RE,
     PARTY_MATCH_RULES,
@@ -57,46 +62,6 @@ _TRAILING_PDF_CODE_RES: Tuple[re.Pattern[str], ...] = (
     re.compile(r"[（(]\d{5,6}[）)]\s*$"),
 )
 _TRAILING_OITA_MARKER_RE = re.compile(r"[（(]資[）)]\s*$")
-_JP_CHAR_CLS = r"\u3005\u3006\u3040-\u309f\u30a0-\u30ff\u31f0-\u31ff\u4e00-\u9fff"
-_JP_OCR_SPACE_RE_1 = re.compile(rf"(?<=[{_JP_CHAR_CLS}0-9])[\s\u3000]+(?=[{_JP_CHAR_CLS}])")
-_JP_OCR_SPACE_RE_2 = re.compile(r"(?<=第)[\s\u3000]+(?=\d)")
-_OCR_PARTY_KAKU_RE = re.compile(
-    r"(自由民主|立憲民主|国民民主|日本共産|社会民主|公明|参政|日本保守|自民|社民|未来創造|[\u4e00-\u9fff]{2,4}創造)覚"
-)
-_OCR_NIHON_KIKU_RE = re.compile(
-    r"日木(?=(?:養豚|商工|商丁|医師|歯科|薬剤|看護|建設|不動産|薬業|行政書士|司法書士|税理士))"
-)
-_OCR_FORM_HEADER_LEAK_RE = re.compile(
-    r"^.*?(?:支出を受けた者の氏名|寄附者の氏名)\s*[（(]団体にあっては[、,\s]*その名称[）)]\s*"
-)
-_OCR_SHOMEI_NOISE_RE = re.compile(
-    r"[\s\u3000]*(?:【署名】|\[署名\])+[\s\u3000】\]]*"
-)
-# Context-anchored party-name OCR rules (NEVER replace bare 目田/白山 so place names like 大分県目田市[=日田市] stay intact!)
-_OCR_LDP_FULL_RE = re.compile(
-    r"(?:(?<![\u4e00-\u9fff])[自目白日][由田山臼][民氏元][主王生士][党覚掌常兄兒営堂]"
-    r"|^(?:由民主|目田氏|自田民|自由氏|自主民|白山民|自由元)[主王生士][党覚掌常兄兒営堂])"
-)
-_OCR_LDP_MISSING_TO_RE = re.compile(
-    r"(?<![\u4e00-\u9fff])[自目白日][由田山臼][民氏元][主王生士](?![党覚掌常兄兒営堂])(?=(?:北海道|東京都|大阪府|京都府|(?:[\u4e00-\u9fff](?![党覚掌常兄兒営堂])){1,2}[\u4e00-\u9fff][県府]|本部|総支部|支部|参議院|衆議院))"
-)
-_OCR_CDP_FULL_RE = re.compile(r"立憲[民氏][主王生士][党覚掌常兄兒営堂]")
-_OCR_DPFP_FULL_RE = re.compile(r"国民[民氏][主王生士][党覚掌常兄兒営堂]")
-_OCR_SDP_FULL_RE = re.compile(r"社会[民氏][主王生士][党覚掌常兄兒営堂]")
-_OCR_KOMEI_FULL_RE = re.compile(r"公[明邦][党覚掌常兄兒堂]")
-_OCR_SANSEI_FULL_RE = re.compile(r"参政[党覚掌常兄兒堂]")
-_OCR_JCP_FULL_RE = re.compile(r"日本共[産產][党覚掌常兄兒堂]")
-_OCR_SOUSHIBU_TYPO_RE = re.compile(r"総文[部郡]")
-_OCR_SHIBU_AFTER_ORD_RE = re.compile(r"(?<=第[一二三四五六七八九十百0-9])(?:寸部|古部|支郡|支鄂)")
-_OCR_FUE_ORD_SHIBU_RE = re.compile(r"笛([一二三四五六七八九十0-9]+)(?:支部|寸部|寸)")
-_OCR_SENKYOKU_TYPO_RE = re.compile(r"(選挙|比例)[又団]")
-_OCR_SHIBU_TAIL_TYPO_RE = re.compile(r"支望$")
-_OCR_SHIBU_RENGO_KO_RE = re.compile(r"支部連(?:合)?[公令合金]$")
-_OCR_SHIBU_TAIL_GARBAGE_RE = re.compile(
-    r"(選挙区支部|総支部|国会議員団)(?:口上砿.*|製造館町.*|以上線式.*|ロナル氏.*|口上泌.*|\{+\s*)$"
-)
-_OCR_ORD_BUNBU_TAIL_RE = re.compile(r"(?<=(?:選挙区|比例区))(第[一二三四五六七八九十百0-9]+)文部$")
-_OCR_FU_TYPO_RE = re.compile(r"(京都|大阪)付")
 _PREFECTURE_STEM_ALT = "|".join(
     sorted(
         {
@@ -303,68 +268,11 @@ def clean_listed_org_name(raw_name: Optional[str]) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
-def strip_japanese_ocr_spaces(text: Optional[str]) -> str:
-    """日本語文字間や「第 1」等に混入した OCR 分断空白のみを除去する（英単語間の空白は保持）。"""
-    s = unicodedata.normalize("NFKC", str(text or "")).strip()
-    if not s:
-        return ""
-    s = re.sub(r"[\u200b\u200c\u200d\ufeff]+", "", s)
-    # Apply twice to collapse single-char runs like "選 挙 区"
-    s = _JP_OCR_SPACE_RE_1.sub("", s)
-    s = _JP_OCR_SPACE_RE_1.sub("", s)
-    s = _JP_OCR_SPACE_RE_2.sub("", s)
-    return re.sub(r"[\s\u3000]+", " ", s).strip()
-
-
 def normalize_political_org_ocr_name(text: Optional[str]) -> str:
-    """相手先政治団体名の OCR 空白・表頭混入・署名スタンプ・前後記号・代表的な誤読文字（覚→党・目田氏主→自由民主・連合金→連合会・総文部→総支部等）を補正する。"""
-    s = strip_japanese_ocr_spaces(text)
+    """相手先政治団体名の OCR 空白・誤読文字を共通 SSoT (`pipeline.cleansing.name`) 経由で補正し、国民政治協会表記を統合する。"""
+    s = repair_political_org_ocr_misreads(text, collapse_spaces=True)
     if not s:
         return ""
-    s = _OCR_FORM_HEADER_LEAK_RE.sub("", s).strip()
-    s = _OCR_SHOMEI_NOISE_RE.sub("", s).strip()
-    s = strip_ocr_edge_symbols(s)
-    if not s:
-        return ""
-    s = s.replace("自臼民主党", "自由民主党")
-    s = s.replace("自由民三党", "自由民主党")
-    s = s.replace("目田民主", "自由民主")
-    s = s.replace("目田氏王", "自由民主")
-    s = s.replace("公明覚", "公明党")
-    s = s.replace("蓮剤師", "薬剤師")
-    s = s.replace("税理土", "税理士")
-    s = s.replace("県部連合会", "県支部連合会")
-    s = s.replace("府部連合会", "府支部連合会")
-    s = s.replace("都部連合会", "都支部連合会")
-    s = s.replace("道部連合会", "道支部連合会")
-    s = _OCR_LDP_FULL_RE.sub("自由民主党", s)
-    s = _OCR_LDP_MISSING_TO_RE.sub("自由民主党", s)
-    s = _OCR_CDP_FULL_RE.sub("立憲民主党", s)
-    s = _OCR_DPFP_FULL_RE.sub("国民民主党", s)
-    s = _OCR_SDP_FULL_RE.sub("社会民主党", s)
-    s = _OCR_KOMEI_FULL_RE.sub("公明党", s)
-    s = _OCR_SANSEI_FULL_RE.sub("参政党", s)
-    s = _OCR_JCP_FULL_RE.sub("日本共産党", s)
-    s = s.replace("覚注創造覚", "未来創造党")
-    s = _OCR_PARTY_KAKU_RE.sub(r"\1党", s)
-    s = _OCR_NIHON_KIKU_RE.sub("日本", s)
-    s = s.replace("總支部", "総支部")
-    s = s.replace("總連合", "総連合")
-    s = s.replace("連合金", "連合会")
-    s = s.replace("支部巡合会", "支部連合会")
-    s = s.replace("政覚", "政党")
-    s = s.replace("共產党", "共産党")
-    s = _OCR_SOUSHIBU_TYPO_RE.sub("総支部", s)
-    s = _OCR_SHIBU_AFTER_ORD_RE.sub("支部", s)
-    s = _OCR_FUE_ORD_SHIBU_RE.sub(r"第\1支部", s)
-    s = _OCR_SENKYOKU_TYPO_RE.sub(r"\1区", s)
-    s = _OCR_ORD_BUNBU_TAIL_RE.sub(r"\1支部", s)
-    s = _OCR_SHIBU_TAIL_TYPO_RE.sub("支部", s)
-    s = _OCR_SHIBU_RENGO_KO_RE.sub("支部連合会", s)
-    s = _OCR_SHIBU_TAIL_GARBAGE_RE.sub(r"\1", s)
-    s = _OCR_FU_TYPO_RE.sub(r"\1府", s)
-    if s == "小明堂":
-        s = "公明党"
     if (
         "国民政治協会" in s
         or "国民政治場会" in s

@@ -40,6 +40,20 @@ from .amount_cells import (
     _is_row_index_token,
     _JP_CHARS_RE,
 )
+from .amount_repairs import (
+    _parse_compact_reiwa_date,
+    apply_l05_raw_text_amount_repairs,
+    extract_form13_exp_grants_from_raw_text,
+    parse_compact_reiwa_date,
+    repair_comma_extra_zero_amount_from_raw_text,
+    repair_dot_thousands_ymd_concat_from_raw_text,
+    repair_glued_date_amount_from_raw_text,
+    repair_leading_1_spaced_digits_from_raw_text,
+    repair_leaked_reiwa_year_amount_from_raw_text,
+    repair_middle_box_vertical_rule_from_raw_text,
+    repair_unit_100_prefix_amount_from_raw_text,
+    repair_vertical_rule_amount_from_raw_text,
+)
 from .legacy import (
     parse_son1_cover,
     _SON13_KEYWORDS,

@@ -954,114 +954,18 @@ _CORP_NAME_HINT_RE = re.compile(
     r"|(?:（株）|\(株\)|（有）|\(有\)|（同）|\(同\)|（一社）|（公社）|（一財）|（公財）)"
 )
 _GENERIC_UNKNOWN_NAMES = frozenset({"", "-", "―", "ー", "不明", "なし", "無し", "未記載", "計", "計 の 計", "合計", "小計"})
-_DITTO_ONLY_TOKENS = frozenset({
-    "〃", '"', "”", "“", "″", "′", "'", "''", "’", "‘", "〝", "〞",
-    "!!", "!", "II", "FF", "ff", "ll", "同上", "上同", "同上通り", "同上上同一", "同左", "一一", "〃11",
-})
-_SUBTOTAL_OR_SHEET_NOISE_RE = re.compile(
-    r"^(?:小言十|合合計|計合計|このいな|この[頁項]の.*|の頁の小.*|別紙明細書?|別紙.*|明細別紙|"
-    r"\(?計\)?|\(?内訳\)?|政党交付金|政党支部交付金.*|"
-    r"そ(?:の)?他.*(?:寄|害)附.*|この\([A-Za-z0-9]+\)|"
-    r"1?[丁行]番[号方].*|\(\d+\)\(\d+\)|"
-    r"[\d,\.\-ー―\s/]+(?:円)?|"
-    r"(?:\d{1,2}\s+){3,}\d{1,2}.*|"
-    r"[\d\$\s\.,\-+*/=・]+|[A-Za-z0-9]{1,2}|[一二三四五六七八九十]{1}|一一+)$"
+from .cleansing.name import (
+    DITTO_ONLY_TOKENS as _DITTO_ONLY_TOKENS,
+    _SUBTOTAL_OR_SHEET_NOISE_RE,
+    is_ditto_token as _is_ditto_token,
+    is_non_entity_reference_name as _is_non_entity_reference_name,
+    is_subtotal_leak_name as _is_subtotal_leak_name,
+    strip_attached_ditto_noise as _strip_attached_ditto_noise,
 )
-_PURE_NUM_DATE_YEN_RE = re.compile(r"^[\d,\.\-ー―\s/]+(?:円)?$")
-_SEQUENTIAL_ROW_NUMS_RE = re.compile(r"^(?:\d{1,2}\s+){3,}\d{1,2}")
-_ASCII_STUTTER_GIBBERISH_RE = re.compile(r"^[A-Z]{15,}$")
-_DIGIT_ASCII_GIBBERISH_RE = re.compile(r"^\d+\.\d+.*[A-Za-z]{4,}")
-_SHORT_LOWER_GIBBERISH_RE = re.compile(r"^(?:[a-z]{1,2}\s+){1,2}[a-z]{1,2}$")
-
-
-def _strip_attached_ditto_noise(name: str) -> str:
-    """Strip attached leading/trailing ditto artifacts while preserving short real names."""
-    s = unicodedata.normalize("NFKC", name or "").strip()
-    if not s:
-        return ""
-    # Strip leading ditto with closing delimiter before a real name (e.g. '上同 }小野' -> '小野')
-    s = re.sub(r"^(?:上同|同上)\s*[}\]」)）]\s*(?=\S)", "", s).strip()
-    # Strip repeated trailing ditto suffixes only when a real prefix (>= 2 chars) exists
-    m_rep = re.match(r"^(.{2,}?)(?:上同|同上){2,}.*$", s)
-    if m_rep:
-        cand = m_rep.group(1).strip()
-        if len(re.sub(r"[\s\u3000]+", "", cand)) >= 2:
-            s = cand
-    # Strip single trailing ditto suffix only when preceded by >= 3 chars (keeps '野上同')
-    m_one = re.match(r"^(.{3,}?)(?:上同|同上)$", s)
-    if m_one:
-        cand = m_one.group(1).strip()
-        if len(re.sub(r"[\s\u3000]+", "", cand)) >= 3 and not _is_ditto_token(cand):
-            s = cand
-    return s
 
 
 def _norm_ditto_addr_key(addr: str) -> str:
     return re.sub(r"[\s\u3000\-－ー]+", "", unicodedata.normalize("NFKC", addr or ""))
-
-
-def _is_ditto_token(name: str) -> bool:
-    comp = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", name or ""))
-    if not comp:
-        return False
-    if comp in _DITTO_ONLY_TOKENS:
-        return True
-    if comp in ("(同上)", "(上同)", "(同左)"):
-        return True
-    if re.fullmatch(r"[〃\"””“″′'’‘〝〞,、・!\?\.]+", comp):
-        return True
-    # OCR-garbled ditto-only strings containing 同上/上同/同左 (e.g. '同上上', '同上1', '同上 口', '同上 198 上同 10 同')
-    if "同上" in comp or "上同" in comp or "同左" in comp:
-        rem = re.sub(r"[同上左向通り同一口江〃\"””“″′'’‘〝〞()（）\[\]\d,、・!\?\.]+", "", comp)
-        if not rem:
-            return True
-    # Mixed ditto + digits + short OCR latin junk (e.g. "(1911) 〃 it t 〃 〃 bt t 〃 〃 〃 19.00", "〃 11")
-    if ("〃" in comp or '"' in comp or "”" in comp or "“" in comp) and not re.search(r"[\u4e00-\u9fff\u3040-\u30ff]{2}", comp):
-        rem = re.sub(r"[〃\"””“″′'’‘〝〞,、・!\?\.\(\)\dA-Za-z]", "", comp)
-        if not rem:
-            return True
-    return False
-
-
-def _is_subtotal_leak_name(name: str) -> bool:
-    comp = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", name or ""))
-    if not comp:
-        return False
-    return bool(
-        comp in (
-            "小言十", "合合計", "計合計", "このいな", "小計", "合計", "総計", "計",
-            "(計)", "この小計", "この頁の小計", "内訳", "(内訳)", "政党交付金",
-        )
-        or comp.startswith(("この頁の", "この頁小", "の頁の小", "この項の小", "政党支部交付金"))
-        or re.fullmatch(r"そ(?:の)?他.*(?:寄|害)附.*", comp)
-        or re.fullmatch(r"この\([A-Za-z0-9]+\)", comp)
-        or re.fullmatch(r"1?[丁行]番[号方].*", comp)
-        or re.fullmatch(r"\(\d+\)\(\d+\)", comp)
-    )
-
-
-def _is_non_entity_reference_name(name: str) -> bool:
-    raw_norm = unicodedata.normalize("NFKC", name or "").strip()
-    comp = re.sub(r"[\s\u3000]+", "", raw_norm)
-    if not comp:
-        return True
-    if comp in ("別紙明細書", "別紙明細", "別紙", "明細別紙") or comp.startswith("別紙"):
-        return True
-    if len(comp) <= 2 and not re.search(r"[\u4e00-\u9fff]{2}", comp):
-        return True
-    if _PURE_NUM_DATE_YEN_RE.match(raw_norm) or _SEQUENTIAL_ROW_NUMS_RE.match(raw_norm):
-        return True
-    if _SHORT_LOWER_GIBBERISH_RE.match(raw_norm) or _DIGIT_ASCII_GIBBERISH_RE.match(comp):
-        return True
-    if _ASCII_STUTTER_GIBBERISH_RE.match(comp):
-        vowels = sum(1 for ch in comp if ch in "AEIOU")
-        if vowels / len(comp) < 0.25:
-            return True
-    if comp in ("その14", "の14", "その15", "の15", "その16", "の16") or (
-        comp.startswith(("その15", "その16")) and len(comp) <= 16
-    ):
-        return True
-    return bool(_SUBTOTAL_OR_SHEET_NOISE_RE.match(comp))
 
 
 class _AbrCacheOnlyResolver:

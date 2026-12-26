@@ -16,6 +16,7 @@ import pypdfium2 as pdfium
 
 from .forms import (
     _match_form_by_title,
+    classify_detail_page_category,
     detect_form_number,
     parse_form_detail_grid,
     parse_son1_cover,
@@ -184,6 +185,28 @@ def _softmax_prob_and_text(
     for punct in ("、", "。"):
         resstr = resstr.replace(f" {punct}", punct).replace(f"{punct} ", punct)
     return resstr.strip(), mean_conf
+
+
+def _softmax_topk_from_recognizer(
+    recognizer: Any,
+    img_bgr: np.ndarray,
+    column_profile: str = "amount",
+    top_k: int = 3,
+) -> List[Tuple[str, float]]:
+    """Run PARSeq ONNX/OpenVINO recognizer and return top-K `(text, prob)` candidates."""
+    if img_bgr is None or img_bgr.size == 0:
+        return []
+    if img_bgr.ndim == 2:
+        img_bgr = cv2.cvtColor(img_bgr, cv2.COLOR_GRAY2BGR)
+    input_tensor = _preprocess_horizontal_ltr(recognizer, img_bgr)
+    outputs = recognizer.session.run(recognizer.output_names, {recognizer.input_names[0]: input_tensor})[0]
+    logits = outputs[0]
+    from .column_constraints import apply_logit_mask_and_decode_topk
+
+    _best_txt, _best_conf, cands = apply_logit_mask_and_decode_topk(
+        logits, recognizer.charlist, column_profile, top_k=top_k
+    )
+    return [(t.strip(), float(p)) for t, p in cands if t and t.strip()]
 
 
 def _has_dark_ink(img_bgr: np.ndarray, min_pixels: int = 18) -> bool:
@@ -830,6 +853,32 @@ class NdlOcrEngine:
             final_conf = float(min(unstruck_confs)) if unstruck_confs else float(min(all_confs))
             return "\n".join(ordered_lines), final_conf
         return "\n".join(unstruck_lines), float(min(all_confs))
+
+    def recognize_cell_topk(
+        self,
+        img_bgr: np.ndarray,
+        column_profile: str = "amount",
+        top_k: int = 3,
+    ) -> List[Tuple[str, float]]:
+        """Return top-K `(text, prob)` candidates for a cropped amount/digit cell via PARSeq."""
+        if img_bgr is None or img_bgr.size == 0 or not _has_interior_dark_ink(img_bgr):
+            return []
+        self._ensure_loaded()
+        assert self._rec30 is not None
+        assert self._rec50 is not None
+        assert self._rec100 is not None
+        clean_cell = remove_dashed_vertical_lines(img_bgr)
+        line_crops = _split_horizontal_text_bands(clean_cell)
+        if not line_crops:
+            tight = _crop_tight_ink_box(clean_cell)
+            if tight is None:
+                return []
+            line_crops = [tight]
+        crop = line_crops[0]
+        ch, cw = crop.shape[:2]
+        aspect = cw / max(1.0, float(ch))
+        rec = self._rec30 if aspect <= 14.0 else (self._rec50 if aspect <= 24.0 else self._rec100)
+        return _softmax_topk_from_recognizer(rec, crop, column_profile=column_profile, top_k=top_k)
 
     def recognize_region(self, img_bgr: np.ndarray) -> Tuple[str, float]:
         """Recognize text inside a cropped cell or region image (BGR).
@@ -2239,6 +2288,9 @@ def _build_structured_data(
     *,
     left_lines: Optional[List[str]] = None,
     checkbox_hints: Optional[Dict[str, int]] = None,
+    asset_hints: Optional[Dict[str, int]] = None,
+    has_red_stamp: bool = False,
+    cell_topk_map: Optional[Dict[Tuple[int, int], List[Tuple[str, float]]]] = None,
 ) -> Optional[Dict[str, Any]]:
     if form_no == 1:
         return parse_son1_cover_structured(
@@ -2248,9 +2300,22 @@ def _build_structured_data(
             checkbox_hints=checkbox_hints,
         )
     if form_no == 2:
-        return parse_son2_summary_structured(grid, fallback_text=fallback_text)
+        return parse_son2_summary_structured(
+            grid,
+            fallback_text=fallback_text,
+            cell_topk_map=cell_topk_map,
+        )
     if form_no == 13:
         return parse_son13_expense_summary_structured(grid, fallback_text=fallback_text)
+    if form_no == 17:
+        rows17, _ = parse_son17_asset_summary(grid, fallback_text=fallback_text, asset_hints=asset_hints)
+        return {"rows": rows17}
+    if form_no == 20:
+        rows20, _ = parse_son20_oath(grid, fallback_text=fallback_text)
+        s20 = dict(rows20[0].get("_structured_son20") or {}) if rows20 else {}
+        if has_red_stamp and s20:
+            s20.setdefault("has_red_stamp", 1)
+        return s20 or None
     return None
 
 
@@ -2333,11 +2398,23 @@ def extract_page_raw(
             except Exception:
                 checkbox_hints = None
 
+        if form_no in (7, 8, 11, 12, 14, 15) and any(not r.get("page_category") for r in all_raw_rows):
+            try:
+                _top_txt = p_page.crop((0, 0, p_page.width, p_page.height * 0.28)).extract_text() or ""
+                _pcat_t = classify_detail_page_category(form_no, _top_txt)
+                if _pcat_t:
+                    for _r_t in all_raw_rows:
+                        if not _r_t.get("page_category"):
+                            _r_t["page_category"] = _pcat_t
+            except Exception:
+                pass
+
         structured_data = _build_structured_data(
             form_no,
             active_grid,
             page_text,
             checkbox_hints=checkbox_hints,
+            has_red_stamp=False,
         )
 
         return PageExtractionResult(
@@ -2406,6 +2483,9 @@ def extract_page_raw(
         header_rows_limit = min(3, len(cells_grid))
         col_profiles: Dict[int, str] = {}
         wide_f5_amount_cols: Set[int] = set()
+        cell_topk_map: Dict[Tuple[int, int], List[Tuple[str, float]]] = {}
+        inferred_form: Optional[int] = form_no
+        topk_fn = getattr(ocr_engine, "recognize_cell_topk", None)
 
         for r_idx, row_boxes in enumerate(cells_grid):
             # On 2-row-header form_05 sheets (row 0 = title, row 1 = column headers, row 2 = data row 1),
@@ -2478,6 +2558,18 @@ def extract_page_raw(
                         txt, conf = txt2, conf2
                 if "⟦STRIKE:" in (txt or ""):
                     has_red_stamp = True
+                if (
+                    topk_fn is not None
+                    and (form_no == 2 or inferred_form == 2)
+                    and re.search(r"[0-9０-９]", txt or "")
+                    and float(conf) < 0.985
+                ):
+                    try:
+                        _tk_cands = topk_fn(crop, column_profile="amount", top_k=3)
+                        if _tk_cands:
+                            cell_topk_map[(r_idx, c_idx)] = _tk_cands
+                    except Exception:
+                        pass
                 row_res.append((txt, conf))
             recognized_grid.append(row_res)
 
@@ -2526,12 +2618,26 @@ def extract_page_raw(
             checkbox_hints=checkbox_hints,
             asset_hints=asset_hints,
         )
+        if form_no in (7, 8, 11, 12, 14, 15) and any(not r.get("page_category") for r in raw_rows):
+            try:
+                _ih, _iw = img_bgr.shape[:2]
+                _hdr_txt, _ = ocr_engine.recognize_region(img_bgr[int(_ih * 0.04) : int(_ih * 0.25), int(_iw * 0.35) : _iw])
+                _pcat_o = classify_detail_page_category(form_no, _hdr_txt)
+                if _pcat_o:
+                    for _r_o in raw_rows:
+                        if not _r_o.get("page_category"):
+                            _r_o["page_category"] = _pcat_o
+            except Exception:
+                pass
         structured_data = _build_structured_data(
             form_no,
             recognized_grid,
             full_grid_preview or header_preview,
             left_lines=left_lines,
             checkbox_hints=checkbox_hints,
+            asset_hints=asset_hints,
+            has_red_stamp=has_red_stamp,
+            cell_topk_map=cell_topk_map or None,
         )
         return PageExtractionResult(
             source_type="ocr",
@@ -2564,7 +2670,13 @@ def extract_page_raw(
     lines = [ln.strip() for ln in full_txt.splitlines() if ln.strip()]
     grid = [[(ln, full_conf) for ln in re.split(r"\s{2,}", line)] for line in lines]
     raw_rows, page_total = _route_grid_by_form(form_no, grid, fallback_text=full_txt)
-    structured_data = _build_structured_data(form_no, grid, full_txt)
+    if form_no in (7, 8, 11, 12, 14, 15) and any(not r.get("page_category") for r in raw_rows):
+        _pcat_f = classify_detail_page_category(form_no, full_txt)
+        if _pcat_f:
+            for _r_f in raw_rows:
+                if not _r_f.get("page_category"):
+                    _r_f["page_category"] = _pcat_f
+    structured_data = _build_structured_data(form_no, grid, full_txt, has_red_stamp=page_stamped)
     return PageExtractionResult(
         source_type="ocr",
         raw_rows=raw_rows,

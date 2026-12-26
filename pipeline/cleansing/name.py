@@ -3,6 +3,7 @@
 
 import re
 from typing import Dict, List, Optional, Tuple
+import unicodedata
 
 from .loader import load_dictionary
 from .models import CleansedField
@@ -63,6 +64,216 @@ _CORP_MIXED_SHOP_RE = re.compile(
     r"^(?:the\s+[a-z]|(?:[A-Za-z]{4,}|[A-Za-z]+\s+[A-Za-z]+)(?:[\u4e00-\u9fff]{1,6}(?:橋|口|駅|店|堂|亭|屋|館))?)$)",
     re.IGNORECASE,
 )
+
+# Shared ditto & subtotal/header leak predicates (single SSoT for L0.5 details, L1 cleansing, L1.5 metadata, L3 core_etl)
+DITTO_ONLY_TOKENS = frozenset({
+    "〃", '"', "”", "“", "″", "′", "'", "''", "’", "‘", "〝", "〞",
+    "!!", "!", "II", "FF", "ff", "ll", "同上", "上同", "同上通り", "同上上同一", "同左", "一一", "〃11",
+})
+_SUBTOTAL_OR_SHEET_NOISE_RE = re.compile(
+    r"^(?:小言十|合合計|計合計|このいな|この[頁項]の.*|の頁の小.*|別紙明細書?|別紙.*|明細別紙|"
+    r"\(?計\)?|\(?内訳\)?|政党交付金|政党支部交付金.*|"
+    r"そ(?:の)?他.*(?:寄|害)附.*|この\([A-Za-z0-9]+\)|"
+    r"1?[丁行]番[号方].*|\(\d+\)\(\d+\)|"
+    r"[\d,\.\-ー―\s/]+(?:円)?|"
+    r"(?:\d{1,2}\s+){3,}\d{1,2}.*|"
+    r"[\d\$\s\.,\-+*/=・]+|[A-Za-z0-9]{1,2}|[一二三四五六七八九十]{1}|一一+)$"
+)
+_PURE_NUM_DATE_YEN_RE = re.compile(r"^[\d,\.\-ー―\s/]+(?:円)?$")
+_SEQUENTIAL_ROW_NUMS_RE = re.compile(r"^(?:\d{1,2}\s+){3,}\d{1,2}")
+_ASCII_STUTTER_GIBBERISH_RE = re.compile(r"^[A-Z]{15,}$")
+_DIGIT_ASCII_GIBBERISH_RE = re.compile(r"^\d+\.\d+.*[A-Za-z]{4,}")
+_SHORT_LOWER_GIBBERISH_RE = re.compile(r"^(?:[a-z]{1,2}\s+){1,2}[a-z]{1,2}$")
+
+# Shared context-anchored political-org & party OCR misread repairs (single SSoT for L1 clean_name & org_matching)
+_JP_OCR_CHAR_CLS = r"\u3005\u3006\u3040-\u309f\u30a0-\u30ff\u31f0-\u31ff\u4e00-\u9fff"
+_JP_OCR_SPACE_RE_1 = re.compile(rf"(?<=[{_JP_OCR_CHAR_CLS}0-9])[\s\u3000]+(?=[{_JP_OCR_CHAR_CLS}])")
+_JP_OCR_SPACE_RE_2 = re.compile(r"(?<=第)[\s\u3000]+(?=\d)")
+_OCR_PARTY_KAKU_RE = re.compile(
+    r"(自由民主|立憲民主|国民民主|日本共産|社会民主|公明|参政|日本保守|自民|社民|未来創造|[\u4e00-\u9fff]{2,4}創造)覚"
+)
+_OCR_NIHON_KIKU_RE = re.compile(
+    r"日木(?=(?:養豚|商工|商丁|医師|歯科|薬剤|看護|建設|不動産|薬業|行政書士|司法書士|税理士))"
+)
+_OCR_FORM_HEADER_LEAK_RE = re.compile(
+    r"^.*?(?:支出を受けた者の氏名|寄附者の氏名)\s*[（(]団体にあっては[、,\s]*その名称[）)]\s*"
+)
+_OCR_SHOMEI_NOISE_RE = re.compile(
+    r"[\s\u3000]*(?:【署名】|\[署名\])+[\s\u3000】\]]*"
+)
+# Context-anchored party-name OCR rules (NEVER replace bare 目田/白山 so place names like 大分県目田市[=日田市] stay intact!)
+_OCR_LDP_FULL_RE = re.compile(
+    r"(?:(?<![\u4e00-\u9fff])[自目白日][由田山臼][民氏元][主王生士][党覚掌常兄兒営堂]"
+    r"|^(?:由民主|目田氏|自田民|自由氏|自主民|白山民|自由元)[主王生士][党覚掌常兄兒営堂])"
+)
+_OCR_LDP_MISSING_TO_RE = re.compile(
+    r"(?<![\u4e00-\u9fff])[自目白日][由田山臼][民氏元][主王生士](?![党覚掌常兄兒営堂])(?=(?:北海道|東京都|大阪府|京都府|(?:[\u4e00-\u9fff](?![党覚掌常兄兒営堂])){1,2}[\u4e00-\u9fff][県府]|本部|総支部|支部|参議院|衆議院))"
+)
+_OCR_CDP_FULL_RE = re.compile(r"立憲[民氏][主王生士][党覚掌常兄兒営堂]")
+_OCR_DPFP_FULL_RE = re.compile(r"国民[民氏][主王生士][党覚掌常兄兒営堂]")
+_OCR_SDP_FULL_RE = re.compile(r"社会[民氏][主王生士][党覚掌常兄兒営堂]")
+_OCR_KOMEI_FULL_RE = re.compile(r"公[明邦][党覚掌常兄兒堂]")
+_OCR_SANSEI_FULL_RE = re.compile(r"参政[党覚掌常兄兒堂]")
+_OCR_JCP_FULL_RE = re.compile(r"日本共[産產][党覚掌常兄兒堂]")
+_OCR_SOUSHIBU_TYPO_RE = re.compile(r"総文[部郡]")
+_OCR_SHIBU_AFTER_ORD_RE = re.compile(r"(?<=第[一二三四五六七八九十百0-9])(?:寸部|古部|支郡|支鄂)")
+_OCR_FUE_ORD_SHIBU_RE = re.compile(r"笛([一二三四五六七八九十0-9]+)(?:支部|寸部|寸)")
+_OCR_SENKYOKU_TYPO_RE = re.compile(r"(選挙|比例)[又団]")
+_OCR_SHIBU_TAIL_TYPO_RE = re.compile(r"支望$")
+_OCR_SHIBU_RENGO_KO_RE = re.compile(r"支部連(?:合)?[公令合金]$")
+_OCR_SHIBU_TAIL_GARBAGE_RE = re.compile(
+    r"(選挙区支部|総支部|国会議員団)(?:口上砿.*|製造館町.*|以上線式.*|ロナル氏.*|口上泌.*|\{+\s*)$"
+)
+_OCR_ORD_BUNBU_TAIL_RE = re.compile(r"(?<=(?:選挙区|比例区))(第[一二三四五六七八九十百0-9]+)文部$")
+_OCR_FU_TYPO_RE = re.compile(r"(京都|大阪)付")
+
+
+def strip_attached_ditto_noise(name: Optional[str]) -> str:
+    """Strip attached leading/trailing ditto artifacts while preserving short real names."""
+    s = unicodedata.normalize("NFKC", name or "").strip()
+    if not s:
+        return ""
+    s = re.sub(r"^(?:上同|同上)\s*[}\]」)）]\s*(?=\S)", "", s).strip()
+    m_rep = re.match(r"^(.{2,}?)(?:上同|同上){2,}.*$", s)
+    if m_rep:
+        cand = m_rep.group(1).strip()
+        if len(re.sub(r"[\s\u3000]+", "", cand)) >= 2:
+            s = cand
+    m_one = re.match(r"^(.{3,}?)(?:上同|同上)$", s)
+    if m_one:
+        cand = m_one.group(1).strip()
+        if len(re.sub(r"[\s\u3000]+", "", cand)) >= 3 and not is_ditto_token(cand):
+            s = cand
+    return s
+
+
+def is_ditto_token(name: Optional[str]) -> bool:
+    """Return True when `name` is a standalone or OCR-garbled ditto marker (e.g. '〃', '同上1', '(同上)')."""
+    comp = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", name or ""))
+    if not comp:
+        return False
+    if comp in DITTO_ONLY_TOKENS:
+        return True
+    if comp in ("(同上)", "(上同)", "(同左)"):
+        return True
+    if re.fullmatch(r"[〃\"””“″′'’‘〝〞,、・!\?\.]+", comp):
+        return True
+    if "同上" in comp or "上同" in comp or "同左" in comp:
+        rem = re.sub(r"[同上左向通り同一口江〃\"””“″′'’‘〝〞()（）\[\]\d,、・!\?\.]+", "", comp)
+        if not rem:
+            return True
+    if ("〃" in comp or '"' in comp or "”" in comp or "“" in comp) and not re.search(r"[\u4e00-\u9fff\u3040-\u30ff]{2}", comp):
+        rem = re.sub(r"[〃\"””“″′'’‘〝〞,、・!\?\.\(\)\dA-Za-z]", "", comp)
+        if not rem:
+            return True
+    return False
+
+
+def is_subtotal_leak_name(name: Optional[str]) -> bool:
+    """Return True when a name cell contains leaked subtotal/footer text (e.g. 'このいな', '小言十', 'その他の寄附')."""
+    comp = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", name or ""))
+    if not comp:
+        return False
+    return bool(
+        comp in (
+            "小言十", "合合計", "計合計", "このいな", "小計", "合計", "総計", "計",
+            "(計)", "この小計", "この頁の小計", "内訳", "(内訳)", "政党交付金",
+        )
+        or comp.startswith(("この頁の", "この頁小", "の頁の小", "この項の小", "政党支部交付金"))
+        or re.fullmatch(r"そ(?:の)?他.*(?:寄|害)附.*", comp)
+        or re.fullmatch(r"この\([A-Za-z0-9]+\)", comp)
+        or re.fullmatch(r"1?[丁行]番[号方].*", comp)
+        or re.fullmatch(r"\(\d+\)\(\d+\)", comp)
+    )
+
+
+def is_non_entity_reference_name(name: Optional[str]) -> bool:
+    """Return True when a name cell holds a sheet reference, row index, or OCR gibberish rather than an entity."""
+    raw_norm = unicodedata.normalize("NFKC", name or "").strip()
+    comp = re.sub(r"[\s\u3000]+", "", raw_norm)
+    if not comp:
+        return True
+    if comp in ("別紙明細書", "別紙明細", "別紙", "明細別紙") or comp.startswith("別紙"):
+        return True
+    if len(comp) <= 2 and not re.search(r"[\u4e00-\u9fff]{2}", comp):
+        return True
+    if _PURE_NUM_DATE_YEN_RE.match(raw_norm) or _SEQUENTIAL_ROW_NUMS_RE.match(raw_norm):
+        return True
+    if _SHORT_LOWER_GIBBERISH_RE.match(raw_norm) or _DIGIT_ASCII_GIBBERISH_RE.match(comp):
+        return True
+    if _ASCII_STUTTER_GIBBERISH_RE.match(comp):
+        vowels = sum(1 for ch in comp if ch in "AEIOU")
+        if vowels / len(comp) < 0.25:
+            return True
+    if comp in ("その14", "の14", "その15", "の15", "その16", "の16") or (
+        comp.startswith(("その15", "その16")) and len(comp) <= 16
+    ):
+        return True
+    return bool(_SUBTOTAL_OR_SHEET_NOISE_RE.match(comp))
+
+
+def strip_japanese_ocr_spaces(text: Optional[str]) -> str:
+    """日本語文字間や「第 1」等に混入した OCR 分断空白のみを除去する（英単語間の空白は保持）。"""
+    s = unicodedata.normalize("NFKC", str(text or "")).strip()
+    if not s:
+        return ""
+    s = re.sub(r"[\u200b\u200c\u200d\ufeff]+", "", s)
+    s = _JP_OCR_SPACE_RE_1.sub("", s)
+    s = _JP_OCR_SPACE_RE_1.sub("", s)
+    s = _JP_OCR_SPACE_RE_2.sub("", s)
+    return re.sub(r"[\s\u3000]+", " ", s).strip()
+
+
+def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: bool = False) -> str:
+    """文脈付きで政党名・政治団体名・支部名の代表的な OCR 誤読を補正する（大分県目田市等の実在地名は保護）。"""
+    s = strip_japanese_ocr_spaces(text) if collapse_spaces else str(text or "").strip()
+    if not s:
+        return ""
+    s = _OCR_FORM_HEADER_LEAK_RE.sub("", s).strip()
+    s = _OCR_SHOMEI_NOISE_RE.sub("", s).strip()
+    s = strip_ocr_edge_symbols(s)
+    if not s:
+        return ""
+    s = s.replace("自臼民主党", "自由民主党")
+    s = s.replace("自由民三党", "自由民主党")
+    s = s.replace("目田民主", "自由民主")
+    s = s.replace("目田氏王", "自由民主")
+    s = s.replace("公明覚", "公明党")
+    s = s.replace("蓮剤師", "薬剤師")
+    s = s.replace("税理土", "税理士")
+    s = s.replace("県部連合会", "県支部連合会")
+    s = s.replace("府部連合会", "府支部連合会")
+    s = s.replace("都部連合会", "都支部連合会")
+    s = s.replace("道部連合会", "道支部連合会")
+    s = _OCR_LDP_FULL_RE.sub("自由民主党", s)
+    s = _OCR_LDP_MISSING_TO_RE.sub("自由民主党", s)
+    s = _OCR_CDP_FULL_RE.sub("立憲民主党", s)
+    s = _OCR_DPFP_FULL_RE.sub("国民民主党", s)
+    s = _OCR_SDP_FULL_RE.sub("社会民主党", s)
+    s = _OCR_KOMEI_FULL_RE.sub("公明党", s)
+    s = _OCR_SANSEI_FULL_RE.sub("参政党", s)
+    s = _OCR_JCP_FULL_RE.sub("日本共産党", s)
+    s = s.replace("覚注創造覚", "未来創造党")
+    s = _OCR_PARTY_KAKU_RE.sub(r"\1党", s)
+    s = _OCR_NIHON_KIKU_RE.sub("日本", s)
+    s = s.replace("總支部", "総支部")
+    s = s.replace("總連合", "総連合")
+    s = s.replace("連合金", "連合会")
+    s = s.replace("支部巡合会", "支部連合会")
+    s = s.replace("政覚", "政党")
+    s = s.replace("共產党", "共産党")
+    s = _OCR_SOUSHIBU_TYPO_RE.sub("総支部", s)
+    s = _OCR_SHIBU_AFTER_ORD_RE.sub("支部", s)
+    s = _OCR_FUE_ORD_SHIBU_RE.sub(r"第\1支部", s)
+    s = _OCR_SENKYOKU_TYPO_RE.sub(r"\1区", s)
+    s = _OCR_ORD_BUNBU_TAIL_RE.sub(r"\1支部", s)
+    s = _OCR_SHIBU_TAIL_TYPO_RE.sub("支部", s)
+    s = _OCR_SHIBU_RENGO_KO_RE.sub("支部連合会", s)
+    s = _OCR_SHIBU_TAIL_GARBAGE_RE.sub(r"\1", s)
+    s = _OCR_FU_TYPO_RE.sub(r"\1府", s)
+    if s == "小明堂":
+        s = "公明党"
+    return s
 
 
 def _has_matching_close(rest: str, op: str, cl: str) -> bool:
@@ -248,12 +459,15 @@ def clean_name(raw_text: Optional[str]) -> CleansedField:
     if kana_map:
         s = _fix_kanji_adjacent_kana(s, kana_map)
 
-    # 3. Strip honorifics, OCR edge symbols, Wave 1 noise, JP internal spaces, and stutters
+    # 3. Strip honorifics, attached ditto noise, OCR edge symbols, Wave 1 noise, JP internal spaces, stutters, and party OCR misreads
     s = _HONORIFIC_TAIL_RE.sub("", s).strip()
+    s = strip_attached_ditto_noise(s)
     s = strip_ocr_edge_symbols(s)
     s = strip_wave1_name_noise(s)
     s = collapse_japanese_internal_spaces(s)
     s = collapse_stuttered_name(s)
+    if re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", s):
+        s = repair_political_org_ocr_misreads(s, collapse_spaces=False)
     s = strip_ocr_edge_symbols(s)
     cleaned_text = s
 

@@ -48,24 +48,38 @@ AI による推測補完・暗黙フォールバックによるデータ汚染�
 
 ---
 
-## 3. 4 層パイプライン運用原則（L0〜L3）と主要 CLI
+## 3. 6 層パイプライン責務境界（L0〜L3 / Shift-Left 規約）と主要 CLI
 
-### 3.1 全体再 OCR 回避原則（L0〜L3 分離）
+### 3.1 レイヤー別の本来責務・Shift-Left 原則・アンチパターン
+
+全体再 OCR を回避しつつ新旧 PDF で品質を再現可能にするため、パイプラインは **6 段階の単方向レイヤー** に厳密に責務分離する：
 
 ```text
-[L0: 画像OCR層 (batch.db)]               ← 完了済（全体再実行しない）
-   ↓ (未エンリッチの相手先行のみ: 数十秒)
-[L1: 差分ENRICH層 (batch.db)]            ← 相手先様式 未エンリッチ行のみ対象
-   ↓ (テキスト再パース・恒等式検算: 数分 / OCRゼロ)
-[L2: 構造化・自動検算ゲート (base.db)]   ← base.db で不一致パターン一括監査
-   ↓ (名寄せ・公開DB・JS・ローカルD1: 数分 / OCRゼロ)
-[L3: 公開成果物 / FundMesh ローカルD1]   ← 本番反映前に実画面・数値検証
+[L0  : 画像前処理・OCR推論 (extractor.py)]                 ← セル検出・朱肉除去・Top-K候補・page_category/structured_json 完結保存
+   ↓ (OCRゼロ / テキスト・構造化)
+[L0.5: 様式別構造化パーサ (pipeline/forms/*)]              ← 金額/日付 raw_text 修復・脚注/小計/表頭漏出除外・同一頁 ditto 展開・6恒等式一意ソルバ
+   ↓ (未エンリッチ相手先行のみ: 数十秒)
+[L1  : クレンジング・名寄せエンリッチ (pipeline/cleansing/*)] ← 政党/団体 OCR 誤読補正 SSoT・住所 ABR・法人番号・Entity ID 付与
+   ↓ (純粋 DB→DB 同期・既定 allow_pdf_fallback=False)
+[L1.5: 正規化同期 (pipeline/base_db/sync.py & inserters.py)] ← batch.db→base.db 50件分割コミット（旧 batch.db 互換フォールバックのみ）
+   ↓ (OCRゼロ / 検算・監査)
+[L2  : 様式間・会計恒等式検算ゲート (reconcile_*)]          ← base.db 全体で恒等式・CROSS_FORM 監査 & raw_text 決定的検算
+   ↓ (OCRゼロ / 公開成果物・ローカルD1)
+[L3/Stage 4: 公開SSoT集計・団体間突合 (core_etl.py / FundMesh)] ← 匿名化射影・core_* 集計・突合（前工程漏れを前提としない防御ガードのみ）
 ```
 
-- **L0（画像 OCR 層）**: パーサや名寄せ・集計ロジック改修のために全体再 OCR を行わない（新規様式やセル分割異常の特定 `job_id` のみに限定）。
-- **L1（差分 ENRICH 層）**: 住所・法人番号・Entity ID 付与は相手先情報を持つ様式（`その4, 5, 7, 8, 11, 12, 14, 15, 16`）の未エンリッチ行のみを対象とし、他様式や既エンリッチ行を再処理しない。
-- **L2（構造化・自動検算ゲート）**: 下流再構築前に `base.db` 全体で会計恒等式チェック（`INCOME_BREAKDOWN_MISMATCH`, `SUMMARY_*_MISMATCH`, `CROSS_FORM_*`）を監査し、保存済み `raw_text` と決定的ルールで潰し込む。
-- **L3（ローカル UI・検証層）**: 本番リモート反映前に `exporters.py`・`build_pages_dist.py`・FundMesh ローカル連携で数値と実画面を確認する。
+| レイヤー | 正本ファイル | 本来責務（ここに必ず実装する処理） | 禁止される後工程漏れ（アンチパターン） |
+|:---|:---|:---|:---|
+| **`L0`** 画像前処理・OCR 推論 | [`pipeline/extractor.py`](file:///d:/dev/Giin/pipeline/extractor.py)<br>[`pipeline/column_constraints.py`](file:///d:/dev/Giin/pipeline/column_constraints.py) | レンダリング・デスクュー・短縦破線/朱肉除去・PARSeq Top-K 候補抽出・`page_category`（`その7/8/11/12/14/15`）および定型 `structured_json`（`その1, 2, 13, 17, 20`）の `batch.db` 完結保存 | `L1.5` 同期時に PDF を再オープンさせるメタデータ欠落、全体再 OCR の常態化 |
+| **`L0.5`** 様式別構造化パーサ | [`pipeline/forms/`](file:///d:/dev/Giin/pipeline/forms)（`amount_repairs.py`, `details.py`, `summary.py`, `assets.py`, `cover.py`） | 縦罫線 `1`/カンマ余剰ゼロ/日付連結/単位枠 `100`/`form_13.exp_grants` 修復（明細＋小計両方）、脚注・融合フッタ・表頭/小計漏出除外、同一頁 ditto（`〃`/`同上`）展開、都県 2 段組・番号コード行対応、Top-K 候補からの一意性ガード付き 6 恒等式解決（`unique_solved` のみ） | これらのパーサ修復を `inserters.py`・`core_etl.py`・単発 `scripts/repair_*.py` のみに閉じて実装すること（`L1` で付与した `entity_id` の `_stale_ent` 破棄の原因になる） |
+| **`L1`** クレンジング・名寄せ | [`pipeline/cleansing/`](file:///d:/dev/Giin/pipeline/cleansing)（`name.py`, `address.py`, `occupation.py`）<br>[`pipeline/entity_id/`](file:///d:/dev/Giin/pipeline/entity_id) | 相手先様式未エンリッチ行への差分エンリッチ、文脈付き政党/団体 OCR 誤読補正（**単一 SSoT**：`大分県目田市` 等の実在地名を保護）、attached ditto ノイズ除去・`is_ditto_token`/`is_subtotal_leak_name`/`is_non_entity_reference_name` 共通述語提供、ABR/NTA 索引付与 | `org_matching.py`・`core_etl.py` への OCR 誤読正規表現・ditto/漏出判定の重複定義、無文脈の文字置換、自動名寄せマージ |
+| **`L1.5`** 純粋 DB 同期 | [`pipeline/base_db/sync.py`](file:///d:/dev/Giin/pipeline/base_db/sync.py)<br>[`pipeline/base_db/inserters.py`](file:///d:/dev/Giin/pipeline/base_db/inserters.py) | `batch.db` → `base.db` の純粋 DB 同期（既定 `allow_pdf_fallback=False`）、`entity_sequences` 双方同期・非破壊衝突リマップ、50 件分割コミット。`inserters.py` 内の `raw_text` 修復呼び出しは `pipeline/forms/amount_repairs.py` を参照する旧 `batch.db` 互換セーフティネットに限定 | 通常同期での暗黙の PDF 再オープン・再 OCR、`inserters.py` への独自修復ロジックの重複追加 |
+| **`L2`** 検算ゲート | [`pipeline/base_db/reconcile_*.py`](file:///d:/dev/Giin/pipeline/base_db) | `base.db` 全体での会計恒等式チェック（`INCOME_BREAKDOWN_MISMATCH`, `SUMMARY_*_MISMATCH`, `CROSS_FORM_*`）と様式間整合・監査出力 | 単一セル誤読や恒等式複数解の推測確定（一意根拠のない上書き） |
+| **`L3 / Stage 4`** 公開 SSoT・突合 | [`pipeline/core_etl.py`](file:///d:/dev/Giin/pipeline/core_etl.py)<br>[`pipeline/exporters.py`](file:///d:/dev/Giin/pipeline/exporters.py)<br>`fundmesh/` | 匿名化射影・`core_*` 集計・団体間突合・UI 配信物/ローカル D1 生成。前工程漏出チェックは `pipeline/cleansing/name.py` 共通述語の防御的インポートのみに留める | `core_etl.py` 側で独自 ditto 展開・独自小計漏出正規表現・独自 OCR 補正を増設すること |
+
+- **全体再 OCR 回避**: パーサや名寄せ・集計ロジック改修のために全体再 OCR を行わない（新規様式やセル分割異常の特定 `job_id` のみに限定）。
+- **恒等式ソルバの一意性厳守**: [`pipeline/identity_solver.py`](file:///d:/dev/Giin/pipeline/identity_solver.py) の自動採用は解が一意（`status == "unique_solved"`）の場合のみ許可し、`ambiguous` / `unsolved` は `needs_review` / VLM・目視確認へ回す。
+- **検証と反映**: 本番リモート反映前に `exporters.py`・`build_pages_dist.py`・FundMesh ローカル連携で数値と実画面を確認する。
 
 ### 3.2 主要 CLI コマンド早見表
 

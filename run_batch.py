@@ -726,6 +726,7 @@ def run_batch(
                         forms_mode=forms_mode,
                         skip_zero_activity=son2_zero_skip,
                         commit_batch_size=commit_batch_size,
+                        allow_pdf_fallback=bool(engine_for_base_db is not None),
                     )
                 else:
                     candidate_sync_fids = set(touched_file_ids) | set(enrich_targets)

@@ -533,10 +533,13 @@ _SUBTOTAL_FOOTER_DETAIL_RE = re.compile(
 
 
 def _classify_row_kind(row: Dict[str, Any], allowed: Sequence[str] = ("detail", "page_subtotal", "other_aggregate", "total")) -> str:
+    from ..cleansing.name import is_subtotal_leak_name
+
     txt = unicodedata.normalize("NFKC", " ".join(
         str(row.get(k) or "") for k in ("item_name", "payer_or_payee", "remarks", "raw_text")
     ))
     comp = re.sub(r"[\s\|｜]+", "", txt)
+    nm_raw = str(row.get("payer_or_payee") or row.get("item_name") or "")
     nm_comp = re.sub(r"[\s\|｜]+", "", unicodedata.normalize("NFKC", str(row.get("payer_or_payee") or "")))
     if (
         "page_subtotal" in allowed
@@ -544,6 +547,7 @@ def _classify_row_kind(row: Dict[str, Any], allowed: Sequence[str] = ("detail", 
             _SUBTOTAL_FOOTER_DETAIL_RE.search(nm_comp)
             or _SUBTOTAL_FOOTER_DETAIL_RE.search(comp)
             or (not row.get("date_str") and re.fullmatch(r"(?:そ)?の1[456]", nm_comp))
+            or (not row.get("date_str") and is_subtotal_leak_name(nm_raw))
         )
     ):
         return "page_subtotal"

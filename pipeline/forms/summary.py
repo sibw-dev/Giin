@@ -18,6 +18,7 @@ from .amount_cells import (
     is_suspicious_multi_zero_cells,
     join_split_amount_cells,
 )
+from .amount_repairs import extract_form13_exp_grants_from_raw_text
 from .legacy import (
     _detect_pref_code_layout,
     _find_dual_column_split,
@@ -69,6 +70,8 @@ def _strip_core5_row_code_cells(cells: Sequence[str], expected_digit: str) -> Tu
 def parse_son2_summary_structured(
     recognized_grid: List[List[Tuple[str, float]]],
     fallback_text: str = "",
+    *,
+    cell_topk_map: Optional[Dict[Tuple[int, int], List[Tuple[str, float]]]] = None,
 ) -> Dict[str, Any]:
     """Parse その2 into structured form_02_summary columns, preserving detected 0 vs undetected NULL."""
     rows, _inc = parse_son2_summary(recognized_grid)
@@ -229,12 +232,15 @@ def parse_son2_summary_structured(
 
     prev_carry_idx: Optional[int] = None
     dues_from_explicit_kingaku = False
+    seen_donation_lbl = False
     for idx_r, rec in enumerate(rows):
         if rec.get("confidence") is not None:
             confs.append(float(rec["confidence"]))
         if rec.get("raw_text"):
             raw_lines.append(str(rec["raw_text"]))
         lbl = re.sub(r"\s+", "", unicodedata.normalize("NFKC", rec.get("item_name") or ""))
+        if ("寄附" in lbl and ("区分" in lbl or "除く" in lbl)) or "(2)寄附" in lbl or "2)寄附" in lbl:
+            seen_donation_lbl = True
         cands = list(rec.get("amount_candidates") or [])
         cand_src = rec.get("cleaned_raw_text") or rec.get("raw_text")
         if cand_src:
@@ -265,11 +271,24 @@ def parse_son2_summary_structured(
                 elif out[col] is None and amt is not None:
                     out[col] = amt
                 break
-        if ("党費" in lbl or "会費" in lbl) and "金額" in lbl and "員数" in lbl and len(cands) >= 2:
-            if out["dues_amount"] is None:
-                out["dues_amount"] = int(cands[0])
-            if out["dues_member_count"] is None:
-                out["dues_member_count"] = int(cands[1])
+        # Merged `金額 員数 | 1,023,754 円 1,162 人` row before `(2)寄附` (even when `党費` was on prior line)
+        if not seen_donation_lbl and "金額" in lbl and "員数" in lbl:
+            raw_t_m = unicodedata.normalize("NFKC", rec.get("raw_text") or "")
+            m_yen_nin = re.search(r"(\d[\d,]*)\s*円.*?(\d[\d,]*)\s*人", raw_t_m)
+            if m_yen_nin:
+                yv = int(m_yen_nin.group(1).replace(",", ""))
+                nv = int(m_yen_nin.group(2).replace(",", ""))
+                if out["dues_amount"] is None or not dues_from_explicit_kingaku:
+                    out["dues_amount"] = yv
+                    dues_from_explicit_kingaku = True
+                _add_col_cands("dues_amount", [yv])
+                if out["dues_member_count"] is None:
+                    out["dues_member_count"] = nv
+            elif len(cands) >= 2:
+                if out["dues_amount"] is None:
+                    out["dues_amount"] = int(cands[0])
+                if out["dues_member_count"] is None:
+                    out["dues_member_count"] = int(cands[1])
         if ("党費" in lbl or "会費" in lbl or "員数" in lbl) and out["dues_member_count"] is None:
             raw_t = unicodedata.normalize("NFKC", rec.get("raw_text") or "")
             m_cnt = re.search(r"(\d[0-9,]*)\s*人", raw_t)
@@ -306,50 +325,82 @@ def parse_son2_summary_structured(
                     if out[col_name] is None:
                         out[col_name] = int(c_pos[0])
 
-    # Rule L2-1 (Drop 142): Detect prefecture numbered row-code template ('1'..'5' column before amount)
-    # on その2 top-5 summary rows (e.g. Mie: `(本年の収入額)--- | 3 | 0`, `支出総額 | ーーーーー 4 | 0`).
+    # Rule L2-1 (Drop 142 / Drop 184): Detect prefecture numbered row-code template ('1'..'5' column before amount)
+    # on その2 top-5 summary rows, including leading section boxes (`ニ | 翌年への繰越額 | 5 | , 0 | 円`)
+    # and dotted-zero fillers (`2 | . . 0 | 円`).
+    _CORE5_LEAD_MARKERS = frozenset({"1", "2", "I", "II", "Ⅰ", "Ⅱ", "イ", "ロ", "ニ", "一", "二"})
     row_code_override_cells: Dict[int, List[Tuple[str, float]]] = {}
+    row_code_cols_by_row: Dict[int, str] = {}
     core5_code_hits: set[str] = set()
     explicit_single_zero_code = False
     for r_idx_rc, gr_rc in enumerate(recognized_grid or []):
         rt_rc = [normalize_text(c[0]) or "" for c in gr_rc]
-        rc_comp = re.sub(r"[\s\.・:：()（）]+", "", unicodedata.normalize("NFKC", rt_rc[0] if rt_rc else ""))
+        if not rt_rc:
+            continue
+        lbl_idx_rc = 0
+        first_tok = re.sub(r"[\s\.・:：()（）]+", "", unicodedata.normalize("NFKC", rt_rc[0] or ""))
+        if (not first_tok or first_tok in _CORE5_LEAD_MARKERS) and len(rt_rc) >= 3:
+            lbl_idx_rc = 1
+        rc_comp = re.sub(r"[\s\.・:：()（）]+", "", unicodedata.normalize("NFKC", rt_rc[lbl_idx_rc] if lbl_idx_rc < len(rt_rc) else ""))
         if not rc_comp:
             continue
         for kw_rc, col_rc in label_to_col:
             if col_rc not in _CORE5_ROW_CODES or kw_rc not in rc_comp:
                 continue
             exp_dig = _CORE5_ROW_CODES[col_rc]
-            stripped_vals, matched_rc = _strip_core5_row_code_cells(rt_rc[1:], exp_dig)
+            stripped_vals, matched_rc = _strip_core5_row_code_cells(rt_rc[lbl_idx_rc + 1 :], exp_dig)
             if matched_rc:
                 core5_code_hits.add(col_rc)
+                row_code_cols_by_row[r_idx_rc] = col_rc
                 tail_n = len(stripped_vals)
                 if tail_n > 0:
                     row_code_override_cells[r_idx_rc] = list(gr_rc[len(gr_rc) - tail_n :])
                     digit_tails = [sv for sv in stripped_vals if re.search(r"\d", sv)]
-                    if exp_dig in ("3", "4") and len(digit_tails) == 1 and re.sub(r"[\s円¥￥,]", "", unicodedata.normalize("NFKC", digit_tails[0])) == "0":
+                    if exp_dig in ("2", "3", "4", "5") and len(digit_tails) == 1 and re.sub(r"[\s円¥￥,\.・]+", "", unicodedata.normalize("NFKC", digit_tails[0])) == "0":
                         explicit_single_zero_code = True
             break
     numbered_template_detected = len(core5_code_hits) >= 2 or explicit_single_zero_code
     if numbered_template_detected:
         for r_idx_rc, tail_cells in row_code_override_cells.items():
-            gr_rc = recognized_grid[r_idx_rc]
-            rt_rc = [normalize_text(c[0]) or "" for c in gr_rc]
-            rc_comp = re.sub(r"[\s\.・:：()（）]+", "", unicodedata.normalize("NFKC", rt_rc[0] if rt_rc else ""))
-            for kw_rc, col_rc in label_to_col:
-                if col_rc not in _CORE5_ROW_CODES or kw_rc not in rc_comp:
+            col_rc = row_code_cols_by_row.get(r_idx_rc)
+            if not col_rc:
+                continue
+            tail_texts = [str(c[0] or "") for c in tail_cells]
+            tail_digit_cells = [re.sub(r"[\s円¥￥,\.・]+", "", unicodedata.normalize("NFKC", t)) for t in tail_texts if re.search(r"\d", t)]
+            if tail_digit_cells == ["0"]:
+                out[col_rc] = 0
+                _add_col_cands(col_rc, [0])
+            else:
+                rc_clean = extract_row_amount_candidates(tail_texts, allow_zero=True)
+                if rc_clean:
+                    out[col_rc] = rc_clean[0]
+                    _add_col_cands(col_rc, rc_clean)
+
+    # Collect scored Top-K candidates per summary column when L0 provides PARSeq Top-K alternatives
+    scored_cands_by_col: Dict[str, List[Tuple[int, float]]] = {}
+    if cell_topk_map:
+        for r_idx_tk, gr_tk in enumerate(recognized_grid or []):
+            rt_tk = [re.sub(r"[\s\.・:：()（）]+", "", unicodedata.normalize("NFKC", normalize_text(c[0]) or "")) for c in gr_tk]
+            if not rt_tk:
+                continue
+            lbl_src = rt_tk[0]
+            if lbl_src in _CORE5_LEAD_MARKERS and len(rt_tk) >= 3:
+                lbl_src = rt_tk[1]
+            matched_col_tk: Optional[str] = None
+            for kw_tk, col_tk in label_to_col:
+                if kw_tk in lbl_src:
+                    matched_col_tk = col_tk
+                    break
+            if not matched_col_tk:
+                continue
+            for c_idx_tk in range(1, len(gr_tk)):
+                topk_list = cell_topk_map.get((r_idx_tk, c_idx_tk))
+                if not topk_list:
                     continue
-                tail_texts = [str(c[0] or "") for c in tail_cells]
-                tail_digit_cells = [re.sub(r"[\s円¥￥,]", "", unicodedata.normalize("NFKC", t)) for t in tail_texts if re.search(r"\d", t)]
-                if tail_digit_cells == ["0"]:
-                    out[col_rc] = 0
-                    _add_col_cands(col_rc, [0])
-                else:
-                    rc_clean = extract_row_amount_candidates(tail_texts, allow_zero=True)
-                    if rc_clean:
-                        out[col_rc] = rc_clean[0]
-                        _add_col_cands(col_rc, rc_clean)
-                break
+                for alt_txt, alt_prob in topk_list:
+                    for iv in extract_row_amount_candidates([alt_txt], allow_zero=True):
+                        scored_cands_by_col.setdefault(matched_col_tk, []).append((int(iv), float(alt_prob)))
+                        _add_col_cands(matched_col_tk, [int(iv)])
 
     # Scan raw recognized_grid (split dual-column halves and strip pref code cols first)
     in_dues_block = False
@@ -405,7 +456,14 @@ def parse_son2_summary_structured(
                     re.match(r"^(?:金[額類頼領頭顔]|[・\.]*金額|[類頼領頭]・)", row_comp)
                     or (row_comp.startswith("金") and "・" in row_comp)
                 ) and (out["dues_amount"] is None or not dues_from_explicit_kingaku):
-                    if _row_zero_marker(grid_row):
+                    # Guard unit-header misread (`1.6 | 山方 | 千 | o`) before zero marker on dues row
+                    _dues_tail_norm = unicodedata.normalize("NFKC", " ".join(row_texts[1:]))
+                    _has_unit_hdr_zero = (
+                        any(uh in _dues_tail_norm for uh in ("山方", "百万", "十億"))
+                        and bool(re.search(r"(?:^|[\s|｜])[0oO〇○](?:$|[\s|｜\"”])", _dues_tail_norm))
+                        and not re.search(r"\d{3,}|\d,\d{3}", _dues_tail_norm)
+                    )
+                    if _row_zero_marker(grid_row) or _has_unit_hdr_zero:
                         out["dues_amount"] = 0
                         dues_from_explicit_kingaku = True
                     elif is_suspicious_multi_zero_cells(row_texts[1:]):
@@ -815,6 +873,59 @@ def parse_son2_summary_structured(
             out["political_expense_total"] = te - int(oe)
         elif pe is not None and oe is None and 0 <= int(pe) <= te:
             out["ordinary_expense_total"] = te - int(pe)
+
+    # Uniqueness-guarded 6-identity solver over L0 PARSeq Top-K candidates (only adopts status == "unique_solved")
+    _db_to_solver_key = {
+        "carry_over_prev": "carried_over_prev",
+        "income_current_year": "income_current_year",
+        "total_income": "income_total",
+        "total_expense": "expenditure_total",
+        "carry_over_next": "carried_over_next",
+        "dues_amount": "dues_amount",
+        "donation_individual": "donation_individual",
+        "donation_corp": "donation_corp",
+        "donation_political_org": "donation_political_org",
+        "donation_subtotal": "donation_subtotal",
+        "donation_anonymous": "donation_anonymous",
+        "donation_total": "donation_total",
+        "business_income_total": "business_income_total",
+        "loan_income_total": "loan_income_total",
+        "grant_income_total": "grant_income_total",
+        "other_income_total": "other_income_total",
+        "ordinary_expense_total": "ordinary_expense_total",
+        "political_expense_total": "political_expense_total",
+    }
+    _solver_to_db_key = {v: k for k, v in _db_to_solver_key.items()}
+    _core5_ready = all(
+        out.get(k) is not None
+        for k in ("carry_over_prev", "income_current_year", "total_income", "total_expense", "carry_over_next")
+    )
+    if _core5_ready and (scored_cands_by_col or any(len(v) > 1 for v in cands_by_col.values())):
+        from ..identity_solver import solve_summary_identities_from_candidates, validate_accounting_identities
+
+        solver_base = {s_key: int(out[d_key] or 0) for d_key, s_key in _db_to_solver_key.items()}
+        if validate_accounting_identities(solver_base):
+            field_cands: Dict[str, List[Tuple[int, float]]] = {}
+            for d_key, s_key in _db_to_solver_key.items():
+                if d_key not in scored_cands_by_col and len(cands_by_col.get(d_key) or []) <= 1:
+                    continue
+                bucket_s: List[Tuple[int, float]] = []
+                if out.get(d_key) is not None:
+                    bucket_s.append((int(out[d_key]), 0.92))
+                for val_s, prob_s in scored_cands_by_col.get(d_key) or []:
+                    bucket_s.append((int(val_s), float(prob_s)))
+                for idx_c, val_c in enumerate(cands_by_col.get(d_key) or []):
+                    bucket_s.append((int(val_c), max(0.50, 0.80 - 0.05 * idx_c)))
+                if bucket_s:
+                    field_cands[s_key] = bucket_s
+            if field_cands:
+                solver_res = solve_summary_identities_from_candidates(solver_base, field_cands)
+                if solver_res.status == "unique_solved" and solver_res.edits and solver_res.resolved_values is not None:
+                    for edit in solver_res.edits:
+                        s_fld = str(edit["field"])
+                        d_fld = _solver_to_db_key[s_fld]
+                        out[d_fld] = int(solver_res.resolved_values[s_fld])
+                    out["_identity_solver_repairs"] = list(solver_res.edits)
 
     out["confidence"] = float(min(confs)) if confs else None
     out["raw_text"] = "\n".join(raw_lines) if raw_lines else (fallback_text.strip() or None)
@@ -1443,6 +1554,14 @@ def parse_son13_expense_summary_structured(
             break
         if matched13 or prev_fb13:
             prev_fb13 = []
+
+    # Deterministic L0.5 recovery for form_13 (5)寄附・交付金 from pipe-delimited raw_text
+    raw_txt_13 = "\n".join(raw_lines) if raw_lines else (fallback_text.strip() or "")
+    if out.get("exp_grants") is None and (out.get("political_expense_total") or 0) > 0 and raw_txt_13:
+        rec_g13 = extract_form13_exp_grants_from_raw_text(raw_txt_13, out.get("political_expense_total"))
+        if rec_g13 is not None:
+            out["exp_grants"] = rec_g13
+            _add13("exp_grants", [rec_g13])
 
     # Internal equation reconciliation: ordinary_expense_total + political_expense_total == expense_grand_total
     reconcile_son13_with_summary2(out, None, cands13)

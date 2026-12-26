@@ -68,7 +68,7 @@ def sync_batch_db_to_base_db(
     commit_batch_size: int = 50,
     only_forms: Optional[Sequence[int]] = None,
     only_file_ids: Optional[Sequence[int]] = None,
-    allow_pdf_fallback: bool = True,
+    allow_pdf_fallback: bool = False,
 ) -> Dict[str, Any]:
     """Populate/update normalized Base DB (all 22 form tables + v_base_report_summary) from batch DB."""
     commit_batch_size = int(commit_batch_size)
@@ -550,8 +550,8 @@ def sync_batch_db_to_base_db(
                     stats["fixed_forms"] += 1
 
                 elif form_no == 17 and not is_fundmesh_mode:
-                    rows17: List[Dict[str, Any]] = []
-                    if pdf_exists:
+                    rows17: List[Dict[str, Any]] = list(jb_struct.get("rows") or []) if isinstance(jb_struct, dict) else []
+                    if not rows17 and allow_pdf_fallback and pdf_exists:
                         try:
                             rows17 = extract_structured_form_page(
                                 pf["file_path"], pno, 17, ocr_engine=ocr_engine, dpi=dpi
@@ -590,8 +590,8 @@ def sync_batch_db_to_base_db(
                     stats["fixed_forms"] += 1
 
                 elif form_no == 20 and not is_fundmesh_mode:
-                    s20_data: Dict[str, Any] = {}
-                    if pdf_exists:
+                    s20_data: Dict[str, Any] = dict(jb_struct) if isinstance(jb_struct, dict) else {}
+                    if not s20_data and allow_pdf_fallback and pdf_exists:
                         try:
                             s20_data = extract_structured_form_page(
                                 pf["file_path"], pno, 20, ocr_engine=ocr_engine, dpi=dpi
@@ -631,7 +631,7 @@ def sync_batch_db_to_base_db(
 
                 elif form_no is not None and form_no > 0 and p_rows and (not is_fundmesh_mode or form_no in (3, 4, 5, 6, 7, 11, 12, 14, 15, 16)):
                     page_cat = next((str(pr.get("page_category") or "").strip() for pr in p_rows if pr.get("page_category")), None)
-                    if not page_cat and form_no in (7, 8, 11, 12, 14, 15) and pdf_exists:
+                    if not page_cat and form_no in (7, 8, 11, 12, 14, 15) and allow_pdf_fallback and pdf_exists:
                         try:
                             import pdfplumber as _pdfplumber_cat
                             import pypdfium2 as _pdfium_cat

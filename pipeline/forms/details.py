@@ -12,11 +12,25 @@ import unicodedata
 import numpy as np
 from ..validator import extract_amount_candidates, normalize_text, split_unstruck_and_struck, strip_strikethrough_tags
 
+from ..cleansing.name import (
+    DITTO_ONLY_TOKENS as _DITTO_ONLY_TOKENS,
+    is_ditto_token,
+    is_non_entity_reference_name,
+    is_subtotal_leak_name,
+    strip_attached_ditto_noise,
+)
 from .amount_cells import (
     _JP_CHARS_RE,
     _is_row_index_token,
     extract_row_amount_candidates,
     join_split_amount_cells,
+)
+from .amount_repairs import (
+    apply_l05_raw_text_amount_repairs,
+    repair_comma_extra_zero_amount_from_raw_text,
+    repair_leading_1_spaced_digits_from_raw_text,
+    repair_unit_100_prefix_amount_from_raw_text,
+    repair_vertical_rule_amount_from_raw_text,
 )
 from .classifier import (
     FORM_SPECS,
@@ -52,29 +66,19 @@ def _clean_field_tail(val: Optional[str], field_name: Optional[str] = None) -> O
     if field_name in ("payer_or_payee", "address"):
         s = _UNMATCHED_TAIL_DELIM_RE.sub("", s).strip()
     if field_name == "payer_or_payee":
+        s = strip_attached_ditto_noise(s)
         s = _NAME_TAIL_BORDER_NOISE_RE.sub("", s).strip()
         s = _UNMATCHED_TAIL_DELIM_RE.sub("", s).strip()
     s = _TAIL_PUNCT_RE.sub("", s).strip()
     return s or None
 
 
-_DITTO_ONLY_TOKENS = frozenset({
-    "〃", '"', "”", "“", "″", "′", "'", "''", "’", "‘", "〝", "〞",
-    "!!", "!", "同上", "上同", "同上通り", "同左",
-})
-
-
 _DITTO_ONLY_RE = re.compile(r"^[〃\"””“″′'’‘〝〞,、・!\?]+$")
 
 
 def _is_standalone_ditto(val: Optional[str]) -> bool:
-    """Return True when a cell value is solely a ditto mark / repeat token."""
-    comp = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", val or ""))
-    if not comp:
-        return False
-    if comp in _DITTO_ONLY_TOKENS:
-        return True
-    return bool(_DITTO_ONLY_RE.fullmatch(comp))
+    """Return True when a cell value is solely a ditto mark / OCR-garbled repeat token."""
+    return is_ditto_token(val)
 
 
 def _is_noisy_field_value(field: str, val: Optional[str]) -> bool:
@@ -809,6 +813,10 @@ def parse_form_detail_grid(
                 last_group_boundary = len(raw_rows)
             elif is_page_total:
                 if tot_val is not None:
+                    tot_val = repair_comma_extra_zero_amount_from_raw_text(raw_joined, tot_val)
+                    tot_val = repair_unit_100_prefix_amount_from_raw_text(raw_joined, tot_val)
+                    tot_val = repair_leading_1_spaced_digits_from_raw_text(raw_joined, tot_val)
+                    tot_val = repair_vertical_rule_amount_from_raw_text(raw_joined, tot_val)
                     page_total = tot_val
                 last_group_boundary = len(raw_rows)
             else:
@@ -1117,7 +1125,22 @@ def parse_form_detail_grid(
                 if _ADDRESS_HINT_RE.search(t) and record["address"] is None:
                     record["address"] = _clean_field_tail(t)
 
-            # Drop empty/border-noise/header/subcategory lines that have neither date nor valid item/address
+            # Drop empty/border-noise/header/subcategory/subtotal-leak lines that have neither date nor valid item/address
+            lbl_chk_val = str(record.get("payer_or_payee") or record.get("item_name") or "")
+            lbl_chk_comp = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", lbl_chk_val))
+            if lbl_chk_comp and is_subtotal_leak_name(lbl_chk_val) and form_no in (5, 7, 8, 9, 10, 11, 12, 14, 15, 16):
+                if lbl_chk_comp in ("このいな", "小言十") and page_total is None and record["amount_candidates"]:
+                    page_total = record["amount_candidates"][0]
+                last_group_boundary = len(raw_rows)
+                continue
+            if form_no in (5, 7, 8, 11, 12, 14, 15, 16) and (
+                re.fullmatch(r"(?:そ)?の1[456]", lbl_chk_comp)
+                or (not record["amount_candidates"] and re.match(r"^\(\d+\)(?:寄附|寄付|支出|収入)の内訳", lbl_chk_comp))
+            ):
+                continue
+            if not record["amount_candidates"] and record["address"] is None and lbl_chk_comp and is_non_entity_reference_name(lbl_chk_val):
+                if form_no in (5, 7, 8, 9, 10, 11, 12, 14, 15, 16):
+                    continue
             can_ditto_left = bool(
                 left_val
                 and _is_standalone_ditto(left_val)
@@ -1159,6 +1182,47 @@ def parse_form_detail_grid(
                 record[left_field] = prev_left
 
         raw_rows.append(record)
+
+    # Post-loop L0.5 deterministic raw_text amount/date repairs (before L1 entity-ID enrichment)
+    for r in raw_rows:
+        if r.get("row_kind", "detail") != "detail":
+            continue
+        cands_r = r.get("amount_candidates") or []
+        if not cands_r:
+            continue
+        fixed_amt, fixed_dstr = apply_l05_raw_text_amount_repairs(
+            form_no,
+            r.get("raw_text"),
+            int(cands_r[0]),
+            r.get("date_str"),
+        )
+        if fixed_amt is not None and fixed_amt != int(cands_r[0]):
+            r["amount_candidates"] = [fixed_amt] + [c for c in cands_r if c != fixed_amt]
+        if not r.get("date_str") and fixed_dstr:
+            r["date_str"] = fixed_dstr
+
+    # Post-loop same-page unique-address ditto fallback (resolves top-of-page / out-of-order dittos before L1)
+    addr_to_names: Dict[str, set[str]] = {}
+    for r in raw_rows:
+        if r.get("row_kind", "detail") != "detail":
+            continue
+        nm_r = str(r.get("payer_or_payee") or "").strip()
+        ad_k = re.sub(r"[\s\u3000\-－ー]+", "", unicodedata.normalize("NFKC", str(r.get("address") or "")))
+        if nm_r and ad_k and len(ad_k) >= 4 and not _is_standalone_ditto(nm_r):
+            addr_to_names.setdefault(ad_k, set()).add(nm_r)
+    for r in raw_rows:
+        if r.get("row_kind", "detail") != "detail":
+            continue
+        nm_r = str(r.get("payer_or_payee") or "").strip()
+        first_rt = str(r.get("raw_text") or "").split("|")[0].strip() if left_field == "payer_or_payee" else ""
+        is_unresolved_ditto = (bool(nm_r) and _is_standalone_ditto(nm_r)) or (
+            not nm_r and bool(first_rt) and _is_standalone_ditto(first_rt)
+        )
+        if is_unresolved_ditto:
+            ad_k = re.sub(r"[\s\u3000\-－ー]+", "", unicodedata.normalize("NFKC", str(r.get("address") or "")))
+            matches = addr_to_names.get(ad_k)
+            if matches and len(matches) == 1:
+                r["payer_or_payee"] = next(iter(matches))
 
     # Post-loop reconciliation using category_total ('合計') on the same sheet
     if category_total is not None and other_agg_indices:

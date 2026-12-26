@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 183）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 184）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 184** | 2026-12-26 | **`[DP]` 6 層パイプライン責務境界 Shift-Left リファクタリング ①〜⑥＋`AGENTS.md` §3.1 層別責務契約・アンチパターン明文化** — `amount_repairs.py` 抽出（`details.py` 明細＋小計直適用・`inserters.py` 再エクスポート互換）、`form_13.exp_grants` ＆ `form_02` 番号コード/結合党費/単位枠修正、ditto/小計/非エンティティ述語＆政党/団体 OCR 誤読補正（`大分県目田市` 保護）の `cleansing/name.py` 単一 SSoT 化、`extractor.py` `page_category`/`structured_json`（`1,2,13,17,20`）完結保存＆`sync.py` 既定 `allow_pdf_fallback=False`、`recognize_cell_topk` ＋一意性ガード付き `identity_solver` 配線（コスト `\$0`・全体再 OCR ゼロ） |
 | **Drop 183** | 2026-12-26 | **`[DP]`/`[FM]` `exact_but_lost_amounts=133` ＆ `no_subtotal=1,091` 解消（`details.py` `この頁のハ` / 融合フッタ拡張・L2 `P10/P11` 修復・`subdivide_tall_bands=True` Pass 1b ＆ `false_zero_blocked` ガード付き局所再 OCR `1,145` 頁＋Stage 4/ローカル FundMesh 同期）** — 小計一致率 **`67.80% → 70.66%`（`4,774 / 6,756`・不一致 `2,198 → 1,982`［2,000 割れ］・`ABS(diff) ¥1,093.1B → ¥962.4B`［¥1 兆割れ］）**・`0円完全一致 86.9%` 維持・団体間突合 **`matched 6,457 → 6,458 (+1)` / 非一致 `ABS(diff) -¥17.8M`**・コスト `\$0` |
 | **Drop 182** | 2026-12-26 | **`[DP]`/`[FM]` 明細頁小計アンマッチ解消（`details.py` 脚注除去・`ハ記/ハ言/ハ計` ＆ `skip_date_detection` 拡張・L2 P1〜P9 修復＋`RapidOcrEngine(intra_threads=2)` 全残余 `2,862` 不一致頁 局所再 OCR＋Stage 4/ローカル FundMesh 同期）** — 小計一致率 **`55.04% → 67.80% (+12.76pt)`**（`4,628 / 6,826`・不一致 **`3,261 → 2,198` (`-32.6%`)**・`ABS(diff)` **`¥2,042.8B → ¥1,093.1B` (`-46.5%`)**）・`0円完全一致 86.9%` 維持・団体間突合 **`matched 6,451 → 6,457 (+6)` / 非一致 `ABS(diff) -¥16.6M`**・コスト `\$0` |
 | **Drop 181** | 2026-12-26 | **`[DP]` `RapidOcrEngine` 既定値を `PPOCRV6` / `small`（`LangRec.JAPAN`）へ修正＋明細頁小計行混入パーサ修正（`このの計`/ピリオド桁区切り/融合フッタ `この計 その他の支出`/`その他の寄付`）＋明細頁小計アンカー監査 `other_aggregate` 除外** — 実 PDF 4 頁 **8/8（NDL/V6-S 両系 `diff=0`）**・明細頁小計一致率 **`23.4% → 55.0%`（`3,992 / 7,253`・`+2,292` 頁、`form_15`: `61.1%`）**・コスト `\$0` |
@@ -198,6 +199,17 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 184】`[DP]` 6 層パイプライン責務境界 Shift-Left リファクタリング ①〜⑥＋`AGENTS.md` §3.1 層別責務契約明文化（`\$0`）（2026-12-26）
+- **主な変更対象**: `pipeline/forms/amount_repairs.py`（新規）, `pipeline/forms/__init__.py`, `pipeline/forms/details.py`, `pipeline/forms/summary.py`, `pipeline/cleansing/name.py`, `pipeline/org_matching.py`, `pipeline/core_etl.py`, `pipeline/base_db/inserters.py`, `pipeline/base_db/metadata.py`, `pipeline/base_db/sync.py`, `pipeline/extractor.py`, `run_batch.py`, `AGENTS.md`, `testing/dp/test_drop184_layer_shift_left.py`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・全体再 OCR ゼロ・本番デプロイ/リモート D1 なし**）
+- **主な内容**:
+  1. **① 金額/日付 `raw_text` 修復の L0.5 昇格（単一 SSoT）**: `pipeline/base_db/inserters.py` の 8 つの決定的 `repair_*_from_raw_text` 関数・`parse_compact_reiwa_date`・`extract_form13_exp_grants_from_raw_text` を `pipeline/forms/amount_repairs.py` へ抽出し、`inserters.py` は後方互換再エクスポートへ縮約（-607 行）。`parse_form_detail_grid()` で明細行と `page_total` の双方へ L0.5 直適用し、`L1` 前の `batch.db` 生成段階で修復（`_stale_ent` による `entity_id` 破棄を抑止）。
+  2. **② `form_13.exp_grants` ＆ `form_02` 番号コード/結合党費/単位枠修正**: `parse_son13_expense_summary_structured()` と `_insert_expense_summary13_row()` に `extract_form13_exp_grants_from_raw_text` を接続。`parse_son2_summary_structured()` の Rule L2-1 を先頭区分記号（`ニ`/`1`/`I` 等）とドット埋めゼロ（`. . 0`）へ対応させ、`(2)寄附` 前の結合 `金額 員数` 行・単位枠誤読（`1.6 | 山方 | 千 | o`）→ `0` を修正。
+  3. **③ ditto・小計/非エンティティ漏出判定の Shift-Left**: `strip_attached_ditto_noise` / `is_ditto_token` / `is_subtotal_leak_name` / `is_non_entity_reference_name` を `pipeline/cleansing/name.py` へ集約し、`core_etl.py`（-96 行）・`base_db/metadata.py`・`forms/details.py` から共通参照。`details.py` で OCR 崩れ ditto（`同上1` 等）・同一頁一意住所 ditto 継承と漏出除外を `L1` 前に実行。
+  4. **④ `L1.5` 純粋 DB→DB 同期化**: `extractor.py` `_build_structured_data` を `form_no` `1, 2, 13, 17, 20` へ拡張し、テキスト/OCR/罫線なし全 3 経路で `page_category`（`7,8,11,12,14,15`）と `structured_json` を完結保存。`sync_batch_db_to_base_db()` の既定値を `allow_pdf_fallback=False` へ変更し、`run_batch.py` のフル同期のみ明示 `allow_pdf_fallback=bool(engine_for_base_db is not None)` を指定。
+  5. **⑤ 政党/団体 OCR 誤読補正の単一 SSoT 化**: `org_matching.py` の文脈付き誤読補正群（-92 行）を `pipeline/cleansing/name.py` の `strip_japanese_ocr_spaces` / `repair_political_org_ocr_misreads` へ統合し `clean_name()` から呼出（`大分県目田市` 等の実在地名を保護）。
+  6. **⑥ Top-K 復号＋一意性ガード付き 6 恒等式ソルバ配線**: `NdlOcrEngine.recognize_cell_topk()` を追加し、`extractor.py` の `form_02` 信頼度 `< 0.985` 数値セルの Top-K 候補を `parse_son2_summary_structured(..., cell_topk_map=...)` → `solve_summary_identities_from_candidates()` へ接続（`status == "unique_solved"` のみ採用、`ambiguous` は不採用）。
+  7. **`AGENTS.md` §3.1 更新**: 4 層記述を **6 層責務境界（`L0`〜`L3/Stage 4`）＋本来責務/禁止アンチパターン表** へ改定。
 
 ### 【Drop 183】`[DP]`/`[FM]` `exact_but_lost_amounts=133` ＆ `no_subtotal=1,091` 解消（`details.py` 拡張・L2 `P10/P11`・`subdivide_tall_bands` Pass 1b 局所再 OCR＋Stage 4/FundMesh 同期）（`\$0`）（2026-12-26）
 - **主な変更対象**: `pipeline/forms/details.py`, `scripts/repair_drop182_detail_subtotals.py`, `scripts/reocr_detail_subtotal_mismatches.py`, `testing/dp/test_ocr_improvements_drop180.py`, `data/quality_priority_matrix_history.json`, `seijishikin_summary.js`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・Muse シート書込ゼロ・全体再 OCR ゼロ・本番デプロイ/リモート D1 なし**）
