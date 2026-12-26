@@ -492,10 +492,10 @@ def parse_form_detail_grid(
         first_cell_comp = re.sub(r"[\s\|｜]+", "", unicodedata.normalize("NFKC", non_empty[0]))
         skip_date_detection = (
             form_no in (3, 6)
-            or first_cell_comp in ("合計", "総計", "小計", "この頁の小計", "この計", "計")
+            or first_cell_comp in ("合計", "総計", "小計", "この頁の小計", "この計", "計", "本頁上記の小計", "本頁上記小計", "上記の小計")
             or bool(
                 re.search(
-                    r"^(?:この.{0,3}の(?:[小ハ八][計言記叶]?|[計言記叶])|この.{0,2}(?:小計|小言|小記|の計|の頁)|(?:この)?(?:ページ|貝)の?(?:[小ハ八][計言記叶]?|[計言記叶])|頁の?(?:[小ハ八][計言記叶]?|[計言記叶])|このの計|その他の?[寄支]|そ他[寄支]|の他の?[寄支])",
+                    r"^(?:この.{0,3}の(?:[小ハ八][計言記叶]?|[計言記叶])|この.{0,2}(?:小計|小言|小記|の計|の頁)|(?:この)?(?:ページ|貝)の?(?:[小ハ八][計言記叶]?|[計言記叶])|頁の?(?:[小ハ八][計言記叶]?|[計言記叶])|本[頁ペ]?上記の?(?:[小ハ八][計言記叶]?|[計言記叶])|上記の?(?:小計|小言|小記)|このの計|その他の?[寄支]|そ他[寄支]|の他の?[寄支])",
                     first_cell_comp,
                 )
             )
@@ -662,7 +662,7 @@ def parse_form_detail_grid(
         # Check ONLY against footnote-stripped text so normal subtotals with right-hand notes (e.g. UID=9691 p.57) are NOT misclassified!
         is_merged_page_total_and_other = (
             date_col is None
-            and any(kw in _clean_nofn for kw in ("この計", "このの計", "この頁の小計", "この頁の計", "この頁のハ計", "このページの計", "頁の小計", "この小計", "この計そ他", "この頁の小計そ他"))
+            and any(kw in _clean_nofn for kw in ("この計", "このの計", "この頁の小計", "この頁の計", "この頁のハ計", "このページの計", "頁の小計", "この小計", "この計そ他", "この頁の小計そ他", "本頁上記の小計", "本頁上記小計", "上記の小計"))
             and any(kw in _clean_nofn for kw in ("その他の支出", "その他の寄附", "その他の寄付", "その他支出", "その他寄附", "その他寄付", "そ他支出", "そ他出", "そ他寄附", "そ他寄付"))
         )
         if is_merged_page_total_and_other:
@@ -749,11 +749,12 @@ def parse_form_detail_grid(
                     "このページの小言", "このページのハ計", "このの小言",
                     "頁の小計", "頁の計", "頁の小", "頁の小叶", "この頁の小叶", "の頁の小叶",
                     "この頁の小言", "頁の小言",
+                    "本頁上記の小計", "本頁上記小計", "本頁上記の計", "上記の小計",
                     "頁計", "ページ計", "の頁の小", "小言十",
                 )
             )
             or bool(re.search(r"この.{0,3}の(?:[小ハ八][計言記叶]?|[計言記叶])", clean_head))
-            or any(kw in _clean_nofn for kw in ("この頁の小", "この頁のハ", "この貝のハ", "このページの", "の頁の小", "小言十"))
+            or any(kw in _clean_nofn for kw in ("この頁の小", "この頁のハ", "この貝のハ", "このページの", "の頁の小", "本頁上記の", "上記の小", "小言十"))
             or (clean_head == "計" and not seen_other_agg_on_page)
         )
         is_category_total = (not is_other_agg) and (not is_page_total) and date_col is None and (

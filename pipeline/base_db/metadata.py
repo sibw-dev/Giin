@@ -377,9 +377,9 @@ def resolve_report_page_forms(pages_info: Sequence[Dict[str, Any]]) -> List[Opti
             is_attach_list[i] = True
             continue
         if det_fn == 1:
-            det_fn = 17 if ("資産等の有無" in hint or "資産等の総括" in hint) else None
+            det_fn = 17 if any(k in hint for k in ("資産等の有無", "資産の有無", "資産等の総括", "資産の総括", "資産等の状況", "資産の状況")) else None
         if row_fn == 1:
-            row_fn = 17 if ("資産等の有無" in hint or "資産等の総括" in hint) else None
+            row_fn = 17 if any(k in hint for k in ("資産等の有無", "資産の有無", "資産等の総括", "資産の総括", "資産等の状況", "資産の状況")) else None
 
         chosen_fn = det_fn if det_fn is not None else row_fn
         weight = 2 if det_fn is not None else 1
@@ -407,7 +407,7 @@ def resolve_report_page_forms(pages_info: Sequence[Dict[str, Any]]) -> List[Opti
                 k in hint for k in ("寄附", "その他の寄附", "寄附者の区分", "支出を受けた者", "政治活動費の内訳", "経常経費の内訳")
             )
             has_asset_marker = any(
-                k in hint for k in ("資産等の", "土地", "建物", "預金", "金銭信託", "敷金", "施設の利用権", "借入金")
+                k in hint for k in ("資産等の", "資産の", "土地", "建物", "預金", "金銭信託", "敷金", "施設の利用権", "借入金")
             )
             if has_detail_marker and not has_asset_marker:
                 chosen_fn = None
@@ -528,7 +528,7 @@ def _infer_form_no_from_section(section_type: Optional[str]) -> Optional[int]:
 
 
 _SUBTOTAL_FOOTER_DETAIL_RE = re.compile(
-    r"(?:この[頁ページ]{0,3}の[ハ小合]?[計記言音]|このの計|最後の頁に記載|5万[円コ1]?未満|すべて個別に記載|二の糸|からの年間5万円を超える寄附|団体は1万円を超える|万円以上の\(国会議員関係|^(?:小計|合計|計|頁計|ページ計|別紙明細|別紙明細書)$)"
+    r"(?:この[頁ページ]{0,3}の[ハ小合]?[計記言音]|このの計|本頁上記の?[小ハ]?[計記言]|上記の小計|最後の頁に記載|5万[円コ1]?未満|すべて個別に記載|二の糸|からの年間5万円を超える寄附|団体は1万円を超える|万円以上の\(国会議員関係|^(?:小計|合計|計|頁計|ページ計|本頁上記の小計|上記の小計|別紙明細|別紙明細書)$)"
 )
 
 
@@ -555,7 +555,7 @@ def _classify_row_kind(row: Dict[str, Any], allowed: Sequence[str] = ("detail", 
     if explicit in allowed:
         return str(explicit)
     if (
-        any(k in comp for k in ("この頁の小計", "この頁計", "この小計", "この計", "頁の小計", "(小計)", "小言十"))
+        any(k in comp for k in ("この頁の小計", "この頁計", "この小計", "この計", "頁の小計", "本頁上記の小計", "本頁上記小計", "上記の小計", "(小計)", "小言十"))
         or comp in ("小計", "このいな")
         or (comp.startswith(("この頁", "の頁")) and any(k in comp for k in ("ハ計", "ハ詳", "小筆", "小量", "い計", "頁の一", "小言", "この")))
     ):

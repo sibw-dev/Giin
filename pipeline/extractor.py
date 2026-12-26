@@ -1264,6 +1264,54 @@ def compact_wide_digit_cell(crop: np.ndarray) -> Tuple[np.ndarray, int]:
     return canvas, len(digits)
 
 
+def _maybe_orient_90deg_page(
+    page_no: int,
+    img_bgr: np.ndarray,
+    ocr_engine: Any,
+) -> Tuple[np.ndarray, Optional[int]]:
+    """Detect and restore 90-degree rotated landscape pages (e.g. Gunma) inside portrait PDFs.
+
+    Only runs when 0-degree `detect_form_number` returned None and ruling-line energy or
+    aspect ratio suggests a sideways landscape sheet. Accepts rotation ONLY when a valid
+    form number is detected AND detected table cell row count does not regress.
+    """
+    if img_bgr is None or img_bgr.size == 0 or ocr_engine is None:
+        return img_bgr, None
+    h, w = img_bgr.shape[:2]
+    gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY) if img_bgr.ndim == 3 else img_bgr
+    scale = min(1.0, 1000.0 / float(max(h, w)))
+    small = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1.0 else gray
+    sh, sw = small.shape[:2]
+    bw = cv2.adaptiveThreshold(cv2.bitwise_not(small), 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY, 15, -4)
+    horiz_open = cv2.morphologyEx(bw, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (max(20, sw // 20), 1)))
+    vert_open = cv2.morphologyEx(bw, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(20, sh // 20))))
+    horiz_energy = int(np.sum(horiz_open > 0))
+    vert_energy = int(np.sum(vert_open > 0))
+
+    is_candidate = (vert_energy > horiz_energy * 1.25) or (h > w * 1.12)
+    if not is_candidate:
+        return img_bgr, None
+
+    # Order 90° CW vs 90° CCW using ink mass along left vs right margin strips
+    strip_w = max(8, int(sw * 0.22))
+    left_ink = int(np.sum(bw[:, :strip_w] > 0))
+    right_ink = int(np.sum(bw[:, sw - strip_w :] > 0))
+    rot_order = (
+        (cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_90_COUNTERCLOCKWISE)
+        if left_ink >= right_ink
+        else (cv2.ROTATE_90_COUNTERCLOCKWISE, cv2.ROTATE_90_CLOCKWISE)
+    )
+    base_rows = len(detect_table_cells(img_bgr))
+    for rot_code in rot_order:
+        cand_img = cv2.rotate(img_bgr, rot_code)
+        cand_fn, _ = detect_form_number(page_no, cand_img, page_text="", ocr_engine=ocr_engine)
+        if cand_fn is not None:
+            cand_rows = len(detect_table_cells(cand_img))
+            if cand_rows >= base_rows:
+                return cand_img, cand_fn
+    return img_bgr, None
+
+
 def detect_table_cells(
     img_bgr: np.ndarray,
     *,
@@ -2440,6 +2488,10 @@ def extract_page_raw(
         form_no = int(force_form_no)
     else:
         form_no, _ = detect_form_number(page_no, img_bgr, page_text="", ocr_engine=ocr_engine)
+        if form_no is None:
+            img_bgr, rot_form_no = _maybe_orient_90deg_page(page_no, img_bgr, ocr_engine)
+            if rot_form_no is not None:
+                form_no = rot_form_no
     if is_fundmesh_mode and form_no is not None and form_no not in FUNDMESH_FORM_NOS:
         return PageExtractionResult(
             source_type="ocr",

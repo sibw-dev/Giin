@@ -20,8 +20,11 @@ from .amount_cells import (
 )
 from .amount_repairs import extract_form13_exp_grants_from_raw_text
 from .legacy import (
+    _CIRCLED_FORMULA_CELL_RE,
+    _CIRCLED_NUM_RE,
     _detect_pref_code_layout,
     _find_dual_column_split,
+    _strip_circled_symbol_cells,
     _strip_pref_code_from_row,
     parse_son13_expense_summary,
     parse_son2_summary,
@@ -311,13 +314,16 @@ def parse_son2_summary_structured(
                     out["dues_amount"] = int(prev_cands[0])
 
     # Positional top-5 anchoring around (前年からの繰越額) when garbled OCR damaged '収入総額'/'支出総額'
+    # or Tochigi left '本年の収入額' label cell blank.
     if prev_carry_idx is not None:
         for offset, col_name in ((-1, "total_income"), (1, "income_current_year"), (2, "total_expense"), (3, "carry_over_next")):
             pos = prev_carry_idx + offset
             if 0 <= pos < len(rows):
                 c_pos = list(rows[pos].get("amount_candidates") or [])
                 if rows[pos].get("raw_text"):
-                    for cv in extract_row_amount_candidates(str(rows[pos]["raw_text"]).split(" | ")[1:], allow_zero=True):
+                    pos_src = str(rows[pos]["raw_text"])
+                    pos_parts = pos_src.split(" | ")[1:] if str(rows[pos].get("item_name") or "").strip() else pos_src.split(" | ")
+                    for cv in extract_row_amount_candidates(pos_parts, allow_zero=True):
                         if cv not in c_pos:
                             c_pos.append(cv)
                 if c_pos:
@@ -748,6 +754,14 @@ def parse_son2_summary_structured(
             or (out.get("income_current_year") is not None and calc_sub <= int(out["income_current_year"]))
         ):
             out["donation_subtotal"] = calc_sub
+            # Oita rule: when donation_subtotal & donation_total are both blank but dues + calc_sub + other_known == income_current_year, set donation_total too
+            if cur_tot is None and d_anon in (None, 0) and out.get("income_current_year") is not None:
+                _other_inc_nd = sum(
+                    int(out.get(k) or 0)
+                    for k in ("dues_amount", "business_income_total", "loan_income_total", "grant_income_total", "other_income_total")
+                )
+                if calc_sub > 0 and _other_inc_nd + calc_sub == int(out["income_current_year"]):
+                    out["donation_total"] = calc_sub
         elif (
             cur_sub is not None
             and calc_sub > 0
@@ -1228,7 +1242,8 @@ def parse_son13_expense_summary_structured(
         )
 
     def _split_son13_label_and_value_cells(raw_line: str) -> Tuple[str, List[str]]:
-        norm_ln = unicodedata.normalize("NFKC", raw_line or "").strip()
+        pre_ln = _CIRCLED_NUM_RE.sub(" ", raw_line or "")
+        norm_ln = unicodedata.normalize("NFKC", pre_ln).strip()
         if not norm_ln:
             return ("", [])
         parts = [p.strip() for p in re.split(r"[|｜]", norm_ln) if p.strip()]
@@ -1260,7 +1275,8 @@ def parse_son13_expense_summary_structured(
         return ("".join(lbl_parts), val_parts)
 
     def _extract_after_kei_cells(raw_line: str) -> List[str]:
-        norm_ln = unicodedata.normalize("NFKC", raw_line or "").strip()
+        pre_ln = _CIRCLED_NUM_RE.sub(" ", raw_line or "")
+        norm_ln = unicodedata.normalize("NFKC", pre_ln).strip()
         parts = [p.strip() for p in re.split(r"[|｜]", norm_ln) if p.strip()]
         for idx_p, pt in enumerate(parts):
             pt_comp = re.sub(r"\s+", "", pt)
@@ -1458,7 +1474,8 @@ def parse_son13_expense_summary_structured(
     prev_fb13: List[int] = []
     fb13_sec: Optional[str] = None
     for ln in (fallback_text or "").splitlines():
-        norm = re.sub(r"(\d)\)\s*(\d{3})", r"\1,\2", unicodedata.normalize("NFKC", ln).strip())
+        pre_ln_fb = _CIRCLED_NUM_RE.sub(" ", ln)
+        norm = re.sub(r"(\d)\)\s*(\d{3})", r"\1,\2", unicodedata.normalize("NFKC", pre_ln_fb).strip())
         if not norm:
             continue
         comp = re.sub(r"\s+", "", norm)

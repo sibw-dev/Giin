@@ -177,21 +177,68 @@ _KANAGAWA_CODE_RE = re.compile(r"^(?:0[1-9]|1\d|2[0-5])$")
 _KANAGAWA_ZERO_CODE_RE = re.compile(r"^0[1-9]$")
 
 
+_ISHIKAWA_CODE_RE = re.compile(r"^(?:0[1-9]0|1[0-9]0|2[0-5]0|80[01]|900)$")
+
+
+_OSAKA_SINGLE_CODE_RE = re.compile(r"^(?:0[1-9]00|1[0-9]00|2[0-5]00|80[01]0|9000)$")
+
+
+_CIRCLED_NUM_RE = re.compile(r"[\u2460-\u2473\u3251-\u325f\u2776-\u277f]+")
+
+
+_CIRCLED_FORMULA_CELL_RE = re.compile(
+    r"^[\s\(（\+\-＋－−×=＝]*[\u2460-\u2473\u3251-\u325f\u2776-\u277f]+[\s\+\-＋－−×=＝\u2460-\u2473\u3251-\u325f\u2776-\u277f\)）]*$"
+)
+
+
+def _strip_circled_symbol_cells(cells: List[Tuple[str, float]]) -> List[Tuple[str, float]]:
+    """Strip standalone circled formula/row markers (⑤, ⑫, ⑬, ⑯, ①+②) BEFORE NFKC decomposes them to digits."""
+    out: List[Tuple[str, float]] = []
+    for raw_txt, conf in cells:
+        s = str(raw_txt or "").strip()
+        if not s:
+            out.append((raw_txt, conf))
+            continue
+        if _CIRCLED_FORMULA_CELL_RE.fullmatch(s):
+            continue
+        if _CIRCLED_NUM_RE.search(s) and re.search(r"[\u3040-\u9fff]", s):
+            cleaned = _CIRCLED_NUM_RE.sub("", s).strip()
+            out.append((cleaned, conf))
+        elif _CIRCLED_NUM_RE.search(s) and not re.search(r"[0-9０-９]{2,}", s):
+            cleaned = _CIRCLED_NUM_RE.sub("", s).strip()
+            if cleaned:
+                out.append((cleaned, conf))
+        else:
+            out.append((raw_txt, conf))
+    return out
+
+
 def _detect_pref_code_layout(recognized_grid: List[List[Tuple[str, float]]]) -> Dict[str, bool]:
-    """Detect page-level Kanagawa (01..25), Chiba (0|[1-9]|0), or Osaka (0|1|0|0..9|0|0|0) code columns."""
+    """Detect page-level Kanagawa (01..25), Chiba (0|[1-9]|0), Ishikawa (010..250/800/801/900), or Osaka (4-box / 4-digit) code columns."""
     kanagawa_zero_codes: set = set()
+    kanagawa_all_codes: set = set()
     chiba_codes: set = set()
     osaka_codes: set = set()
+    osaka_single_codes: set = set()
+    ishikawa_codes: set = set()
     for row in recognized_grid or []:
         comps = [re.sub(r"\s+", "", unicodedata.normalize("NFKC", c[0] or "")) for c in row]
         row_joined = "".join(comps)
         has_jp = bool(re.search(r"[\u3040-\u9fff]", row_joined))
-        if not has_jp and not any(_KANAGAWA_ZERO_CODE_RE.fullmatch(cp) for cp in comps):
+        if not has_jp and not any(
+            _KANAGAWA_ZERO_CODE_RE.fullmatch(cp) or _ISHIKAWA_CODE_RE.fullmatch(cp) or _OSAKA_SINGLE_CODE_RE.fullmatch(cp)
+            for cp in comps
+        ):
             continue
         for idx, cp in enumerate(comps):
-            if _KANAGAWA_ZERO_CODE_RE.fullmatch(cp):
+            if _KANAGAWA_ZERO_CODE_RE.fullmatch(cp) and idx + 1 < len(comps):
                 kanagawa_zero_codes.add(cp)
-                break
+            if _KANAGAWA_CODE_RE.fullmatch(cp) and idx + 1 < len(comps):
+                kanagawa_all_codes.add(cp)
+            if _ISHIKAWA_CODE_RE.fullmatch(cp) and (idx + 1 < len(comps) or cp in ("800", "801")):
+                ishikawa_codes.add(cp)
+            if _OSAKA_SINGLE_CODE_RE.fullmatch(cp) and (idx + 1 < len(comps) or cp in ("8000", "8010")):
+                osaka_single_codes.add(cp)
         for idx in range(len(comps) - 3):
             c0, c1, c2, c3 = comps[idx], comps[idx + 1], comps[idx + 2], comps[idx + 3]
             if (
@@ -205,15 +252,23 @@ def _detect_pref_code_layout(recognized_grid: List[List[Tuple[str, float]]]) -> 
                 break
         for idx in range(len(comps) - 2):
             c0, c1, c2 = comps[idx], comps[idx + 1], comps[idx + 2]
-            if c0 in ("0", "1", "2") and len(c1) == 1 and c1.isdigit() and c2 == "0":
-                code_num = int(c0 + c1)
-                if 1 <= code_num <= 25:
-                    chiba_codes.add(code_num)
-                    break
+            if (
+                c0 in ("0", "1", "2")
+                and len(c1) == 1 and c1.isdigit()
+                and c2 == "0"
+                and 1 <= int(c0 + c1) <= 25
+            ) or (c0 in ("8", "9") and c1 == "0" and c2 in ("0", "1")):
+                chiba_codes.add((c0, c1, c2))
+                break
     is_osaka4 = len(osaka_codes) >= 4 and len(osaka_codes) >= len(chiba_codes) - 2
+    is_osaka_single = len(osaka_single_codes) >= 3 or {"8000", "8010"}.issubset(osaka_single_codes)
+    is_ishikawa3 = len(ishikawa_codes) >= 3 or {"800", "801"}.issubset(ishikawa_codes)
+    is_kanagawa = len(kanagawa_zero_codes) >= 4 or (len(kanagawa_zero_codes) >= 2 and len(kanagawa_all_codes) >= 4)
     return {
         "osaka4": is_osaka4,
-        "kanagawa": len(kanagawa_zero_codes) >= 4,
+        "osaka_single": is_osaka_single,
+        "ishikawa3": is_ishikawa3,
+        "kanagawa": is_kanagawa,
         "chiba": (not is_osaka4) and len(chiba_codes) >= 4,
     }
 
@@ -222,7 +277,7 @@ def _strip_pref_code_from_row(
     cells: List[Tuple[str, float]],
     pref_layout: Optional[Dict[str, bool]],
 ) -> List[Tuple[str, float]]:
-    """Strip Kanagawa/Chiba/Osaka4 row-code cells from a row while preserving preceding labels and trailing amounts."""
+    """Strip Kanagawa/Chiba/Ishikawa/Osaka row-code cells while preserving preceding labels and trailing amounts."""
     if not pref_layout or not cells:
         return cells
     comps = [re.sub(r"\s+", "", unicodedata.normalize("NFKC", c[0] or "")) for c in cells]
@@ -238,13 +293,37 @@ def _strip_pref_code_from_row(
             ) or (c0 in ("8", "9") and c1 in ("0", "1", "2") and c2 in ("0", "1") and c3 == "0"):
                 kept = [c for c in cells[:idx] if re.search(r"[\u3040-\u9fff]", unicodedata.normalize("NFKC", c[0] or ""))]
                 return kept + list(cells[idx + 4 :])
+    if pref_layout.get("osaka_single"):
+        for idx, cp in enumerate(comps):
+            if not _OSAKA_SINGLE_CODE_RE.fullmatch(cp):
+                continue
+            if idx + 1 >= len(cells) and not re.fullmatch(r"0[1-9]00", cp):
+                continue
+            if any(("," in (cells[p][0] or "") or "円" in (cells[p][0] or "")) for p in range(idx)):
+                break
+            kept = [c for c in cells[:idx] if re.search(r"[\u3040-\u9fff]", unicodedata.normalize("NFKC", c[0] or ""))]
+            return kept + list(cells[idx + 1 :])
     if pref_layout.get("chiba"):
         for idx in range(len(comps) - 2):
             c0, c1, c2 = comps[idx], comps[idx + 1], comps[idx + 2]
-            if c0 in ("0", "1", "2") and len(c1) == 1 and c1.isdigit() and c2 == "0":
-                if 1 <= int(c0 + c1) <= 25:
-                    kept = [c for c in cells[:idx] if re.search(r"[\u3040-\u9fff]", unicodedata.normalize("NFKC", c[0] or ""))]
-                    return kept + list(cells[idx + 3 :])
+            if (
+                c0 in ("0", "1", "2")
+                and len(c1) == 1 and c1.isdigit()
+                and c2 == "0"
+                and 1 <= int(c0 + c1) <= 25
+            ) or (c0 in ("8", "9") and c1 == "0" and c2 in ("0", "1")):
+                kept = [c for c in cells[:idx] if re.search(r"[\u3040-\u9fff]", unicodedata.normalize("NFKC", c[0] or ""))]
+                return kept + list(cells[idx + 3 :])
+    if pref_layout.get("ishikawa3"):
+        for idx, cp in enumerate(comps):
+            if not _ISHIKAWA_CODE_RE.fullmatch(cp):
+                continue
+            if idx + 1 >= len(cells) and not re.fullmatch(r"0[1-9]0", cp):
+                continue
+            if any(("," in (cells[p][0] or "") or "円" in (cells[p][0] or "")) for p in range(idx)):
+                break
+            kept = [c for c in cells[:idx] if re.search(r"[\u3040-\u9fff]", unicodedata.normalize("NFKC", c[0] or ""))]
+            return kept + list(cells[idx + 1 :])
     if pref_layout.get("kanagawa"):
         for idx, cp in enumerate(comps):
             if not _KANAGAWA_CODE_RE.fullmatch(cp):
@@ -266,6 +345,7 @@ def _extract_summary_half_row(
     raw_row_text = " | ".join(normalize_text(c[0]) or "" for c in cells if normalize_text(c[0]))
     if pref_layout:
         cells = _strip_pref_code_from_row(cells, pref_layout)
+    cells = _strip_circled_symbol_cells(cells)
     texts = [normalize_text(c[0]) or "" for c in cells]
     non_empty = [t for t in texts if t]
     if not non_empty:
@@ -389,22 +469,37 @@ def parse_son2_summary(
         split_idx = _find_dual_column_split(row)
         halves = [row[:split_idx], row[split_idx:]] if split_idx is not None else [row]
         if split_idx is None:
-            row_for_amt = _strip_pref_code_from_row(row, pref_layout)
+            row_for_amt = _strip_circled_symbol_cells(_strip_pref_code_from_row(row, pref_layout))
             texts_only = [normalize_text(c[0]) or "" for c in row_for_amt if normalize_text(c[0])]
             joined_s = " ".join(texts_only)
             if texts_only and not re.search(r"[\u3040-\u9fff]", joined_s):
                 cand_amt = join_split_amount_cells(texts_only, allow_zero=True)
                 if cand_amt is not None and not any(kw in joined_s for kw in all_keywords):
+                    prev_lbl_comp = re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(rows[-1].get("item_name") or ""))) if rows else ""
+                    if rows and ("前年からの繰越" in prev_lbl_comp or "前年からの" in prev_lbl_comp) and rows[-1].get("amount_candidates"):
+                        # Tochigi blank-label 本年の収入額 row right after 前年からの繰越額
+                        rows.append({
+                            "section_type": section,
+                            "item_name": "",
+                            "amount_candidates": [cand_amt],
+                            "date_str": None,
+                            "payer_or_payee": None,
+                            "address": None,
+                            "occupation": None,
+                            "remarks": None,
+                            "raw_text": " | ".join(texts_only),
+                            "cleaned_raw_text": " | ".join(texts_only),
+                            "confidence": float(min(c[1] for c in row_for_amt if normalize_text(c[0]))),
+                        })
+                        pending_prev_amount = None
+                        continue
                     pending_prev_amount = cand_amt
                     continue
         for half in halves:
             rec = _extract_summary_half_row(half, section, all_keywords, pref_layout=pref_layout)
             if rec is None:
                 continue
-            if (not rec["amount_candidates"] or rec["amount_candidates"] == [0]) and pending_prev_amount is not None and pending_prev_amount > 0:
-                rec["amount_candidates"] = [pending_prev_amount]
-                pending_prev_amount = None
-            elif not rec["amount_candidates"] and pending_prev_amount is not None:
+            if not rec["amount_candidates"] and pending_prev_amount is not None:
                 rec["amount_candidates"] = [pending_prev_amount]
                 pending_prev_amount = None
             else:

@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 184）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 185）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 185** | 2026-12-26 | **`[DP]` Muse `Description` シート未反映 5 点をローカル `L0 / L0.5` へ統合（福岡 `本頁上記の小計`・石川/大阪/神奈川 `REC No.`＆宮城/宮崎丸数字除去・90°回転頁自動補正・栃木空欄 `本年の収入額`＆大分 `donation_subtotal`・鹿児島 `資産の状況`＆秋田/山形枝番）** — Phase 5 全国ローカル OCR 前の都道府県様式網羅性強化（コスト `\$0`・全体再 OCR ゼロ） |
 | **Drop 184** | 2026-12-26 | **`[DP]` 6 層パイプライン責務境界 Shift-Left リファクタリング ①〜⑥＋`AGENTS.md` §3.1 層別責務契約・アンチパターン明文化** — `amount_repairs.py` 抽出（`details.py` 明細＋小計直適用・`inserters.py` 再エクスポート互換）、`form_13.exp_grants` ＆ `form_02` 番号コード/結合党費/単位枠修正、ditto/小計/非エンティティ述語＆政党/団体 OCR 誤読補正（`大分県目田市` 保護）の `cleansing/name.py` 単一 SSoT 化、`extractor.py` `page_category`/`structured_json`（`1,2,13,17,20`）完結保存＆`sync.py` 既定 `allow_pdf_fallback=False`、`recognize_cell_topk` ＋一意性ガード付き `identity_solver` 配線（コスト `\$0`・全体再 OCR ゼロ） |
 | **Drop 183** | 2026-12-26 | **`[DP]`/`[FM]` `exact_but_lost_amounts=133` ＆ `no_subtotal=1,091` 解消（`details.py` `この頁のハ` / 融合フッタ拡張・L2 `P10/P11` 修復・`subdivide_tall_bands=True` Pass 1b ＆ `false_zero_blocked` ガード付き局所再 OCR `1,145` 頁＋Stage 4/ローカル FundMesh 同期）** — 小計一致率 **`67.80% → 70.66%`（`4,774 / 6,756`・不一致 `2,198 → 1,982`［2,000 割れ］・`ABS(diff) ¥1,093.1B → ¥962.4B`［¥1 兆割れ］）**・`0円完全一致 86.9%` 維持・団体間突合 **`matched 6,457 → 6,458 (+1)` / 非一致 `ABS(diff) -¥17.8M`**・コスト `\$0` |
 | **Drop 182** | 2026-12-26 | **`[DP]`/`[FM]` 明細頁小計アンマッチ解消（`details.py` 脚注除去・`ハ記/ハ言/ハ計` ＆ `skip_date_detection` 拡張・L2 P1〜P9 修復＋`RapidOcrEngine(intra_threads=2)` 全残余 `2,862` 不一致頁 局所再 OCR＋Stage 4/ローカル FundMesh 同期）** — 小計一致率 **`55.04% → 67.80% (+12.76pt)`**（`4,628 / 6,826`・不一致 **`3,261 → 2,198` (`-32.6%`)**・`ABS(diff)` **`¥2,042.8B → ¥1,093.1B` (`-46.5%`)**）・`0円完全一致 86.9%` 維持・団体間突合 **`matched 6,451 → 6,457 (+6)` / 非一致 `ABS(diff) -¥16.6M`**・コスト `\$0` |
@@ -199,6 +200,15 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 185】`[DP]` Muse `Description` シート未反映 5 点のローカル `L0 / L0.5` 統合（`\$0`）（2026-12-26）
+- **主な変更対象**: `pipeline/forms/details.py`, `pipeline/cleansing/name.py`, `pipeline/base_db/metadata.py`, `pipeline/forms/legacy.py`, `pipeline/forms/summary.py`, `pipeline/forms/classifier.py`, `pipeline/extractor.py`, `testing/dp/test_drop185_muse_description_rules.py`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・全体再 OCR ゼロ・本番デプロイ/リモート D1 なし**）
+- **主な内容**:
+  1. **福岡 `本頁上記の小計`**: `details.py`（`skip_date_detection`, `is_merged_page_total_and_other`, `is_page_total`）、`cleansing/name.py`（`is_subtotal_leak_name`）、`base_db/metadata.py`（`_SUBTOTAL_FOOTER_DETAIL_RE`, `_classify_row_kind`）へ追加。
+  2. **石川 3 桁／大阪単一 4 桁／神奈川 `その13` 行コード除去＆丸数字（`⑤/⑫/⑬/⑯`）除去**: `legacy.py` `_detect_pref_code_layout` / `_strip_pref_code_from_row` に `ishikawa3`（`010〜250, 800/801/900`）・`osaka_single`（`0100〜2500, 8000/8010/9000`）・神奈川 `その13`（`05/16/17`）・千葉 3 枠 `800/801/900` を追加し、右隣金額列の存在ガード付きで除去。NFKC 変換前に丸数字・算式記号を除去する `_strip_circled_symbol_cells` を `legacy.py` / `summary.py`（`parse_son13_expense_summary_structured`）へ導入。
+  3. **90°/270° 横回転頁の自動向き補正（群馬等）**: `extractor.py` に `_maybe_orient_90deg_page` を追加。0° で様式未検出かつ罫線エネルギー/縦長比率が横回転を示唆する場合のみ 90° CW/CCW を試行し、様式検出かつ表検出行数非退行時のみ採用。
+  4. **栃木空欄ラベル `本年の収入額` ＆大分 `donation_subtotal`**: `legacy.py` `parse_son2_summary` で `前年からの繰越額` 直後の空欄ラベル金額行を `pending_prev_amount` に吸収せず独立行として保持し（次行 `支出総額=0` を上書きしない）、`summary.py` で位置補完。大分等の `donation_subtotal` 空欄時に `income_current_year` と整合すれば `donation_subtotal`/`donation_total` を補完（未記入 `corp`/`political_org` は `NULL` 維持）。
+  5. **鹿児島 `その17` `「資産の状況」`＆秋田/山形枝番**: `classifier.py` `parse_sono_number_from_text` で NFKC 前に丸数字を空白化し（`（その7①）`/`（その7②）` → `7`、`その15の2` → `15`）、`_match_form_by_title` / `detect_form_number` / `metadata.py` に `「資産の状況」`/`「資産等の状況」` を追加（`資産の項目別内訳` → `18` を先行判定）。
 
 ### 【Drop 184】`[DP]` 6 層パイプライン責務境界 Shift-Left リファクタリング ①〜⑥＋`AGENTS.md` §3.1 層別責務契約明文化（`\$0`）（2026-12-26）
 - **主な変更対象**: `pipeline/forms/amount_repairs.py`（新規）, `pipeline/forms/__init__.py`, `pipeline/forms/details.py`, `pipeline/forms/summary.py`, `pipeline/cleansing/name.py`, `pipeline/org_matching.py`, `pipeline/core_etl.py`, `pipeline/base_db/inserters.py`, `pipeline/base_db/metadata.py`, `pipeline/base_db/sync.py`, `pipeline/extractor.py`, `run_batch.py`, `AGENTS.md`, `testing/dp/test_drop184_layer_shift_left.py`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・全体再 OCR ゼロ・本番デプロイ/リモート D1 なし**）

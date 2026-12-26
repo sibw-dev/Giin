@@ -107,11 +107,16 @@ _SONO2_KEYWORDS = (
 )
 
 
+_CIRCLED_DIGIT_STRIP_RE = re.compile(r"[\u2460-\u2473\u3251-\u325f\u2776-\u277f]+")
+
+
 def parse_sono_number_from_text(text: Optional[str]) -> Optional[int]:
     """Extract form number (1..20 or 1015/1016 for 15号/16号様式) from normalized text."""
     if not text:
         return None
-    norm = unicodedata.normalize("NFKC", text)
+    # Strip circled sub-numbers BEFORE NFKC so Akita '（その7①）'/'（その7②）' do not become 'その71'/'その72'
+    pre_norm = _CIRCLED_DIGIT_STRIP_RE.sub(" ", text)
+    norm = unicodedata.normalize("NFKC", pre_norm)
     # Ignore cross-reference remarks like '(その7)に内訳を記載' inside summary tables
     norm = re.sub(r"[\(（]?\s*そ\s*の\s*\d{1,2}\s*[\)）]?\s*に(?:内訳|項目|記載)", "", norm)
     # Normalize OCR confusion 'I'/'l' for leading digit '1' inside '(そのI5)' -> '(その15)'
@@ -184,10 +189,10 @@ def _match_form_by_title(text: str) -> Optional[int]:
         return 15
     if "交付金に係る支出の内訳" in norm or "本部又は支部に対して供与した交付金" in norm:
         return 16
-    if "資産等の総括表" in norm or "資産等の有無" in norm or "資産等の項目別区分" in norm:
-        return 17
-    if "資産等の項目別内訳" in norm:
+    if "資産等の項目別内訳" in norm or "資産の項目別内訳" in norm:
         return 18
+    if any(k in norm for k in ("資産等の総括表", "資産の総括表", "資産等の有無", "資産の有無", "資産等の状況", "資産の状況", "資産等の項目別区分")):
+        return 17
     if "不動産の利用の現況" in norm:
         return 19
     return None
@@ -246,7 +251,9 @@ def detect_form_number(
                     form_no = 1
                 elif form_no is None and page_no == 2 and ("収支" in (b_txt or "") or "収入" in (b_txt or "")):
                     form_no = 2
-                elif form_no is None and b_txt and "資産等の有無" in b_norm:
+                elif form_no is None and b_txt and any(
+                    k in b_norm for k in ("資産等の有無", "資産の有無", "資産等の状況", "資産の状況", "資産等の総括表", "資産の総括表")
+                ):
                     form_no = 17
 
     if form_no is not None and form_no in FORM_SPECS:
