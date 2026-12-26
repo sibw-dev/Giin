@@ -1819,7 +1819,7 @@ class TestCoreSsot(unittest.TestCase):
             None,
             "遊説及び旅費交通費",
         )
-        self.assertEqual((p_amb, a_amb, d_amb, st_amb), ("(株) 国会内店", 1296110, None, True))
+        self.assertEqual((p_amb, a_amb, d_amb, st_amb), ("(株) 国会内店", 1296110, "R7/11/28", True))  # Drop 188: fused vertical-rule month '111' -> '11'
 
         p_16, a_16, d_16, _ad_16, _o_16, _i_16, st_16 = _recover_legacy_detail_fields_from_raw(
             16,
