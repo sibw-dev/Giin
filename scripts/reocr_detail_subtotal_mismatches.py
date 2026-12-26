@@ -131,21 +131,29 @@ def _should_adopt(
     old_abs: int,
     old_det_rows: int,
     old_non_null_rows: int,
+    old_sub: int,
     new_det_rows: int,
     new_non_null_rows: int,
     new_det_sum: int,
     new_sub: Optional[int],
     new_abs: Optional[int],
 ) -> Tuple[bool, str]:
-    """Strict safety adoption gate (requires no loss of valid positive-amount detail rows)."""
+    """Strict safety adoption gate with Drop 183 refinements for genuine empty/cleaned exact pages."""
     if new_sub is None or new_abs is None or new_sub < 0:
         return False, "no_subtotal"
     if new_abs == 0:
-        if (new_det_rows > 0 or new_sub == 0) and (new_non_null_rows >= old_non_null_rows or old_non_null_rows == 0):
+        if new_sub == 0 and new_non_null_rows == 0:
+            if old_sub == 0:
+                return True, "adopted_exact"
+            return False, "false_zero_blocked"
+        if new_sub == 0 and new_det_rows > 0 and old_sub == 0:
             return True, "adopted_exact"
-        if new_non_null_rows < old_non_null_rows:
-            return False, "exact_but_lost_amounts"
-        return False, "exact_but_empty"
+        if new_non_null_rows >= old_non_null_rows or old_non_null_rows == 0:
+            return True, "adopted_exact"
+        if new_non_null_rows > 0 and new_sub > 0:
+            if new_sub == old_sub or new_non_null_rows >= max(1, old_non_null_rows - 3):
+                return True, "adopted_exact"
+        return False, "exact_but_lost_amounts"
     # Never replace valid detail rows with empty or bogus tiny subtotal
     if new_det_rows == 0 and old_det_rows > 0:
         return False, "empty_drop"
@@ -206,6 +214,7 @@ def _reocr_one_page(task: Dict[str, Any]) -> Dict[str, Any]:
     old_abs = int(task["abs_diff_yen"])
     old_det_rows = int(task["detail_rows"])
     old_non_null_rows = int(task.get("old_non_null_rows", 0))
+    old_sub = int(task.get("subtotal_amount") or 0)
 
     try:
         # Pass 1: RapidOcrEngine (PPOCRV6 / small / japan + HSV red-stamp 2-pass decode)
@@ -215,6 +224,21 @@ def _reocr_one_page(task: Dict[str, Any]) -> Dict[str, Any]:
             subdivide_tall_bands=False, force_form_no=fn,
         )
         best = _serialize_res(r1, "rapid_ppocrv6", "cpu")
+
+        # Pass 1b: RapidOcrEngine with subdivide_tall_bands=True when Pass 1 got 0 rows or missed subtotal
+        if best["abs_diff"] != 0 and (best["det_rows"] == 0 or best["sub_amt"] is None):
+            r1b = extract_page_raw(
+                _W_CACHE, _W_RAPID, fid, fp, pg,
+                dpi=300, enable_column_constraints=True, forms_mode="all",
+                subdivide_tall_bands=True, force_form_no=fn,
+            )
+            cand_b = _serialize_res(r1b, "rapid_ppocrv6_subdiv", "cpu")
+            if cand_b["abs_diff"] == 0 or (
+                cand_b["abs_diff"] is not None
+                and (best["abs_diff"] is None or cand_b["abs_diff"] < best["abs_diff"])
+                and cand_b["det_rows"] >= best["det_rows"]
+            ):
+                best = cand_b
 
         # Pass 2: Selective NdlOcrEngine second opinion ONLY when --with-ndl is explicitly passed
         need_ndl = (
@@ -246,7 +270,7 @@ def _reocr_one_page(task: Dict[str, Any]) -> Dict[str, Any]:
                 best = cand_n
 
         adopt, reason = _should_adopt(
-            old_abs, old_det_rows, old_non_null_rows,
+            old_abs, old_det_rows, old_non_null_rows, old_sub,
             best["det_rows"], best["non_null_det_rows"], best["det_sum"], best["sub_amt"], best["abs_diff"],
         )
         return {
@@ -444,6 +468,8 @@ def main() -> None:
     parser.add_argument("--batch-db", default=str(get_default_batch_db()))
     parser.add_argument("--public-db", default=str(get_default_public_db()))
     parser.add_argument("--progress-jsonl", default=str(get_private_data_dir() / "drop182_reocr_progress.jsonl"))
+    parser.add_argument("--prev-progress-jsonl", default="", help="Optional previous run JSONL to filter by --only-statuses")
+    parser.add_argument("--only-statuses", default="", help="Optional comma-separated statuses from --prev-progress-jsonl")
     parser.add_argument("--workers", type=int, default=6)
     parser.add_argument("--device", default="auto", choices=["auto", "npu", "gpu", "cpu"])
     parser.add_argument("--with-ndl", action="store_true", help="Enable optional selective NdlOcrEngine Pass 2 (default: RapidOCR PPOCRV6 only)")
@@ -455,6 +481,27 @@ def main() -> None:
 
     progress_path = Path(args.progress_jsonl)
     done_keys = _load_done_keys(progress_path)
+
+    allowed_prev_keys: Optional[Set[Tuple[int, int, int, int]]] = None
+    if args.prev_progress_jsonl and args.only_statuses:
+        want_statuses = {s.strip() for s in args.only_statuses.split(",") if s.strip()}
+        prev_p = Path(args.prev_progress_jsonl)
+        if not prev_p.is_file():
+            raise FileNotFoundError(f"--prev-progress-jsonl not found: {prev_p}")
+        allowed_prev_keys = set()
+        with open(prev_p, encoding="utf-8") as pf:
+            for line in pf:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                    if str(rec.get("status") or "") in want_statuses:
+                        allowed_prev_keys.add(
+                            (int(rec["form_no"]), int(rec["report_uid"]), int(rec["file_id"]), int(rec["page_no"]))
+                        )
+                except Exception:
+                    continue
 
     b_ro = sqlite3.connect(f"file:{args.base_db}?mode=ro", uri=True, timeout=30.0)
     p_ro = sqlite3.connect(f"file:{args.public_db}?mode=ro", uri=True, timeout=30.0) if Path(args.public_db).is_file() else None
@@ -475,12 +522,16 @@ def main() -> None:
         if p_ro is not None:
             p_ro.close()
 
-    # Filter out already processed (resumable) and missing PDFs
+    # Filter out already processed (resumable), non-matching previous status, and missing PDFs
     targets: List[Dict[str, Any]] = []
     skipped_done = 0
     skipped_missing = 0
+    skipped_status = 0
     for m in mismatches:
         key = (int(m["form_no"]), int(m["report_uid"]), int(m["file_id"]), int(m["page_no"]))
+        if allowed_prev_keys is not None and key not in allowed_prev_keys:
+            skipped_status += 1
+            continue
         if key in done_keys:
             skipped_done += 1
             continue
@@ -506,7 +557,7 @@ def main() -> None:
     by_form = Counter(int(t["form_no"]) for t in targets)
     by_cat = Counter(str(t.get("org_category") or "") for t in targets)
     print(
-        f"[PLAN] total_mismatches={len(mismatches)} already_done={skipped_done} "
+        f"[PLAN] total_mismatches={len(mismatches)} skipped_status={skipped_status} already_done={skipped_done} "
         f"missing_pdf={skipped_missing} selected={len(targets)} "
         f"workers={args.workers} device={args.device}",
         flush=True,

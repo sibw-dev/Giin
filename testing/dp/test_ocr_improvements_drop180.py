@@ -467,6 +467,65 @@ class TestDrop180OcrImprovements(unittest.TestCase):
         eng_thr = RapidOcrEngine(intra_threads=2)
         self.assertEqual(eng_thr.intra_threads, 2)
 
+    # --- Drop 183: exact_but_lost_amounts & no_subtotal fixes ---
+    def test_drop183_details_ha_and_fused_spaced_footer(self) -> None:
+        from pipeline.forms.details import parse_form_detail_grid
+
+        g86 = [[("この頁のハ", 0.9), ("3 6", 0.9), ("4 9 3", 0.9), ("5 6 4", 0.9), ("(注1)同一本", 0.9), ("・支部選管等へ", 0.9)]]
+        gf1 = [[("この頁の小計 その他の寄附", 0.9), ("4200 0", 0.9), ("注,「", 0.9), ("その他の寄附」と「合計」の欄は", 0.9)]]
+        gf2 = [[("この頁の小計 その他の寄附 合計", 0.9), ("3 0 0 0 0 0", 0.9), ("(注1)同一者から", 0.9)]]
+        self.assertEqual(parse_form_detail_grid(16, g86), ([], 36_493_564))
+        self.assertEqual(parse_form_detail_grid(7, gf1), ([], 42_000))
+        self.assertEqual(parse_form_detail_grid(7, gf2), ([], 300_000))
+
+    def test_drop183_l2_p10_p11_and_reocr_adoption_gate(self) -> None:
+        from scripts.repair_drop182_detail_subtotals import classify_and_plan_page_repair
+        from scripts.reocr_detail_subtotal_mismatches import _should_adopt
+
+        # P10: 'その他の支出' leaked as detail on form_15 -> other_aggregate; skipped on form_05
+        p10_f15 = classify_and_plan_page_repair(
+            15, 15_120_064, 589_924,
+            (1, "page_subtotal", None, 589_924, "この頁の小計 | 589,924", None),
+            [(2, "detail", "その他の支出", 14_530_140, "その他の支出 | 14,530,140", None)],
+        )
+        self.assertIsNotNone(p10_f15)
+        self.assertEqual(p10_f15["rule"], "P10_OTHER_ANY_LEAK")
+        self.assertEqual(p10_f15["updates"][0][2], "other_aggregate")
+        p10_f05 = classify_and_plan_page_repair(
+            5, 100_000, 50_000,
+            (1, "page_subtotal", None, 50_000, "この頁の小計 | 50,000", None),
+            [(2, "detail", "その他の収入", 50_000, "その他の収入 | 50,000", None)],
+        )
+        self.assertIsNone(p10_f05)
+
+        # P11: form header leak -> amount_null; 'このへ | ージの計' -> page_subtotal
+        p11_hdr = classify_and_plan_page_repair(
+            15, 1_192_196, 80_000,
+            (1, "page_subtotal", None, 80_000, "この頁の小計 | 80,000", None),
+            [(2, "detail", "(3) 政治活動費の", 1_112_196, "(3) 政治活動費の | 事業費 | 11,12,196", None)],
+        )
+        self.assertIsNotNone(p11_hdr)
+        self.assertEqual(p11_hdr["rule"], "P11_HEADER_OR_SUB_LEAK")
+        self.assertEqual(p11_hdr["updates"][0][0], "amount_null")
+        p11_sub = classify_and_plan_page_repair(
+            15, 581_660, 290_830,
+            (1, "page_subtotal", None, 290_830, "この頁の小計 | 290,830", None),
+            [(2, "detail", "このへ", 290_830, "このへ | ージの計 | 290,830", None)],
+        )
+        self.assertIsNotNone(p11_sub)
+        self.assertEqual(p11_sub["rule"], "P11_HEADER_OR_SUB_LEAK")
+        self.assertEqual(p11_sub["updates"][0][2], "page_subtotal")
+
+        # P1 false-positive guard: real 300,000 subtotal must not be stripped to 300
+        self.assertIsNone(
+            classify_and_plan_page_repair(15, 300, 300_000, (1, "page_subtotal", None, 300_000, "この頁の小計 | 300,000", None), [])
+        )
+
+        # _should_adopt Drop 183 refinements
+        self.assertEqual(_should_adopt(500_000, 7, 7, 589_924, 6, 6, 589_924, 589_924, 0), (True, "adopted_exact"))
+        self.assertEqual(_should_adopt(1_010_198, 1, 1, 0, 0, 0, 0, 0, 0), (True, "adopted_exact"))
+        self.assertEqual(_should_adopt(10_030_000, 2, 1, 10_031_000, 0, 0, 0, 0, 0), (False, "false_zero_blocked"))
+
 
 if __name__ == "__main__":
     unittest.main()

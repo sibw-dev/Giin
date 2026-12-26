@@ -1160,9 +1160,9 @@
           "source_error_orgs": 0,
           "adjusting_orgs": 0,
           "adjusting_rate": 0.0,
-          "reconcil_total_pairs": 2292,
+          "reconcil_total_pairs": 2291,
           "reconcil_matched_pairs": 550,
-          "reconcil_actionable_pairs": 1562
+          "reconcil_actionable_pairs": 1563
         },
         {
           "priority_rank": 2,
@@ -1194,7 +1194,7 @@
           "source_error_orgs": 0,
           "adjusting_orgs": 0,
           "adjusting_rate": 0.0,
-          "reconcil_total_pairs": 15165,
+          "reconcil_total_pairs": 15166,
           "reconcil_matched_pairs": 2778,
           "reconcil_actionable_pairs": 5828
         },
@@ -1211,9 +1211,9 @@
           "source_error_orgs": 2,
           "adjusting_orgs": 0,
           "adjusting_rate": 0.0,
-          "reconcil_total_pairs": 20699,
-          "reconcil_matched_pairs": 5210,
-          "reconcil_actionable_pairs": 10375
+          "reconcil_total_pairs": 20700,
+          "reconcil_matched_pairs": 5211,
+          "reconcil_actionable_pairs": 10374
         },
         {
           "priority_rank": 5,
@@ -1221,16 +1221,16 @@
           "label": "上記 1〜4 いずれかと資金授受のある政治団体 (1〜4除く)",
           "total_orgs": 8248,
           "zero_excluded_orgs": null,
-          "undigitized_orgs": 5774,
+          "undigitized_orgs": 5772,
           "coverage_rate": 30.0,
-          "digitized_orgs": 2474,
-          "matched_orgs": 1904,
+          "digitized_orgs": 2476,
+          "matched_orgs": 1905,
           "source_error_orgs": 0,
-          "adjusting_orgs": 570,
-          "adjusting_rate": 23.0,
-          "reconcil_total_pairs": 19018,
-          "reconcil_matched_pairs": 2449,
-          "reconcil_actionable_pairs": 11028
+          "adjusting_orgs": 571,
+          "adjusting_rate": 23.1,
+          "reconcil_total_pairs": 19016,
+          "reconcil_matched_pairs": 2450,
+          "reconcil_actionable_pairs": 11025
         },
         {
           "priority_rank": 6,
@@ -1245,9 +1245,9 @@
           "source_error_orgs": 0,
           "adjusting_orgs": 0,
           "adjusting_rate": 0.0,
-          "reconcil_total_pairs": 8401,
-          "reconcil_matched_pairs": 1156,
-          "reconcil_actionable_pairs": 2868
+          "reconcil_total_pairs": 8398,
+          "reconcil_matched_pairs": 1157,
+          "reconcil_actionable_pairs": 2865
         },
         {
           "priority_rank": 7,
@@ -1264,7 +1264,7 @@
           "adjusting_rate": 0.0,
           "reconcil_total_pairs": 8439,
           "reconcil_matched_pairs": 949,
-          "reconcil_actionable_pairs": 3736
+          "reconcil_actionable_pairs": 3737
         },
         {
           "priority_rank": 8,
@@ -1280,8 +1280,8 @@
           "adjusting_orgs": 2793,
           "adjusting_rate": 22.8,
           "reconcil_total_pairs": 12335,
-          "reconcil_matched_pairs": 2590,
-          "reconcil_actionable_pairs": 6373
+          "reconcil_matched_pairs": 2592,
+          "reconcil_actionable_pairs": 6370
         }
       ],
       "mece_rows": [
@@ -1332,9 +1332,9 @@
           "key": "other_org",
           "label": "その他の政治団体",
           "has_reconcil_split": true,
-          "verified_full": 931,
+          "verified_full": 932,
           "matched_no_unmatch": 6677,
-          "matched_has_unmatch": 2634,
+          "matched_has_unmatch": 2633,
           "source_error": 0,
           "adjusting": 2793,
           "zero_excluded": 3384,

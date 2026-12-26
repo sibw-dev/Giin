@@ -9,7 +9,7 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-26T12:29:40+09:00",
+  "last_updated": "2026-12-26T13:13:55+09:00",
   "matched_member_count": 659,
   "matched_org_count": 2198,
   "by_member_id": {
@@ -27235,7 +27235,7 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-26T12:29:40+09:00",
+      "last_updated": "2026-12-26T13:13:55+09:00",
       "matched_member_count": 659,
       "matched_org_count": 2198,
       "by_member_id": {

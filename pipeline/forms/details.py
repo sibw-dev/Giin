@@ -491,7 +491,7 @@ def parse_form_detail_grid(
             or first_cell_comp in ("合計", "総計", "小計", "この頁の小計", "この計", "計")
             or bool(
                 re.search(
-                    r"^(?:この.{0,3}の[小ハ八]?[計言記叶]|この.{0,2}(?:小計|小言|小記|の計|の頁)|(?:この)?(?:ページ|貝)の?[小ハ八]?[計言記叶]|頁の?[小ハ八]?[計言記叶]|このの計|その他の?[寄支]|そ他[寄支]|の他の?[寄支])",
+                    r"^(?:この.{0,3}の(?:[小ハ八][計言記叶]?|[計言記叶])|この.{0,2}(?:小計|小言|小記|の計|の頁)|(?:この)?(?:ページ|貝)の?(?:[小ハ八][計言記叶]?|[計言記叶])|頁の?(?:[小ハ八][計言記叶]?|[計言記叶])|このの計|その他の?[寄支]|そ他[寄支]|の他の?[寄支])",
                     first_cell_comp,
                 )
             )
@@ -667,6 +667,25 @@ def parse_form_detail_grid(
                 int(re.sub(r"[^\d]", "", m.group(0)))
                 for m in re.finditer(r"\d{1,3}(?:,\s*\d{3})+|\d{3,}", norm_joined)
             ]
+            # Fallback for spaced-digit fused footers like 'この頁の小計 その他の寄附 | 4200 0 |' or '| 3 0 0 0 0 0 |'
+            if len(fused_nums) < 2:
+                sp_cells = [c.strip() for c in re.split(r"[\|｜]+", norm_joined)[1:] if c.strip()]
+                sp_vals: List[int] = []
+                for sc in sp_cells:
+                    for ln in sc.splitlines():
+                        ln_s = ln.strip()
+                        if not re.search(r"\d", ln_s):
+                            continue
+                        jv = join_split_amount_cells([ln_s], allow_zero=False)
+                        if jv is not None and jv > 0:
+                            sp_vals.append(jv)
+                if sp_vals:
+                    if len(sp_vals) >= 2:
+                        fused_nums = sp_vals
+                    elif not fused_nums:
+                        fused_nums = sp_vals
+                    elif sp_vals[0] > fused_nums[0] and str(sp_vals[0]).startswith(str(fused_nums[0])):
+                        fused_nums = [sp_vals[0]]
             if len(fused_nums) >= 2:
                 page_total = fused_nums[0]
                 is_don_oth = any(k in _clean_nofn for k in ("寄附", "寄付")) or form_no in (7, 8)
@@ -686,6 +705,10 @@ def parse_form_detail_grid(
                 })
                 seen_other_agg_on_page = True
                 other_agg_indices.append(len(raw_rows) - 1)
+                last_group_boundary = len(raw_rows)
+                continue
+            if len(fused_nums) == 1 and fused_nums[0] > 0:
+                page_total = fused_nums[0]
                 last_group_boundary = len(raw_rows)
                 continue
 
@@ -716,8 +739,8 @@ def parse_form_detail_grid(
                 for kw in (
                     "この頁の小計", "この頁計", "この頁の計", "この小計", "この計",
                     "このの計", "このの小計", "このの頁", "の頁の計", "この小叶",
-                    "この頁のハ計", "この頁のハ言", "この頁のハ記",
-                    "この貝のハ計", "この貝の小計", "この貝の計",
+                    "この頁のハ計", "この頁のハ言", "この頁のハ記", "この頁のハ",
+                    "この貝のハ計", "この貝の小計", "この貝の計", "この貝のハ",
                     "この頁の小記", "このページの計", "このページの小計",
                     "このページの小言", "このページのハ計", "このの小言",
                     "頁の小計", "頁の計", "頁の小", "頁の小叶", "この頁の小叶", "の頁の小叶",
@@ -725,7 +748,7 @@ def parse_form_detail_grid(
                     "頁計", "ページ計", "の頁の小", "小言十",
                 )
             )
-            or bool(re.search(r"この.{0,3}の[小ハ八]?[計言記叶]", clean_head))
+            or bool(re.search(r"この.{0,3}の(?:[小ハ八][計言記叶]?|[計言記叶])", clean_head))
             or any(kw in _clean_nofn for kw in ("この頁の小", "この頁のハ", "この貝のハ", "このページの", "の頁の小", "小言十"))
             or (clean_head == "計" and not seen_other_agg_on_page)
         )

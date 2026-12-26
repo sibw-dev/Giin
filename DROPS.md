@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 182）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 183）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 183** | 2026-12-26 | **`[DP]`/`[FM]` `exact_but_lost_amounts=133` ＆ `no_subtotal=1,091` 解消（`details.py` `この頁のハ` / 融合フッタ拡張・L2 `P10/P11` 修復・`subdivide_tall_bands=True` Pass 1b ＆ `false_zero_blocked` ガード付き局所再 OCR `1,145` 頁＋Stage 4/ローカル FundMesh 同期）** — 小計一致率 **`67.80% → 70.66%`（`4,774 / 6,756`・不一致 `2,198 → 1,982`［2,000 割れ］・`ABS(diff) ¥1,093.1B → ¥962.4B`［¥1 兆割れ］）**・`0円完全一致 86.9%` 維持・団体間突合 **`matched 6,457 → 6,458 (+1)` / 非一致 `ABS(diff) -¥17.8M`**・コスト `\$0` |
 | **Drop 182** | 2026-12-26 | **`[DP]`/`[FM]` 明細頁小計アンマッチ解消（`details.py` 脚注除去・`ハ記/ハ言/ハ計` ＆ `skip_date_detection` 拡張・L2 P1〜P9 修復＋`RapidOcrEngine(intra_threads=2)` 全残余 `2,862` 不一致頁 局所再 OCR＋Stage 4/ローカル FundMesh 同期）** — 小計一致率 **`55.04% → 67.80% (+12.76pt)`**（`4,628 / 6,826`・不一致 **`3,261 → 2,198` (`-32.6%`)**・`ABS(diff)` **`¥2,042.8B → ¥1,093.1B` (`-46.5%`)**）・`0円完全一致 86.9%` 維持・団体間突合 **`matched 6,451 → 6,457 (+6)` / 非一致 `ABS(diff) -¥16.6M`**・コスト `\$0` |
 | **Drop 181** | 2026-12-26 | **`[DP]` `RapidOcrEngine` 既定値を `PPOCRV6` / `small`（`LangRec.JAPAN`）へ修正＋明細頁小計行混入パーサ修正（`このの計`/ピリオド桁区切り/融合フッタ `この計 その他の支出`/`その他の寄付`）＋明細頁小計アンカー監査 `other_aggregate` 除外** — 実 PDF 4 頁 **8/8（NDL/V6-S 両系 `diff=0`）**・明細頁小計一致率 **`23.4% → 55.0%`（`3,992 / 7,253`・`+2,292` 頁、`form_15`: `61.1%`）**・コスト `\$0` |
 | **Drop 180** | 2026-12-26 | **`[DP]` OCR パイプライン優先度 1〜6 一括実装（層別ゴールドセット `n=240`＋PARSeq Top-K ＆一意性ガード付き 6 恒等式ソルバ＋Gemini Tier 2 高 DPI PNG/表クロップ/暗黙キャッシュ最適化＋HSV 朱肉除去 2 パス＋明細頁小計アンカー監査＋`rapidocr 3.10.1` 日本語化＆`TableCenterNet` 遅延フォールバック）** — ゴールドセット生 OCR 基準 **`26.8%` (`64/239`・`dual_column_pref 0.0%`)**、明細頁小計監査 **`1,700 / 7,253 (23.4%)`**（`5,553` 頁 CSV 特定・コスト `\$0`） |
@@ -197,6 +198,34 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 183】`[DP]`/`[FM]` `exact_but_lost_amounts=133` ＆ `no_subtotal=1,091` 解消（`details.py` 拡張・L2 `P10/P11`・`subdivide_tall_bands` Pass 1b 局所再 OCR＋Stage 4/FundMesh 同期）（`\$0`）（2026-12-26）
+- **主な変更対象**: `pipeline/forms/details.py`, `scripts/repair_drop182_detail_subtotals.py`, `scripts/reocr_detail_subtotal_mismatches.py`, `testing/dp/test_ocr_improvements_drop180.py`, `data/quality_priority_matrix_history.json`, `seijishikin_summary.js`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・Muse シート書込ゼロ・全体再 OCR ゼロ・本番デプロイ/リモート D1 なし**）
+- **主な内容・定量結果**:
+  1. **事前バックアップ**: `D:\local_data\Giin\backups\20261226_124804\base.db`（`1,103,343,616 B`, `quick_check=ok`）。
+  2. **Step 1 — 恒久パーサ修正（`pipeline/forms/details.py`）＆ L2 修復 `P10/P11`（`scripts/repair_drop182_detail_subtotals.py`・`3.7s` / `\$0`）**:
+     - `is_page_total` / `skip_date_detection` に `この頁のハ` / `この貝のハ`（末尾 `計/言/記` なし）を追加し、`f16 p.86` 等での千円欄→日付誤認を解消。
+     - `is_merged_page_total_and_other` に空白区切り数値・1 数値融合フッタ（`この頁の小計 その他の寄附 | 4200 0 |` → `42,000`、`この頁の小計 その他の寄附 合計 | 3 0 0 0 0 0 |` → `300,000`）の救済を追加。
+     - L2 `P10_OTHER_ANY_LEAK`（`78` 頁、`form_05`/`16` CHECK 制約回避済）・`P11_HEADER_OR_SUB_LEAK`（`25` 頁、ヘッダ誤抽出は `amount=NULL` 非破壊退避・`このへ | ージの計` は `page_subtotal` 化）・`P1 dsum >= 1000` 誤爆防止ガードを適用し、計 **`121` 頁 / `154` 行**を修復（`4,628 / 6,826 (67.80%) → 4,725 / 6,822 (69.26%, +1.46pt)`）。
+  3. **Step 2 — 対象限定再 OCR（`scripts/reocr_detail_subtotal_mismatches.py`・`1,145` 頁 / `\$0`）**:
+     - `--prev-progress-jsonl` / `--only-statuses`・`subdivide_tall_bands=True` Pass 1b フォールバック（`det_rows==0` または `sub_amt is None` 時）・`exact_but_lost_amounts` 安全採用緩和＋`false_zero_blocked` ガード（`old_sub > 0` かつ `new_sub == 0` 遮断）を追加。
+     - パイロット `25` 頁＋残余全 `1,120` 頁（`16m57s`, `1.11 p/s`, `err=0`）を実行し、**`adopted_exact=64`**・**`adopted_improved=69`**（計 **`133` 頁採用**: `rapid_ppocrv6=121`, `rapid_ppocrv6_subdiv=12`）・**`false_zero_blocked=42`**。`entity_sequences` 完全一致確認済（`base.db` == `batch.db`: `D=42,686 / M=1,466 / P=181,078 / U=35,377`）。
+  4. **Step 3 — 前後 3 指標定量比較（Stage 4 SSoT `343.69s`＋ローカル FundMesh 同期 `374.69s`）**:
+     - **明細頁小計アンカー一致率**:
+
+       | 様式 | Drop 181 基準 | Drop 182 後 | Final (Drop 183) | 変化幅 (vs 181) | `ABS(diff)` (182 → 183) |
+       |:---|---:|---:|---:|---:|---:|
+       | **全体** | `3,992 / 7,253` (`55.04%`) | `4,628 / 6,826` (`67.80%`) | **`4,774 / 6,756` (`70.66%`)** | **`+15.62pt`** | `¥1,093.1B → ¥962.4B` (`-12.0%` / vs 181 `-52.9%`) |
+       | `form_05` | `37 / 76` (`48.68%`) | `43 / 75` (`57.33%`) | **`44 / 75` (`58.67%`)** | `+9.99pt` | `¥76.3M → ¥76.2M` |
+       | `form_07` | `431 / 1,281` (`33.65%`) | `583 / 1,249` (`46.68%`) | **`602 / 1,207` (`49.88%`)** | `+16.23pt` | `¥142.1B → ¥24.0B` (`-83.1%`) |
+       | `form_14` | `155 / 370` (`41.89%`) | `178 / 295` (`60.34%`) | **`187 / 290` (`64.48%`)** | `+22.59pt` | `¥97.1M → ¥75.8M` (`-21.9%`) |
+       | `form_15` | `3,279 / 5,369` (`61.07%`) | `3,693 / 5,050` (`73.13%`) | **`3,810 / 5,027` (`75.79%`)** | `+14.72pt` | `¥948.6B → ¥936.0B` |
+       | `form_16` | `90 / 157` (`57.32%`) | `131 / 157` (`83.44%`) | **`131 / 157` (`83.44%`)** | `+26.12pt` | `¥2.17B → ¥2.17B` |
+
+     - **収支 0 円完全一致率**（`political_funds_public.db`）: **`18,532 / 21,328 (86.9%)`**（回帰ゼロ完全維持）。
+     - **団体間突合**（`core_inter_org_reconciliation`）: `matched` **`6,457 → 6,458 (+1 ペア / vs 179 +7)`** / 非一致総 `ABS(diff)` **`¥26,068,484,705 → ¥26,050,713,411 (-¥17.8M / vs 179 -¥34.4M)`**（`amount_mismatch: 3,608 / ¥10,951,588,830`, `receiver_only: 7,879 / ¥6,333,523,971`, `sender_only: 15,806 / ¥8,765,600,610`）。
+     - **ローカル FundMesh 確認**: `orgs=17,944 / nodes=258,178 / edges=342,966`（Port `8012` 配信確認済）。
+  5. **Step 4 — テスト検証**: `test_ocr_improvements_drop180`（Drop 183 テスト追加）＋`test_base_db`＋`test_core_ssot` **71/71 OK (`5.36s`)**、`testing/run_test_suite.py --scope giin` **Gate 1〜4 全合格 (`2.85s`)**。
 
 ### 【Drop 182】`[DP]`/`[FM]` 明細頁小計アンマッチ解消（L2 決定論的修復 P1〜P9＋全残余不一致頁 `PPOCRV6` 局所再 OCR＋Stage 4/FundMesh 同期）（`\$0`）（2026-12-26）
 - **主な変更対象**: `pipeline/forms/details.py`, `pipeline/extractor.py`, `scripts/repair_drop182_detail_subtotals.py`, `scripts/reocr_detail_subtotal_mismatches.py`, `testing/dp/test_ocr_improvements_drop180.py`, `data/quality_priority_matrix_history.json`, `seijishikin_summary.js`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**有料 Gemini API 呼出ゼロ `\$0`・Muse シート書込ゼロ・全体再 OCR ゼロ・本番デプロイ/リモート D1 なし**）

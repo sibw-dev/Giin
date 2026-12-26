@@ -95,6 +95,16 @@ SUBTOTAL_LEAK_RE = re.compile(
     r"^(?:こ\s*の\s*(?:頁|ページ)?\s*の?\s*(?:小\s*)?計|このの計|この.{0,2}の小?計|合計|総計|累計|頁の小計|この頁の計)$"
 )
 OTHER_KIFU_RE = re.compile(r"そ\s*の?\s*他\s*の?\s*寄\s*[附付]")
+OTHER_ANY_LEAK_RE = re.compile(
+    r"^(?:そ\s*の?\s*他\s*の?\s*(?:支\s*[出土上]?|寄\s*[附付]|収\s*入)|そ\s*他\s*(?:支\s*出|出|寄\s*[附付]))"
+)
+HEADER_LEAK_RE = re.compile(
+    r"^\s*[\(（]?\s*[123456]\s*[\)）]?\s*(?:政治活動費|経常経費|寄附|交付金|事業費|組織活動費).*?(?:の\s*(?:内訳|P)?|事業費|事業事)"
+)
+SUB_LEAK2_RE = re.compile(
+    r"^(?:こ\s*の\s*へ\s*\|?\s*ー?\s*ジ\s*の\s*計|こ\s*の\s*(?:頁|ページ|貝)?\s*の?\s*(?:[小ハ八][計言記叶]?|[計言記叶])|合\s*計|総\s*計)"
+)
+ADDR_PREF_MUNI_RE = re.compile(r"[都道府県市区町村]")
 PERIOD_THOUSANDS_RE = re.compile(r"\b(\d{1,3}(?:[,\.]\d{3})+)\b")
 
 
@@ -159,7 +169,8 @@ def classify_and_plan_page_repair(
     dsum_s = str(dsum)
 
     # P1: Trailing glued footnote/noise digits on page_subtotal (e.g. 116060000155 -> 116060000)
-    if dsum >= 100 and sub_s.startswith(dsum_s) and len(sub_s) > len(dsum_s):
+    # Guard: require dsum >= 1000 so real subtotals like 300,000 / 134,420 are never stripped to 300 / 134
+    if dsum >= 1000 and sub_s.startswith(dsum_s) and len(sub_s) > len(dsum_s):
         sfx = sub_s[len(dsum_s):]
         # Confirm suffix digits actually appear at the tail of subtotal raw_text (or short <= 4-digit note code)
         if len(sfx) <= 6 and (sfx in re.sub(r"[\s,]", "", sub_rt_norm) or len(sfx) <= 3):
@@ -209,7 +220,7 @@ def classify_and_plan_page_repair(
     for rid, _drk, dnm, damt, drt, dcf in det_rows:
         dn_norm = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", str(dnm or "")))
         dr_norm = unicodedata.normalize("NFKC", str(drt or ""))
-        if OTHER_KIFU_RE.search(dr_norm) or OTHER_KIFU_RE.search(dn_norm):
+        if form_no in (7, 14, 15) and (OTHER_KIFU_RE.search(dr_norm) or OTHER_KIFU_RE.search(dn_norm)):
             leak_updates.append(("row_kind", rid, "other_aggregate", _append_flag(dcf, "DROP182_OTHER_KIFU_RECLASS")))
             removed_sum += int(damt or 0)
         elif SUBTOTAL_LEAK_RE.match(dn_norm):
@@ -265,6 +276,35 @@ def classify_and_plan_page_repair(
             "rule": "P9_SUBTOTAL_REJOIN_EXACT",
             "updates": [("amount", sub_id, sub_rejoin, _append_flag(sub_cf, f"DROP182_P9_SUB_REJOIN:{sub_amt}->{sub_rejoin}"))],
         }
+
+    # P10: Drop 183 'その他の支出' / 'その他の収入' / 'そ他出' leaked as detail row
+    # (restricted to forms 7/14/15; form_05/16 CHECK constraint excludes 'other_aggregate')
+    if form_no in (7, 14, 15):
+        p10_updates: List[Tuple[str, int, Any, str]] = []
+        p10_removed = 0
+        for rid, _drk, dnm, damt, drt, dcf in det_rows:
+            dr_norm = unicodedata.normalize("NFKC", str(drt or "")).strip()
+            first_cell = re.sub(r"\s+", "", dr_norm.split("|")[0])
+            if OTHER_ANY_LEAK_RE.match(dr_norm) or OTHER_ANY_LEAK_RE.match(first_cell):
+                p10_updates.append(("row_kind", rid, "other_aggregate", _append_flag(dcf, "DROP183_P10_OTHER_ANY_RECLASS")))
+                p10_removed += int(damt or 0)
+        if p10_updates and abs((dsum - p10_removed) - sub_amt) < old_abs:
+            return {"rule": "P10_OTHER_ANY_LEAK", "updates": p10_updates}
+
+    # P11: Drop 183 form header lines or 'このへ | ージの計' / 'この頁のハ' leaked as detail row
+    p11_updates: List[Tuple[str, int, Any, str]] = []
+    p11_removed = 0
+    for rid, _drk, _dnm, damt, drt, dcf in det_rows:
+        dr_norm = unicodedata.normalize("NFKC", str(drt or "")).strip()
+        first_cell = re.sub(r"\s+", "", dr_norm.split("|")[0])
+        if HEADER_LEAK_RE.match(dr_norm) and not ADDR_PREF_MUNI_RE.search(dr_norm):
+            p11_updates.append(("amount_null", rid, None, _append_flag(dcf, "DROP183_P11_HEADER_LEAK_NULL")))
+            p11_removed += int(damt or 0)
+        elif SUB_LEAK2_RE.match(dr_norm) or SUB_LEAK2_RE.match(first_cell):
+            p11_updates.append(("row_kind", rid, "page_subtotal", _append_flag(dcf, "DROP183_P11_SUB_LEAK_RECLASS")))
+            p11_removed += int(damt or 0)
+    if p11_updates and abs((dsum - p11_removed) - sub_amt) < old_abs:
+        return {"rule": "P11_HEADER_OR_SUB_LEAK", "updates": p11_updates}
 
     return None
 
@@ -334,6 +374,8 @@ def main() -> None:
                         bconn.execute(f"UPDATE {tbl} SET row_kind = ?, confidence_flags = ? WHERE id = ?", (val, new_cf, rid))
                     elif kind == "row_kind_null":
                         bconn.execute(f"UPDATE {tbl} SET row_kind = ?, amount = NULL, confidence_flags = ? WHERE id = ?", (val, new_cf, rid))
+                    elif kind == "amount_null":
+                        bconn.execute(f"UPDATE {tbl} SET amount = NULL, confidence_flags = ? WHERE id = ?", (new_cf, rid))
                     rows_updated += 1
                 reports_seen.add(uid)
                 if len(reports_seen) % args.commit_chunk == 0:
