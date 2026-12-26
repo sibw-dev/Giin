@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 181）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 182）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 182** | 2026-12-26 | **`[DP]`/`[FM]` 明細頁小計アンマッチ解消（`details.py` 脚注除去・`ハ記/ハ言/ハ計` ＆ `skip_date_detection` 拡張・L2 P1〜P9 修復＋`RapidOcrEngine(intra_threads=2)` 全残余 `2,862` 不一致頁 局所再 OCR＋Stage 4/ローカル FundMesh 同期）** — 小計一致率 **`55.04% → 67.80% (+12.76pt)`**（`4,628 / 6,826`・不一致 **`3,261 → 2,198` (`-32.6%`)**・`ABS(diff)` **`¥2,042.8B → ¥1,093.1B` (`-46.5%`)**）・`0円完全一致 86.9%` 維持・団体間突合 **`matched 6,451 → 6,457 (+6)` / 非一致 `ABS(diff) -¥16.6M`**・コスト `\$0` |
 | **Drop 181** | 2026-12-26 | **`[DP]` `RapidOcrEngine` 既定値を `PPOCRV6` / `small`（`LangRec.JAPAN`）へ修正＋明細頁小計行混入パーサ修正（`このの計`/ピリオド桁区切り/融合フッタ `この計 その他の支出`/`その他の寄付`）＋明細頁小計アンカー監査 `other_aggregate` 除外** — 実 PDF 4 頁 **8/8（NDL/V6-S 両系 `diff=0`）**・明細頁小計一致率 **`23.4% → 55.0%`（`3,992 / 7,253`・`+2,292` 頁、`form_15`: `61.1%`）**・コスト `\$0` |
 | **Drop 180** | 2026-12-26 | **`[DP]` OCR パイプライン優先度 1〜6 一括実装（層別ゴールドセット `n=240`＋PARSeq Top-K ＆一意性ガード付き 6 恒等式ソルバ＋Gemini Tier 2 高 DPI PNG/表クロップ/暗黙キャッシュ最適化＋HSV 朱肉除去 2 パス＋明細頁小計アンカー監査＋`rapidocr 3.10.1` 日本語化＆`TableCenterNet` 遅延フォールバック）** — ゴールドセット生 OCR 基準 **`26.8%` (`64/239`・`dual_column_pref 0.0%`)**、明細頁小計監査 **`1,700 / 7,253 (23.4%)`**（`5,553` 頁 CSV 特定・コスト `\$0`） |
 | **Drop 179** | 2026-12-26 | **`[DP]`/`[FM]` `batch.db` ↔ `base.db` `entity_sequences` 双方同期・非破壊衝突ガード恒久実装＋衝突 `677` 件無損失復元・`1,075` 明細行再採番＋新規同期 P6/P7 5 団体 PNG 目視確定** — **P1/P2/P3/P4/P6/P7 すべて `データ調整中 0.0%` 完全ゼロ化達成**・**`0円完全一致 18,532 / 21,328 (86.9%, +5)`**・**`matched 6,361→6,451 (+90)`**・**非一致総 `ABS(diff) ¥26.70B→¥26.09B (-¥610.1M)`**・`u=21337` 愛媛誤リンク `0` 件・コスト `\$0` |
@@ -196,6 +197,35 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 182】`[DP]`/`[FM]` 明細頁小計アンマッチ解消（L2 決定論的修復 P1〜P9＋全残余不一致頁 `PPOCRV6` 局所再 OCR＋Stage 4/FundMesh 同期）（`\$0`）（2026-12-26）
+- **主な変更対象**: `pipeline/forms/details.py`, `pipeline/extractor.py`, `scripts/repair_drop182_detail_subtotals.py`, `scripts/reocr_detail_subtotal_mismatches.py`, `testing/dp/test_ocr_improvements_drop180.py`, `data/quality_priority_matrix_history.json`, `seijishikin_summary.js`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**有料 Gemini API 呼出ゼロ `\$0`・Muse シート書込ゼロ・全体再 OCR ゼロ・本番デプロイ/リモート D1 なし**）
+- **主な内容・定量結果**:
+  1. **事前バックアップ**: `D:\local_data\Giin\backups\20261226_112500\base.db`（`1,101,602,816 B`、`quick_check=ok`）。
+  2. **Step 1 — 恒久パーサ修正（`pipeline/forms/details.py`）＆ L2 決定論的修復（`scripts/repair_drop182_detail_subtotals.py`・`\$0`）**:
+     - `is_merged_page_total_and_other` 判定前に右欄注記 `_fn_cut_re` を除去（Drop 181 における `UID=9691 p.57` 等の誤分類を根治）。`その他の支ニ | 2 | の支出と合計の欄は...` 除外、先頭単位ノイズ `'1,00'` 除去、左端優先フォールバック、`1 -`/`11 -`/`21 -`/`1 月-` 枠線ノイズ除去、`・支部選管等へ` / `への支[出土上]` 注記切断を追加。
+     - `is_page_total` ＆ `skip_date_detection` に `この頁のハ計` / `この頁のハ言` / `この頁のハ記` / `この貝のハ計` / `このページの計` 等を追加し、千円欄（例: `6 1 5`）が日付 `R6/1/5` に誤認識されるバグを根治。
+     - L2 修復 P1〜P9（P1 末尾連結除去 `218`, P2 先頭単位除去 `28`, P3 注記誤分類 `33`, P4 融合フッタ `3`, P5 厳密セル一致 `12`, P7 ピリオド桁区切り `85`, P8 `NULL` 明細 0 円完全一致復元 `44`, P9 小計再結合 0 円完全一致 `16`）を本実行（計 **`439` 頁 / `560` 行**修復、`3,992 / 7,253 (55.04%) → 4,353 / 7,220 (60.29%)`）。
+  3. **Step 2 — 全残余不一致頁の局所再 OCR（`scripts/reocr_detail_subtotal_mismatches.py`・`\$0`）**:
+     - `RapidOcrEngine` へ `intra_threads` オプションを追加（`EngineConfig.onnxruntime.intra_op_num_threads=2`, `inter_op_num_threads=1`）し 6 ワーカー時の ONNX スレッド競合（18.6 コア飽和・`0.08 p/s`）を解消 → **`1.81 p/s`（約 22 倍高速化）**。
+     - 厳密採用ゲート（`new_non_null_rows >= old_non_null_rows`・`exact` または `abs_diff` 50% 以上縮小）・Drop 179 `entity_sequences` 双方同期＆既存 `entity_id` 継承付きで、**残余全 `2,862` 不一致頁**（`pilot 25` + `check 30`［重複 5 除く実質 25］ + `full 2,812`）を `PPOCRV6`/`small`（`LangRec.JAPAN`）＋HSV 朱肉除去で検査（**`err=0`**・**`adopted_exact=603`**・**`adopted_improved=234`**・計 **`837` 頁採用**・`lost_amounts`/`exact_but_lost_amounts` 等の安全ガード作動 `370` 頁）。
+     - `entity_sequences` 完全一致確認済（`base.db` == `batch.db`: `D=42,668 / M=1,466 / P=180,949 / U=35,279`）。
+  4. **Step 3 — 前後 3 指標定量比較（Stage 4 SSoT 再構築 `831.5s`＋ローカル FundMesh 同期 `405.34s`）**:
+     - **明細頁小計アンカー一致率**（`scripts/audit_detail_page_subtotals.py`）:
+
+       | 様式 | Drop 181 基準 | Step 1 (L2) 後 | Final (Drop 182) | 変化幅 (vs 181) | `ABS(diff)` (Drop 181 → 182) |
+       |:---|---:|---:|---:|---:|---:|
+       | **全体** | `3,992 / 7,253` (`55.04%`) | `4,353 / 7,220` (`60.29%`) | **`4,628 / 6,826` (`67.80%`)** | **`+12.76pt`** | `¥2,042.8B → ¥1,093.1B` (`-46.5%`) |
+       | `form_05` | `37 / 76` (`48.68%`) | `40 / 76` (`52.63%`) | **`43 / 75` (`57.33%`)** | `+8.65pt` | `¥324.9M → ¥76.3M` (`-76.5%`) |
+       | `form_07` | `431 / 1,281` (`33.65%`) | `518 / 1,268` (`40.85%`) | **`583 / 1,249` (`46.68%`)** | `+13.03pt` | `¥276.6B → ¥142.1B` (`-48.6%`) |
+       | `form_14` | `155 / 370` (`41.89%`) | `166 / 369` (`44.99%`) | **`178 / 295` (`60.34%`)** | `+18.45pt` | `¥2.26B → ¥97.1M` (`-95.7%`) |
+       | `form_15` | `3,279 / 5,369` (`61.07%`) | `3,504 / 5,350` (`65.50%`) | **`3,693 / 5,050` (`73.13%`)** | `+12.06pt` | `¥1,756.9B → ¥948.6B` (`-46.0%`) |
+       | `form_16` | `90 / 157` (`57.32%`) | `125 / 157` (`79.62%`) | **`131 / 157` (`83.44%`)** | `+26.12pt` | `¥6.79B → ¥2.17B` (`-68.1%`) |
+
+     - **収支 0 円完全一致率**（`data/political_funds_public.db`）: Drop 179 `18,532 / 21,328 (86.9%)` → **Drop 182 `18,532 / 21,328 (86.9%)`（回帰ゼロ完全維持）**。
+     - **団体間突合**（`core_inter_org_reconciliation`）: `matched` **`6,451 → 6,457 (+6 ペア)`** / 非一致総 `ABS(diff)` **`¥26,085,086,861 → ¥26,068,484,705 (-¥16,602,156)`**（`amount_mismatch: 3,606 / ¥10,951,347,450`, `receiver_only: 7,886 / ¥6,351,902,560`, `sender_only: 15,803 / ¥8,765,234,695`）。
+     - **ローカル FundMesh 確認**: `orgs=17,944 / nodes=258,211 / edges=342,985`、Port `8012` にて `assets/index-_sU53rr8.js`（`200 text/javascript`）および `/data/data_quality_R7.json`（`200 application/json`）配信確認済。
+  5. **Step 4 — テスト検証**: `test_ocr_improvements_drop180.py`（Drop 182 パーサ・L2 P1〜P9・`intra_threads` 追加）＋`test_base_db.py`＋`test_core_ssot.py` **69/69 OK (`7.45s`)**、`testing/run_test_suite.py --scope giin` **Gate 1〜4 全合格 (`3.19s`)**。
 
 ### 【Drop 181】`[DP]` `RapidOcrEngine` 既定 `PPOCRV6`/`small` 修正＋明細頁小計行混入パーサ修正＋小計監査 `other_aggregate` 除外（`\$0`）（2026-12-26）
 - **主な変更対象**: `pipeline/extractor.py`, `pipeline/forms/details.py`, `pipeline/detail_page_auditor.py`, `testing/dp/test_ocr_improvements_drop180.py`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・`base.db`/`public.db` 書込ゼロ・本番デプロイなし**）

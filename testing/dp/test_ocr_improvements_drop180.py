@@ -365,6 +365,108 @@ class TestDrop180OcrImprovements(unittest.TestCase):
         self.assertEqual(len(oth7), 1)
         self.assertEqual(oth7[0]["amount_candidates"], [1_197_090])
 
+    # --- Drop 182: Footnote-stripped subtotals, ハ記/ハ言/skip_date_detection, L2 P1-P9 & RapidOcrEngine intra_threads ---
+    def test_drop182_details_footnote_stripping_and_date_skip(self) -> None:
+        from pipeline.forms.details import parse_form_detail_grid
+
+        # 1) UID=9691 p.57: normal subtotal with right-hand 'その他の支出' instruction note + trailing '1 55' border code
+        grid57 = [
+            [("この頁の小計", 0.99), ("116", 0.99), ("060", 0.99), ("000", 0.99), ("1 55", 0.9), ("その他の支出は一括して記載", 0.9)],
+        ]
+        rows57, pt57 = parse_form_detail_grid(15, grid57)
+        self.assertEqual(pt57, 116_060_000)
+        self.assertEqual(rows57, [])
+
+        # 2) UID=9691 p.16, p.73, p.93, p.98: ハ記/ハ言/ハ計 + skip_date_detection + '1 -'/'11 -'/'21 -' + '・支部選管等へ'
+        g16 = [[("この頁のハ記", 0.9), ("5 5", 0.9), ("3 9", 0.9), ("8 2 0", 0.9), ("1 -", 0.9), ("・支部(選管等へ届けまたものこ限る)", 0.9)]]
+        g73 = [[("この頁のハ言", 0.9), ("2 9", 0.9), ("2 3 5", 0.9), ("8 9 6", 0.9), ("1 月-", 0.9), ("支部(選管等へ届け出たものに限る)", 0.9)]]
+        g93 = [[("この頁のハ記", 0.9), ("2 8", 0.9), ("6 1 5", 0.9), ("6", 0.9), ("21 -", 0.9), ("・支部選管等へ届け出たものに限る)", 0.9)]]
+        g98 = [[("この頁のハ計", 0.9), ("3", 0.9), ("6 4 2", 0.9), ("8 2 8", 0.9), ("11 -", 0.9), ("・支部選管等へ届け出たものに限る)", 0.9)]]
+        self.assertEqual(parse_form_detail_grid(16, g16), ([], 5_539_820))
+        self.assertEqual(parse_form_detail_grid(16, g73), ([], 29_235_896))
+        self.assertEqual(parse_form_detail_grid(16, g93), ([], 28_615))  # '6' box without 000 stays 28615
+        self.assertEqual(parse_form_detail_grid(16, g98), ([], 3_642_828))
+
+        # 3) Footnote-only 'その他の支ニ | 2 | の支出と合計の欄は...' excluded
+        g_fn = [[("その他の支ニ", 0.9), ("2", 0.9), ("の支出と合計の欄は最後の頁に記載", 0.9)]]
+        rows_fn, pt_fn = parse_form_detail_grid(15, g_fn)
+        self.assertIsNone(pt_fn)
+        self.assertEqual(rows_fn, [])
+
+        # 4) Leading '1,00' unit-header noise stripped & leftmost fallback ('このの計 | 824600 | 31 1 |')
+        g_lead = [[("この頁の小計", 0.99), ("1,00", 0.9), ("5", 0.99), ("000", 0.99), ("000", 0.99)]]
+        self.assertEqual(parse_form_detail_grid(15, g_lead)[1], 5_000_000)
+        g_left = [[("このの計", 0.95), ("824,600", 0.95), ("31 1", 0.9)]]
+        self.assertEqual(parse_form_detail_grid(15, g_left)[1], 824_600)
+
+    def test_drop182_repair_rules_and_false_positive_guards(self) -> None:
+        from scripts.repair_drop182_detail_subtotals import (
+            _extract_period_normalized_amount,
+            classify_and_plan_page_repair,
+        )
+
+        # P1 trailing glued digits
+        p1 = classify_and_plan_page_repair(15, 116_060_000, 116_060_000_155, (1, "page_subtotal", None, 116_060_000_155, "この頁の小計 | 116,060,000 | 155", None), [])
+        self.assertIsNotNone(p1)
+        self.assertEqual(p1["rule"], "P1_SUB_TRAIL_STRIP")
+        self.assertEqual(p1["updates"][0][2], 116_060_000)
+
+        # P2 leading unit prefix
+        p2 = classify_and_plan_page_repair(15, 500_000, 10_500_000, (1, "page_subtotal", None, 10_500_000, "この頁の小計 | 10 | 500 | 000", None), [])
+        self.assertIsNotNone(p2)
+        self.assertEqual(p2["rule"], "P2_SUB_LEAD_STRIP")
+
+        # P3 footnote-only misclassified as page_subtotal
+        p3 = classify_and_plan_page_repair(15, 100_000, 2, (1, "page_subtotal", None, 2, "その他の支ニ | 2 | の支出と合計の欄は", None), [])
+        self.assertIsNotNone(p3)
+        self.assertEqual(p3["rule"], "P3_OTHER_NOTE_RECLASS")
+
+        # P4 true fused footer
+        p4 = classify_and_plan_page_repair(14, 143_900, 87_512, (1, "page_subtotal", None, 87_512, "この計 その他の支出 | 143,900 87,512", None), [])
+        self.assertIsNotNone(p4)
+        self.assertEqual(p4["rule"], "P4_FUSED_HEAD_MATCH")
+
+        # P5 verbatim whole-cell match + false-positive guard (dsum=801 inside '89801571' MUST NOT match!)
+        p5_fp = classify_and_plan_page_repair(15, 801, 89_801_571, (1, "page_subtotal", None, 89_801_571, "この頁の小計 | 89801571", None), [])
+        self.assertIsNone(p5_fp)
+        p5_ok = classify_and_plan_page_repair(15, 824_600, 311, (1, "page_subtotal", None, 311, "このの計 | 824,600 | 31 1", None), [])
+        self.assertIsNotNone(p5_ok)
+        self.assertEqual(p5_ok["rule"], "P5_SUB_VERBATIM_MATCH")
+
+        # P6 detail leak reclass
+        p6 = classify_and_plan_page_repair(7, 1_197_090 + 100_000, 100_000, (1, "page_subtotal", None, 100_000, "この頁の小計 | 100,000", None), [(2, "detail", "その他の寄付", 1_197_090, "その他の寄付 | 1,197,090", None)])
+        self.assertIsNotNone(p6)
+        self.assertEqual(p6["rule"], "P6_DETAIL_LEAK_RECLASS")
+
+        # P7 period thousands + Reiwa dot-date false-positive guard
+        self.assertEqual(_extract_period_normalized_amount("この頁の小計 | 4,937.181", 4_937), 4_937_181)
+        self.assertIsNone(_extract_period_normalized_amount("R7.10.1 | テスト", 100))
+        self.assertIsNone(_extract_period_normalized_amount("7.1.20 | テスト", 100))
+
+        # P8 NULL-amount detail exact-match recovery
+        p8 = classify_and_plan_page_repair(
+            7, 0, 10_000_000,
+            (1, "page_subtotal", None, 10_000_000, "この頁の小計 | 10,000,000", None),
+            [(2, "detail", "銀河の会", None, "8 | 銀河の会 | 10, 000, 000 | R7/12/17", None)],
+        )
+        self.assertIsNotNone(p8)
+        self.assertEqual(p8["rule"], "P8_NULL_DETAIL_EXACT")
+        self.assertEqual(p8["updates"][0][2], 10_000_000)
+
+        # P9 subtotal rejoin exact match
+        p9 = classify_and_plan_page_repair(
+            16, 29_235_896, 29_235,
+            (1, "page_subtotal", None, 29_235, "この頁のハ言 | 2 9 | 2 3 5 | 8 9 6 | 1 月- | 支部(選管等へ)", None),
+            [],
+        )
+        self.assertIsNotNone(p9)
+        self.assertEqual(p9["rule"], "P9_SUBTOTAL_REJOIN_EXACT")
+        self.assertEqual(p9["updates"][0][2], 29_235_896)
+
+        # RapidOcrEngine intra_threads parameter accepted
+        eng_thr = RapidOcrEngine(intra_threads=2)
+        self.assertEqual(eng_thr.intra_threads, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -489,6 +489,12 @@ def parse_form_detail_grid(
         skip_date_detection = (
             form_no in (3, 6)
             or first_cell_comp in ("合計", "総計", "小計", "この頁の小計", "この計", "計")
+            or bool(
+                re.search(
+                    r"^(?:この.{0,3}の[小ハ八]?[計言記叶]|この.{0,2}(?:小計|小言|小記|の計|の頁)|(?:この)?(?:ページ|貝)の?[小ハ八]?[計言記叶]|頁の?[小ハ八]?[計言記叶]|このの計|その他の?[寄支]|そ他[寄支]|の他の?[寄支])",
+                    first_cell_comp,
+                )
+            )
         )
         # Detect date column index first, preferring standalone date cells over prose containing an event date
         date_matches_cols: List[Tuple[int, int, int]] = []
@@ -640,21 +646,30 @@ def parse_form_detail_grid(
                     last_group_boundary = len(raw_rows)
                 continue
 
+        # Strip right-hand instruction/footnote text BEFORE checking fused footers or collecting subtotal amounts
+        _fn_cut_re = re.compile(
+            r"(?:\(?注\s*\d*\)?|円以上の|の支出は|の支土|の支上|未満の支出|一括して|個別に記載|最後の頁|項目別区分|名寄せして|同一の?者|・?支部\s*[\(（]?選管|・?支部\s*[\(（]|への支[出土上])"
+        )
+        _raw_joined_norm = unicodedata.normalize("NFKC", raw_joined)
+        _head_nofn = _fn_cut_re.split(_raw_joined_norm)[0]
+        _clean_nofn = re.sub(r"[\s\u3000|｜]+", "", _head_nofn)
+
         # Fused footer containing both page subtotal ("この計"/"このの計"/"この頁の小計") and other_aggregate ("その他の支出"/"その他の寄附")
+        # Check ONLY against footnote-stripped text so normal subtotals with right-hand notes (e.g. UID=9691 p.57) are NOT misclassified!
         is_merged_page_total_and_other = (
             date_col is None
-            and any(kw in clean_all for kw in ("この計", "このの計", "この頁の小計", "この頁の計", "頁の小計", "この小計"))
-            and any(kw in clean_all for kw in ("その他の支出", "その他の寄附", "その他の寄付", "その他支出", "その他寄附", "その他寄付"))
+            and any(kw in _clean_nofn for kw in ("この計", "このの計", "この頁の小計", "この頁の計", "この頁のハ計", "このページの計", "頁の小計", "この小計", "この計そ他", "この頁の小計そ他"))
+            and any(kw in _clean_nofn for kw in ("その他の支出", "その他の寄附", "その他の寄付", "その他支出", "その他寄附", "その他寄付", "そ他支出", "そ他出", "そ他寄附", "そ他寄付"))
         )
         if is_merged_page_total_and_other:
-            norm_joined = re.sub(r"(?<=\d)\.(?=\d{3}(?!\d))", ",", unicodedata.normalize("NFKC", raw_joined))
+            norm_joined = re.sub(r"(?<=\d)\.(?=\d{3}(?!\d))", ",", _head_nofn)
             fused_nums = [
                 int(re.sub(r"[^\d]", "", m.group(0)))
                 for m in re.finditer(r"\d{1,3}(?:,\s*\d{3})+|\d{3,}", norm_joined)
             ]
             if len(fused_nums) >= 2:
                 page_total = fused_nums[0]
-                is_don_oth = any(k in clean_all for k in ("寄附", "寄付")) or form_no in (7, 8)
+                is_don_oth = any(k in _clean_nofn for k in ("寄附", "寄付")) or form_no in (7, 8)
                 oth_lbl = "その他の寄附" if is_don_oth else "その他の支出"
                 raw_rows.append({
                     "section_type": section,
@@ -674,9 +689,18 @@ def parse_form_detail_grid(
                 last_group_boundary = len(raw_rows)
                 continue
 
+        # Drop pure footnote-only "その他の支ニ | 2 | の支出と合計の欄は..." lines (never treat as page_subtotal=2!)
+        if (
+            date_col is None
+            and bool(re.match(r"^その他の?支[ニ上]?$", clean_head))
+            and any(kw in clean_all for kw in ("欄は", "項目", "最後の頁", "の支出", "の支土", "の支上"))
+        ):
+            last_group_boundary = len(raw_rows)
+            continue
+
         is_other_agg = date_col is None and (
             any(
-                kw in clean_all
+                kw in _clean_nofn
                 for kw in (
                     "その他の寄附", "の他の寄附", "そ他寄附", "その他寄附", "その寄附", "他寄附",
                     "その他の寄付", "の他の寄付", "そ他寄付", "その他寄付", "その寄付", "他寄付",
@@ -692,13 +716,17 @@ def parse_form_detail_grid(
                 for kw in (
                     "この頁の小計", "この頁計", "この頁の計", "この小計", "この計",
                     "このの計", "このの小計", "このの頁", "の頁の計", "この小叶",
+                    "この頁のハ計", "この頁のハ言", "この頁のハ記",
+                    "この貝のハ計", "この貝の小計", "この貝の計",
+                    "この頁の小記", "このページの計", "このページの小計",
+                    "このページの小言", "このページのハ計", "このの小言",
                     "頁の小計", "頁の計", "頁の小", "頁の小叶", "この頁の小叶", "の頁の小叶",
                     "この頁の小言", "頁の小言",
                     "頁計", "ページ計", "の頁の小", "小言十",
                 )
             )
-            or bool(re.search(r"この.{0,2}の小?計", clean_head))
-            or any(kw in clean_all for kw in ("この頁の小", "の頁の小", "小言十"))
+            or bool(re.search(r"この.{0,3}の[小ハ八]?[計言記叶]", clean_head))
+            or any(kw in _clean_nofn for kw in ("この頁の小", "この頁のハ", "この貝のハ", "このページの", "の頁の小", "小言十"))
             or (clean_head == "計" and not seen_other_agg_on_page)
         )
         is_category_total = (not is_other_agg) and (not is_page_total) and date_col is None and (
@@ -721,18 +749,35 @@ def parse_form_detail_grid(
             amt_cells_raw = texts[1:] if date_col is None else texts[1:date_col]
             amt_cells: List[str] = []
             for ac in amt_cells_raw:
-                ac_comp = re.sub(r"\s+", "", unicodedata.normalize("NFKC", ac))
-                if any(nf in ac_comp for nf in ("(注", "最後の頁", "項目別区分", "記載", "万円")):
+                ac_norm_raw = unicodedata.normalize("NFKC", ac)
+                ac_comp = re.sub(r"\s+", "", ac_norm_raw)
+                if _fn_cut_re.search(ac_comp) or any(nf in ac_comp for nf in ("(注", "最後の頁", "項目別区分", "記載", "万円")):
+                    # Drop trailing border-noise token like '1 -' / '11 -' / '21 -' / '1 月-' before right-hand note
+                    while amt_cells and re.fullmatch(r"\d{1,2}\s*月?\s*[-ー―]+", unicodedata.normalize("NFKC", amt_cells[-1]).strip()):
+                        amt_cells.pop()
+                    # If the immediately preceding cell is a right-border footnote code (e.g. '1 55'/'1 57'/'1 51')
+                    # right after >=2 complete 3-digit currency boxes, drop it!
+                    if (
+                        len(amt_cells) >= 3
+                        and re.fullmatch(r"1\s?\d{2}", re.sub(r"\s+", " ", amt_cells[-1]).strip())
+                        and sum(1 for c in amt_cells[:-1] if re.fullmatch(r"\d{3}", re.sub(r"[\s,]", "", c))) >= 1
+                        and re.fullmatch(r"\d{3}", re.sub(r"[\s,]", "", amt_cells[-2]))
+                    ):
+                        amt_cells.pop()
                     break
                 # Normalize OCR period-as-comma thousands separators (e.g. '4,937.181' -> '4,937,181')
-                ac_norm = re.sub(r"(?<=\d)\.(?=\d{3}(?!\d))", ",", unicodedata.normalize("NFKC", ac))
+                ac_norm = re.sub(r"(?<=\d)\.(?=\d{3}(?!\d))", ",", ac_norm_raw)
                 amt_cells.append(ac_norm)
+            # Strip leading unit-header noise '1,00' when followed by complete 3-digit currency groups
+            if len(amt_cells) >= 3 and re.fullmatch(r"1,00", re.sub(r"\s+", "", amt_cells[0])):
+                amt_cells = amt_cells[1:]
             tot_val = join_split_amount_cells(amt_cells, allow_zero=True)
             if tot_val is None:
-                for t in reversed(amt_cells or non_empty):
+                # Prefer leftmost valid amount inside the footnote-stripped head (e.g. 'このの計 | 824600 | 31 1 |' -> 824600)
+                for t in (amt_cells or non_empty):
                     cands = extract_amount_candidates(t, require_currency_or_hundreds=True)
                     if cands:
-                        tot_val = cands[-1]
+                        tot_val = cands[0]
                         break
 
             if is_category_total:

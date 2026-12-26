@@ -1160,9 +1160,9 @@
           "source_error_orgs": 0,
           "adjusting_orgs": 0,
           "adjusting_rate": 0.0,
-          "reconcil_total_pairs": 2277,
-          "reconcil_matched_pairs": 549,
-          "reconcil_actionable_pairs": 1548
+          "reconcil_total_pairs": 2292,
+          "reconcil_matched_pairs": 550,
+          "reconcil_actionable_pairs": 1562
         },
         {
           "priority_rank": 2,
@@ -1194,9 +1194,9 @@
           "source_error_orgs": 0,
           "adjusting_orgs": 0,
           "adjusting_rate": 0.0,
-          "reconcil_total_pairs": 15133,
-          "reconcil_matched_pairs": 2776,
-          "reconcil_actionable_pairs": 5819
+          "reconcil_total_pairs": 15165,
+          "reconcil_matched_pairs": 2778,
+          "reconcil_actionable_pairs": 5828
         },
         {
           "priority_rank": 4,
@@ -1211,26 +1211,26 @@
           "source_error_orgs": 2,
           "adjusting_orgs": 0,
           "adjusting_rate": 0.0,
-          "reconcil_total_pairs": 20655,
-          "reconcil_matched_pairs": 5208,
-          "reconcil_actionable_pairs": 10356
+          "reconcil_total_pairs": 20699,
+          "reconcil_matched_pairs": 5210,
+          "reconcil_actionable_pairs": 10375
         },
         {
           "priority_rank": 5,
           "key": "transacting_with_p1_4",
           "label": "上記 1〜4 いずれかと資金授受のある政治団体 (1〜4除く)",
-          "total_orgs": 8203,
+          "total_orgs": 8248,
           "zero_excluded_orgs": null,
-          "undigitized_orgs": 5730,
-          "coverage_rate": 30.1,
-          "digitized_orgs": 2473,
+          "undigitized_orgs": 5774,
+          "coverage_rate": 30.0,
+          "digitized_orgs": 2474,
           "matched_orgs": 1904,
           "source_error_orgs": 0,
-          "adjusting_orgs": 569,
+          "adjusting_orgs": 570,
           "adjusting_rate": 23.0,
-          "reconcil_total_pairs": 18952,
-          "reconcil_matched_pairs": 2435,
-          "reconcil_actionable_pairs": 11001
+          "reconcil_total_pairs": 19018,
+          "reconcil_matched_pairs": 2449,
+          "reconcil_actionable_pairs": 11028
         },
         {
           "priority_rank": 6,
@@ -1245,9 +1245,9 @@
           "source_error_orgs": 0,
           "adjusting_orgs": 0,
           "adjusting_rate": 0.0,
-          "reconcil_total_pairs": 8400,
-          "reconcil_matched_pairs": 1152,
-          "reconcil_actionable_pairs": 2872
+          "reconcil_total_pairs": 8401,
+          "reconcil_matched_pairs": 1156,
+          "reconcil_actionable_pairs": 2868
         },
         {
           "priority_rank": 7,
@@ -1262,9 +1262,9 @@
           "source_error_orgs": 0,
           "adjusting_orgs": 0,
           "adjusting_rate": 0.0,
-          "reconcil_total_pairs": 8446,
-          "reconcil_matched_pairs": 941,
-          "reconcil_actionable_pairs": 3750
+          "reconcil_total_pairs": 8439,
+          "reconcil_matched_pairs": 949,
+          "reconcil_actionable_pairs": 3736
         },
         {
           "priority_rank": 8,
@@ -1279,9 +1279,9 @@
           "source_error_orgs": 0,
           "adjusting_orgs": 2793,
           "adjusting_rate": 22.8,
-          "reconcil_total_pairs": 12302,
-          "reconcil_matched_pairs": 2581,
-          "reconcil_actionable_pairs": 6361
+          "reconcil_total_pairs": 12335,
+          "reconcil_matched_pairs": 2590,
+          "reconcil_actionable_pairs": 6373
         }
       ],
       "mece_rows": [
@@ -1318,9 +1318,9 @@
           "key": "party_branch",
           "label": "政党の支部",
           "has_reconcil_split": true,
-          "verified_full": 1463,
-          "matched_no_unmatch": 1916,
-          "matched_has_unmatch": 4623,
+          "verified_full": 1459,
+          "matched_no_unmatch": 1919,
+          "matched_has_unmatch": 4624,
           "source_error": 2,
           "adjusting": 0,
           "zero_excluded": 245,
@@ -1332,9 +1332,9 @@
           "key": "other_org",
           "label": "その他の政治団体",
           "has_reconcil_split": true,
-          "verified_full": 928,
-          "matched_no_unmatch": 6676,
-          "matched_has_unmatch": 2638,
+          "verified_full": 931,
+          "matched_no_unmatch": 6677,
+          "matched_has_unmatch": 2634,
           "source_error": 0,
           "adjusting": 2793,
           "zero_excluded": 3384,

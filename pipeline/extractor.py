@@ -906,10 +906,12 @@ class RapidOcrEngine:
         lang: str = "japan",
         ocr_version: str = "PPOCRV6",
         model_type: str = "small",
+        intra_threads: Optional[int] = None,
     ) -> None:
         self.lang = (lang or "japan").strip().lower()
         self.ocr_version = (ocr_version or "PPOCRV6").strip().upper()
         self.model_type = (model_type or "small").strip().lower()
+        self.intra_threads = intra_threads
         self._backend: str = ""
         self._ocr_rec = None
         self._ocr_full = None
@@ -948,6 +950,9 @@ class RapidOcrEngine:
             if self.ocr_version == "PPOCRV6":
                 common_params["Det.ocr_version"] = ocr_ver
                 common_params["Det.model_type"] = m_type
+            if self.intra_threads is not None:
+                common_params["EngineConfig.onnxruntime.intra_op_num_threads"] = max(1, int(self.intra_threads))
+                common_params["EngineConfig.onnxruntime.inter_op_num_threads"] = 1
             self._ocr_rec = RapidOCR(params={**common_params, "Global.use_det": False, "Global.use_cls": False, "Global.use_rec": True})
             self._ocr_full = RapidOCR(params={**common_params, "Global.use_det": True, "Global.use_cls": False, "Global.use_rec": True})
             self._backend = "rapidocr"
