@@ -104,7 +104,8 @@ def sync_batch_db_to_base_db(
             stats["commits"] += 1
 
         politician_map = load_politician_name_map(t_conn)
-        _copy_entities_to_base(b_conn, t_conn)
+        entity_id_remap = _copy_entities_to_base(b_conn, t_conn)
+        stats["entity_id_remapped"] = len(entity_id_remap)
         _commit_batch()
         pdf_rows_all = [dict(r) for r in b_conn.execute("SELECT * FROM pdf_files ORDER BY file_id").fetchall()]
         pdf_rows = []
@@ -658,7 +659,11 @@ def sync_batch_db_to_base_db(
                             pass
                     _hint_pref = PREF_CODE_TO_NAME.get(str(meta.get("pref_code") or "").zfill(2), "")
                     for r_idx, pr in enumerate(p_rows):
-                        _insert_detail_row(t_conn, form_no, report_uid, base_file_id, base_job_id, pno, r_idx, pr, now, page_category=page_cat, hint_prefecture=_hint_pref, address_resolver=address_resolver)
+                        _insert_detail_row(
+                            t_conn, form_no, report_uid, base_file_id, base_job_id, pno, r_idx, pr, now,
+                            page_category=page_cat, hint_prefecture=_hint_pref,
+                            address_resolver=address_resolver, entity_id_remap=entity_id_remap,
+                        )
                         stats["detail_rows"] += 1
 
             # Restore cached summaries if ocr_engine=None re-sync did not re-emit them

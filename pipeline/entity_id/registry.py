@@ -240,6 +240,52 @@ def allocate_prefixed_id(conn: sqlite3.Connection, prefix: str) -> str:
     return f"{prefix}{seq:012d}"
 
 
+def _read_sequence_high_water(conn: sqlite3.Connection) -> Dict[str, int]:
+    """Return max(next_seq, actual_max_numeric_suffix + 1, 1) per entity prefix for conn."""
+    tables = {
+        str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+    }
+    hwm: Dict[str, int] = {p: 1 for p in ENTITY_PREFIXES}
+    if "entity_sequences" in tables:
+        for pfx, nxt in conn.execute("SELECT prefix, next_seq FROM entity_sequences").fetchall():
+            if pfx in hwm and nxt is not None:
+                hwm[pfx] = max(hwm[pfx], int(nxt))
+    if "entities" in tables:
+        for pfx in ENTITY_PREFIXES:
+            row = conn.execute(
+                "SELECT MAX(CAST(substr(entity_id, 2) AS INTEGER)) FROM entities "
+                "WHERE length(entity_id) = 13 AND substr(entity_id, 1, 1) = ?",
+                (pfx,),
+            ).fetchone()
+            if row and row[0] is not None:
+                hwm[pfx] = max(hwm[pfx], int(row[0]) + 1)
+    return hwm
+
+
+def sync_entity_sequences(
+    src_conn: sqlite3.Connection,
+    dst_conn: sqlite3.Connection,
+) -> Dict[str, int]:
+    """Advance dst_conn.entity_sequences to >= max(src/dst next_seq, actual max ID + 1) per prefix."""
+    dst_tables = {
+        str(r[0]) for r in dst_conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+    }
+    if "entity_sequences" not in dst_tables:
+        init_entity_schema(dst_conn)
+    src_hwm = _read_sequence_high_water(src_conn)
+    dst_hwm = _read_sequence_high_water(dst_conn)
+    merged: Dict[str, int] = {}
+    for pfx in ENTITY_PREFIXES:
+        val = max(src_hwm.get(pfx, 1), dst_hwm.get(pfx, 1))
+        merged[pfx] = val
+        dst_conn.execute(
+            "INSERT INTO entity_sequences (prefix, next_seq) VALUES (?, ?) "
+            "ON CONFLICT(prefix) DO UPDATE SET next_seq = MAX(entity_sequences.next_seq, excluded.next_seq)",
+            (pfx, val),
+        )
+    return merged
+
+
 def resolve_entity_id(conn: sqlite3.Connection, entity_id: str) -> str:
     """Follow entity_id_aliases (with cycle protection) to obtain the latest canonical 13-digit ID."""
     cur = (entity_id or "").strip()

@@ -16,6 +16,7 @@ from .registry import (
     promote_or_merge_entity,
     register_or_get_entity,
     resolve_entity_id,
+    sync_entity_sequences,
 )
 from .resolver import CorporateNumberResolverProtocol, LocalNtaCorporateResolver
 from .validator import (

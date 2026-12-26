@@ -42,7 +42,9 @@ from pipeline.entity_id import (
     DEFAULT_NTA_INDEX_DB_PATH,
     CorporateNumberResolverProtocol,
     LocalNtaCorporateResolver,
+    sync_entity_sequences,
 )
+from pipeline import paths as pf_paths
 from pipeline.extractor import (
     NdlOcrEngine,
     OcrEngineProtocol,
@@ -619,6 +621,26 @@ def run_batch(
                 }
 
             if not skip_postprocess:
+                # Sync batch.db.entity_sequences >= base.db before L1 allocates any new entity IDs
+                _seq_src_path: Optional[str] = None
+                if base_db_path and Path(base_db_path).is_file():
+                    _seq_src_path = str(base_db_path)
+                else:
+                    try:
+                        _def_batch = pf_paths.get_default_batch_db()
+                        _def_base = pf_paths.get_default_base_db()
+                        if _def_base.is_file() and Path(db_path).resolve() == _def_batch.resolve():
+                            _seq_src_path = str(_def_base)
+                    except Exception:
+                        _seq_src_path = None
+                if _seq_src_path:
+                    _base_ro = sqlite3.connect(f"file:{Path(_seq_src_path).resolve()}?mode=ro", uri=True, timeout=30.0)
+                    try:
+                        synced_hwm = sync_entity_sequences(_base_ro, conn)
+                        conn.commit()
+                        print(f"[SEQ-SYNC] batch.db synced from base.db: {synced_hwm}", flush=True)
+                    finally:
+                        _base_ro.close()
                 unenriched_fids = set(get_unenriched_completed_file_ids(conn))
                 enrich_targets = sorted((touched_file_ids | unenriched_fids) - zero_file_ids)
             else:

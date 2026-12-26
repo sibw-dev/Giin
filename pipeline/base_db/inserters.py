@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import csv
+from difflib import SequenceMatcher
 import json
 import ntpath
 import os
@@ -18,7 +19,7 @@ from ..cleansing.name import clean_name
 from ..cleansing.occupation import clean_occupation, is_address_like_occupation
 from ..diet_members_db import init_diet_members_schema
 from ..domain import PREF_NAME_TO_CODE, strip_pdf_noise
-from ..entity_id.registry import init_entity_schema, register_or_get_entity
+from ..entity_id.registry import init_entity_schema, register_or_get_entity, sync_entity_sequences
 from ..extractor import OcrEngineProtocol, _is_non_form_attachment, _looks_like_usable_text, extract_structured_form_page
 from ..forms import (
     _DATE_CELL_RE,
@@ -48,42 +49,137 @@ from .schema import (
     PREF_CODE_TO_NAME,
 )
 
-def _copy_entities_to_base(batch_conn: sqlite3.Connection, base_conn: sqlite3.Connection) -> None:
+def _norm_entity_cmp_key(text: Optional[str]) -> str:
+    return re.sub(r"[\s\u3000・･'\"`´!！。、,.]+", "", unicodedata.normalize("NFKC", str(text or ""))).lower()
+
+
+def _is_compatible_entity_row(
+    base_row: Tuple[str, str, str, str, str],
+    batch_d: Dict[str, Any],
+) -> bool:
+    """Return True if an existing base.db entity row safely represents the same entity as batch_d."""
+    b_type, b_name, b_key, _b_pref, b_corp = base_row
+    d_type = str(batch_d.get("entity_type") or "")
+    if b_type != d_type:
+        return False
+    d_corp = str(batch_d.get("corporate_number") or "").strip()
+    if b_corp and d_corp and b_corp == d_corp:
+        return True
+    nb = _norm_entity_cmp_key(b_key or b_name)
+    nd = _norm_entity_cmp_key(batch_d.get("entity_key") or batch_d.get("canonical_name"))
+    n_b_name = _norm_entity_cmp_key(b_name)
+    n_d_name = _norm_entity_cmp_key(batch_d.get("canonical_name"))
+    if not nb or not nd:
+        return False
+    if nb == nd or n_b_name == n_d_name:
+        return True
+    if n_b_name and n_d_name and (n_b_name in n_d_name or n_d_name in n_b_name):
+        return True
+    if SequenceMatcher(None, n_b_name or nb, n_d_name or nd).ratio() >= 0.70:
+        return True
+    return False
+
+
+def _copy_entities_to_base(batch_conn: sqlite3.Connection, base_conn: sqlite3.Connection) -> Dict[str, str]:
+    """Copy batch entities into base.db WITHOUT overwriting existing colliding IDs.
+
+    Returns entity_id_remap mapping any collided batch entity_id -> non-colliding base entity_id.
+    """
     existing_tables = {
         r[0] for r in batch_conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
     }
+    # Advance base.db sequences past both DBs before allocating any fresh IDs for collisions
+    sync_entity_sequences(batch_conn, base_conn)
+
+    entity_id_remap: Dict[str, str] = {}
     if "entities" in existing_tables:
+        base_existing: Dict[str, Tuple[str, str, str, str, str]] = {
+            str(r[0]): (
+                str(r[1] or ""),
+                str(r[2] or ""),
+                str(r[3] or ""),
+                str(r[4] or "00"),
+                str(r[5] or ""),
+            )
+            for r in base_conn.execute(
+                "SELECT entity_id, entity_type, canonical_name, entity_key, pref_code, corporate_number FROM entities"
+            ).fetchall()
+        }
         for r in batch_conn.execute("SELECT * FROM entities").fetchall():
             d = dict(r)
-            base_conn.execute(
-                """
-                INSERT OR REPLACE INTO entities(
-                    entity_id, entity_type, canonical_name, entity_key,
-                    prefecture, pref_code, occupation, diet_member_id,
-                    corporate_number, private_address_key, status, merged_into_id,
-                    created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    d.get("entity_id"), d.get("entity_type"), d.get("canonical_name"), d.get("entity_key") or "",
-                    d.get("prefecture") or "", d.get("pref_code") or "00", d.get("occupation") or "",
-                    d.get("diet_member_id") or "", d.get("corporate_number") or "",
-                    d.get("private_address_key") or "", d.get("status", "active"),
-                    d.get("merged_into_id") or "", d.get("created_at", _utc_now()), d.get("updated_at", _utc_now()),
-                ),
-            )
+            eid = str(d.get("entity_id") or "").strip()
+            if not eid:
+                continue
+            if eid not in base_existing:
+                base_conn.execute(
+                    """
+                    INSERT INTO entities(
+                        entity_id, entity_type, canonical_name, entity_key,
+                        prefecture, pref_code, occupation, diet_member_id,
+                        corporate_number, private_address_key, status, merged_into_id,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        eid, d.get("entity_type"), d.get("canonical_name"), d.get("entity_key") or "",
+                        d.get("prefecture") or "", d.get("pref_code") or "00", d.get("occupation") or "",
+                        d.get("diet_member_id") or "", d.get("corporate_number") or "",
+                        d.get("private_address_key") or "", d.get("status", "active"),
+                        d.get("merged_into_id") or "", d.get("created_at", _utc_now()), d.get("updated_at", _utc_now()),
+                    ),
+                )
+                base_existing[eid] = (
+                    str(d.get("entity_type") or ""),
+                    str(d.get("canonical_name") or ""),
+                    str(d.get("entity_key") or ""),
+                    str(d.get("pref_code") or "00"),
+                    str(d.get("corporate_number") or ""),
+                )
+            elif _is_compatible_entity_row(base_existing[eid], d):
+                # Preserve authoritative base.db row; do not overwrite
+                continue
+            else:
+                # Collision detected! Never overwrite base.db's existing entity row.
+                new_eid = register_or_get_entity(
+                    base_conn,
+                    entity_type=str(d.get("entity_type") or "political_org"),
+                    canonical_name=str(d.get("canonical_name") or ""),
+                    entity_key=str(d.get("entity_key") or d.get("canonical_name") or ""),
+                    prefecture=str(d.get("prefecture") or ""),
+                    pref_code=str(d.get("pref_code") or "00"),
+                    occupation=str(d.get("occupation") or ""),
+                    diet_member_id=str(d.get("diet_member_id") or ""),
+                    corporate_number=(str(d.get("corporate_number") or "").strip() or None),
+                    address_key=str(d.get("private_address_key") or ""),
+                    is_private=True,
+                )
+                entity_id_remap[eid] = new_eid
+                if new_eid not in base_existing:
+                    base_existing[new_eid] = (
+                        str(d.get("entity_type") or ""),
+                        str(d.get("canonical_name") or ""),
+                        str(d.get("entity_key") or ""),
+                        str(d.get("pref_code") or "00"),
+                        str(d.get("corporate_number") or ""),
+                    )
+
     if "entity_id_aliases" in existing_tables:
         for r in batch_conn.execute("SELECT old_entity_id, new_entity_id, reason, merged_at FROM entity_id_aliases").fetchall():
+            old_id = entity_id_remap.get(str(r[0]), str(r[0]))
+            new_id = entity_id_remap.get(str(r[1]), str(r[1]))
             base_conn.execute(
-                "INSERT OR REPLACE INTO entity_id_aliases(old_entity_id, new_entity_id, reason, merged_at) VALUES (?, ?, ?, ?)",
-                (r[0], r[1], r[2] or "", r[3]),
+                "INSERT OR IGNORE INTO entity_id_aliases(old_entity_id, new_entity_id, reason, merged_at) VALUES (?, ?, ?, ?)",
+                (old_id, new_id, r[2] or "", r[3]),
             )
-    if "entity_sequences" in existing_tables:
-        for r in batch_conn.execute("SELECT prefix, next_seq FROM entity_sequences").fetchall():
-            base_conn.execute(
-                "UPDATE entity_sequences SET next_seq = MAX(next_seq, ?) WHERE prefix = ?",
-                (int(r[1]), r[0]),
-            )
+
+    # Keep batch_conn synchronized forward when writable
+    sync_entity_sequences(batch_conn, base_conn)
+    try:
+        sync_entity_sequences(base_conn, batch_conn)
+        batch_conn.commit()
+    except sqlite3.OperationalError:
+        pass
+    return entity_id_remap
 
 
 def _insert_cover_row(
@@ -1437,6 +1533,7 @@ def _insert_detail_row(
     page_category: Optional[str] = None,
     hint_prefecture: str = "",
     address_resolver: Optional[Any] = None,
+    entity_id_remap: Optional[Dict[str, str]] = None,
 ) -> None:
     conf = _clean_val(r.get("confidence"))
     cflags = _clean_val(r.get("confidence_flags"))
@@ -1495,8 +1592,8 @@ def _insert_detail_row(
             ).strip()
             if resolved_pref:
                 pref = resolved_pref
-    cocc = _clean_val(r.get("cleaned_occupation"))
-    eid = _clean_val(r.get("entity_id"))
+    if eid and entity_id_remap:
+        eid = entity_id_remap.get(str(eid), str(eid))
     meta = [report_uid, file_id, job_id, page_no, row_index, conf, cflags, raw_t, now]
     el8 = [cname, nkey, caddr, akey, pcode, pref, cocc, eid]
 

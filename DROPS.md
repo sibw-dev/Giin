@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 178）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 179）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 179** | 2026-12-26 | **`[DP]`/`[FM]` `batch.db` ↔ `base.db` `entity_sequences` 双方同期・非破壊衝突ガード恒久実装＋衝突 `677` 件無損失復元・`1,075` 明細行再採番＋新規同期 P6/P7 5 団体 PNG 目視確定** — **P1/P2/P3/P4/P6/P7 すべて `データ調整中 0.0%` 完全ゼロ化達成**・**`0円完全一致 18,532 / 21,328 (86.9%, +5)`**・**`matched 6,361→6,451 (+90)`**・**非一致総 `ABS(diff) ¥26.70B→¥26.09B (-¥610.1M)`**・`u=21337` 愛媛誤リンク `0` 件・コスト `\$0` |
 | **Drop 178** | 2026-12-26 | **`[DP]`/`[FM]` 団体間不一致 抜本改善 **Step 3**＋残余 P4 4 冊完全解消＋新分類「**原本記載ミス (`source_error`)**」UI/API/集計分離＋上位未データ化相手先 `45` PDF/`743` 頁 ローカル OCR** — **P1〜P4 すべて `データ調整中 0.0%` 完全ゼロ化達成**（`政党の支部`: 一致 `8,001`/原本ミス `2`/調整中 `0`）・**`0円完全一致 18,527 / 21,328 (86.9%, +22)`**・`u4478`/`u982` 確定・`u4911`/`u11039` 分離・`f15` 縦罫線 `'1 '` 誤膨張 `-¥130M`・`u9416` 重複頁 `-¥59.07M`・`電機連合→国民参比1 ¥30M`／`公明党兵庫→公明党 ¥18.99M` 完全一致・コスト `\$0` |
 | **Drop 177** | 2026-12-26 | **`[DP]`/`[FM]` 団体間不一致 抜本改善 **Step 2**（柱 2：`form_13.exp_grants` `raw_text` 補完 `+4,062`［主要 7 本部全件］・日付連結金額除去・集計/総括漏出再分類・重複頁 dedup・`NULL` クリーン枠復元［`f15`: `¥80M` 含む `95` 行 / `f16`: 末尾 `' 1'` ガード適用後 `148` 行 `+¥1.43B`］・`batch.db→base.db` `form_07` 回収 `122` 冊/`+¥1.18B`・PNG 目視 `u=9459`/`u=1784`）— **`matched 6,224→6,365 (+141)`・`自民→現地プロジェクト実施部 ¥158M`／`公明党高知→公明党 ¥6.21M`／`自民茨城連→守谷支部 ¥555k` 完全一致・`form_05 > summary` 超過 `-50.1%`・非一致総 `ABS(diff) ¥27.22B→¥26.72B`・`0円完全一致 86.9%` 維持・コスト `\$0`** |
 | **Drop 176** | 2026-12-26 | **`[DP]`/`[FM]` 団体間不一致 抜本改善 **Step 1**（柱 1 取引性質別フィルタ・柱 3 `form_15×16` 相互検証［`225` 行＋ETL `6` 行］／中段 3 桁枠復元／ドット `.0000.`＆日付番地連結［`101` 行］／3 列日付 ditto［`83` 行］・柱 4-①② 他県同名 `1,157` 分離／過年度重複報告書除外）— **`立憲→立憲東京` `matched ¥150,676,000`・`全国商工→自民熊本参1` `matched ¥4,500,000`・`amount_mismatch 3,751→3,522 (-229 / ¥11.92B→¥10.97B, -7.9%)`・非一致総 `ABS(diff) ¥28.83B→¥27.22B (-723 / -5.6%)`・P1 `matched 500→545 (+45 / 3.11倍)`・`0円完全一致 86.9%` 維持・コスト `\$0`** |
@@ -193,6 +194,29 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 179】`[DP]`/`[FM]` `batch.db` ↔ `base.db` `entity_sequences` 同期・衝突ガード恒久修正＋衝突 `677` 件無損失復元＋P6/P7 5 団体 PNG 目視確定（`\$0`）（2026-12-26）
+- **主な変更対象**: `pipeline/entity_id/registry.py`, `pipeline/entity_id/__init__.py`, `pipeline/base_db/inserters.py`, `pipeline/base_db/sync.py`, `run_batch.py`, `scripts/repair_drop179_entity_collisions.py`, `testing/dp/test_base_db.py`, `seijishikin_overrides/R7_verified.json`, `data/quality_priority_matrix_history.json`, `seijishikin_summary.js`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0`・Muse シート書込ゼロ・本番デプロイなし・リモート D1 操作ゼロ**）
+- **主な内容・定量結果**:
+  1. **バックアップ**: `D:\local_data\Giin\backups\20261226_095857\base.db`（`1,101,393,920 B`、`quick_check=ok`）。復元元は pre-Drop178 `D:\local_data\Giin\backups\20261226_090830\base.db`。
+  2. **恒久修正（`entity_sequences` 同期漏れ＆`INSERT OR REPLACE` 上書き根治）**:
+     - `pipeline/entity_id/registry.py`: `sync_entity_sequences(src_conn, dst_conn)` を新設（`next_seq` と実 ID 最大値 `+1` の大きい方へ `D/M/P/U` 全接頭辞を安全引き上げ）。
+     - `pipeline/base_db/inserters.py`: `_copy_entities_to_base()` を非破壊化（既存 ID と異型・無関係名の衝突時は絶対に上書きせず `register_or_get_entity()` で新規採番して `entity_id_remap` を返却、`entity_id_aliases` も `INSERT OR IGNORE`＋リマップ対応）、`_insert_detail_row()` の `_stale_ent` 再読込バグを除去＆`entity_id_remap` 適用。
+     - `pipeline/base_db/sync.py` / `run_batch.py`: 同期前・L1 エンリッチ前に双方の `entity_sequences` を同期（単体テストの一時 DB は本番 `base.db` 非参照に隔離）。
+  3. **無損失復元・再採番（`scripts/repair_drop179_entity_collisions.py`・`42.73s`）**:
+     - `entity_sequences` を双方 **`D: 42413 / U: 35034 / M: 1466 / P: 180755`** へ完全同期。
+     - 衝突 **`677` 件**（`D: 260, P: 324, U: 93`）を `base.db` でバックアップから無損失復元＆新規採番し、Drop 178 新規 45 報告書中の **`1,075` 明細行**（`f05:11 / f07:247 / f11:60 / f14:4 / f15:753`）を付け替え（残衝突参照 **`0` 件**）。
+     - `D000000021720` は `自由民主党愛媛県石油販売業支部` (`pref_code='38'`) へ完全復元、`u=21337 兵庫県医師連盟` の `神戸市医師連盟!` は `D000000042197` (`pref_code='28'`) へ分離（愛媛誤リンク **`0` 件**）。
+  4. **新規同期 P6/P7 5 団体の PNG 目視確定（`seijishikin_overrides/R7_verified.json`・6/6 会計恒等式完全一致）**:
+     - `u=21342 埼玉県薬剤師連盟`（表紙 `is_fund_mgmt_org=0` 修正、会費 `23,716,000`・交付金 `1,268,000`・その他 `78,208` → `25,062,208`）
+     - `u=21371 中部エネルギーフォーラム`（本年収入 `12,791,570`・支出 `11,239,210`・経常 `49,210`・政治活動 `11,190,000`）
+     - `u=21372 四国電力労働組合政治連盟`（本年収入 `31,885,618`・その他 `348,618`）
+     - `u=21376 浜野よしふみを支援する会`（政治団体寄附訂正印 `31,522,532`・その他 `31,208` → `31,553,740`）
+     - `u=21377 製薬産業政治連盟`（本年収入 `58,100,000`・事業収入 `58,100,000`）
+  5. **Stage 4 SSoT・副次効果**:
+     - **P1/P2/P3/P4/P6/P7 すべて `データ調整中 0.0%` 完全ゼロ化達成**（`0円完全一致`: `18,527 → 18,532 / 21,328 (86.9%, +5)`、団体調整中 `2,793 / 21,055 (13.3%)`、`原本記載ミス 2`）。
+     - 衝突修復の副次効果により団体間突合 **`matched 6,361 → 6,451 (+90)`**・非一致総 `ABS(diff)` **`¥26,695,183,111 → ¥26,085,086,861 (-¥610.1M)`**（`P4` 要解消 `-688`, `P8` 要解消 `-347`, `P6` 要解消 `-120`, `P3` 要解消 `-113`）。
+  6. **検証結果**: `test_drop179_sequence_sync_and_collision_guard` PASS、`testing/run_test_suite.py --skip-live-abr` **Gate 1〜4 全合格（`py_compile` 186 件・`26.41s`）**、`sync_local_fast.py` および Port `8012` `/data/data_quality_R7.json` 確認。
 
 ### 【Drop 178】`[DP]`/`[FM]` 団体間不一致 抜本改善 Step 3＋残余 P4 4 冊解消＋新分類「原本記載ミス (`source_error`)」＋上位未データ化相手先 45 PDF ローカル OCR（`\$0`）（2026-12-26）
 - **主な変更対象**: `seijishikin_overrides/R7_verified.json`, `pipeline/core_schema.py`, `pipeline/org_matching.py`, `pipeline/exporters.py`, `pipeline/base_db/inserters.py`, `pipeline/core_etl.py`, `scripts/repair_drop178_step3.py`, `scripts/digitize_top_missing_counterparties.py`, `fundmesh/scripts/export_from_giin.py`, `fundmesh/worker/index.ts`, `fundmesh/src/types/graph.ts`, `fundmesh/src/components/{DataQualityView,DetailPopup,MeceStackedAreaChart}.tsx`, `data/quality_priority_matrix_history.json`, 各単体テスト（`test_base_db.py`, `test_core_ssot.py`, `test_analytics_and_quality.py`, `workerCompat.test.ts`, `DataQualityView.test.tsx`, `DetailPopup.test.tsx`）, `TRACKS.md`, `DROPS.md`（**外部有料 API 呼出ゼロ `\$0`・Muse シート書込ゼロ・本番デプロイなし・リモート D1 操作ゼロ**）

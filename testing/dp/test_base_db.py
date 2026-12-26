@@ -1452,6 +1452,111 @@ class TestSourcePdfUrlLookup(unittest.TestCase):
             12_345_678,
         )
 
+    def test_drop179_sequence_sync_and_collision_guard(self):
+        from pipeline.base_db.inserters import _copy_entities_to_base, _insert_detail_row
+        from pipeline.entity_id.registry import init_entity_schema, sync_entity_sequences
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base_c = connect_base_db(os.path.join(tmp, "base.db"))
+            batch_c = connect_db(os.path.join(tmp, "batch.db"))
+            try:
+                init_base_db_schema(base_c)
+                init_entity_schema(base_c)
+                init_schema(batch_c)
+                init_entity_schema(batch_c)
+
+                now = "2026-12-26T00:00:00Z"
+                # Seed base.db with D000000000010 (Ehime) and sequence next_seq=20
+                base_c.execute(
+                    "INSERT INTO entities(entity_id, entity_type, canonical_name, entity_key, prefecture, pref_code, created_at, updated_at) "
+                    "VALUES ('D000000000010', 'political_org', '自由民主党愛媛県石油販売業支部', '自由民主党愛媛県石油販売業支部', '愛媛県', '38', ?, ?)",
+                    (now, now),
+                )
+                base_c.execute("UPDATE entity_sequences SET next_seq = 20 WHERE prefix = 'D'")
+                base_c.commit()
+
+                # Seed stale batch.db with colliding D000000000010 (Hyogo Kobe) and next_seq=11
+                batch_c.execute(
+                    "INSERT INTO entities(entity_id, entity_type, canonical_name, entity_key, prefecture, pref_code, created_at, updated_at) "
+                    "VALUES ('D000000000010', 'political_org', '神戸市医師連盟', '神戸市医師連盟', '兵庫県', '28', ?, ?)",
+                    (now, now),
+                )
+                batch_c.execute("UPDATE entity_sequences SET next_seq = 11 WHERE prefix = 'D'")
+                batch_c.commit()
+
+                # 1. _copy_entities_to_base must preserve base.db D000000000010 and remap colliding batch entity
+                remap = _copy_entities_to_base(batch_c, base_c)
+                base_c.commit()
+                self.assertIn("D000000000010", remap)
+                new_eid = remap["D000000000010"]
+                self.assertNotEqual(new_eid, "D000000000010")
+
+                orig_row = base_c.execute(
+                    "SELECT canonical_name, pref_code FROM entities WHERE entity_id = 'D000000000010'"
+                ).fetchone()
+                self.assertEqual(tuple(orig_row), ("自由民主党愛媛県石油販売業支部", "38"))
+                new_row = base_c.execute(
+                    "SELECT canonical_name, pref_code FROM entities WHERE entity_id = ?",
+                    (new_eid,),
+                ).fetchone()
+                self.assertEqual(tuple(new_row), ("神戸市医師連盟", "28"))
+
+                # 2. batch.db sequence must now be synced >= base.db sequence (>= 21)
+                batch_seq_d = batch_c.execute("SELECT next_seq FROM entity_sequences WHERE prefix = 'D'").fetchone()[0]
+                base_seq_d = base_c.execute("SELECT next_seq FROM entity_sequences WHERE prefix = 'D'").fetchone()[0]
+                self.assertGreaterEqual(batch_seq_d, base_seq_d)
+                self.assertGreaterEqual(batch_seq_d, 21)
+
+                # 3. _insert_detail_row must remap entity_id AND keep cleared entity_id when _stale_ent=True
+                base_c.execute(
+                    "INSERT INTO base_reports(report_uid, fiscal_year, pref_code, jurisdiction_type, report_group_key, created_at, updated_at) "
+                    "VALUES (1, 'R7', '28', 'prefecture', 'test_rgk', ?, ?)",
+                    (now, now),
+                )
+                base_c.execute(
+                    "INSERT INTO pdf_files(file_id, report_uid, part_no, total_parts, file_path, file_hash, total_pages, registered_at) "
+                    "VALUES (1, 1, 1, 1, 'a.pdf', 'h1', 1, ?)",
+                    (now,),
+                )
+                base_c.execute(
+                    "INSERT INTO page_jobs(job_id, file_id, page_no, form_no, status, updated_at) "
+                    "VALUES (1, 1, 1, 15, 'done', ?)",
+                    (now,),
+                )
+                _insert_detail_row(
+                    base_c, 15, 1, 1, 1, 1, 0,
+                    {
+                        "row_kind": "detail",
+                        "item_name": "組織活動費",
+                        "payer_or_payee": "神戸市医師連盟",
+                        "amount": 500000,
+                        "date_str": "R7/5/1",
+                        "raw_text": "神戸市医師連盟 | 500,000 | R7/5/1",
+                        "entity_id": "D000000000010",
+                        "cleaned_name": "神戸市医師連盟",
+                    },
+                    now,
+                    entity_id_remap=remap,
+                )
+                stored_eid = base_c.execute("SELECT entity_id FROM form_15_political_expenses WHERE report_uid = 1").fetchone()[0]
+                self.assertEqual(stored_eid, new_eid)
+
+                # Explicit sync_entity_sequences respects actual MAX numeric suffix + 1 even if next_seq lags
+                base_c.execute(
+                    "INSERT INTO entities(entity_id, entity_type, canonical_name, entity_key, created_at, updated_at) "
+                    "VALUES ('D000000000999', 'political_org', '上限テスト団体', '上限テスト団体', ?, ?)",
+                    (now, now),
+                )
+                hwm = sync_entity_sequences(base_c, batch_c)
+                self.assertGreaterEqual(hwm["D"], 1000)
+                self.assertGreaterEqual(
+                    batch_c.execute("SELECT next_seq FROM entity_sequences WHERE prefix = 'D'").fetchone()[0],
+                    1000,
+                )
+            finally:
+                base_c.close()
+                batch_c.close()
+
 
 if __name__ == "__main__":
     unittest.main()
