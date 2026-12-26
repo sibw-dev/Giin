@@ -3302,6 +3302,16 @@ def build_data_quality_for_year(
     pm_cols = _table_columns(conn, 'quality_priority_matrix')
     if pm_cols:
         se_pm_sql = 'source_error_orgs' if 'source_error_orgs' in pm_cols else '0 AS source_error_orgs'
+        aa_pm_sql = (
+            'reconcil_account_asymmetry_pairs'
+            if 'reconcil_account_asymmetry_pairs' in pm_cols
+            else '0 AS reconcil_account_asymmetry_pairs'
+        )
+        ce_pm_sql = (
+            'reconcil_cross_entity_pairs'
+            if 'reconcil_cross_entity_pairs' in pm_cols
+            else '0 AS reconcil_cross_entity_pairs'
+        )
         undig_pm_sql = 'reconcil_undigitized' if 'reconcil_undigitized' in pm_cols else '0 AS reconcil_undigitized'
         pm_rows = conn.execute(
             f"""
@@ -3309,7 +3319,8 @@ def build_data_quality_for_year(
                    total_orgs, zero_excluded_orgs, undigitized_orgs, digitized_orgs,
                    matched_orgs, {se_pm_sql}, adjusting_orgs,
                    reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs,
-                   reconcil_below_50k_pairs, reconcil_amount_mismatch, reconcil_omission_suspect,
+                   reconcil_below_50k_pairs, {aa_pm_sql}, {ce_pm_sql},
+                   reconcil_amount_mismatch, reconcil_omission_suspect,
                    {undig_pm_sql}, reconcil_counterparty_missing, phase_label
             FROM quality_priority_matrix
             WHERE fiscal_year = ?
@@ -3345,6 +3356,8 @@ def build_data_quality_for_year(
                 'reconcil_matched_pairs': int(pr['reconcil_matched_pairs'] or 0),
                 'reconcil_actionable_pairs': int(pr['reconcil_actionable_pairs'] or 0),
                 'reconcil_below_50k_pairs': int(pr['reconcil_below_50k_pairs'] or 0),
+                'reconcil_account_asymmetry_pairs': int(pr['reconcil_account_asymmetry_pairs'] or 0),
+                'reconcil_cross_entity_pairs': int(pr['reconcil_cross_entity_pairs'] or 0),
                 'reconcil_amount_mismatch': int(pr['reconcil_amount_mismatch'] or 0),
                 'reconcil_omission_suspect': int(pr['reconcil_omission_suspect'] or 0),
                 'reconcil_undigitized': int(pr['reconcil_undigitized'] or 0),

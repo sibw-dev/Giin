@@ -233,6 +233,8 @@ CREATE TABLE IF NOT EXISTS core_inter_org_reconciliation (
     triage_category TEXT NOT NULL CHECK (triage_category IN (
         'matched',
         'below_50k_threshold',
+        'account_asymmetry',
+        'cross_entity_attribution',
         'counterparty_report_missing',
         'both_parsed_omission_or_ocr_suspect',
         'both_parsed_amount_mismatch'

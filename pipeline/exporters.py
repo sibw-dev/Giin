@@ -357,6 +357,8 @@ CREATE TABLE IF NOT EXISTS quality_priority_matrix (
     reconcil_matched_pairs INTEGER NOT NULL DEFAULT 0,
     reconcil_actionable_pairs INTEGER NOT NULL DEFAULT 0,
     reconcil_below_50k_pairs INTEGER NOT NULL DEFAULT 0,
+    reconcil_account_asymmetry_pairs INTEGER NOT NULL DEFAULT 0,
+    reconcil_cross_entity_pairs INTEGER NOT NULL DEFAULT 0,
     reconcil_amount_mismatch INTEGER NOT NULL DEFAULT 0,
     reconcil_omission_suspect INTEGER NOT NULL DEFAULT 0,
     reconcil_undigitized INTEGER NOT NULL DEFAULT 0,
@@ -377,6 +379,8 @@ def populate_public_quality_priority_matrix(
     with dst_conn:
         dst_conn.execute(_QUALITY_PRIORITY_MATRIX_TABLE_DDL)
         _ensure_column(dst_conn, "quality_priority_matrix", "source_error_orgs", "INTEGER NOT NULL DEFAULT 0")
+        _ensure_column(dst_conn, "quality_priority_matrix", "reconcil_account_asymmetry_pairs", "INTEGER NOT NULL DEFAULT 0")
+        _ensure_column(dst_conn, "quality_priority_matrix", "reconcil_cross_entity_pairs", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(dst_conn, "quality_priority_matrix", "reconcil_undigitized", "INTEGER NOT NULL DEFAULT 0")
         dst_conn.execute("DELETE FROM quality_priority_matrix WHERE fiscal_year = ?", (fy,))
 
@@ -500,8 +504,8 @@ def populate_public_quality_priority_matrix(
                 if rk:
                     undigitized_cat_keys.add(rk)
 
-        def _calc_reconcil(target_uids: set[str]) -> Tuple[int, int, int, int, int, int, int, int]:
-            total_pairs = matched = actionable = below_50k = amt_mm = omis = undig_pairs = cp_miss = 0
+        def _calc_reconcil(target_uids: set[str]) -> Tuple[int, int, int, int, int, int, int, int, int, int]:
+            total_pairs = matched = actionable = below_50k = acct_asym = cross_ent = amt_mm = omis = undig_pairs = cp_miss = 0
             for s_uid, r_uid, ms, tc, s_nm, r_nm, s_ruid, r_ruid in reconcil_rows:
                 if s_uid in target_uids or r_uid in target_uids:
                     total_pairs += 1
@@ -509,6 +513,10 @@ def populate_public_quality_priority_matrix(
                         matched += 1
                     elif tc == "below_50k_threshold":
                         below_50k += 1
+                    elif tc == "account_asymmetry":
+                        acct_asym += 1
+                    elif tc == "cross_entity_attribution":
+                        cross_ent += 1
                     else:
                         actionable += 1
                         if tc == "both_parsed_amount_mismatch":
@@ -522,7 +530,7 @@ def populate_public_quality_priority_matrix(
                                 undig_pairs += 1
                             else:
                                 cp_miss += 1
-            return total_pairs, matched, actionable, below_50k, amt_mm, omis, undig_pairs, cp_miss
+            return total_pairs, matched, actionable, below_50k, acct_asym, cross_ent, amt_mm, omis, undig_pairs, cp_miss
 
         def _calc_catalog(filter_fn) -> Tuple[int, int, int, int, int, int, set[str]]:
             total = matched = source_err = adjusting = zero_ex = undig = 0
@@ -615,9 +623,10 @@ def populate_public_quality_priority_matrix(
                     total_orgs, zero_excluded_orgs, undigitized_orgs, digitized_orgs,
                     matched_orgs, source_error_orgs, adjusting_orgs,
                     reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs,
-                    reconcil_below_50k_pairs, reconcil_amount_mismatch, reconcil_omission_suspect,
+                    reconcil_below_50k_pairs, reconcil_account_asymmetry_pairs, reconcil_cross_entity_pairs,
+                    reconcil_amount_mismatch, reconcil_omission_suspect,
                     reconcil_undigitized, reconcil_counterparty_missing, phase_label
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 insert_rows,
             )
@@ -750,7 +759,7 @@ def _compute_live_mece_rows(
                         continue
                     if ms == "matched":
                         has_matched_pair.add(oid)
-                    elif tc != "below_50k_threshold":
+                    elif tc not in ("below_50k_threshold", "account_asymmetry", "cross_entity_attribution"):
                         has_actionable.add(oid)
 
         buckets: Dict[str, Dict[str, int]] = {

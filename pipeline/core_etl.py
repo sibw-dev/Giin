@@ -4204,6 +4204,73 @@ def build_inter_org_reconciliation(
     conn.execute("PRAGMA cache_size = -131072")
     conn.execute("PRAGMA temp_store = MEMORY")
     try:
+        tbl_row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='core_inter_org_reconciliation'"
+        ).fetchone()
+        if tbl_row and tbl_row[0]:
+            tbl_sql = str(tbl_row[0])
+            if "CHECK" in tbl_sql.upper() and (
+                "account_asymmetry" not in tbl_sql or "cross_entity_attribution" not in tbl_sql
+            ):
+                conn.execute("DROP TABLE IF EXISTS core_inter_org_reconciliation_new")
+                conn.execute(
+                    """
+                    CREATE TABLE core_inter_org_reconciliation_new (
+                        fiscal_year TEXT NOT NULL,
+                        sender_unique_entity_id TEXT NOT NULL,
+                        receiver_unique_entity_id TEXT NOT NULL,
+                        sender_name TEXT NOT NULL DEFAULT '',
+                        receiver_name TEXT NOT NULL DEFAULT '',
+                        sender_report_uid INTEGER DEFAULT NULL,
+                        receiver_report_uid INTEGER DEFAULT NULL,
+                        sender_pdf_url TEXT DEFAULT NULL,
+                        receiver_pdf_url TEXT DEFAULT NULL,
+                        sender_parse_status TEXT DEFAULT NULL,
+                        receiver_parse_status TEXT DEFAULT NULL,
+                        sender_tx_count INTEGER NOT NULL DEFAULT 0,
+                        sender_amount INTEGER NOT NULL DEFAULT 0,
+                        receiver_tx_count INTEGER NOT NULL DEFAULT 0,
+                        receiver_amount INTEGER NOT NULL DEFAULT 0,
+                        diff_amount INTEGER NOT NULL DEFAULT 0,
+                        match_status TEXT NOT NULL CHECK (match_status IN ('matched', 'amount_mismatch', 'sender_only', 'receiver_only')),
+                        triage_category TEXT NOT NULL CHECK (triage_category IN (
+                            'matched',
+                            'below_50k_threshold',
+                            'account_asymmetry',
+                            'cross_entity_attribution',
+                            'counterparty_report_missing',
+                            'both_parsed_omission_or_ocr_suspect',
+                            'both_parsed_amount_mismatch'
+                        )),
+                        created_at TEXT NOT NULL,
+                        PRIMARY KEY (fiscal_year, sender_unique_entity_id, receiver_unique_entity_id)
+                    )
+                    """
+                )
+                conn.execute(
+                    """
+                    INSERT INTO core_inter_org_reconciliation_new
+                    SELECT fiscal_year, sender_unique_entity_id, receiver_unique_entity_id,
+                           sender_name, receiver_name,
+                           sender_report_uid, receiver_report_uid,
+                           sender_pdf_url, receiver_pdf_url,
+                           sender_parse_status, receiver_parse_status,
+                           sender_tx_count, sender_amount,
+                           receiver_tx_count, receiver_amount,
+                           diff_amount, match_status, triage_category, created_at
+                      FROM core_inter_org_reconciliation
+                    """
+                )
+                conn.execute("DROP TABLE core_inter_org_reconciliation")
+                conn.execute(
+                    "ALTER TABLE core_inter_org_reconciliation_new RENAME TO core_inter_org_reconciliation"
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_core_ior_match ON core_inter_org_reconciliation(fiscal_year, match_status)"
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_core_ior_triage ON core_inter_org_reconciliation(fiscal_year, triage_category)"
+                )
         conn.execute("DELETE FROM core_inter_org_reconciliation WHERE fiscal_year = ?", (fy,))
 
         etype_by_uid: Dict[str, str] = {}
@@ -4323,9 +4390,19 @@ def build_inter_org_reconciliation(
             r"(?:交付|寄附|寄付|負担|納付|上納|活動費|助成|補助|公認|陣中|推薦|賛助|支援|会費|パーティ|励ます|集い|セミナー|フォーラム|シンポジウム|祝賀|懇親|朝食|昼食|勉強会|講演会)"
         )
         _non_transfer_purp_excl_re = re.compile(
-            r"(?:印刷|ポスター|ビラ|パンフ|チラシ|機関紙購読|新聞代|赤旗|購読料|書籍|広告|宣伝物|看板|家賃|賃料|室料|会場借上|駐車場|光熱|電気|ガス|水道|電話|通信|切手|郵送|送料|宅配|備品|消耗品|名刺|封筒|文具|車両|ガソリン|燃料|修繕|保険|業務委託|委託費|清掃|警備|立替|精算|返還|返金|払戻|供託|積立|預り)"
+            r"(?:印刷|ポスター|ビラ|パンフ|チラシ|月刊公明|月刊|機関紙購読|機関紙|機関誌|自由民主$|自由民主代|党報|新聞代|赤旗|購読料|グッズ|物品購入|仕入|講師料|講演料|研修費|書籍購入|書籍|広告|宣伝物|看板|家賃|賃料|室料|会場借上|駐車場|光熱|電気|ガス|水道|電話|通信|切手|郵送|送料|宅配|備品|消耗品|名刺|封筒|文具|車両|ガソリン|燃料|修繕|保険|業務委託|委託費|清掃|警備|立替|精算|返還|返金|払戻|供託|積立|預り)"
+        )
+        _explicit_non_transfer_override_re = re.compile(
+            r"(?:月刊公明|機関紙購入|機関紙購読|自由民主代|グッズ仕入|グッズ購入|党グッズ|講師料|講演料)"
+        )
+        _dues_fee_purp_re = re.compile(
+            r"(?:党費|年会費|議員会費|県連会費|支部会費|本部会費|連盟会費|党費納入|会費納入|^会費$)"
+        )
+        _party_event_purp_re = re.compile(
+            r"(?:パーティ|励ます|集い|セミナー|フォーラム|シンポジウム|祝賀|懇親|朝食|昼食|勉強会|講演会)"
         )
         sender_agg: Dict[Tuple[str, str], List[int]] = {}
+        sender_all_dues: Dict[Tuple[str, str], bool] = {}
         for r in conn.execute(
             """
             SELECT r.report_uid,
@@ -4357,17 +4434,33 @@ def build_inter_org_reconciliation(
             if _leaked_agg_purp_re.search(purp_norm):
                 continue
             cat_norm = str(r["category"] or "")
-            if int(r["form_no"] or 0) == 15 and not any(k in cat_norm for k in ("寄附", "交付", "負担")):
-                if not _transfer_purp_keep_re.search(purp_norm) and _non_transfer_purp_excl_re.search(purp_norm):
+            fno = int(r["form_no"] or 0)
+            if fno == 15:
+                if (
+                    _explicit_non_transfer_override_re.search(purp_norm)
+                    and "寄附" not in purp_norm
+                    and "交付" not in purp_norm
+                ):
                     continue
+                if not any(k in cat_norm for k in ("寄附", "交付", "負担")):
+                    if not _transfer_purp_keep_re.search(purp_norm) and _non_transfer_purp_excl_re.search(purp_norm):
+                        continue
             s_uid = str(r["sender_uid"] or "").strip()
             r_uid = str(r["recv_uid"] or "").strip()
             amt = int(r["amount"] or 0)
             if not s_uid or not r_uid or s_uid == r_uid or amt <= 0 or r_uid not in pol_org_uids:
                 continue
-            bucket = sender_agg.setdefault((s_uid, r_uid), [0, 0])
+            is_dues_row = (
+                fno == 15
+                and not any(k in cat_norm for k in ("寄附", "交付"))
+                and bool(_dues_fee_purp_re.search(purp_norm))
+                and not _party_event_purp_re.search(purp_norm)
+            )
+            key = (s_uid, r_uid)
+            bucket = sender_agg.setdefault(key, [0, 0])
             bucket[0] += 1
             bucket[1] += amt
+            sender_all_dues[key] = sender_all_dues.get(key, True) and is_dues_row
 
         catalog_org_keys: Set[str] = set()
         has_catalog = bool(
@@ -4410,7 +4503,6 @@ def build_inter_org_reconciliation(
              WHERE r.fiscal_year = ?
                AND i.is_other_aggregate = 0
                AND i.form_no IN (5, 7, 11)
-               AND i.donor_type != '個人'
             """,
             (fy,),
         ).fetchall():
@@ -4422,9 +4514,16 @@ def build_inter_org_reconciliation(
             amt = int(r["amount"] or 0)
             if not s_uid or not r_uid or s_uid == r_uid or amt <= 0 or s_uid not in pol_org_uids:
                 continue
+            pname_raw = str(r["payer_name"] or name_by_uid.get(s_uid, "")).strip()
+            pk = _reconcile_key_cached(pname_raw)
+            if d_type == "個人":
+                if etype_by_uid.get(s_uid) in ("politician", "individual"):
+                    continue
+                if etype_by_uid.get(s_uid) != "political_org":
+                    continue
+                if s_uid not in report_by_uid and (not pk or pk not in catalog_org_keys):
+                    continue
             if s_uid not in report_by_uid:
-                pname_raw = str(r["payer_name"] or name_by_uid.get(s_uid, "")).strip()
-                pk = _reconcile_key_cached(pname_raw)
                 if pname_raw.endswith("選挙事務所") and pk not in catalog_org_keys:
                     continue
                 if d_type == "法人その他の団体" and (not pk or pk not in catalog_org_keys):
@@ -4444,6 +4543,110 @@ def build_inter_org_reconciliation(
             bucket[0] += 1
             bucket[1] += amt
 
+        def _expand_person_norms(raw_name: str) -> Set[str]:
+            out: Set[str] = set()
+            s = unicodedata.normalize("NFKC", str(raw_name or "")).strip()
+            if not s:
+                return out
+            # Split main name and parenthesized alias (e.g. 丸川珠代(大塚珠代))
+            parts = [re.sub(r"[\s\u3000]+", "", p) for p in re.split(r"[\(（\)）]", s)]
+            for p in parts:
+                if 2 <= len(p) <= 8 and re.fullmatch(r"[\u4e00-\u9fff\u3040-\u309f\u30a0-\u30ff]+", p):
+                    out.add(p)
+            return out
+
+        org_person_norms: Dict[str, Set[str]] = defaultdict(set)
+        org_pol_keys: Dict[str, Set[str]] = defaultdict(set)
+
+        has_pol_links = bool(
+            conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='core_org_politician_links'"
+            ).fetchone()
+        )
+        if has_pol_links:
+            has_cand_col = pfdb.has_column(conn, "core_org_politician_links", "source_candidate_name")
+            cand_expr = "COALESCE(l.source_candidate_name, '')" if has_cand_col else "''"
+            for lr in conn.execute(
+                f"""
+                SELECT ec_o.unique_entity_id AS org_uid,
+                       l.politician_entity_id,
+                       COALESCE(ep.canonical_name, '') AS pol_name,
+                       {cand_expr} AS cand_name
+                  FROM core_org_politician_links l
+                  JOIN entity_clusters ec_o ON ec_o.entity_id = l.org_entity_id
+                  LEFT JOIN entities ep ON ep.entity_id = l.politician_entity_id
+                """
+            ).fetchall():
+                ouid = str(lr["org_uid"] or "").strip()
+                if not ouid:
+                    continue
+                pol_eid = str(lr["politician_entity_id"] or "").strip()
+                if pol_eid:
+                    org_pol_keys[ouid].add(f"pol:{pol_eid}")
+                for nm_raw in (str(lr["pol_name"] or ""), str(lr["cand_name"] or "")):
+                    org_person_norms[ouid].update(_expand_person_norms(nm_raw))
+
+        has_org_rep = pfdb.has_column(conn, "core_organizations", "representative_name")
+        has_org_fm = pfdb.has_column(conn, "core_organizations", "is_fund_management_org")
+        has_org_dm = pfdb.has_column(conn, "core_organizations", "is_diet_member_related_org")
+        has_org_cat = pfdb.has_column(conn, "core_organizations", "org_category")
+        if has_org_rep:
+            fm_expr = "COALESCE(o.is_fund_management_org, 0)" if has_org_fm else "0"
+            dm_expr = "COALESCE(o.is_diet_member_related_org, 0)" if has_org_dm else "0"
+            cat_expr = "COALESCE(o.org_category, '')" if has_org_cat else "''"
+            for orow in conn.execute(
+                f"""
+                SELECT ec_o.unique_entity_id AS org_uid,
+                       COALESCE(o.representative_name, '') AS rep_name,
+                       {fm_expr} AS is_fm,
+                       {dm_expr} AS is_dm,
+                       {cat_expr} AS org_cat
+                  FROM core_organizations o
+                  JOIN entity_clusters ec_o ON ec_o.entity_id = o.entity_id
+                """
+            ).fetchall():
+                ouid = str(orow["org_uid"] or "").strip()
+                rep_s = str(orow["rep_name"] or "").strip()
+                if not ouid or not rep_s:
+                    continue
+                norms = _expand_person_norms(rep_s)
+                org_person_norms[ouid].update(norms)
+                if (int(orow["is_fm"] or 0) == 1 or int(orow["is_dm"] or 0) == 1) and str(
+                    orow["org_cat"] or ""
+                ) not in ("政党", "政治資金団体", "政党の支部"):
+                    for rn in norms:
+                        org_pol_keys[ouid].add(f"rep:{rn}")
+
+        for uid_s, nm_s in name_by_uid.items():
+            m_br = re.search(r"[\(（]([^\)）]+)[\)）]\s*$", str(nm_s or ""))
+            if m_br:
+                org_person_norms[uid_s].update(_expand_person_norms(m_br.group(1)))
+
+        recv_indiv_amt: Dict[Tuple[str, str], int] = defaultdict(int)
+        for ir in conn.execute(
+            """
+            SELECT r.report_uid,
+                   ec_r.unique_entity_id AS recv_uid,
+                   i.payer_name,
+                   i.amount
+              FROM core_income_lines i
+              JOIN core_reports r ON r.report_uid = i.report_uid
+              JOIN entity_clusters ec_r ON ec_r.entity_id = r.org_entity_id
+             WHERE r.fiscal_year = ?
+               AND i.is_other_aggregate = 0
+               AND i.form_no = 7
+               AND i.donor_type = '個人'
+            """,
+            (fy,),
+        ).fetchall():
+            if int(ir["report_uid"]) in superseded_report_uids:
+                continue
+            r_uid = str(ir["recv_uid"] or "").strip()
+            p_norm = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", str(ir["payer_name"] or "")))
+            amt_i = int(ir["amount"] or 0)
+            if r_uid and p_norm and amt_i > 0:
+                recv_indiv_amt[(r_uid, p_norm)] += amt_i
+
         now_ts = _utc_now()
         counts: Dict[str, int] = {
             "total_pairs": 0,
@@ -4452,12 +4655,14 @@ def build_inter_org_reconciliation(
             "sender_only": 0,
             "receiver_only": 0,
             "below_50k_threshold": 0,
+            "account_asymmetry": 0,
+            "cross_entity_attribution": 0,
             "counterparty_report_missing": 0,
             "both_parsed_omission_or_ocr_suspect": 0,
             "both_parsed_amount_mismatch": 0,
         }
         all_pairs = sorted(set(sender_agg.keys()) | set(receiver_agg.keys()))
-        batch: List[Tuple[Any, ...]] = []
+        pair_records: List[Dict[str, Any]] = []
         for s_uid, r_uid in all_pairs:
             s_cnt, s_amt = sender_agg.get((s_uid, r_uid), [0, 0])
             r_cnt, r_amt = receiver_agg.get((s_uid, r_uid), [0, 0])
@@ -4477,6 +4682,8 @@ def build_inter_org_reconciliation(
                     triage = "below_50k_threshold"
                 elif r_rep[0] is None:
                     triage = "counterparty_report_missing"
+                elif sender_all_dues.get((s_uid, r_uid), False):
+                    triage = "account_asymmetry"
                 else:
                     triage = "both_parsed_omission_or_ocr_suspect"
             else:
@@ -4488,6 +4695,74 @@ def build_inter_org_reconciliation(
                 else:
                     triage = "both_parsed_omission_or_ocr_suspect"
 
+            pair_records.append({
+                "s_uid": s_uid,
+                "r_uid": r_uid,
+                "s_rep": s_rep,
+                "r_rep": r_rep,
+                "s_cnt": s_cnt,
+                "s_amt": s_amt,
+                "r_cnt": r_cnt,
+                "r_amt": r_amt,
+                "diff": diff,
+                "m_status": m_status,
+                "triage": triage,
+            })
+
+        # (4a) Cross-entity attribution: sender_only exact-amount match against linked politician/rep individual donation
+        used_indiv_keys: Set[Tuple[str, str]] = set()
+        for rec in pair_records:
+            if (
+                rec["m_status"] != "sender_only"
+                or rec["triage"] != "both_parsed_omission_or_ocr_suspect"
+                or rec["s_amt"] <= 50_000
+                or rec["r_rep"][0] is None
+            ):
+                continue
+            r_uid = rec["r_uid"]
+            s_amt = rec["s_amt"]
+            hits = [
+                (r_uid, pn)
+                for pn in sorted(org_person_norms.get(rec["s_uid"], ()))
+                if (r_uid, pn) not in used_indiv_keys and recv_indiv_amt.get((r_uid, pn), 0) == s_amt
+            ]
+            if len(hits) == 1:
+                used_indiv_keys.add(hits[0])
+                rec["triage"] = "cross_entity_attribution"
+
+        # (4b) Cross-entity attribution: 1:1 exact-amount match between sibling orgs sharing politician_entity_id / rep
+        recv_only_by_key: Dict[Tuple[str, str, int], List[int]] = defaultdict(list)
+        for idx_p, rec in enumerate(pair_records):
+            if rec["m_status"] == "receiver_only" and rec["triage"] == "both_parsed_omission_or_ocr_suspect" and rec["r_amt"] > 50_000:
+                for pkey in org_pol_keys.get(rec["s_uid"], ()):
+                    recv_only_by_key[(rec["r_uid"], pkey, rec["r_amt"])].append(idx_p)
+
+        used_recv_only_idx: Set[int] = set()
+        for idx_s, rec in enumerate(pair_records):
+            if (
+                rec["m_status"] != "sender_only"
+                or rec["triage"] != "both_parsed_omission_or_ocr_suspect"
+                or rec["s_amt"] <= 50_000
+                or rec["r_rep"][0] is None
+            ):
+                continue
+            cand_indices: Set[int] = set()
+            for pkey in org_pol_keys.get(rec["s_uid"], ()):
+                for idx_r in recv_only_by_key.get((rec["r_uid"], pkey, rec["s_amt"]), ()):
+                    if idx_r != idx_s and idx_r not in used_recv_only_idx and pair_records[idx_r]["s_uid"] != rec["s_uid"]:
+                        cand_indices.add(idx_r)
+            if len(cand_indices) == 1:
+                idx_r = next(iter(cand_indices))
+                used_recv_only_idx.add(idx_r)
+                rec["triage"] = "cross_entity_attribution"
+                pair_records[idx_r]["triage"] = "cross_entity_attribution"
+
+        batch: List[Tuple[Any, ...]] = []
+        for rec in pair_records:
+            s_uid = rec["s_uid"]
+            r_uid = rec["r_uid"]
+            m_status = rec["m_status"]
+            triage = rec["triage"]
             counts["total_pairs"] += 1
             counts[m_status] += 1
             if triage != "matched":
@@ -4499,17 +4774,17 @@ def build_inter_org_reconciliation(
                 r_uid,
                 name_by_uid.get(s_uid, ""),
                 name_by_uid.get(r_uid, ""),
-                s_rep[0],
-                r_rep[0],
-                s_rep[1],
-                r_rep[1],
-                s_rep[2],
-                r_rep[2],
-                s_cnt,
-                s_amt,
-                r_cnt,
-                r_amt,
-                diff,
+                rec["s_rep"][0],
+                rec["r_rep"][0],
+                rec["s_rep"][1],
+                rec["r_rep"][1],
+                rec["s_rep"][2],
+                rec["r_rep"][2],
+                rec["s_cnt"],
+                rec["s_amt"],
+                rec["r_cnt"],
+                rec["r_amt"],
+                rec["diff"],
                 m_status,
                 triage,
                 now_ts,

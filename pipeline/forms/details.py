@@ -318,13 +318,13 @@ def classify_detail_page_category(form_no: int, text: str) -> Optional[str]:
     norm = unicodedata.normalize("NFKC", strip_strikethrough_tags(str(text)))
     # Strip anything at or after detail table column headers
     norm_head = re.split(
-        r"(?:行番号|寄附者の氏名|支払をした者の氏名|あっせんをした者の氏名|支出の目的|主たる事務所の所在地|[（(][^）)]{0,12}にあって)",
+        r"(?:行番号|寄附者の氏名|支払をした者の氏名|あっせんをした者の氏名|支出の目的|主たる事務所の所在地|職業|備考|[（(][^）)]{0,12}(?:にあって|にあつて|については))",
         norm,
         maxsplit=1,
     )[0]
     if not norm_head.strip():
         norm_head = norm
-    cleaned = re.sub(r"[（(][^）)]{0,32}にあって[^）)]*[）)]", "", norm_head)
+    cleaned = re.sub(r"[（(][^）)]{0,32}(?:にあって|にあつて|については)[^）)]*[）)]", "", norm_head)
     comp = re.sub(r"[\s\|｜・･,，\.。()（）\[\]]+", "", cleaned)
     if not comp:
         return None
@@ -339,7 +339,15 @@ def classify_detail_page_category(form_no: int, text: str) -> Optional[str]:
 
         has_ind = ("個人" in target and "個人の住所" not in target) or bool(re.search(r"1[\.\s・]*個[ノ人]?", target))
         has_corp = ("法人" in target or "その他の団" in target or bool(re.search(r"2[\.\s・]*法", target)))
-        has_pol = ("政治団体" in target or "政治巳" in target or bool(re.search(r"3[\.\s・]*政", target)))
+        has_pol = (
+            "政治団体" in target
+            or "政治団" in target
+            or "政治国体" in target
+            or "政治回体" in target
+            or "政治目体" in target
+            or "政治巳" in target
+            or bool(re.search(r"3[\.\s・]*政", target))
+        )
 
         if (int(has_ind) + int(has_corp) + int(has_pol)) >= 2:
             # Printed template showing multiple choices: only pick when uniquely circled

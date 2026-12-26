@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 187）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 188）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 188** | 2026-12-26 | **`[DP]`/`[FM]` 団体間突合 5区分 MECE 拡張（新区分 `科目差`・`名義差`）＋A-2 パターン一括是正（`form_07` 継続頁 `615` 行再分類・事業対価除外・`E 本維新の会` 補正・`form_05/07` 短縮支部解決・括弧代表者紐付）＋`u9691` 連結日付/小計スパイク L2 修復** — **`matched 6,646 → 6,812 (+166)`・非一致 `ABS(diff) ¥27.42B → ¥25.40B (-¥2.02B)`・P1 `matched 674 → 739 (+65)` / `片側漏れ 210 → 145 (-65)`・P1/P2 残余 A-2 `99 → 25 (-74.7%)`・小計 `ABS(diff) ¥12.37T → ¥2.10T (-83.0%)`**・`0円完全一致 18,537 / 21,333` 維持・コスト `\$0` |
 | **Drop 187** | 2026-12-26 | **`[DP]`/`[FM]` 案A（団体間突合 3区分 `一致/法定基準差/要解消` ＋ 非一致内訳 MECE 4区分 `金額不一致/片側漏れ/未データ化/相手先欠落`・原本ミス除外）一括反映 ＋ P1/P2 `片側漏れ`・`相手先欠落` Shift-Left 解消（L0 2段セル/文字幅取消線・`508` 頁局所再 OCR・`form_05` `57/59` 冊復旧・L1 再分類 `13,757` 行/一意前方一致 `583` 件）** — **`matched 6,460 → 6,646 (+186)`・P1 `matched 550 → 674 (+124)` / `片側漏れ 276 → 210 (-66)` / `金額不一致 892 → 838 (-54)`**・`0円完全一致 18,537 / 21,333` 維持・コスト `\$0` |
 | **Drop 186** | 2026-12-26 | **`[DP]`/`[FM]` 政党（P1）・政治資金団体（P2）と資金授受のある未データ化 `5` 団体（`49` 頁）全件データ化＋`run_batch.py` `import sqlite3` 修正＋`TRACKS.md` Matrix 非一致内訳 6 区分拡張** — **P1/P2 相手先の未データ化（R7 PDF あり）`0` 件達成**・`5/5` 全件 `0円完全一致`（`18,532 → 18,537 / 21,333`）・団体間突合 **`matched 6,458 → 6,460 (+2)`**・コスト `\$0` |
 | **Drop 185** | 2026-12-26 | **`[DP]` Muse `Description` シート未反映 5 点をローカル `L0 / L0.5` へ統合（福岡 `本頁上記の小計`・石川/大阪/神奈川 `REC No.`＆宮城/宮崎丸数字除去・90°回転頁自動補正・栃木空欄 `本年の収入額`＆大分 `donation_subtotal`・鹿児島 `資産の状況`＆秋田/山形枝番）** — Phase 5 全国ローカル OCR 前の都道府県様式網羅性強化（コスト `\$0`・全体再 OCR ゼロ） |
@@ -202,6 +203,30 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 188】`[DP]`/`[FM]` 団体間突合 5区分 MECE 拡張（`科目差`・`名義差`）＋A-2 一括是正＋`u9691` スパイク L2 修復（`\$0`）（2026-12-26）
+- **主な変更対象**: `pipeline/forms/amount_repairs.py`, `pipeline/forms/details.py`, `pipeline/cleansing/name.py`, `pipeline/core_schema.py`, `pipeline/core_etl.py`, `pipeline/exporters.py`, `scripts/repair_drop188_a2_and_taxonomy.py`, `testing/dp/test_drop188_a2_and_5bucket_matrix.py`, `fundmesh/scripts/export_from_giin.py`, `fundmesh/src/types/graph.ts`, `fundmesh/src/components/DataQualityView.tsx`, `fundmesh/src/components/__tests__/DataQualityView.test.tsx`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・Muse 書込ゼロ・本番デプロイ/リモート D1 なし**）
+- **主な内容・定量結果**:
+  1. **事前バックアップ**: `D:\local_data\Giin\backups\20261226_195853\base.db`（`1,108,291,584 B`, `quick_check=ok`）。
+  2. **団体間突合 5 区分＋要解消 4 内訳 二重 MECE 拡張**:
+     - `core_inter_org_reconciliation.triage_category` の `CHECK` 制約へ `'account_asymmetry'`（**`科目差`**：党費・年会費等の法定上の明細非記載科目）・`'cross_entity_attribution'`（**`名義差`**：関係議員個人または同一議員・同一代表者の関係別団体名義で**同額一致計上**が確認されたペアのみ）を追加し、既存 `base.db` 向け自動マイグレーションを `build_inter_org_reconciliation` へ実装。
+     - `quality_priority_matrix` へ `reconcil_account_asymmetry_pairs` / `reconcil_cross_entity_pairs` を追加し、FundMesh `/quality` UI（`DataQualityView.tsx`）・`export_from_giin.py`・`graph.ts`・`TRACKS.md` Matrix を統一。Stage 4 後 **全 8 行で二重 MECE 等式成立**（全体 `account_asymmetry=312`, `cross_entity_attribution=7`）。
+  3. **Shift-Left L0.5 / L1 / L3 恒久修正**:
+     - `pipeline/forms/amount_repairs.py`: `parse_compact_reiwa_date` へ縦罫線融合 3 トークン日付（`7 111 10` / `7 101 31` / `7 111 28` 等）を追加し、`repair_glued_date_amount_from_raw_text` で非 `00` 末尾金額・先頭単独縦罫線 `1` セルに対応。
+     - `pipeline/forms/details.py`: `classify_detail_page_category` で表頭括弧注記 `（個人にあつては…）` の誤爆を防ぎ、`政治団/政治国体/政治回体/政治目体` を認識。
+     - `pipeline/cleansing/name.py`: `_OCR_ISHIN_PREFIX_RE` へ `[EＥ]\s*本維新の会` を追加。
+     - `pipeline/core_etl.py`: `_non_transfer_purp_excl_re`＋`form_15` 事業対価除外（`月刊公明` / `自由民主代` / `グッズ` / `講師料` 等）を拡充し、`receiver_agg` の `donor_type='個人'` フィルタを既知政治団体のみ緩和。
+  4. **修復スクリプト `scripts/repair_drop188_a2_and_taxonomy.py` 実行結果（`42s`, `\$0`）**:
+     - **Pass 1（L2 金額・小計修復）**: 明細 **`36`** 行・小計 **`51`** 行（`f15=44, f16=7`）修復。
+     - **Pass 2（`form_07` 区分是正）**: `u9691 file_id=9781 p>=12` 表頭漏出（`amount IS NULL`）**`9`** 行削除・`政治団体` 再分類 **`615`** 行（`u9691=379, global=236`、`resolver=None` により `corporation` 誤昇格防止）。
+     - **Pass 3（L1・紐付修復）**: `維新` 接頭辞修正 **`34`** 行（`f5=2, f7=1, f15=21, f16=10`）、`u7054 日本保守党` 本部 `D000000028470` 紐付修正 **`10`** 行、厳格ガード付き短縮支部前方一致 **`2,346`** 行（`f5=63, f7=59, f15=1,174, f16=1,050`、`連合`/`会`/番号なし比例区スキップ）、`form_05` NULL `entity_id` 登録 **`2,135`** 行、`新政策研究会` ⇔ `新政策研究会(西村 明宏)` 1:1 紐付 **`1`** 行。`entity_sequences` 双方同期済（`D=45,606 / M=1,466 / P=181,226 / U=35,434`）。
+  5. **Stage 4 前後比較・残課題メモ**:
+     - `0円完全一致`: **`18,537 / 21,333 (86.9%)`**（後退ゼロ維持）。
+     - 全体突合: `matched` **`6,646 → 6,812 (+166)`**・非一致総 `ABS(diff)` **`¥27.42B → ¥25.40B (-¥2.02B)`**・要解消 `ABS(diff)` **`¥25.04B`**。
+     - **政党（P1）**: `matched` **`674 → 739 (+65)`**・`片側漏れ` **`210 → 145 (-65, -31.0%)`**・`金額不一致` **`838 → 825 (-13)`**・`相手先欠落` **`790 → 702 (-88)`**・`科目差` `2`・`名義差` `0`・`未データ化` `2`。**P1/P2 残余 A-2**: **`99 → 25 (-74.7%)`**。
+     - **P3**: `matched 2,946 → 3,047 (+101)`。**P4**: `matched 5,393 → 5,513 (+120)`。
+     - **明細頁小計アンカー監査（`audit_detail_page_subtotals.py --no-csv`）**: **`4,940 → 4,966 / 7,295 (67.72% → 68.07%, +26)`**・`total_abs_diff_yen` **`¥12.37T → ¥2.10T (-83.0%)`**。
+     - **Drop 189 候補（実測知見）**: ① `u7054 → 日本保守党` は `form_15` 側を `D000000028470` へ更新済だが `core_etl.py` 再名寄せで `D000000022100` 側へ戻るため `core_etl.py` 優先ルール是正が必要、② `account_asymmetry` 上位数件（`u11637 政圭会 20,000,712` 等）に `^会費$` 縦罫線/日付連結破損が残存、③ `u9691 9777 p.90` 等に個別 `form_15/16` スパイク残存。
 
 ### 【Drop 187】`[DP]`/`[FM]` 案A MECE 4区分一括反映＋P1/P2 `片側漏れ`・`相手先欠落` Shift-Left 解消（`\$0`）（2026-12-26）
 - **主な変更対象**: `pipeline/exporters.py`, `pipeline/extractor.py`, `pipeline/cleansing/name.py`, `pipeline/postprocess.py`, `pipeline/core_etl.py`, `scripts/repair_drop187_p12_inter_org.py`, `testing/dp/test_drop187_p12_and_matrix.py`, `fundmesh/scripts/export_from_giin.py`, `fundmesh/src/types/graph.ts`, `fundmesh/src/components/DataQualityView.tsx`, `fundmesh/scripts/test_analytics_and_quality.py`, `fundmesh/src/components/__tests__/DataQualityView.test.tsx`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・Muse 書込ゼロ・本番デプロイ/リモート D1 なし**）

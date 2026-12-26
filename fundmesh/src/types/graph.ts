@@ -331,6 +331,8 @@ export interface QualityPriorityMatrixRow {
   reconcil_matched_pairs: number;
   reconcil_actionable_pairs: number;
   reconcil_below_50k_pairs: number;
+  reconcil_account_asymmetry_pairs?: number;
+  reconcil_cross_entity_pairs?: number;
   reconcil_amount_mismatch: number;
   reconcil_omission_suspect: number;
   reconcil_undigitized?: number;

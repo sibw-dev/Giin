@@ -116,7 +116,7 @@ _OCR_SDP_FULL_RE = re.compile(r"社会[民氏][主王生士][党覚掌常兄兒�
 _OCR_KOMEI_FULL_RE = re.compile(r"公[明邦][党覚掌常兄兒堂]")
 _OCR_SANSEI_FULL_RE = re.compile(r"参政[党覚掌常兄兒堂]")
 _OCR_JCP_FULL_RE = re.compile(r"日本共[産產][党覚掌常兄兒堂]")
-_OCR_ISHIN_PREFIX_RE = re.compile(r"(?<![\u4e00-\u9fff])[三ヨ口目曰]本維新の会")
+_OCR_ISHIN_PREFIX_RE = re.compile(r"(?<![\u4e00-\u9fffA-Za-z])[三ヨ口目曰EＥ]\s*本維新の会")
 _OCR_SOUSHIBU_TYPO_RE = re.compile(r"総文[部郡]")
 _OCR_SHIBU_AFTER_ORD_RE = re.compile(r"(?<=第[一二三四五六七八九十百0-9])(?:寸部|古部|支郡|支鄂)")
 _OCR_FUE_ORD_SHIBU_RE = re.compile(r"笛([一二三四五六七八九十0-9]+)(?:支部|寸部|寸)")

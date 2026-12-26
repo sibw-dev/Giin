@@ -159,7 +159,7 @@ const PriorityMatrixTable: React.FC<{
         <h2 className="text-sm font-bold">属性別・優先順位別 データ整備状況 Matrix</h2>
         <p className="text-[11px] mt-0.5 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
           優先順位 1〜8 は重複を許容する非 MECE 区分。カバー率 ＝（データ化済 ＋ 0円除外）÷ 総団体数、調整中率 ＝ データ調整中 ÷ データ化済。
-          法定基準差 ＝ 5万円以下の片側記載差、非一致内訳 4 区分（金額不一致 / 片側漏れ / 未データ化 / 相手先欠落）の合計 ＝ 要解消（報告書単位の原本ミスは含めません）。
+          団体間突合ペア 5 区分（一致 / 法定基準差［5万円以下］ / 科目差［党費・年会費等の明細非記載科目］ / 名義差［関係議員個人・関係別団体名義での同額計上］ / 要解消）の合計 ＝ 全ペア数、非一致内訳 4 区分（金額不一致 / 片側漏れ / 未データ化 / 相手先欠落）の合計 ＝ 要解消（報告書単位の原本ミスは含めません）。
           優先順位 5 は優先順位 1〜4 のいずれかと資金授受がある政治団体のうち 1〜4 自身を除いた純増対象です。
         </p>
       </div>
@@ -174,7 +174,7 @@ const PriorityMatrixTable: React.FC<{
             <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">カバー率</th>
             <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">データ化済 (一致 / 原本ミス / 調整中)</th>
             <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">調整中率</th>
-            <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">団体間突合ペア (一致 / 法定基準差 / 要解消)</th>
+            <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">団体間突合ペア (一致 / 法定基準差 / 科目差 / 名義差 / 要解消)</th>
             <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">非一致内訳 (金額不一致 / 片側漏れ / 未データ化 / 相手先欠落)</th>
             <th className="py-1.5 pl-2 text-left font-medium whitespace-nowrap">整備フェーズ</th>
           </tr>
@@ -228,7 +228,7 @@ const PriorityMatrixTable: React.FC<{
               <td className="py-2.5 px-2 text-right font-mono tabular-nums whitespace-nowrap">
                 {fmt(row.reconcil_total_pairs)}{' '}
                 <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                  ({fmt(row.reconcil_matched_pairs)} / {fmt(row.reconcil_below_50k_pairs)} / {fmt(row.reconcil_actionable_pairs)})
+                  ({fmt(row.reconcil_matched_pairs)} / {fmt(row.reconcil_below_50k_pairs)} / {fmt(row.reconcil_account_asymmetry_pairs ?? 0)} / {fmt(row.reconcil_cross_entity_pairs ?? 0)} / {fmt(row.reconcil_actionable_pairs)})
                 </span>
               </td>
               <td className="py-2.5 px-2 text-right font-mono tabular-nums whitespace-nowrap">

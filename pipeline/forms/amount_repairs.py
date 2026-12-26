@@ -89,6 +89,24 @@ def parse_compact_reiwa_date(cell: str) -> Optional[str]:
         mo, dy = int(m_r.group(2)), int(m_r.group(3))
         if 1 <= mo <= 12 and 1 <= dy <= 31:
             return f"R{m_r.group(1)}/{mo}/{dy}"
+    m_vr_m = re.fullmatch(
+        r"(?:R\s*|0)?([5-8])[\s/\.\-]+(1[0-2]|[1-9])[1lI][\s/\.\-]+(\d{1,2})",
+        s_trim,
+        re.IGNORECASE,
+    )
+    if m_vr_m:
+        mo, dy = int(m_vr_m.group(2)), int(m_vr_m.group(3))
+        if 1 <= mo <= 12 and 1 <= dy <= 31:
+            return f"R{m_vr_m.group(1)}/{mo}/{dy}"
+    m_vr_d = re.fullmatch(
+        r"(?:R\s*|0)?([5-8])[\s/\.\-]+(\d{1,2})[\s/\.\-]+[1lI]([12]\d|3[01]|0?[1-9])",
+        s_trim,
+        re.IGNORECASE,
+    )
+    if m_vr_d:
+        mo, dy = int(m_vr_d.group(2)), int(m_vr_d.group(3))
+        if 1 <= mo <= 12 and 1 <= dy <= 31:
+            return f"R{m_vr_d.group(1)}/{mo}/{dy}"
     m_rei = re.fullmatch(r"令\s*和?\s*([5-8])\s*[\./\-\s]\s*(\d{1,2})\s*[\./\-\s]\s*(\d{1,2})", s_trim)
     if m_rei:
         mo, dy = int(m_rei.group(2)), int(m_rei.group(3))
@@ -249,10 +267,18 @@ def repair_glued_date_amount_from_raw_text(
     for i in range(2, len(cells)):
         c = cells[i]
         m = _GLUED_DATE_CELL_RE.fullmatch(c)
-        if not m:
-            continue
-        yr, mo, dy = int(m.group(1)), int(m.group(2)), int(m.group(3))
-        if not (1 <= mo <= 12 and 0 <= dy <= 31):
+        parsed_d_vr: Optional[str] = None
+        if m:
+            yr, mo, dy = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            if not (1 <= mo <= 12 and 0 <= dy <= 31):
+                continue
+            parsed_d = f"R{yr}/{mo}/{dy}" if dy >= 1 else None
+        elif re.fullmatch(r"(?:R\s*|0)?[5-8][\s/\.\-]+\d{1,3}[\s/\.\-]+\d{1,3}", c, re.IGNORECASE):
+            parsed_d_vr = parse_compact_reiwa_date(c)
+            if not parsed_d_vr:
+                continue
+            parsed_d = parsed_d_vr
+        else:
             continue
         if any(_ANY_LATER_DATE_CELL_RE.search(x) for x in cells[i + 1 :]):
             continue
@@ -263,12 +289,13 @@ def repair_glued_date_amount_from_raw_text(
         digs = re.sub(r"\D", "", c)
         if not digs or len(s_amt) <= len(digs) or not s_amt.endswith(digs):
             continue
-        parsed_d = f"R{yr}/{mo}/{dy}" if dy >= 1 else None
         has_sep = any(sep in c for sep in (".", "/", "-"))
         if ex_d_raw and not has_sep and ex_d_norm is not None and parsed_d is not None and ex_d_norm != parsed_d:
             continue
         base_s = s_amt[: -len(digs)]
-        if not (base_s.endswith("00") or base_s.endswith("000")) or not base_s.isdigit():
+        if not base_s.isdigit():
+            continue
+        if parsed_d_vr is None and not (base_s.endswith("00") or base_s.endswith("000")):
             continue
         base_val = int(base_s)
         if base_val < 1_000:
@@ -285,6 +312,12 @@ def repair_glued_date_amount_from_raw_text(
         left_parts.reverse()
         left_s = "".join(left_parts).lstrip("0")
         if left_s and left_s == base_s.lstrip("0"):
+            return base_val, (parsed_d if not ex_d_raw else None)
+        if (
+            len(left_parts) >= 3
+            and left_parts[0] == "1"
+            and "".join(left_parts[1:]).lstrip("0") == base_s.lstrip("0")
+        ):
             return base_val, (parsed_d if not ex_d_raw else None)
 
     for i in range(2, len(cells) - 1):
