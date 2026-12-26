@@ -1,6 +1,6 @@
 # Giin / FundMesh / 政治資金データ基盤 実装済 Drop アーカイブ (DROPS.md)
 
-> 最終更新: 2026-12-26  
+> 最終更新: 2026-12-27  
 > 運用規約は [GLOBAL_RULES.md](file:///C:/Users/m03k0/.gemini/antigravity/rules/GLOBAL_RULES.md) 第3章7項、および [AGENTS.md](file:///d:/dev/Giin/AGENTS.md) に準拠します。  
 > 完了した個別施策単位を **「Drop（ドロップ）」** としてアーカイブ管理します。未着手・進行中の将来構想テーマ（Track）およびロードマップは [TRACKS.md](file:///d:/dev/Giin/TRACKS.md) を参照してください。  
 > **運用ルール**: 実装完了した施策は本ファイルの 1. 実装済 Drop一覧（Drop ID・完了日・施策名 のみ）および 2. アーカイブ：実装済み一覧（詳細）（主な変更対象・到達成果・定量数値・補足事項）へ記録し、対応する完了済み Track / CR ID は [TRACKS.md](file:///d:/dev/Giin/TRACKS.md) から削除します。  
@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 193）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 194）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 194** | 2026-12-27 | **`[DP]`/`[FM]` `/quality` データ品質タブ Matrix・時系列推移の新定義（`原本記載ミス` 分離・団体間突合 5 区分 MECE・非一致内訳 4 区分 MECE・5-Phase 準拠フェーズ名）完全対応 ＋ 履歴 JSON テスト汚染防止・`(最新)` 重複ラベル修正** — 推移グラフ 6 指標タブ拡張（`突合一致ペア数`/`要解消ペア数`/`突合解消率 (%)` 追加＋選択時点 5/4 区分内訳表示）、`quality_priority_matrix_history` 7 列拡張（過去時点 `NULL` 保持）・コスト `\$0` |
 | **Drop 193** | 2026-12-26 | **`[DP]`/`[FM]` Wave 4 原本目視修復（`u3199` 大阪共産 `その16` 16頁 `¥380.13M`・`u8111` 熊本共産 5頁 `¥42.42M`・`u1172` 公明千葉 `f15→f16` 移管・`u1435`/`u1436`/`u24`/`u7887` 住所根拠紐付・`u13` 11行・`u13770`/`u9459` `50M`）＋桁境界 Quad-Lock（`127` 行 / `+¥491.84M`）＋自民 OCR 誤読規則** — **`matched 6,880 → 7,073 (+193)`［初の 7,000 ペア突破］・非一致 `ABS(diff) ¥24.41B → ¥23.81B (-¥602M)`・P1/P2 A-2 `124 → 117 (-¥112.5M)`・小計 `exact 4,982 → 5,023`**・コスト `\$0` |
 | **Drop 192** | 2026-12-26 | **`[DP]`/`[FM]` Wave 3 上位未データ化相手先 `220` PDF（`2,722` 頁 / `¥1.005B` covered_diff）ローカル OCR 展開（Batch 1+2 エラー `0` 件・新規 `218` 報告書）＋新規 P7（総務省 `13` 冊）全件 `0円完全一致` 化（`u21484`/`u21585`/`u21589` 原本目視 6 恒等式確定）** — **`0円完全一致 18,537 → 18,633 (+96)`**・コスト `\$0` |
 | **Drop 191** | 2026-12-26 | **`[DP]`/`[FM]` Wave 2 高額クラスタ（共産/公明/立憲/国民/社民）原本目視・印刷小計完全一致修復（12 頁・`~¥850M` 復旧）＋`u1172 ↔ u9459`（`¥65.46M` 完全一致）・`1おきなわ維新の会` 先頭連番除去** — **`matched 6,862 → 6,880 (+18)`・非一致 `ABS(diff) ¥25.09B → ¥24.41B (-¥684M)`・P1 `742 → 751` / P1/P2 A-2 `141 → 124 (-¥404.6M)`・小計 `ABS(diff) ¥243.43B → ¥26.02B (-89.3%)`**・`0円完全一致 18,537 / 21,333` 維持・コスト `\$0` |
@@ -208,6 +209,25 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 194】`[DP]`/`[FM]` `/quality` Matrix・時系列推移の新定義（5区分／4区分 MECE・原本ミス分離・5-Phase）対応 ＋ 履歴 JSON テスト汚染防止・`(最新)` 正規化（2026-12-27）
+- **主な変更対象**: `pipeline/exporters.py`, `data/quality_priority_matrix_history.json`, `fundmesh/scripts/export_from_giin.py`, `fundmesh/src/types/graph.ts`, `fundmesh/src/components/DataQualityView.tsx`, `fundmesh/src/components/PriorityMatrixTrendChart.tsx`, `fundmesh/src/components/MeceStackedAreaChart.tsx`, `testing/dp/test_quality_priority_matrix_history.py`, `fundmesh/scripts/test_analytics_and_quality.py`, `fundmesh/src/components/__tests__/DataQualityView.test.tsx`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・本番デプロイ／リモート D1 なし**）
+- **主な内容・定量結果**:
+  1. **履歴 SSoT 拡張・バグ修正（`pipeline/exporters.py`・`data/quality_priority_matrix_history.json`）**:
+     - `_phase_for_catalog` を 5-Phase 準拠表記へ更新（P2=`収支一致済・相手先未データ化 0`, P4=`収支一致済（原本ミス 2）・団体間突合残`, P7=`既データ化分 0.0%・Phase 5 対象`, P8=`Phase 5 段階拡充・調整中解消対象`）。
+     - `quality_priority_matrix_history` に NULL 許容 `INTEGER` 7 列（`reconcil_below_50k_pairs`, `reconcil_account_asymmetry_pairs`, `reconcil_cross_entity_pairs`, `reconcil_amount_mismatch`, `reconcil_omission_suspect`, `reconcil_undigitized`, `reconcil_counterparty_missing`）を追加し、フィンガープリント対象に含めた（Drop 187 以前の旧時点は捏造せず `NULL` 保持）。
+     - `export_public_db(..., auto_append_history=None)` で既定 `paths.get_default_public_db()` 出力時のみ `auto_append=True` とし、単体テストの一時 DB 出力による `data/quality_priority_matrix_history.json` 誤上書きを防止。`ed8c707` から `2026-12-26_drop187`（`12/26 (Drop 187)`）を復元。
+     - `_strip_latest_suffix()` により非最終スナップショットの `(最新)` を自動除去（`12/25` の重複 `(最新)` 解消）。公開 DB 再生成後、`2026-12-27_auto`（`12/27 (最新)`）を含む 8 時点・最新全 8 行二重 MECE `(True, True)` を確認。
+  2. **FundMesh データ変換・型定義・UI 更新**:
+     - `export_from_giin.py`・`graph.ts` で新 7 列を `null` 厳密区別で出力・型定義。
+     - `DataQualityView.tsx`: ページ上部リード文に `原本記載ミス` を明記し、`PriorityMatrixTable` 説明文を 3 行構成（団体収支／5区分 MECE／4区分 MECE）へ整理。5 区分・4 区分セル値に `title` ツールチップと Light/Dark 対応配色（`text-emerald-500` / `text-violet-500` / `text-amber-500`）を適用。
+     - `PriorityMatrixTrendChart.tsx`: 指標タブを 3 → **6 指標**（`調整中率 (%)`, `カバー率 (%)`, `収支一致団体数`, **`突合一致ペア数`**, **`要解消ペア数`**, **`突合解消率 (%)`**）へ拡張し、`定義:` サブタイトルおよび下部「選択時点」カードの `一致 / 原本ミス / 調整中`・5 区分・4 区分内訳（旧スナップショットは `一致 / 非要解消差 / 要解消`）表示を追加。
+     - `MeceStackedAreaChart.tsx`: `matched_no_unmatch` の説明を `収支一致・要解消なし（法定基準差・科目差・名義差のみ）` へ明確化。
+  3. **検証結果**:
+     - 単体テスト: `test_quality_priority_matrix_history.py`（`6/6`）・`fundmesh/scripts/test_*.py`（`66/66`）・`fundmesh` Vitest（`10 files / 54 tests`）全 PASS。
+     - 統合テスト: `testing/run_test_suite.py`（`scope=all`, ABR 稼働下, `57.60s`, `py_compile 212件`・Gate 1〜4 全 PASS）。直後の `data/quality_priority_matrix_history.json` 非汚染（8 時点正常維持）を確認。
+     - ローカル同期: `pipeline.exporters`（`343,633,920 B`）・`sync_local_fast.py --force-build`（`orgs=18,166 / nodes=257,678 / edges=343,799`・`vite build 13.04s`・`data_quality_R7.json` HTTP 200）。
+     - 実ブラウザ検証（`http://127.0.0.1:8012/quality`, Dark/Light 両テーマ・`wrangler dev` 再起動後）: リード文・Matrix 8 行・新フェーズ表記・6 指標タブ切替・X 軸 `(最新)` 単一表示・`12/27 (最新)` 5/4 区分カード・`12/26 (Drop 187)` 旧形式切替・コンソールエラー `0` 件・失敗リクエスト `0` 件を確認。
 
 ### 【Drop 193】`[DP]`/`[FM]` Wave 4 原本目視修復＋桁境界 Quad-Lock クロス様式復旧＋自民支部 OCR 誤読恒久規則（`\$0`）（2026-12-26）
 - **主な変更対象**: `pipeline/cleansing/name.py`, `scripts/_drop193_verified_pages.py`, `scripts/repair_drop193_wave4_visual.py`, `testing/dp/test_drop193_cross_form_quad_lock.py`, `seijishikin_summary.js`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・Muse 書込ゼロ・本番デプロイ/リモート D1 なし**）

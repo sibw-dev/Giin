@@ -14,7 +14,7 @@ type TierKey =
 
 const TIERS_STACK_ORDER: { key: TierKey; label: string; shortLabel: string; sampleHex: string }[] = [
   { key: 'verified_full', label: '収支一致・突合ペア一致・要解消なし', shortLabel: '突合ペア一致＆要解消なし', sampleHex: '#1e3a8a' },
-  { key: 'matched_no_unmatch', label: '収支一致・要解消なし', shortLabel: '要解消アンマッチなし', sampleHex: '#1d4ed8' },
+  { key: 'matched_no_unmatch', label: '収支一致・要解消なし（法定基準差・科目差・名義差のみ）', shortLabel: '要解消アンマッチなし', sampleHex: '#1d4ed8' },
   { key: 'matched_has_unmatch', label: '収支一致（突合残あり）', shortLabel: '収支一致・突合残', sampleHex: '#3b82f6' },
   { key: 'source_error', label: '原本記載ミス', shortLabel: '原本記載ミス', sampleHex: '#7c3aed' },
   { key: 'adjusting', label: 'データ調整中', shortLabel: 'データ調整中', sampleHex: '#60a5fa' },

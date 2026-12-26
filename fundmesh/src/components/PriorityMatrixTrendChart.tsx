@@ -1,15 +1,26 @@
 import React, { useMemo, useState } from 'react';
 import { TrendingDown, TrendingUp } from 'lucide-react';
-import type { QualityPriorityMatrixHistorySnapshot } from '../types/graph';
+import type {
+  QualityPriorityMatrixHistoryRow,
+  QualityPriorityMatrixHistorySnapshot,
+} from '../types/graph';
 
-type TrendMetricKey = 'adjusting_rate' | 'coverage_rate' | 'matched_orgs';
+type TrendMetricKey =
+  | 'adjusting_rate'
+  | 'coverage_rate'
+  | 'matched_orgs'
+  | 'reconcil_matched_pairs'
+  | 'reconcil_actionable_pairs'
+  | 'reconcil_resolved_rate';
 
 interface MetricConfig {
   key: TrendMetricKey;
   label: string;
-  unit: string;
+  unit: '%' | '団体' | 'ペア';
   directionHint: string;
+  formulaHint: string;
   lowerIsBetter: boolean;
+  isPairMetric: boolean;
   fixedMax?: number;
   highlightRanks: number[];
 }
@@ -20,7 +31,9 @@ const METRIC_OPTIONS: MetricConfig[] = [
     label: '調整中率 (%)',
     unit: '%',
     directionHint: '低いほど良好 ↓',
+    formulaHint: 'データ調整中 ÷ データ化済（原本記載ミス除外）',
     lowerIsBetter: true,
+    isPairMetric: false,
     fixedMax: 60,
     highlightRanks: [3, 4, 6, 8],
   },
@@ -29,7 +42,9 @@ const METRIC_OPTIONS: MetricConfig[] = [
     label: 'カバー率 (%)',
     unit: '%',
     directionHint: '高いほど良好 ↑',
+    formulaHint: '（データ化済 ＋ 0円除外）÷ 総団体数',
     lowerIsBetter: false,
+    isPairMetric: false,
     fixedMax: 100,
     highlightRanks: [5, 6, 7, 8],
   },
@@ -38,8 +53,41 @@ const METRIC_OPTIONS: MetricConfig[] = [
     label: '収支一致団体数',
     unit: '団体',
     directionHint: '高いほど良好 ↑',
+    formulaHint: '0円完全一致団体数（原本記載ミスは別集計）',
     lowerIsBetter: false,
+    isPairMetric: false,
     highlightRanks: [3, 4, 6, 8],
+  },
+  {
+    key: 'reconcil_matched_pairs',
+    label: '突合一致ペア数',
+    unit: 'ペア',
+    directionHint: '高いほど良好 ↑',
+    formulaHint: '団体間突合 5区分 MECE の「一致」ペア数',
+    lowerIsBetter: false,
+    isPairMetric: true,
+    highlightRanks: [1, 3, 4, 5],
+  },
+  {
+    key: 'reconcil_actionable_pairs',
+    label: '要解消ペア数',
+    unit: 'ペア',
+    directionHint: '低いほど良好 ↓',
+    formulaHint: '非一致4内訳計（金額不一致＋片側漏れ＋未データ化＋相手先欠落）／法定基準差・科目差・名義差除外',
+    lowerIsBetter: true,
+    isPairMetric: true,
+    highlightRanks: [1, 3, 4, 5],
+  },
+  {
+    key: 'reconcil_resolved_rate',
+    label: '突合解消率 (%)',
+    unit: '%',
+    directionHint: '高いほど良好 ↑',
+    formulaHint: '（一致 ＋ 法定基準差 ＋ 科目差 ＋ 名義差）÷ 全ペア数',
+    lowerIsBetter: false,
+    isPairMetric: true,
+    fixedMax: 100,
+    highlightRanks: [1, 2, 3, 4],
   },
 ];
 
@@ -57,23 +105,47 @@ const PRIORITY_STYLE: Record<number, { color: string; shortLabel: string }> = {
 const ALL_RANKS = [1, 2, 3, 4, 5, 6, 7, 8];
 const DEFAULT_ACTIVE_RANKS = [3, 4, 5, 6, 7, 8];
 
+function isCountMetric(metric: TrendMetricKey): boolean {
+  return (
+    metric === 'matched_orgs' ||
+    metric === 'reconcil_matched_pairs' ||
+    metric === 'reconcil_actionable_pairs'
+  );
+}
+
+function getMetricValue(
+  row: QualityPriorityMatrixHistoryRow,
+  metric: TrendMetricKey
+): number | null {
+  if (metric === 'reconcil_resolved_rate') {
+    const total = Number(row.reconcil_total_pairs || 0);
+    if (total <= 0) return null;
+    const resolved = total - Number(row.reconcil_actionable_pairs || 0);
+    return Math.round((resolved / total) * 1000) / 10;
+  }
+  return Number(row[metric]);
+}
+
 function formatValue(val: number, metric: TrendMetricKey): string {
-  if (metric === 'matched_orgs') {
-    return `${Math.round(val).toLocaleString('ja-JP')}団体`;
+  const cfg = METRIC_OPTIONS.find((m) => m.key === metric);
+  if (isCountMetric(metric)) {
+    return `${Math.round(val).toLocaleString('ja-JP')}${cfg?.unit ?? ''}`;
   }
   return `${val.toFixed(1)}%`;
 }
 
 function formatDelta(delta: number, metric: TrendMetricKey): string {
   if (Math.abs(delta) < 0.05) {
-    return metric === 'matched_orgs' ? '±0' : '±0.0pt';
+    return isCountMetric(metric) ? '±0' : '±0.0pt';
   }
   const sign = delta > 0 ? '+' : '';
-  if (metric === 'matched_orgs') {
+  if (isCountMetric(metric)) {
     return `${sign}${Math.round(delta).toLocaleString('ja-JP')}`;
   }
   return `${sign}${delta.toFixed(1)}pt`;
 }
+
+const fmtInt = (n: number) => n.toLocaleString('ja-JP');
 
 export const PriorityMatrixTrendChart: React.FC<{
   history: QualityPriorityMatrixHistorySnapshot[];
@@ -96,7 +168,7 @@ export const PriorityMatrixTrendChart: React.FC<{
         r,
         history.map((snap) => {
           const row = snap.rows.find((x) => x.priority_rank === r);
-          return row ? Number(row[metric]) : null;
+          return row ? getMetricValue(row, metric) : null;
         })
       );
     }
@@ -171,19 +243,20 @@ export const PriorityMatrixTrendChart: React.FC<{
         <div>
           <h2 className="text-sm font-bold flex items-center gap-2">
             {metricCfg.lowerIsBetter ? (
-              <TrendingDown className="w-4 h-4 text-emerald-400" />
+              <TrendingDown className="w-4 h-4 text-emerald-500" />
             ) : (
-              <TrendingUp className="w-4 h-4 text-emerald-400" />
+              <TrendingUp className="w-4 h-4 text-emerald-500" />
             )}
             優先順位別 データ整備状況の推移（時系列）
           </h2>
-          <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+          <p className="text-[11px] mt-0.5 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
             {firstSnap.label} 〜 {lastSnap.label}（{history.length} 時点 / {metricCfg.directionHint}）
+            <span className="ml-2">定義: {metricCfg.formulaHint}</span>
           </p>
         </div>
 
         <div
-          className="inline-flex rounded-lg border overflow-hidden text-xs font-medium"
+          className="inline-flex flex-wrap rounded-lg border overflow-hidden text-xs font-medium"
           style={{ borderColor: 'var(--border-color)' }}
           role="tablist"
           aria-label="推移指標切替"
@@ -197,7 +270,7 @@ export const PriorityMatrixTrendChart: React.FC<{
                 role="tab"
                 aria-selected={active}
                 onClick={() => setMetric(opt.key)}
-                className={`px-3 py-1.5 cursor-pointer transition-colors ${
+                className={`px-2.5 py-1.5 cursor-pointer transition-colors whitespace-nowrap ${
                   active ? 'bg-blue-600 text-white' : 'hover:bg-slate-500/15'
                 }`}
               >
@@ -320,7 +393,9 @@ export const PriorityMatrixTrendChart: React.FC<{
                   fill="currentColor"
                   opacity={0.65}
                 >
-                  {metric === 'matched_orgs' ? Math.round(tv).toLocaleString('ja-JP') : `${Math.round(tv)}%`}
+                  {isCountMetric(metric)
+                    ? Math.round(tv).toLocaleString('ja-JP')
+                    : `${Math.round(tv)}%`}
                 </text>
               </g>
             );
@@ -427,34 +502,102 @@ export const PriorityMatrixTrendChart: React.FC<{
             {prevSnap ? `前回（${prevSnap.label}）比の変化を表示` : '初回スナップショット（基準時点）'}
           </span>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 text-[11px]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
           {ALL_RANKS.filter((r) => activeRanks.includes(r)).map((rank) => {
             const st = PRIORITY_STYLE[rank];
             const row = activeSnap.rows.find((x) => x.priority_rank === rank);
             const pRow = prevSnap?.rows.find((x) => x.priority_rank === rank);
-            const curVal = row ? Number(row[metric]) : null;
-            const prevVal = pRow ? Number(pRow[metric]) : null;
+            const curVal = row ? getMetricValue(row, metric) : null;
+            const prevVal = pRow ? getMetricValue(pRow, metric) : null;
             const delta = curVal != null && prevVal != null ? curVal - prevVal : null;
             const isImproved = delta != null && (metricCfg.lowerIsBetter ? delta < -0.05 : delta > 0.05);
             const isWorse = delta != null && (metricCfg.lowerIsBetter ? delta > 0.05 : delta < -0.05);
+            const hasFiveBucket =
+              row != null &&
+              (row.reconcil_account_asymmetry_pairs != null || row.reconcil_cross_entity_pairs != null);
+            const hasFourSub =
+              row != null &&
+              row.reconcil_amount_mismatch != null &&
+              row.reconcil_omission_suspect != null &&
+              row.reconcil_counterparty_missing != null;
+            const legacyNonActionable =
+              row != null
+                ? Math.max(
+                    0,
+                    Number(row.reconcil_total_pairs || 0) -
+                      Number(row.reconcil_matched_pairs || 0) -
+                      Number(row.reconcil_actionable_pairs || 0)
+                  )
+                : 0;
             return (
-              <div key={rank} className="flex items-center justify-between gap-1.5 min-w-0">
-                <span className="inline-flex items-center gap-1.5 truncate">
-                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: st.color }} />
-                  <span className="truncate">{st.shortLabel}</span>
-                </span>
-                <span className="font-mono tabular-nums shrink-0">
-                  <strong>{curVal != null ? formatValue(curVal, metric) : '—'}</strong>
-                  {delta != null && (
-                    <span
-                      className={`ml-1 ${
-                        isImproved ? 'text-emerald-500' : isWorse ? 'text-amber-500' : 'opacity-60'
-                      }`}
-                    >
-                      ({formatDelta(delta, metric)})
-                    </span>
-                  )}
-                </span>
+              <div
+                key={rank}
+                className="rounded-lg border px-2.5 py-1.5 min-w-0"
+                style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
+              >
+                <div className="flex items-center justify-between gap-1.5 min-w-0">
+                  <span className="inline-flex items-center gap-1.5 truncate">
+                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: st.color }} />
+                    <span className="truncate font-medium">{st.shortLabel}</span>
+                  </span>
+                  <span className="font-mono tabular-nums shrink-0">
+                    <strong>{curVal != null ? formatValue(curVal, metric) : '—'}</strong>
+                    {delta != null && (
+                      <span
+                        className={`ml-1 ${
+                          isImproved ? 'text-emerald-500' : isWorse ? 'text-amber-500' : 'opacity-60'
+                        }`}
+                      >
+                        ({formatDelta(delta, metric)})
+                      </span>
+                    )}
+                  </span>
+                </div>
+                {row && !metricCfg.isPairMetric && (
+                  <div
+                    className="mt-1 text-[10px] font-mono tabular-nums truncate"
+                    style={{ color: 'var(--text-secondary)' }}
+                    title="データ化済内訳（一致 / 原本ミス / 調整中）"
+                  >
+                    一致 <span className="text-emerald-500">{fmtInt(row.matched_orgs)}</span> / 原本ミス{' '}
+                    <span className="text-violet-500">{fmtInt(row.source_error_orgs ?? 0)}</span> / 調整中{' '}
+                    <span className="text-amber-500">{fmtInt(row.adjusting_orgs)}</span>
+                  </div>
+                )}
+                {row && metricCfg.isPairMetric && (
+                  <div
+                    className="mt-1 space-y-0.5 text-[10px] font-mono tabular-nums"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {hasFiveBucket ? (
+                      <div className="truncate" title="5区分 MECE（一致 / 法定 / 科目 / 名義 / 要解消）">
+                        一致 <span className="text-emerald-500">{fmtInt(row.reconcil_matched_pairs)}</span> / 法定{' '}
+                        {fmtInt(row.reconcil_below_50k_pairs ?? 0)} / 科目{' '}
+                        {fmtInt(row.reconcil_account_asymmetry_pairs ?? 0)} / 名義{' '}
+                        {fmtInt(row.reconcil_cross_entity_pairs ?? 0)} / 要解消{' '}
+                        <span className={row.reconcil_actionable_pairs === 0 ? 'text-emerald-500' : 'text-amber-500'}>
+                          {fmtInt(row.reconcil_actionable_pairs)}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="truncate" title="旧スナップショット（5区分内訳未記録）">
+                        一致 <span className="text-emerald-500">{fmtInt(row.reconcil_matched_pairs)}</span> / 非要解消差{' '}
+                        {fmtInt(legacyNonActionable)} / 要解消{' '}
+                        <span className={row.reconcil_actionable_pairs === 0 ? 'text-emerald-500' : 'text-amber-500'}>
+                          {fmtInt(row.reconcil_actionable_pairs)}
+                        </span>
+                      </div>
+                    )}
+                    {hasFourSub && (
+                      <div className="truncate" title="非一致内訳 4区分 MECE（金額 / 漏れ / 未データ / 欠落）">
+                        内訳[金額 {fmtInt(row.reconcil_amount_mismatch ?? 0)}・漏れ{' '}
+                        {fmtInt(row.reconcil_omission_suspect ?? 0)}・未データ{' '}
+                        {fmtInt(row.reconcil_undigitized ?? 0)}・欠落{' '}
+                        {fmtInt(row.reconcil_counterparty_missing ?? 0)}]
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}

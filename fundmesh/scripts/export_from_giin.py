@@ -3369,13 +3369,26 @@ def build_data_quality_for_year(
     pmh_cols = _table_columns(conn, 'quality_priority_matrix_history')
     if pmh_cols:
         se_pmh_sql = 'source_error_orgs' if 'source_error_orgs' in pmh_cols else '0 AS source_error_orgs'
+        opt_pmh_cols = (
+            'reconcil_below_50k_pairs',
+            'reconcil_account_asymmetry_pairs',
+            'reconcil_cross_entity_pairs',
+            'reconcil_amount_mismatch',
+            'reconcil_omission_suspect',
+            'reconcil_undigitized',
+            'reconcil_counterparty_missing',
+        )
+        opt_pmh_sql = ', '.join(
+            col if col in pmh_cols else f'NULL AS {col}' for col in opt_pmh_cols
+        )
         pmh_rows = conn.execute(
             f"""
             SELECT snapshot_order, snapshot_id, recorded_at, snapshot_label,
                    priority_rank, attr_key, attr_label,
                    total_orgs, zero_excluded_orgs, undigitized_orgs, coverage_rate,
                    digitized_orgs, matched_orgs, {se_pmh_sql}, adjusting_orgs, adjusting_rate,
-                   reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs
+                   reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs,
+                   {opt_pmh_sql}
             FROM quality_priority_matrix_history
             WHERE fiscal_year = ?
             ORDER BY snapshot_order, priority_rank
@@ -3396,7 +3409,7 @@ def build_data_quality_for_year(
                 snap_map[sid] = snap
                 priority_matrix_history.append(snap)
             zero_ex_raw = hr['zero_excluded_orgs']
-            snap['rows'].append({
+            row_item: Dict[str, Any] = {
                 'priority_rank': int(hr['priority_rank']),
                 'key': str(hr['attr_key']),
                 'label': str(hr['attr_label']),
@@ -3412,7 +3425,11 @@ def build_data_quality_for_year(
                 'reconcil_total_pairs': int(hr['reconcil_total_pairs'] or 0),
                 'reconcil_matched_pairs': int(hr['reconcil_matched_pairs'] or 0),
                 'reconcil_actionable_pairs': int(hr['reconcil_actionable_pairs'] or 0),
-            })
+            }
+            for col in opt_pmh_cols:
+                raw_v = hr[col]
+                row_item[col] = int(raw_v) if raw_v is not None else None
+            snap['rows'].append(row_item)
 
     mece_history: List[Dict[str, Any]] = []
     mh_cols = _table_columns(conn, 'quality_mece_history')

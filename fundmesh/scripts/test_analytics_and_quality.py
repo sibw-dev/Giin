@@ -418,6 +418,70 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
         self.assertEqual(hist[0]['rows'][0]['adjusting_rate'], 21.9)
         self.assertEqual(hist[1]['rows'][0]['adjusting_rate'], 9.5)
         self.assertEqual(hist[1]['rows'][0]['matched_orgs'], 2545)
+        self.assertIsNone(hist[0]['rows'][0]['reconcil_account_asymmetry_pairs'])
+        self.assertIsNone(hist[0]['rows'][0]['reconcil_undigitized'])
+
+    def test_build_data_quality_reads_priority_matrix_history_five_and_four_buckets(self):
+        conn = self._build_fixture_db()
+        conn.executescript(
+            '''
+            CREATE TABLE quality_priority_matrix_history (
+                fiscal_year TEXT NOT NULL,
+                snapshot_order INTEGER NOT NULL,
+                snapshot_id TEXT NOT NULL,
+                recorded_at TEXT NOT NULL,
+                snapshot_label TEXT NOT NULL,
+                priority_rank INTEGER NOT NULL,
+                attr_key TEXT NOT NULL,
+                attr_label TEXT NOT NULL,
+                total_orgs INTEGER NOT NULL,
+                zero_excluded_orgs INTEGER,
+                undigitized_orgs INTEGER NOT NULL,
+                coverage_rate REAL NOT NULL,
+                digitized_orgs INTEGER NOT NULL,
+                matched_orgs INTEGER NOT NULL,
+                source_error_orgs INTEGER NOT NULL DEFAULT 0,
+                adjusting_orgs INTEGER NOT NULL,
+                adjusting_rate REAL NOT NULL,
+                reconcil_total_pairs INTEGER NOT NULL,
+                reconcil_matched_pairs INTEGER NOT NULL,
+                reconcil_actionable_pairs INTEGER NOT NULL,
+                reconcil_below_50k_pairs INTEGER,
+                reconcil_account_asymmetry_pairs INTEGER,
+                reconcil_cross_entity_pairs INTEGER,
+                reconcil_amount_mismatch INTEGER,
+                reconcil_omission_suspect INTEGER,
+                reconcil_undigitized INTEGER,
+                reconcil_counterparty_missing INTEGER,
+                PRIMARY KEY (fiscal_year, snapshot_id, priority_rank)
+            );
+            INSERT INTO quality_priority_matrix_history VALUES
+                ('R7', 0, 's1', '2026-12-26', '12/26 (Drop 187)', 4, 'party_branch', '政党の支部',
+                 8249, 245, 0, 100.0, 8004, 8002, 2, 0, 0.0, 20793, 5393, 10262,
+                 NULL, NULL, NULL, NULL, NULL, NULL, NULL),
+                ('R7', 1, 's2', '2026-12-27', '12/27 (最新)', 4, 'party_branch', '政党の支部',
+                 8249, 245, 0, 100.0, 8004, 8002, 2, 0, 0.0, 20644, 5619, 9800,
+                 5128, 89, 8, 2998, 4015, 233, 2554);
+            '''
+        )
+        try:
+            dq = export_from_giin.build_data_quality_for_year(conn, 'R7')
+        finally:
+            conn.close()
+        hist = dq['priority_matrix_history']
+        self.assertEqual(len(hist), 2)
+        legacy_row = hist[0]['rows'][0]
+        new_row = hist[1]['rows'][0]
+        self.assertIsNone(legacy_row['reconcil_below_50k_pairs'])
+        self.assertIsNone(legacy_row['reconcil_account_asymmetry_pairs'])
+        self.assertEqual(new_row['source_error_orgs'], 2)
+        self.assertEqual(new_row['reconcil_below_50k_pairs'], 5128)
+        self.assertEqual(new_row['reconcil_account_asymmetry_pairs'], 89)
+        self.assertEqual(new_row['reconcil_cross_entity_pairs'], 8)
+        self.assertEqual(new_row['reconcil_amount_mismatch'], 2998)
+        self.assertEqual(new_row['reconcil_omission_suspect'], 4015)
+        self.assertEqual(new_row['reconcil_undigitized'], 233)
+        self.assertEqual(new_row['reconcil_counterparty_missing'], 2554)
 
     def test_build_data_quality_reads_mece_history(self):
         conn = self._build_fixture_db()

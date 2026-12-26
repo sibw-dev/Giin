@@ -157,11 +157,20 @@ const PriorityMatrixTable: React.FC<{
     >
       <div className="mb-3">
         <h2 className="text-sm font-bold">属性別・優先順位別 データ整備状況 Matrix</h2>
-        <p className="text-[11px] mt-0.5 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-          優先順位 1〜8 は重複を許容する非 MECE 区分。カバー率 ＝（データ化済 ＋ 0円除外）÷ 総団体数、調整中率 ＝ データ調整中 ÷ データ化済。
-          団体間突合ペア 5 区分（一致 / 法定基準差［5万円以下］ / 科目差［党費・年会費等の明細非記載科目］ / 名義差［関係議員個人・関係別団体名義での同額計上］ / 要解消）の合計 ＝ 全ペア数、非一致内訳 4 区分（金額不一致 / 片側漏れ / 未データ化 / 相手先欠落）の合計 ＝ 要解消（報告書単位の原本ミスは含めません）。
-          優先順位 5 は優先順位 1〜4 のいずれかと資金授受がある政治団体のうち 1〜4 自身を除いた純増対象です。
-        </p>
+        <div
+          className="text-[11px] mt-1 leading-relaxed space-y-0.5"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          <p>
+            優先順位 1〜8 は重複を許容する非 MECE 区分。<strong>団体収支</strong>: データ化済 ＝ 一致 ＋ 原本ミス（公開原本自体の記載不整合・調整中から分離） ＋ 調整中。カバー率 ＝（データ化済 ＋ 0円除外）÷ 総団体数、調整中率 ＝ データ調整中 ÷ データ化済。
+          </p>
+          <p>
+            <strong>団体間突合ペア（5区分 MECE）</strong>: 一致 ＋ 法定基準差［5万円以下］ ＋ 科目差［党費・年会費等の明細非記載科目］ ＋ 名義差［関係議員個人・関係別団体名義での同額一致計上］ ＋ 要解消 ＝ 全ペア数。
+          </p>
+          <p>
+            <strong>非一致内訳（4区分 MECE）</strong>: 金額不一致 ＋ 片側漏れ ＋ 未データ化［相手先がカタログ未データ化に一致］ ＋ 相手先欠落［未収載・名寄せ外・解散等］ ＝ 要解消（報告書単位の原本ミスは含めません）。優先順位 5 は優先順位 1〜4 のいずれかと資金授受がある政治団体のうち 1〜4 自身を除いた純増対象です。
+          </p>
+        </div>
       </div>
       <table className="w-full min-w-[1180px] border-collapse">
         <thead>
@@ -213,14 +222,14 @@ const PriorityMatrixTable: React.FC<{
               <td className="py-2.5 px-2 text-right font-mono tabular-nums whitespace-nowrap">
                 {fmt(row.digitized_orgs)}{' '}
                 <span className="text-[11px]">
-                  (<span className="text-emerald-400">{fmt(row.matched_orgs)}</span> /{' '}
-                  <span className="text-violet-400">{fmt(row.source_error_orgs ?? 0)}</span> /{' '}
-                  <span className="text-amber-400">{fmt(row.adjusting_orgs)}</span>)
+                  (<span className="text-emerald-500" title="収支一致">{fmt(row.matched_orgs)}</span> /{' '}
+                  <span className="text-violet-500" title="原本記載ミス（調整中から分離）">{fmt(row.source_error_orgs ?? 0)}</span> /{' '}
+                  <span className="text-amber-500" title="データ調整中">{fmt(row.adjusting_orgs)}</span>)
                 </span>
               </td>
               <td
                 className={`py-2.5 px-2 text-right font-mono tabular-nums whitespace-nowrap ${
-                  row.adjusting_rate === 0 ? 'text-emerald-400 font-semibold' : ''
+                  row.adjusting_rate === 0 ? 'text-emerald-500 font-semibold' : ''
                 }`}
               >
                 {row.adjusting_rate.toFixed(1)}%
@@ -228,12 +237,38 @@ const PriorityMatrixTable: React.FC<{
               <td className="py-2.5 px-2 text-right font-mono tabular-nums whitespace-nowrap">
                 {fmt(row.reconcil_total_pairs)}{' '}
                 <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                  ({fmt(row.reconcil_matched_pairs)} / {fmt(row.reconcil_below_50k_pairs)} / {fmt(row.reconcil_account_asymmetry_pairs ?? 0)} / {fmt(row.reconcil_cross_entity_pairs ?? 0)} / {fmt(row.reconcil_actionable_pairs)})
+                  (
+                  <span className="text-emerald-500" title="一致">
+                    {fmt(row.reconcil_matched_pairs)}
+                  </span>{' '}
+                  /{' '}
+                  <span title="法定基準差（5万円以下）">
+                    {fmt(row.reconcil_below_50k_pairs)}
+                  </span>{' '}
+                  /{' '}
+                  <span title="科目差（党費・年会費等の明細非記載科目）">
+                    {fmt(row.reconcil_account_asymmetry_pairs ?? 0)}
+                  </span>{' '}
+                  /{' '}
+                  <span title="名義差（関係議員個人・関係別団体名義での同額一致計上）">
+                    {fmt(row.reconcil_cross_entity_pairs ?? 0)}
+                  </span>{' '}
+                  /{' '}
+                  <span
+                    className={row.reconcil_actionable_pairs === 0 ? 'text-emerald-500' : 'text-amber-500'}
+                    title="要解消（非一致内訳 4 区分計）"
+                  >
+                    {fmt(row.reconcil_actionable_pairs)}
+                  </span>
+                  )
                 </span>
               </td>
               <td className="py-2.5 px-2 text-right font-mono tabular-nums whitespace-nowrap">
                 <span className="text-[11px]">
-                  {fmt(row.reconcil_amount_mismatch)} / {fmt(row.reconcil_omission_suspect)} / {fmt(row.reconcil_undigitized ?? 0)} / {fmt(row.reconcil_counterparty_missing)}
+                  <span title="金額不一致">{fmt(row.reconcil_amount_mismatch)}</span> /{' '}
+                  <span title="片側漏れ（OCR誤読疑い含む）">{fmt(row.reconcil_omission_suspect)}</span> /{' '}
+                  <span title="未データ化（相手先がカタログ未データ化に一致）">{fmt(row.reconcil_undigitized ?? 0)}</span> /{' '}
+                  <span title="相手先欠落（未収載・名寄せ外・解散等）">{fmt(row.reconcil_counterparty_missing)}</span>
                 </span>
               </td>
               <td className="py-2.5 pl-2 text-[11px] whitespace-nowrap" style={{ color: 'var(--text-secondary)' }}>
@@ -437,7 +472,7 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
           <div>
             <h1 className="text-xl font-bold tracking-tight">データ品質・データ化状況</h1>
             <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              {data?.fiscal_year_label ? `${data.fiscal_year_label}分` : fiscalYear} 政治資金収支報告書の全政治団体を対象に、データ化状態（データ化済［収支一致・データ調整中］／データ化対象外（収支ともに0円）／未データ化）を集計しています。処理済率 ＝（データ化済 ＋ 対象外0円）÷ 総団体数。
+              {data?.fiscal_year_label ? `${data.fiscal_year_label}分` : fiscalYear} 政治資金収支報告書の全政治団体を対象に、データ化状態（データ化済［収支一致・原本記載ミス・データ調整中］／データ化対象外（収支ともに0円）／未データ化）を集計しています。処理済率 ＝（データ化済 ＋ 対象外0円）÷ 総団体数。
             </p>
           </div>
           {data?.generated_at && (

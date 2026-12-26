@@ -294,6 +294,15 @@ describe('DataQualityView smoke tests', () => {
     fireEvent.click(screen.getByRole('tab', { name: '収支一致団体数' }));
     expect(screen.getByRole('img', { name: '優先順位別 収支一致団体数 時系列グラフ' })).toBeTruthy();
 
+    fireEvent.click(screen.getByRole('tab', { name: '突合一致ペア数' }));
+    expect(screen.getByRole('img', { name: '優先順位別 突合一致ペア数 時系列グラフ' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: '要解消ペア数' }));
+    expect(screen.getByRole('img', { name: '優先順位別 要解消ペア数 時系列グラフ' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: '突合解消率 (%)' }));
+    expect(screen.getByRole('img', { name: '優先順位別 突合解消率 (%) 時系列グラフ' })).toBeTruthy();
+
     const p1Chip = screen.getByRole('button', { name: 'P1 政党' });
     expect(p1Chip.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(p1Chip);
@@ -415,5 +424,100 @@ describe('DataQualityView smoke tests', () => {
     expect(screen.getByText('自由民主党山口県防府市第二支部')).toBeTruthy();
     expect(screen.getByText('公明党西高知総支部')).toBeTruthy();
     expect(screen.getByText('公開原本の党費・会費欄が空欄のため差額発生')).toBeTruthy();
+  });
+
+  it('renders 5-bucket and 4-bucket breakdown in trend chart for new snapshots', async () => {
+    const payloadWithBuckets: DataQualityPayload = {
+      ...samplePayload,
+      priority_matrix_history: [
+        {
+          snapshot_id: '2026-12-26_drop187',
+          recorded_at: '2026-12-26',
+          label: '12/26 (Drop 187)',
+          rows: [
+            {
+              priority_rank: 4,
+              key: 'party_branch',
+              label: '政党の支部',
+              total_orgs: 8249,
+              zero_excluded_orgs: 245,
+              undigitized_orgs: 0,
+              coverage_rate: 100.0,
+              digitized_orgs: 8004,
+              matched_orgs: 8002,
+              source_error_orgs: 2,
+              adjusting_orgs: 0,
+              adjusting_rate: 0.0,
+              reconcil_total_pairs: 20793,
+              reconcil_matched_pairs: 5393,
+              reconcil_actionable_pairs: 10262,
+              reconcil_below_50k_pairs: null,
+              reconcil_account_asymmetry_pairs: null,
+              reconcil_cross_entity_pairs: null,
+              reconcil_amount_mismatch: null,
+              reconcil_omission_suspect: null,
+              reconcil_undigitized: null,
+              reconcil_counterparty_missing: null,
+            },
+          ],
+        },
+        {
+          snapshot_id: '2026-12-27_auto',
+          recorded_at: '2026-12-27',
+          label: '12/27 (最新)',
+          rows: [
+            {
+              priority_rank: 4,
+              key: 'party_branch',
+              label: '政党の支部',
+              total_orgs: 8249,
+              zero_excluded_orgs: 245,
+              undigitized_orgs: 0,
+              coverage_rate: 100.0,
+              digitized_orgs: 8004,
+              matched_orgs: 8002,
+              source_error_orgs: 2,
+              adjusting_orgs: 0,
+              adjusting_rate: 0.0,
+              reconcil_total_pairs: 20644,
+              reconcil_matched_pairs: 5619,
+              reconcil_actionable_pairs: 9800,
+              reconcil_below_50k_pairs: 5128,
+              reconcil_account_asymmetry_pairs: 89,
+              reconcil_cross_entity_pairs: 8,
+              reconcil_amount_mismatch: 2998,
+              reconcil_omission_suspect: 4015,
+              reconcil_undigitized: 233,
+              reconcil_counterparty_missing: 2554,
+            },
+          ],
+        },
+      ],
+    };
+    vi.spyOn(api, 'fetchDataQuality').mockResolvedValue(payloadWithBuckets);
+    render(
+      <DataQualityView
+        years={[{ fiscal_year: 'R7', label: '令和7年', org_count: 100, node_count: 500, edge_count: 800, total_income: 1000, total_expense: 900 }]}
+        fiscalYear="R7"
+        theme="light"
+        onChangeFiscalYear={() => {}}
+        onToggleTheme={() => {}}
+        onNavigate={() => {}}
+      />
+    );
+
+    expect(await screen.findByText('優先順位別 データ整備状況の推移（時系列）')).toBeTruthy();
+    // Switch to pair metric and check 5-bucket + 4-bucket detail text for latest snapshot
+    fireEvent.click(screen.getByRole('tab', { name: '突合一致ペア数' }));
+    const trendSection = document.getElementById('priority-matrix-trend-section')!;
+    expect(trendSection.textContent).toContain('法定 5,128');
+    expect(trendSection.textContent).toContain('科目 89');
+    expect(trendSection.textContent).toContain('名義 8');
+    expect(trendSection.textContent).toContain('要解消 9,800');
+    expect(trendSection.textContent).toContain('内訳[金額 2,998・漏れ 4,015・未データ 233・欠落 2,554]');
+    // Only one (最新) label should exist in the chart section
+    expect((trendSection.textContent?.match(/\(最新\)/g) || []).length).toBeGreaterThanOrEqual(1);
+    const xLabels = Array.from(trendSection.querySelectorAll('svg text')).map((el) => el.textContent || '');
+    expect(xLabels.filter((t) => t.includes('(最新)')).length).toBe(1);
   });
 });

@@ -570,14 +570,26 @@ def populate_public_quality_priority_matrix(
                         matched += 1
             return total, matched, source_err, adjusting, zero_ex, undig, dig_uids
 
-        def _phase_for_catalog(undig: int, adj: int, attr_key: str) -> str:
+        def _phase_for_catalog(
+            undig: int,
+            adj: int,
+            attr_key: str,
+            source_err: int = 0,
+            reconcil_undig: int = 0,
+        ) -> str:
             if undig == 0 and adj == 0:
+                if attr_key == "political_fund_org" and reconcil_undig == 0:
+                    return "収支一致済・相手先未データ化 0"
+                if source_err > 0:
+                    return f"収支一致済（原本ミス {source_err:,}）・団体間突合残"
                 return "収支一致済・団体間突合残"
             if undig == 0:
                 return "データ化済・調整中＆突合残"
+            if adj == 0:
+                return "既データ化分 0.0%・Phase 5 対象"
             if attr_key == "fund_management":
                 return f"Phase E-1 実行中（{undig:,} 団体）"
-            return "Phase 2 段階拡充対象"
+            return "Phase 5 段階拡充・調整中解消対象"
 
         defs = [
             (1, "party", "政党", lambda c, fm, dm, p: c == "政党"),
@@ -597,7 +609,7 @@ def populate_public_quality_priority_matrix(
             insert_rows.append((
                 fy, rank, akey, label, 0,
                 total, zero_ex, undig, dig, matched, source_err, adjusting,
-                *rec, _phase_for_catalog(undig, adjusting, akey),
+                *rec, _phase_for_catalog(undig, adjusting, akey, source_err, rec[8]),
             ))
 
         # Priority 5: political orgs transacting with Priority 1-4 (excluding 1-4 themselves)
@@ -657,6 +669,13 @@ CREATE TABLE IF NOT EXISTS quality_priority_matrix_history (
     reconcil_total_pairs INTEGER NOT NULL,
     reconcil_matched_pairs INTEGER NOT NULL,
     reconcil_actionable_pairs INTEGER NOT NULL,
+    reconcil_below_50k_pairs INTEGER,
+    reconcil_account_asymmetry_pairs INTEGER,
+    reconcil_cross_entity_pairs INTEGER,
+    reconcil_amount_mismatch INTEGER,
+    reconcil_omission_suspect INTEGER,
+    reconcil_undigitized INTEGER,
+    reconcil_counterparty_missing INTEGER,
     PRIMARY KEY (fiscal_year, snapshot_id, priority_rank)
 );
 """
@@ -837,6 +856,24 @@ def _compute_live_mece_rows(
 
 _DEFAULT_MATRIX_HISTORY_PATH = Path(__file__).resolve().parents[1] / "data" / "quality_priority_matrix_history.json"
 
+_MATRIX_HISTORY_OPTIONAL_INT_COLS: Tuple[str, ...] = (
+    "reconcil_below_50k_pairs",
+    "reconcil_account_asymmetry_pairs",
+    "reconcil_cross_entity_pairs",
+    "reconcil_amount_mismatch",
+    "reconcil_omission_suspect",
+    "reconcil_undigitized",
+    "reconcil_counterparty_missing",
+)
+
+
+def _opt_int(val: Any) -> Optional[int]:
+    return int(val) if val is not None else None
+
+
+def _strip_latest_suffix(label: str) -> str:
+    return re.sub(r"\s*[\(（]最新[\)）]\s*$", "", str(label or "")).strip()
+
 
 def _matrix_rows_fingerprint(rows: Sequence[Dict[str, Any]]) -> Tuple[Tuple[Any, ...], ...]:
     return tuple(
@@ -848,7 +885,16 @@ def _matrix_rows_fingerprint(rows: Sequence[Dict[str, Any]]) -> Tuple[Tuple[Any,
                 int(r["matched_orgs"]),
                 int(r.get("source_error_orgs") or 0),
                 int(r["adjusting_orgs"]),
+                int(r.get("reconcil_total_pairs") or 0),
+                int(r.get("reconcil_matched_pairs") or 0),
                 int(r["reconcil_actionable_pairs"]),
+                _opt_int(r.get("reconcil_below_50k_pairs")),
+                _opt_int(r.get("reconcil_account_asymmetry_pairs")),
+                _opt_int(r.get("reconcil_cross_entity_pairs")),
+                _opt_int(r.get("reconcil_amount_mismatch")),
+                _opt_int(r.get("reconcil_omission_suspect")),
+                _opt_int(r.get("reconcil_undigitized")),
+                _opt_int(r.get("reconcil_counterparty_missing")),
             )
             for r in rows
         )
@@ -872,6 +918,8 @@ def populate_public_quality_priority_matrix_history(
     with dst_conn:
         dst_conn.execute(_QUALITY_PRIORITY_MATRIX_HISTORY_TABLE_DDL)
         _ensure_column(dst_conn, "quality_priority_matrix_history", "source_error_orgs", "INTEGER NOT NULL DEFAULT 0")
+        for col in _MATRIX_HISTORY_OPTIONAL_INT_COLS:
+            _ensure_column(dst_conn, "quality_priority_matrix_history", col, "INTEGER")
         dst_conn.execute("DELETE FROM quality_priority_matrix_history WHERE fiscal_year = ?", (fy,))
         dst_conn.execute(_QUALITY_MECE_HISTORY_TABLE_DDL)
         _ensure_column(dst_conn, "quality_mece_history", "source_error", "INTEGER NOT NULL DEFAULT 0")
@@ -897,12 +945,14 @@ def populate_public_quality_priority_matrix_history(
     if has_pm:
         pm_cols = {str(r[1]) for r in dst_conn.execute("PRAGMA table_info(quality_priority_matrix)").fetchall()}
         se_sel = "source_error_orgs" if "source_error_orgs" in pm_cols else "0"
+        opt_sels = [col if col in pm_cols else f"NULL AS {col}" for col in _MATRIX_HISTORY_OPTIONAL_INT_COLS]
         pm_raw = dst_conn.execute(
             f"""
             SELECT priority_rank, attr_key, attr_label,
                    total_orgs, zero_excluded_orgs, undigitized_orgs, digitized_orgs,
                    matched_orgs, {se_sel}, adjusting_orgs,
-                   reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs
+                   reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs,
+                   {', '.join(opt_sels)}
             FROM quality_priority_matrix
             WHERE fiscal_year = ?
             ORDER BY priority_rank
@@ -918,29 +968,38 @@ def populate_public_quality_priority_matrix_history(
             se = int(r[8] or 0)
             adj = int(r[9] or 0)
             cov_num = dig + (zero_ex if zero_ex is not None else 0)
-            current_rows.append(
-                {
-                    "priority_rank": int(r[0]),
-                    "key": str(r[1]),
-                    "label": str(r[2]),
-                    "total_orgs": tot,
-                    "zero_excluded_orgs": zero_ex,
-                    "undigitized_orgs": undig,
-                    "coverage_rate": _round_rate_pct(cov_num, tot),
-                    "digitized_orgs": dig,
-                    "matched_orgs": mat,
-                    "source_error_orgs": se,
-                    "adjusting_orgs": adj,
-                    "adjusting_rate": _round_rate_pct(adj, dig),
-                    "reconcil_total_pairs": int(r[10] or 0),
-                    "reconcil_matched_pairs": int(r[11] or 0),
-                    "reconcil_actionable_pairs": int(r[12] or 0),
-                }
-            )
+            row_dict: Dict[str, Any] = {
+                "priority_rank": int(r[0]),
+                "key": str(r[1]),
+                "label": str(r[2]),
+                "total_orgs": tot,
+                "zero_excluded_orgs": zero_ex,
+                "undigitized_orgs": undig,
+                "coverage_rate": _round_rate_pct(cov_num, tot),
+                "digitized_orgs": dig,
+                "matched_orgs": mat,
+                "source_error_orgs": se,
+                "adjusting_orgs": adj,
+                "adjusting_rate": _round_rate_pct(adj, dig),
+                "reconcil_total_pairs": int(r[10] or 0),
+                "reconcil_matched_pairs": int(r[11] or 0),
+                "reconcil_actionable_pairs": int(r[12] or 0),
+            }
+            for idx_opt, col in enumerate(_MATRIX_HISTORY_OPTIONAL_INT_COLS):
+                row_dict[col] = _opt_int(r[13 + idx_opt])
+            current_rows.append(row_dict)
 
     live_mece_rows: List[Dict[str, Any]] = []
     if core_db_path:
         live_mece_rows = _compute_live_mece_rows(dst_conn, core_db_path, fy)
+
+    def _normalize_fy_latest_labels() -> None:
+        fy_indices = [idx for idx, s in enumerate(snapshots) if str(s.get("fiscal_year") or "R7") == fy]
+        for idx in fy_indices[:-1]:
+            lbl = str(snapshots[idx].get("label") or "")
+            cleaned = _strip_latest_suffix(lbl)
+            if cleaned != lbl:
+                snapshots[idx]["label"] = cleaned
 
     if auto_append and current_rows:
         cur_fp = _matrix_rows_fingerprint(current_rows)
@@ -967,20 +1026,25 @@ def populate_public_quality_priority_matrix_history(
                     break
             if not replaced:
                 snapshots.append(new_snap)
+            _normalize_fy_latest_labels()
             data["snapshots"] = snapshots
             _atomic_write_text(str(hpath), json.dumps(data, ensure_ascii=False, indent=2) + "\n")
             fy_snaps = [s for s in snapshots if str(s.get("fiscal_year") or "R7") == fy]
         elif live_mece_rows and fy_snaps and not fy_snaps[-1].get("mece_rows"):
             fy_snaps[-1]["mece_rows"] = live_mece_rows
+            _normalize_fy_latest_labels()
             data["snapshots"] = snapshots
             _atomic_write_text(str(hpath), json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 
     insert_rows: List[Tuple[Any, ...]] = []
     mece_insert_rows: List[Tuple[Any, ...]] = []
+    last_order_idx = len(fy_snaps) - 1
     for order_idx, snap in enumerate(fy_snaps):
         snap_id = str(snap.get("snapshot_id") or f"snap_{order_idx}")
         rec_at = str(snap.get("recorded_at") or "")
         snap_label = str(snap.get("label") or rec_at or snap_id)
+        if order_idx < last_order_idx:
+            snap_label = _strip_latest_suffix(snap_label)
         for row in snap.get("rows", []):
             insert_rows.append(
                 (
@@ -1004,6 +1068,7 @@ def populate_public_quality_priority_matrix_history(
                     int(row.get("reconcil_total_pairs") or 0),
                     int(row.get("reconcil_matched_pairs") or 0),
                     int(row.get("reconcil_actionable_pairs") or 0),
+                    *(_opt_int(row.get(col)) for col in _MATRIX_HISTORY_OPTIONAL_INT_COLS),
                 )
             )
         for mr in snap.get("mece_rows", []):
@@ -1038,8 +1103,12 @@ def populate_public_quality_priority_matrix_history(
                     priority_rank, attr_key, attr_label,
                     total_orgs, zero_excluded_orgs, undigitized_orgs, coverage_rate,
                     digitized_orgs, matched_orgs, source_error_orgs, adjusting_orgs, adjusting_rate,
-                    reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs,
+                    reconcil_below_50k_pairs, reconcil_account_asymmetry_pairs,
+                    reconcil_cross_entity_pairs, reconcil_amount_mismatch,
+                    reconcil_omission_suspect, reconcil_undigitized,
+                    reconcil_counterparty_missing
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 insert_rows,
             )
@@ -1059,10 +1128,23 @@ def populate_public_quality_priority_matrix_history(
     return len(insert_rows)
 
 
-def export_public_db(core_db_path: str, out_db_path: str) -> Dict[str, Any]:
+def export_public_db(
+    core_db_path: str,
+    out_db_path: str,
+    *,
+    auto_append_history: Optional[bool] = None,
+) -> Dict[str, Any]:
     """Export anonymized v_public_* views from SSoT base.db into a standalone public SQLite DB atomically."""
     if not os.path.exists(core_db_path):
         raise FileNotFoundError(f"SSoT core DB not found: {core_db_path}")
+
+    if auto_append_history is None:
+        from . import paths as _paths
+
+        default_pub = os.path.abspath(str(_paths.get_default_public_db()))
+        effective_auto_append = os.path.abspath(out_db_path) == default_pub
+    else:
+        effective_auto_append = bool(auto_append_history)
 
     tmp_path = f"{out_db_path}.tmp"
     if os.path.exists(tmp_path):
@@ -1099,7 +1181,10 @@ def export_public_db(core_db_path: str, out_db_path: str) -> Dict[str, Any]:
         counts["quality_org_coverage"] = populate_public_quality_org_coverage(dst, core_db_path)
         counts["quality_priority_matrix"] = populate_public_quality_priority_matrix(dst, core_db_path)
         counts["quality_priority_matrix_history"] = populate_public_quality_priority_matrix_history(
-            dst, fiscal_year="R7", core_db_path=core_db_path
+            dst,
+            fiscal_year="R7",
+            core_db_path=core_db_path,
+            auto_append=effective_auto_append,
         )
         from .dining_venues import populate_public_dining_venues
         counts["dining_venues"] = populate_public_dining_venues(dst, core_db_path)

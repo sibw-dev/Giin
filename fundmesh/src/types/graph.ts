@@ -356,6 +356,13 @@ export interface QualityPriorityMatrixHistoryRow {
   reconcil_total_pairs: number;
   reconcil_matched_pairs: number;
   reconcil_actionable_pairs: number;
+  reconcil_below_50k_pairs?: number | null;
+  reconcil_account_asymmetry_pairs?: number | null;
+  reconcil_cross_entity_pairs?: number | null;
+  reconcil_amount_mismatch?: number | null;
+  reconcil_omission_suspect?: number | null;
+  reconcil_undigitized?: number | null;
+  reconcil_counterparty_missing?: number | null;
 }
 
 export interface QualityPriorityMatrixHistorySnapshot {
