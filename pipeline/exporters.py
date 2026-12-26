@@ -481,10 +481,12 @@ def populate_public_quality_priority_matrix(
                 if s_uid in pub_orgs:
                     p5_excl_dig.add(s_uid)
 
+        cat_cols = {str(r[1]) for r in src.execute("PRAGMA table_info(r7_org_catalog)").fetchall()}
+        oname_expr = "official_org_name" if "official_org_name" in cat_cols else "'' AS official_org_name"
         cat_rows = src.execute(
-            """
+            f"""
             SELECT pref_code, org_category, COALESCE(is_fund_management_org, 0),
-                   COALESCE(is_diet_member_related_org, 0), status, report_uid, official_org_name
+                   COALESCE(is_diet_member_related_org, 0), status, report_uid, {oname_expr}
             FROM r7_org_catalog
             WHERE fiscal_year = ? AND status != 'non_report'
             """,
