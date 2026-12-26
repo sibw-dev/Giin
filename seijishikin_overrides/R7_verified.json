@@ -132182,5 +132182,28 @@
     "ordinary_expense_total": 8538943,
     "political_expense_total": 50050859,
     "note": "Drop 179 原本PDF(その2)目視確定・6恒等式完全一致"
+  },
+  "2025_鳥取県_鳥取県歯科医師政治連盟.pdf": {
+    "report_uid": 21385,
+    "name": "鳥取県歯科医師政治連盟",
+    "carried_over_prev": 17291465,
+    "income_current_year": 1780198,
+    "income_total": 19071663,
+    "expenditure_total": 1164149,
+    "carried_over_next": 17907514,
+    "dues_amount": 0,
+    "donation_individual": 0,
+    "donation_corp": 0,
+    "donation_political_org": 1758375,
+    "donation_anonymous": 0,
+    "donation_subtotal": 1758375,
+    "donation_total": 1758375,
+    "business_income_total": 0,
+    "loan_income_total": 0,
+    "grant_income_total": 0,
+    "other_income_total": 21823,
+    "ordinary_expense_total": 0,
+    "political_expense_total": 1164149,
+    "note": "Drop 186 原本PDF(その2統合様式・その15 p.5/p.6)目視確定・6恒等式完全一致"
   }
 }

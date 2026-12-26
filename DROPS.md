@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 185）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 186）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 186** | 2026-12-26 | **`[DP]`/`[FM]` 政党（P1）・政治資金団体（P2）と資金授受のある未データ化 `5` 団体（`49` 頁）全件データ化＋`run_batch.py` `import sqlite3` 修正＋`TRACKS.md` Matrix 非一致内訳 6 区分拡張** — **P1/P2 相手先の未データ化（R7 PDF あり）`0` 件達成**・`5/5` 全件 `0円完全一致`（`18,532 → 18,537 / 21,333`）・団体間突合 **`matched 6,458 → 6,460 (+2)`**・コスト `\$0` |
 | **Drop 185** | 2026-12-26 | **`[DP]` Muse `Description` シート未反映 5 点をローカル `L0 / L0.5` へ統合（福岡 `本頁上記の小計`・石川/大阪/神奈川 `REC No.`＆宮城/宮崎丸数字除去・90°回転頁自動補正・栃木空欄 `本年の収入額`＆大分 `donation_subtotal`・鹿児島 `資産の状況`＆秋田/山形枝番）** — Phase 5 全国ローカル OCR 前の都道府県様式網羅性強化（コスト `\$0`・全体再 OCR ゼロ） |
 | **Drop 184** | 2026-12-26 | **`[DP]` 6 層パイプライン責務境界 Shift-Left リファクタリング ①〜⑥＋`AGENTS.md` §3.1 層別責務契約・アンチパターン明文化** — `amount_repairs.py` 抽出（`details.py` 明細＋小計直適用・`inserters.py` 再エクスポート互換）、`form_13.exp_grants` ＆ `form_02` 番号コード/結合党費/単位枠修正、ditto/小計/非エンティティ述語＆政党/団体 OCR 誤読補正（`大分県目田市` 保護）の `cleansing/name.py` 単一 SSoT 化、`extractor.py` `page_category`/`structured_json`（`1,2,13,17,20`）完結保存＆`sync.py` 既定 `allow_pdf_fallback=False`、`recognize_cell_topk` ＋一意性ガード付き `identity_solver` 配線（コスト `\$0`・全体再 OCR ゼロ） |
 | **Drop 183** | 2026-12-26 | **`[DP]`/`[FM]` `exact_but_lost_amounts=133` ＆ `no_subtotal=1,091` 解消（`details.py` `この頁のハ` / 融合フッタ拡張・L2 `P10/P11` 修復・`subdivide_tall_bands=True` Pass 1b ＆ `false_zero_blocked` ガード付き局所再 OCR `1,145` 頁＋Stage 4/ローカル FundMesh 同期）** — 小計一致率 **`67.80% → 70.66%`（`4,774 / 6,756`・不一致 `2,198 → 1,982`［2,000 割れ］・`ABS(diff) ¥1,093.1B → ¥962.4B`［¥1 兆割れ］）**・`0円完全一致 86.9%` 維持・団体間突合 **`matched 6,457 → 6,458 (+1)` / 非一致 `ABS(diff) -¥17.8M`**・コスト `\$0` |
@@ -200,6 +201,21 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 186】`[DP]`/`[FM]` P1/P2 未データ化相手先 `5` 団体データ化＋`TRACKS.md` 非一致内訳 6 区分拡張（`\$0`）（2026-12-26）
+- **主な変更対象**: `scripts/digitize_top_missing_counterparties.py`, `run_batch.py`, `seijishikin_overrides/R7_verified.json`, `data/quality_priority_matrix_history.json`, `seijishikin_summary.js`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・Muse 書込ゼロ・本番デプロイ/リモート D1 なし**）
+- **主な内容・定量結果**:
+  1. **事前バックアップ**: `D:\local_data\Giin\backups\20261226_151629\base.db`（`1,103,605,760 B`, `quick_check=ok`）。
+  2. **P1/P2 未データ化相手先 全 `5` 団体（`49` 頁）特定・ローカル OCR 完了**:
+     - `scripts/digitize_top_missing_counterparties.py` へ `--counterparties-of` / `--include-below-50k` / Drop 179 `sync_entity_sequences` 保護を追加し、`run_batch.py` の `import sqlite3` 漏れを修正。
+     - 対象 5 団体（`2025_兵庫県_輝くひとみの会(010304).pdf`, `2025_島根県_島根県商工政治連盟.pdf`, `2025_鳥取県_鳥取県歯科医師政治連盟.pdf`, `2025_島根県_島根県自動車整備政治連盟.pdf`, `2025_新潟県_新潟県トラック事業政治連盟.pdf`）を Drop 184/185 強化済 L0/L0.5 でデータ化（`detail_rows=59`, `err=0`）。
+     - **`4/5` が初回 OCR で 0 円完全一致**、`uid=21385 鳥取県歯科医師政治連盟` のみ鳥取 `その2` 統合様式（p.2）と `その15`（p.5/p.6）を PNG 目視確定し `R7_verified.json` へ追記（6/6 恒等式一致、**`5/5` 全件 `0円完全一致`**）。
+     - `r7_org_catalog` の 5 行を `digitized` へ更新（残余未データ化 `29,197 → 29,192`）。
+  3. **Stage 4 SSoT 再構築・定量的変化**:
+     - `0円完全一致`: **`18,532 / 21,328 → 18,537 / 21,333 (86.9%, +5)`**（`organizations: 21,081 → 21,086`）。
+     - **P1（`政党`）・P2（`政治資金団体`）相手先の未データ化（R7 PDF あり）: `0` 件達成**。
+     - 団体間突合 `core_inter_org_reconciliation`: **`matched 6,458 → 6,460 (+2)`** / 非一致総 `ABS(diff) ¥26,050,713,411 → ¥26,053,318,385`（新規 5 団体の明細行展開による自然増含む）。
+  4. **`TRACKS.md` Matrix 拡張**: 非一致内訳列を `金額不一致 / 片側漏れ / 相手先欠落 / 法定基準差 / 原本ミス / 未データ化` の 6 区分へ拡張し、`集計定義` を明文化。
 
 ### 【Drop 185】`[DP]` Muse `Description` シート未反映 5 点のローカル `L0 / L0.5` 統合（`\$0`）（2026-12-26）
 - **主な変更対象**: `pipeline/forms/details.py`, `pipeline/cleansing/name.py`, `pipeline/base_db/metadata.py`, `pipeline/forms/legacy.py`, `pipeline/forms/summary.py`, `pipeline/forms/classifier.py`, `pipeline/extractor.py`, `testing/dp/test_drop185_muse_description_rules.py`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・全体再 OCR ゼロ・本番デプロイ/リモート D1 なし**）

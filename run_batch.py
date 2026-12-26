@@ -8,6 +8,7 @@ import multiprocessing
 import os
 from pathlib import Path
 import signal
+import sqlite3
 import sys
 import threading
 import time

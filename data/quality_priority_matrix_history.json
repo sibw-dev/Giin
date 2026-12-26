@@ -1179,7 +1179,7 @@
           "adjusting_rate": 0.0,
           "reconcil_total_pairs": 205,
           "reconcil_matched_pairs": 92,
-          "reconcil_actionable_pairs": 18
+          "reconcil_actionable_pairs": 19
         },
         {
           "priority_rank": 3,
@@ -1194,9 +1194,9 @@
           "source_error_orgs": 0,
           "adjusting_orgs": 0,
           "adjusting_rate": 0.0,
-          "reconcil_total_pairs": 15166,
+          "reconcil_total_pairs": 15172,
           "reconcil_matched_pairs": 2778,
-          "reconcil_actionable_pairs": 5828
+          "reconcil_actionable_pairs": 5829
         },
         {
           "priority_rank": 4,
@@ -1211,7 +1211,7 @@
           "source_error_orgs": 2,
           "adjusting_orgs": 0,
           "adjusting_rate": 0.0,
-          "reconcil_total_pairs": 20700,
+          "reconcil_total_pairs": 20701,
           "reconcil_matched_pairs": 5211,
           "reconcil_actionable_pairs": 10374
         },
@@ -1219,35 +1219,35 @@
           "priority_rank": 5,
           "key": "transacting_with_p1_4",
           "label": "上記 1〜4 いずれかと資金授受のある政治団体 (1〜4除く)",
-          "total_orgs": 8248,
+          "total_orgs": 8253,
           "zero_excluded_orgs": null,
           "undigitized_orgs": 5772,
-          "coverage_rate": 30.0,
-          "digitized_orgs": 2476,
-          "matched_orgs": 1905,
+          "coverage_rate": 30.1,
+          "digitized_orgs": 2481,
+          "matched_orgs": 1910,
           "source_error_orgs": 0,
           "adjusting_orgs": 571,
-          "adjusting_rate": 23.1,
-          "reconcil_total_pairs": 19016,
-          "reconcil_matched_pairs": 2450,
-          "reconcil_actionable_pairs": 11025
+          "adjusting_rate": 23.0,
+          "reconcil_total_pairs": 19029,
+          "reconcil_matched_pairs": 2452,
+          "reconcil_actionable_pairs": 11031
         },
         {
           "priority_rank": 6,
           "key": "fund_management",
           "label": "資金管理団体",
-          "total_orgs": 6698,
+          "total_orgs": 6699,
           "zero_excluded_orgs": 2741,
           "undigitized_orgs": 0,
           "coverage_rate": 100.0,
-          "digitized_orgs": 3957,
-          "matched_orgs": 3957,
+          "digitized_orgs": 3958,
+          "matched_orgs": 3958,
           "source_error_orgs": 0,
           "adjusting_orgs": 0,
           "adjusting_rate": 0.0,
-          "reconcil_total_pairs": 8398,
-          "reconcil_matched_pairs": 1157,
-          "reconcil_actionable_pairs": 2865
+          "reconcil_total_pairs": 8406,
+          "reconcil_matched_pairs": 1158,
+          "reconcil_actionable_pairs": 2868
         },
         {
           "priority_rank": 7,
@@ -1262,9 +1262,9 @@
           "source_error_orgs": 0,
           "adjusting_orgs": 0,
           "adjusting_rate": 0.0,
-          "reconcil_total_pairs": 8439,
-          "reconcil_matched_pairs": 949,
-          "reconcil_actionable_pairs": 3737
+          "reconcil_total_pairs": 8440,
+          "reconcil_matched_pairs": 951,
+          "reconcil_actionable_pairs": 3736
         },
         {
           "priority_rank": 8,
@@ -1272,16 +1272,16 @@
           "label": "その他の政治団体（各都道府県）",
           "total_orgs": 43052,
           "zero_excluded_orgs": 3331,
-          "undigitized_orgs": 27490,
-          "coverage_rate": 36.1,
-          "digitized_orgs": 12231,
-          "matched_orgs": 9438,
+          "undigitized_orgs": 27485,
+          "coverage_rate": 36.2,
+          "digitized_orgs": 12236,
+          "matched_orgs": 9443,
           "source_error_orgs": 0,
           "adjusting_orgs": 2793,
           "adjusting_rate": 22.8,
-          "reconcil_total_pairs": 12335,
-          "reconcil_matched_pairs": 2592,
-          "reconcil_actionable_pairs": 6370
+          "reconcil_total_pairs": 12358,
+          "reconcil_matched_pairs": 2594,
+          "reconcil_actionable_pairs": 6385
         }
       ],
       "mece_rows": [
@@ -1319,8 +1319,8 @@
           "label": "政党の支部",
           "has_reconcil_split": true,
           "verified_full": 1459,
-          "matched_no_unmatch": 1919,
-          "matched_has_unmatch": 4624,
+          "matched_no_unmatch": 1918,
+          "matched_has_unmatch": 4625,
           "source_error": 2,
           "adjusting": 0,
           "zero_excluded": 245,
@@ -1333,12 +1333,12 @@
           "label": "その他の政治団体",
           "has_reconcil_split": true,
           "verified_full": 932,
-          "matched_no_unmatch": 6677,
-          "matched_has_unmatch": 2633,
+          "matched_no_unmatch": 6676,
+          "matched_has_unmatch": 2639,
           "source_error": 0,
           "adjusting": 2793,
           "zero_excluded": 3384,
-          "undigitized": 29197,
+          "undigitized": 29192,
           "total_orgs": 45616
         }
       ]

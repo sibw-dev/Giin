@@ -27,6 +27,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from pipeline import paths as pf_paths
+from pipeline.entity_id import sync_entity_sequences
 from pipeline.io_utils import configure_utf8_stdio
 from run_batch import run_batch
 from scripts.build_r7_org_catalog import (
@@ -49,6 +50,8 @@ def select_top_missing_counterparties(
     reports_dir: Path,
     *,
     fiscal_year: str = "R7",
+    counterparties_of: Optional[List[str]] = None,
+    include_below_50k: bool = False,
     max_single_pages: int = 60,
     max_pdfs: int = 45,
     max_pages: int = 750,
@@ -60,23 +63,58 @@ def select_top_missing_counterparties(
 
     cbase = sqlite3.connect(f"file:{base_db}?mode=ro", uri=True, timeout=30.0)
     try:
+        filter_eids: Optional[Set[str]] = None
+        if counterparties_of:
+            want_cats = [c.strip() for c in counterparties_of if c.strip()]
+            if want_cats:
+                ph = ",".join("?" for _ in want_cats)
+                pub_db = pf_paths.get_default_public_db()
+                if pub_db.is_file():
+                    cpub = sqlite3.connect(f"file:{pub_db}?mode=ro", uri=True, timeout=30.0)
+                    try:
+                        filter_eids = {
+                            str(r[0])
+                            for r in cpub.execute(
+                                f"SELECT unique_entity_id FROM organizations WHERE org_category IN ({ph})",
+                                want_cats,
+                            ).fetchall()
+                            if r[0]
+                        }
+                    finally:
+                        cpub.close()
+                if not filter_eids:
+                    org_cols = {c[1] for c in cbase.execute("PRAGMA table_info(core_organizations)").fetchall()}
+                    id_col = "unique_entity_id" if "unique_entity_id" in org_cols else "org_entity_id"
+                    filter_eids = {
+                        str(r[0])
+                        for r in cbase.execute(
+                            f"SELECT {id_col} FROM core_organizations WHERE org_category IN ({ph})",
+                            want_cats,
+                        ).fetchall()
+                        if r[0]
+                    }
+
         # Rank undigitized counterparties by total ABS(diff_amount) across missing-side pairs
         diff_by_key: Dict[str, int] = defaultdict(int)
         pair_count_by_key: Dict[str, int] = defaultdict(int)
-        for ms, s_uid, r_uid, sn, rn, da in cbase.execute(
-            """
-            SELECT match_status, sender_report_uid, receiver_report_uid,
+        triage_cond = "" if include_below_50k else "AND COALESCE(triage_category, '') != 'below_50k_threshold'"
+        for s_eid, r_eid, ms, s_uid, r_uid, sn, rn, da in cbase.execute(
+            f"""
+            SELECT sender_unique_entity_id, receiver_unique_entity_id,
+                   match_status, sender_report_uid, receiver_report_uid,
                    sender_name, receiver_name, COALESCE(diff_amount, 0)
               FROM core_inter_org_reconciliation
-             WHERE fiscal_year = ? AND match_status IN ('sender_only', 'receiver_only')
+             WHERE fiscal_year = ? AND match_status IN ('sender_only', 'receiver_only') {triage_cond}
             """,
             (fiscal_year,),
         ).fetchall():
             target_name: Optional[str] = None
             if ms == "sender_only" and r_uid is None and rn:
-                target_name = str(rn)
+                if filter_eids is None or str(s_eid or "") in filter_eids:
+                    target_name = str(rn)
             elif ms == "receiver_only" and s_uid is None and sn:
-                target_name = str(sn)
+                if filter_eids is None or str(r_eid or "") in filter_eids:
+                    target_name = str(sn)
             if not target_name:
                 continue
             k = normalize_org_key(clean_official_org_name(target_name))
@@ -217,6 +255,8 @@ def main() -> None:
     parser.add_argument("--batch-db", default=str(pf_paths.get_default_batch_db()))
     parser.add_argument("--reports-dir", default=str(DEFAULT_REPORTS_2025_DIR))
     parser.add_argument("--fiscal-year", default="R7")
+    parser.add_argument("--counterparties-of", default="", help="Optional comma-separated org_category filter (e.g. 政党,政治資金団体)")
+    parser.add_argument("--include-below-50k", action="store_true", help="Include below_50k_threshold missing-side pairs")
     parser.add_argument("--max-single-pages", type=int, default=60)
     parser.add_argument("--max-pdfs", type=int, default=45)
     parser.add_argument("--max-pages", type=int, default=750)
@@ -234,11 +274,14 @@ def main() -> None:
     reports_dir = Path(args.reports_dir)
 
     t_sel = time.perf_counter()
+    cp_filter = [c.strip() for c in args.counterparties_of.split(",") if c.strip()] or None
     plan = select_top_missing_counterparties(
         base_db=base_db,
         batch_db=batch_db,
         reports_dir=reports_dir,
         fiscal_year=args.fiscal_year,
+        counterparties_of=cp_filter,
+        include_below_50k=bool(args.include_below_50k),
         max_single_pages=args.max_single_pages,
         max_pdfs=args.max_pdfs,
         max_pages=args.max_pages,
@@ -268,6 +311,22 @@ def main() -> None:
     if not plan["matched_pdfs"]:
         print("[EXECUTE] No target PDFs to process.")
         return
+
+    # Drop 179 protection: sync entity_sequences bidirectionally before running batch OCR/L1
+    if base_db.is_file() and batch_db.is_file():
+        b_rw = sqlite3.connect(str(base_db), timeout=30.0)
+        b_rw.execute("PRAGMA journal_mode=WAL")
+        t_rw = sqlite3.connect(str(batch_db), timeout=30.0)
+        t_rw.execute("PRAGMA journal_mode=WAL")
+        try:
+            hwm = sync_entity_sequences(t_rw, b_rw)
+            b_rw.commit()
+            sync_entity_sequences(b_rw, t_rw)
+            t_rw.commit()
+            print(f"[SEQ-SYNC] synced base.db <-> batch.db: {hwm}", flush=True)
+        finally:
+            t_rw.close()
+            b_rw.close()
 
     print(
         f"[EXECUTE] Starting run_batch: pdfs={len(plan['matched_pdfs'])} "
