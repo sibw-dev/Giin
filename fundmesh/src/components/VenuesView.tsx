@@ -244,7 +244,7 @@ export const VenuesView: React.FC<VenuesViewProps> = ({
   );
 
   const getVenueShareUrl = (venueId: string) => {
-    if (typeof window === 'undefined') return `https://fundmesh.sibw.dev/venues?venue=${venueId}`;
+    if (typeof window === 'undefined') return `https://mekuru.sibw.dev/venues?venue=${venueId}`;
     return `${window.location.origin}/venues?venue=${encodeURIComponent(venueId)}`;
   };
 

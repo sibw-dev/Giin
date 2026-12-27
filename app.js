@@ -1768,8 +1768,8 @@ function buildModalDonorSection(member, requestedYear = null) {
     const activeYear = (requestedYear && seijishikinYears[requestedYear]) ? requestedYear : currentFiscalYear;
     const yearDisplay = activeYear.endsWith('分') ? activeYear : `${activeYear}分`;
     const donorUrl = memberId
-        ? `https://fundmesh.sibw.dev/donors?member=${encodeURIComponent(memberId)}`
-        : 'https://fundmesh.sibw.dev/donors';
+        ? `https://mekuru.sibw.dev/donors?member=${encodeURIComponent(memberId)}`
+        : 'https://mekuru.sibw.dev/donors';
 
     return `
         <section class="modal-finance-section">

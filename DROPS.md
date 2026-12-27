@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 199）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 200）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 200** | 2026-12-27 | **`[FM]`/`[GI]` FundMesh サブドメイン変更（`fundmesh.sibw.dev` → `mekuru.sibw.dev`）を `wrangler.jsonc`・`fundmesh/index.html`・Giin リンク・テスト全 10 ファイルへ反映 & 本番デプロイ（本番 DB 除外）** |
 | **Drop 199** | 2026-12-27 | **`[FM]` `/quality` 時系列推移グラフ（優先順位別・MECE 4区分）の X 軸ラベルを `mm/dd` 改行 `Drop XXX` の 2 行 `<tspan>` 表示へ変更 & 本番反映（本番 DB 除外）** |
 | **Drop 198** | 2026-12-27 | **`[DP]`/`[FM]` 残余 P8 `総括表不一致` `\$0` ローカル修復（L2 決定的修復＋新規 `uid>=21330` `315` 冊サマリ局所 Dual-Pass 再 OCR＋`>=1,000万円` 全 `28` 冊原本 PDF 目視確定［`form_02` 欠落 `u21464` 含む］）＋ `pipeline/exporters.py` `phase_label` 表記同期** — **`0円完全一致 18,819 → 18,907 (+88, 86.2%)`・`>=1,000万円 45 → 0`（完全ゼロ化）・`org_adjusting 3,106 → 3,018 (-88, 13.9%)`・P1〜P4/P6/P7 すべて `0.0%` 維持・P5 `adj% 27.6% → 25.4%`・P8 `adj% 23.7% → 23.2%`・非一致 `ABS(diff) -¥845k`**・コスト `\$0` |
 | **Drop 197** | 2026-12-27 | **`[FM]` UI 表現見直し（`収支一致` / `データ調整中` → `総括表一致（内訳検算済）` / `総括表不一致（内訳差異あり）`＋個別明細・団体間突合の非保証注記追加、および資金フロー／寄附者分析上部バナーの表現統一）** — Vitest `54/54`・Python `66/66`・実ブラウザ（`/`・`/donors`・`/quality`・Light/Dark・エラー `0`）検証済・コスト `\$0` |
@@ -214,6 +215,13 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 200】`[FM]`/`[GI]` FundMesh サブドメイン `mekuru.sibw.dev` 移行（`wrangler.jsonc`・UI リンク・テスト 10 ファイル）& 本番デプロイ（2026-12-27）
+- **主な変更対象**: `fundmesh/wrangler.jsonc`, `fundmesh/index.html`, `fundmesh/src/components/VenuesView.tsx`, `fundmesh/src/lib/__tests__/venues.test.ts`, `fundmesh/src/lib/__tests__/workerRoutes.test.ts`, `index.html`, `app.js`, `testing/run_test_suite.py`, `testing/giin/test_gate1_html_inspector.py`, `testing/giin/test_render_runtime.js`, `DROPS.md`, `TRACKS.md`（**本番 D1 操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **`wrangler.jsonc` カスタムドメイン更新**: `routes[0].pattern` を `fundmesh.sibw.dev` → `mekuru.sibw.dev` へ更新し、次回 `wrangler deploy` での上書きを防止。
+  2. **UI・OGP・テスト参照の一括更新**: `DROPS.md`・`TRACKS.md` を除く全該当 10 ファイルの URL を `https://mekuru.sibw.dev/` へ統一（残存 `0` 件）。
+  3. **検証・本番反映**: `[GI]` Design Quality Gate（`scope=giin`：Gate 1〜4）全合格、`[FM]` Python `66/66`・Vitest `10` ファイル / `55` テスト合格・`npm run build` Exit `0`。`mekuru.sibw.dev`（本番 D1 操作なし）および `giin.sibw.dev` Pages へ反映。
 
 ### 【Drop 199】`[FM]` `/quality` 時系列推移グラフ（優先順位別・MECE 4区分）X 軸ラベル 2 行表示化 & 本番反映（2026-12-27）
 - **主な変更対象**: `fundmesh/src/lib/format.ts`, `fundmesh/src/components/PriorityMatrixTrendChart.tsx`, `fundmesh/src/components/MeceStackedAreaChart.tsx`, `fundmesh/src/lib/__tests__/format.test.ts`, `fundmesh/src/components/__tests__/DataQualityView.test.tsx`, `DROPS.md`, `TRACKS.md`（**本番 D1 操作ゼロ**）

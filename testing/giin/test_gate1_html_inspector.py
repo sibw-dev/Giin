@@ -27,7 +27,7 @@ VALID_HTML = """<!doctype html>
     <a href="https://github.com/m03k0103">GitHub</a>
     <a href="https://pmhub.sibw.dev/">PMHub</a>
     <a href="https://blocs.sibw.dev/">Blocs</a>
-    <a href="https://fundmesh.sibw.dev/">FundMesh</a>
+    <a href="https://mekuru.sibw.dev/">FundMesh</a>
   </footer>
 </body>
 </html>
@@ -57,7 +57,7 @@ class TestGate1HtmlInspector(unittest.TestCase):
             VALID_HTML
             .replace('property="og:title"', 'property="other:title"')
             .replace('rel="canonical"', 'rel="alternate"')
-            .replace('href="https://fundmesh.sibw.dev/"', 'href="https://example.com/"')
+            .replace('href="https://mekuru.sibw.dev/"', 'href="https://example.com/"')
         )
         errors, _passed = inspect_index_html(broken)
         joined = "\n".join(errors)

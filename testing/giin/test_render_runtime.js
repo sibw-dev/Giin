@@ -408,7 +408,7 @@ console.log('8. Multi-year selector, dynamic headers & modal year tab checks pas
 // 9. Modal Donor Link to FundMesh (/donors?member=...) (migrated from inline tab)
 vm.runInContext("openMemberModal('001', '令和6年')", context);
 const modalDonorHtml = getElement('modal-member-body').innerHTML;
-if (!modalDonorHtml.includes('寄附者内訳') || !modalDonorHtml.includes('https://fundmesh.sibw.dev/donors?member=001') || !modalDonorHtml.includes('FundMesh')) {
+if (!modalDonorHtml.includes('寄附者内訳') || !modalDonorHtml.includes('https://mekuru.sibw.dev/donors?member=001') || !modalDonorHtml.includes('FundMesh')) {
     throw new Error('Modal must render FundMesh donor analytics link for member 001');
 }
 console.log('9. Modal FundMesh donor analytics link checks passed!');
@@ -428,10 +428,10 @@ if (!headerMatch) {
     throw new Error('index.html must contain <header> block');
 }
 const headerHtml = headerMatch[0];
-if (!headerHtml.includes('id="header-link-fundmesh"') || !headerHtml.includes('https://fundmesh.sibw.dev/')) {
-    throw new Error('Header must include link to FundMesh (https://fundmesh.sibw.dev/)');
+if (!headerHtml.includes('id="header-link-fundmesh"') || !headerHtml.includes('https://mekuru.sibw.dev/')) {
+    throw new Error('Header must include link to FundMesh (https://mekuru.sibw.dev/)');
 }
-if (!headerHtml.includes('id="header-link-donor-analytics"') || !headerHtml.includes('https://fundmesh.sibw.dev/donors')) {
+if (!headerHtml.includes('id="header-link-donor-analytics"') || !headerHtml.includes('https://mekuru.sibw.dev/donors')) {
     throw new Error('Header must include link to FundMesh /donors');
 }
 if (headerHtml.includes('id="last-updated-text"')) {

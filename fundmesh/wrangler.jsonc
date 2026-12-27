@@ -7,7 +7,7 @@
   "workers_dev": false,
   "routes": [
     {
-      "pattern": "fundmesh.sibw.dev",
+      "pattern": "mekuru.sibw.dev",
       "zone_name": "sibw.dev",
       "custom_domain": true
     }

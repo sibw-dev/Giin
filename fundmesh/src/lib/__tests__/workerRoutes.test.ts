@@ -51,19 +51,19 @@ function makeMockEnv(handlers: {
 describe('worker HTTP routes & security guards', () => {
   it('delegates non-/api/ requests to ASSETS and returns 404 for unknown /api/ routes', async () => {
     const { env, assetsFetch } = makeMockEnv({});
-    const assetRes = await worker.fetch(new Request('https://fundmesh.sibw.dev/index.html'), env);
+    const assetRes = await worker.fetch(new Request('https://mekuru.sibw.dev/index.html'), env);
     expect(assetRes.status).toBe(200);
     expect(await assetRes.text()).toBe('STATIC_ASSET');
     expect(assetsFetch).toHaveBeenCalledTimes(1);
 
-    const notFoundRes = await worker.fetch(new Request('https://fundmesh.sibw.dev/api/unknown'), env);
+    const notFoundRes = await worker.fetch(new Request('https://mekuru.sibw.dev/api/unknown'), env);
     expect(notFoundRes.status).toBe(404);
   });
 
   it('enforces localhost-only security gate on /api/feedback against spoofed headers and cf-ray', async () => {
     const { env, calls } = makeMockEnv({});
     const blockedRequests = [
-      new Request('https://fundmesh.sibw.dev/api/feedback'),
+      new Request('https://mekuru.sibw.dev/api/feedback'),
       new Request('http://127.0.0.1:8787/api/feedback', { headers: { 'cf-ray': 'abc123-NRT' } }),
       new Request('http://127.0.0.1:8787/api/feedback', { headers: { host: 'evil.example.com' } }),
       new Request('http://127.0.0.1:8787/api/feedback', { headers: { 'x-forwarded-host': 'evil.example.com' } }),
@@ -194,13 +194,13 @@ describe('worker HTTP routes & security guards', () => {
       },
     });
 
-    const emptyRes = await worker.fetch(new Request('https://fundmesh.sibw.dev/api/search?year=R7'), env);
+    const emptyRes = await worker.fetch(new Request('https://mekuru.sibw.dev/api/search?year=R7'), env);
     expect(emptyRes.status).toBe(200);
     expect(await emptyRes.json()).toEqual({ results: [] });
     expect(calls).toHaveLength(0);
 
     const qRes = await worker.fetch(
-      new Request('https://fundmesh.sibw.dev/api/search?year=R7&q=全国&pref=全国&limit=999'),
+      new Request('https://mekuru.sibw.dev/api/search?year=R7&q=全国&pref=全国&limit=999'),
       env
     );
     expect(qRes.status).toBe(200);
@@ -233,14 +233,14 @@ describe('worker HTTP routes & security guards', () => {
       },
     });
 
-    const hitRes = await worker.fetch(new Request('https://fundmesh.sibw.dev/api/node/D1/neighbors?year=R7'), env);
+    const hitRes = await worker.fetch(new Request('https://mekuru.sibw.dev/api/node/D1/neighbors?year=R7'), env);
     expect(hitRes.status).toBe(200);
     const hitBody = (await hitRes.json()) as { node: { node_id: string }; other_income_amount: number };
     expect(hitBody.node.node_id).toBe('D1');
     expect(hitBody.other_income_amount).toBe(10);
 
     const leafRes = await worker.fetch(
-      new Request('https://fundmesh.sibw.dev/api/node/P_LEAF/neighbors?year=R7&vol=150'),
+      new Request('https://mekuru.sibw.dev/api/node/P_LEAF/neighbors?year=R7&vol=150'),
       env
     );
     expect(leafRes.status).toBe(200);
@@ -249,7 +249,7 @@ describe('worker HTTP routes & security guards', () => {
     expect(leafBody.other_expense_amount).toBe(20);
     expect(calls.some((c) => c.sql.includes('neg_volume = ?') && c.args[1] === -150)).toBe(true);
 
-    const missRes = await worker.fetch(new Request('https://fundmesh.sibw.dev/api/node/MISSING/neighbors?year=R7'), env);
+    const missRes = await worker.fetch(new Request('https://mekuru.sibw.dev/api/node/MISSING/neighbors?year=R7'), env);
     expect(missRes.status).toBe(200);
     expect(await missRes.json()).toEqual({
       node: null,
@@ -274,7 +274,7 @@ describe('worker HTTP routes & security guards', () => {
       },
     });
 
-    const res = await worker.fetch(new Request('https://fundmesh.sibw.dev/api/meta'), env);
+    const res = await worker.fetch(new Request('https://mekuru.sibw.dev/api/meta'), env);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       years: [{ fiscal_year: 'R7', label: '令和7年' }],

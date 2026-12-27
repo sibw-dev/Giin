@@ -61,9 +61,9 @@ describe('dining venues helpers', () => {
     expect(text).toContain('新橋亭');
     expect(text).toContain('#1');
     expect(text).toContain('自由民主党');
-    const intent = buildXShareIntentUrl(text, 'https://fundmesh.sibw.dev/venues?venue=V1');
+    const intent = buildXShareIntentUrl(text, 'https://mekuru.sibw.dev/venues?venue=V1');
     expect(intent).toContain('https://twitter.com/intent/tweet?');
-    expect(intent).toContain(encodeURIComponent('https://fundmesh.sibw.dev/venues?venue=V1'));
+    expect(intent).toContain(encodeURIComponent('https://mekuru.sibw.dev/venues?venue=V1'));
   });
 
   it('filters and sorts venues by org_count and total_amount', () => {
