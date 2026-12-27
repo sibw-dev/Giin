@@ -115,6 +115,66 @@ _EXTRA_KNOWN_SEEDS: Dict[str, List[str]] = {
     "佐賀県": [
         "https://www.pref.saga.lg.jp/list00717.html",
     ],
+    "長野県": [
+        "https://www.pref.nagano.lg.jp/senkan/seizishikin/seizishikinetsuran.html",
+        "https://www.pref.nagano.lg.jp/senkan/syuushihoukoku/r07/kaisan.html",
+    ],
+    "愛媛県": [
+        "https://www.pref.ehime.jp/page/151973.html",
+        "https://www.pref.ehime.jp/page/148757.html",
+        "https://www.pref.ehime.jp/page/143770.html",
+        "https://www.pref.ehime.jp/page/141077.html",
+        "https://www.pref.ehime.jp/page/133495.html",
+    ],
+    "大分県": [
+        "https://www.pref.oita.jp/site/senkyo/shuusihoukoku-gaiyouyousi.html",
+    ],
+    "宮城県": [
+        "https://www.pref.miyagi.jp/soshiki/senkyo/syusi-houkoku-kohyo.html",
+    ],
+    "京都府": [
+        "https://www.pref.kyoto.jp/senkan/shushihoukokukouhyo.html",
+    ],
+    "静岡県": [
+        "https://www.pref.shizuoka.jp/kensei/senkyo/seijishikinshushi/1086357/1086450/index.html",
+        "https://www.pref.shizuoka.jp/kensei/senkyo/seijishikinshushi/1086357/1086450/1086451.html",
+    ],
+    "神奈川県": [
+        "https://www.pref.kanagawa.jp/docs/em7/cnt/f5/202609kokuji.html",
+        "https://www.pref.kanagawa.jp/docs/em7/cnt/f5/documents/7k20260311.html",
+    ],
+    "滋賀県": [
+        "https://www.pref.shiga.lg.jp/senkyo/26996.html",
+    ],
+    "福島県": [
+        "https://www.pref.fukushima.lg.jp/sec/62010a/syushihoukokusyo-kaisan20260224.html",
+    ],
+    "和歌山県": [
+        "https://www.pref.wakayama.lg.jp/prefg/010600/wsenkan/kouhyou/d00223263.html",
+        "https://www.pref.wakayama.lg.jp/prefg/010600/wsenkan/kouhyou/d00222735.html",
+    ],
+    "愛知県": [
+        "https://www.pref.aichi.jp/soshiki/senkyo/0000051542.html",
+    ],
+    "青森県": [
+        "https://www.pref.aomori.lg.jp/soshiki/senkan/sesikin_syusihokoku_kokai.html",
+    ],
+    "香川県": [
+        "https://www.pref.kagawa.lg.jp/kensei/senkyo/1019140/1019164/index.html",
+    ],
+    "千葉県": [
+        "https://www.pref.chiba.lg.jp/senkan/seijidantai/kouhyou/mokuji/index.html",
+        "https://www.pref.chiba.lg.jp/senkan/seijidantai/kouhyou/mokuji/r08.html",
+    ],
+    "広島県": [
+        "https://www.pref.hiroshima.lg.jp/site/sennkyokannriiinkai/shushihoukokusho.html",
+    ],
+    "沖縄県": [
+        "https://www.pref.okinawa.jp/kensei/senkyo/1004929/1004936.html",
+    ],
+    "岡山県": [
+        "https://www.pref.okayama.lg.jp/page/350095.html",
+    ],
 }
 
 

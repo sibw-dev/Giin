@@ -1,6 +1,6 @@
 # Giin / FundMesh / 政治資金データ基盤 実装済 Drop アーカイブ (DROPS.md)
 
-> 最終更新: 2026-12-27  
+> 最終更新: 2026-12-28  
 > 運用規約は [GLOBAL_RULES.md](file:///C:/Users/m03k0/.gemini/antigravity/rules/GLOBAL_RULES.md) 第3章7項、および [AGENTS.md](file:///d:/dev/Giin/AGENTS.md) に準拠します。  
 > 完了した個別施策単位を **「Drop（ドロップ）」** としてアーカイブ管理します。未着手・進行中の将来構想テーマ（Track）およびロードマップは [TRACKS.md](file:///d:/dev/Giin/TRACKS.md) を参照してください。  
 > **運用ルール**: 実装完了した施策は本ファイルの 1. 実装済 Drop一覧（Drop ID・完了日・施策名 のみ）および 2. アーカイブ：実装済み一覧（詳細）（主な変更対象・到達成果・定量数値・補足事項）へ記録し、対応する完了済み Track / CR ID は [TRACKS.md](file:///d:/dev/Giin/TRACKS.md) から削除します。  
@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 204）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 205）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 205** | 2026-12-28 | **`[DP]`/`[FM]` `CR-P5-04`: 17 県 `200 OK` R7 解散支部回収（`106` PDF・`76` 報告書＋`zero_excluded=4`）・新規顕在化 P5 カタログ `2` 団体（`愛媛県農政同志会`・`四国税理士政治連盟香川県支部`）・全乖離 `22+2=24` 件原本目視確定（`R7_verified.json 6,010→6,034`）・最終 MECE 監査 CSV 出力** — **P5 未収載 `4,455 → 4,466` 件 / `¥3,216.8M → ¥3,073.0M (-¥143.8M, -47.1% vs Drop 201)`［`B1: ¥1,353.7M → ¥1,161.5M (-14.2%)`］・`matched 7,795 → 7,839 (+44, +307 vs Drop 201)`・`ABS(diff) ¥22.25B → ¥22.18B (-¥69.7M, -¥1.42B vs Drop 201)`・`0円完全一致 19,562 → 19,640 (+78)`・全 Hard Gate/二重 MECE 成立・コスト `\$0.00`** |
 | **Drop 204** | 2026-12-28 | **`[DP]`/`[FM]` `CR-P5-03`: P5 高額 `A2`/`D-2` 原本目視確定 `17` 件（`勝永会 ¥166.7M`・`自由民主党東京都参議院比例区第五十八支部 ¥15M`・`北神圭朗後援会 ¥12M` 等）・厳密一意オートマッチ `13` 件・支部連合会 OCR 恒久ルール（`applied_names=105`, `c2=12`）・`勝永会` ローカル OCR（初回 0 円一致）** — **P5 未収載 `4,522 → 4,455` / `¥3,705.8M → ¥3,216.8M (-¥489.0M, -44.6% vs Drop 201)`［`A2: -76.4%`, `D: -¥259.7M`］・`matched 7,794 → 7,795 (+1)`・`ABS(diff) ¥22.70B → ¥22.25B (-¥445.9M)`・`0円完全一致 19,561 → 19,562 (+1)`・全 Hard Gate/二重 MECE 成立・コスト `\$0.00`** |
 | **Drop 203** | 2026-12-27 | **`[DP]`/`[FM]` `CR-P5-02`: L1 単一 SSoT 誤読補正・照合キー拡張・`C1` 非届出分離・`C2` `unidentified_corp` 再分類＋新規マッチ P5 カタログ `31` 団体（幸福実現党県本部 `14`・東京税理士政治連盟 `12`・後援会 `5`）ローカル OCR データ化** — **P5 未収載 `4,914 → 4,522` 件 / `¥4,226.2M → ¥3,705.8M (-¥520.4M)`［`A4: 243→6`, `C1: 26→0`］・`matched 7,688 → 7,794 (+106)`・`ABS(diff) ¥23.27B → ¥22.70B (-¥573M)`・`0円完全一致 19,552 → 19,561 (+9)`・全 Hard Gate/二重 MECE 成立・コスト `\$0.00`** |
 | **Drop 202** | 2026-12-27 | **`[DP]`/`[FM]` `CR-P5-01`: 福井・佐賀カタログ欠落補完（`495` PDF）＋総務省 `SD202*`/`SK202*` 衝突上書き修正＋R7 解散支部回収（`96` 報告書）＋新規 P5 `25` 冊（全 `306` 冊中 `304` 冊 0 円一致・原本記載ミス `2` 件［`u22457`/`u22630`］分離）** — **P5 未収載金額 `¥5,810.8M → ¥4,226.2M (-27.3%)`［`B1 -52.7%`］・`0円完全一致 19,248 → 19,552 (+304)`・`matched 7,532 → 7,688 (+156)`・`ABS(diff) ¥23.60B → ¥23.27B (-¥330M)`・全 8 行二重 MECE 成立・コスト `\$0.00`** |
@@ -219,6 +220,16 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 205】`[DP]`/`[FM]` `CR-P5-04`: 17 県 R7 解散支部回収・新規 P5 `2` 団体データ化・原本目視確定・最終 MECE 監査 CSV 出力（2026-12-28）
+- **主な変更対象**: `scripts/collect_r7_dissolution_reports.py`, `testing/dp/test_drop205_dissolution_seeds.py`（新設）, `seijishikin_overrides/R7_verified.json`（`6,010 → 6,034`）, `data/quality_priority_matrix_history.json`, `seijishikin_summary.js`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（コスト `\$0.00`・**本番 D1/デプロイ操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **17 県公式 R7 解散頁シード回収＆厳選ローカル OCR（`\$0`）**: 長野・愛媛・大分・宮城・京都・静岡・神奈川・滋賀・福島・和歌山・愛知・青森・香川・千葉・広島・沖縄・岡山の 17 県公式解散頁（`blocked=[]`）を回収し、`479` 件ダウンロード後に既存重複・定期頁を除外した **純新規解散 PDF `106` 冊（`1,340` 頁）** をローカル OCR（`error=0`）。厳密 R7 フィルタで **`76` 報告書（`980` 頁・`detail_rows=2,935`・`entity_id_remapped=833`）＋`zero_excluded=4`** を反映。
+  2. **新規顕在化 P5 カタログ `2` 団体の追加データ化（`\$0`）**: 解散支部反映により新たに P1〜P4 取引先としてマッチした `愛媛県農政同志会`（`u22773`, 愛媛 `38`, `14` 頁）および `四国税理士政治連盟香川県支部`（`u22774`, 香川 `37`, `16` 頁）を `digitize_catalog_targets.py --priority5-only` で全件データ化（`error=0`, `digitized=2`）。
+  3. **全乖離 `24` 冊（`22+2`）の原本 PDF 目視確定（`R7_verified.json 6,010 → 6,034`）**: 最大の B1 解散支部 `u22769 自由民主党香川県参議院選挙区第二支部`（R8.10.27 訂正・`inc=¥70.58M / exp=¥102.81M`）を含む解散 `22` 冊＋P5 `2` 冊を高解像度目視確認し、正規 `.pdf` キー＋`carried_over_prev`/`income_total`/`expenditure_total`/`carried_over_next` スキーマで 4 恒等式一致値を反映（**新規 `source_error=0`**、累計 `source_error=4` 維持）。
+  4. **定量改善**: `0円完全一致 19,562 → 19,640 / 22,722 (+78, 86.4%)`、`>=1,000万円 0` 維持、P1〜P6 `未データ化 0 (100.0%)`、P1〜P5 `reconcil_undigitized 0`、P1/P2/P3/P4/P6/P7 `総括表不一致 0.0%` 維持、団体間突合 **`matched 7,795 → 7,839 (+44 / Drop 201 比 +307)`**、非一致総 **`ABS(diff) ¥22.25B → ¥22.18B (-¥69.7M / Drop 201 比 -¥1.42B)`**、P5 カタログ外未収載 **`4,466` 件 / `¥3,073.0M (-¥143.8M vs Drop 204 / -¥2,737.8M, -47.1% vs Drop 201)`**（`B1: ¥1,353.7M → ¥1,161.5M, -14.2%`）。全 8 行二重 MECE 成立。
+  5. **最終 MECE 監査 CSV**: `D:\local_data\Giin\private\phase1_r7_refresh\p5_unlisted_mece_audit.csv`（UTF-8 BOM・2 行物理/論理ヘッダ・`4,468` 行 / `518,155` B）。
+  6. **検証**: DP `59/59 OK`（ABR `8013`）、Giin `scope=giin` Gate 1〜4 PASS（`13.00s`）、FundMesh Python `66/66 OK`・Vitest `10/10 files / 55/55 PASS`・ローカル同期 `applied=4,762`・`data_quality_R7.json` HTTP `200`。
 
 ### 【Drop 204】`[DP]`/`[FM]` `CR-P5-03`: P5 高額 `A2`/`D-2` 原本目視確定・支部連合会 OCR 恒久ルール・`勝永会` データ化（2026-12-28）
 - **主な変更対象**: `pipeline/cleansing/name.py`, `scripts/audit_p5_unlisted_mece.py`, `scripts/reocr_p5_unlisted_high_value.py`（新設）, `scripts/apply_drop204_verified_fixes.py`（新設）, `testing/dp/test_drop204_p5_high_value_reocr.py`（新設）, `data/quality_priority_matrix_history.json`, `seijishikin_summary.js`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（コスト `\$0.00`・**本番 D1/デプロイ操作ゼロ**）

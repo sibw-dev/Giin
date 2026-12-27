@@ -9,9 +9,9 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-28T00:29:24+09:00",
+  "last_updated": "2026-12-28T01:57:32+09:00",
   "matched_member_count": 659,
-  "matched_org_count": 2273,
+  "matched_org_count": 2278,
   "by_member_id": {
     "001": {
       "total_income": 67053860,
@@ -1427,9 +1427,9 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "043": {
-      "total_income": 2252605,
-      "total_expenditure": 2036767,
-      "org_count": 4,
+      "total_income": 2310753,
+      "total_expenditure": 9294999,
+      "org_count": 5,
       "orgs": [
         {
           "org_name": "いとう会",
@@ -1460,6 +1460,16 @@ window.SEIJISHIKIN_DATA = {
           "verified": "exact",
           "pdf_filename": "2025_宮城県_伊藤信太郎大和町西部地区後援会.pdf",
           "source_url": "https://www.pref.miyagi.jp/documents/67450/070299.pdf"
+        },
+        {
+          "org_name": "自由民主党宮城県第四選挙区支部",
+          "pref_code": "04",
+          "org_category": "政党の支部",
+          "income": 58148,
+          "expenditure": 7258232,
+          "verified": "exact",
+          "pdf_filename": "2025_宮城県_解散_自由民主党宮城県第四選挙区支部.pdf",
+          "source_url": ""
         },
         {
           "org_name": "伊藤信太郎を支援する会",
@@ -1983,10 +1993,20 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "051": {
-      "total_income": 15118400,
-      "total_expenditure": 14679689,
-      "org_count": 1,
+      "total_income": 16618400,
+      "total_expenditure": 16179689,
+      "org_count": 2,
       "orgs": [
+        {
+          "org_name": "中道改革連合衆議院比例区東海第3総支部",
+          "pref_code": "23",
+          "org_category": "政党の支部",
+          "income": 1500000,
+          "expenditure": 1500000,
+          "verified": "exact",
+          "pdf_filename": "2025_愛知県_解散_中道改革連合衆議院比例区東海第3総支部.pdf",
+          "source_url": ""
+        },
         {
           "org_name": "犬かい明佳後援会",
           "pref_code": "23",
@@ -2692,10 +2712,20 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "069": {
-      "total_income": 14301100,
-      "total_expenditure": 9939842,
-      "org_count": 1,
+      "total_income": 15370138,
+      "total_expenditure": 11141635,
+      "org_count": 2,
       "orgs": [
+        {
+          "org_name": "自由民主党神奈川県川崎市多摩区第六支部",
+          "pref_code": "14",
+          "org_category": "政党の支部",
+          "income": 1069038,
+          "expenditure": 1201793,
+          "verified": "exact",
+          "pdf_filename": "2025_神奈川県_解散_自由民主党神奈川県川崎市多摩区第六支部.pdf",
+          "source_url": ""
+        },
         {
           "org_name": "自由民主党神奈川県第九選挙区支部",
           "pref_code": "14",
@@ -10066,9 +10096,9 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "266": {
-      "total_income": 8563900,
-      "total_expenditure": 9234435,
-      "org_count": 2,
+      "total_income": 9271432,
+      "total_expenditure": 20058684,
+      "org_count": 3,
       "orgs": [
         {
           "org_name": "自由民主党愛知県名古屋市千種区第一支部",
@@ -10079,6 +10109,16 @@ window.SEIJISHIKIN_DATA = {
           "verified": "exact",
           "pdf_filename": "2025_愛知県_自由民主党愛知県名古屋市千種区第一支部.pdf",
           "source_url": "https://www.pref.aichi.jp/senkyo/081127/x/c07x0110.pdf"
+        },
+        {
+          "org_name": "自由民主党愛知県第二選挙区支部",
+          "pref_code": "23",
+          "org_category": "政党の支部",
+          "income": 707532,
+          "expenditure": 10824249,
+          "verified": "exact",
+          "pdf_filename": "2025_愛知県_解散_自由民主党愛知県第二選挙区支部.pdf",
+          "source_url": ""
         },
         {
           "org_name": "辻秀樹政経懇話会",
@@ -11306,9 +11346,9 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "300": {
-      "total_income": 17500000,
-      "total_expenditure": 7490981,
-      "org_count": 3,
+      "total_income": 17838161,
+      "total_expenditure": 7917245,
+      "org_count": 4,
       "orgs": [
         {
           "org_name": "永田まりなを応援する会",
@@ -11339,6 +11379,16 @@ window.SEIJISHIKIN_DATA = {
           "verified": "exact",
           "pdf_filename": "2025_神奈川県_自由民主党神奈川県第四選挙区支部.pdf",
           "source_url": "https://www.pref.kanagawa.jp/osirase/9400/r81126/0005jiyuuminsyutou/121_10645.pdf"
+        },
+        {
+          "org_name": "自由民主党神奈川県鎌倉市第四支部",
+          "pref_code": "14",
+          "org_category": "政党の支部",
+          "income": 338161,
+          "expenditure": 426264,
+          "verified": "manual_verified",
+          "pdf_filename": "2025_神奈川県_解散_自由民主党神奈川県鎌倉市第四支部.pdf",
+          "source_url": ""
         }
       ]
     },
@@ -27965,9 +28015,9 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-28T00:29:24+09:00",
+      "last_updated": "2026-12-28T01:57:32+09:00",
       "matched_member_count": 659,
-      "matched_org_count": 2273,
+      "matched_org_count": 2278,
       "by_member_id": {
         "001": {
           "total_income": 67053860,
@@ -29383,9 +29433,9 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "043": {
-          "total_income": 2252605,
-          "total_expenditure": 2036767,
-          "org_count": 4,
+          "total_income": 2310753,
+          "total_expenditure": 9294999,
+          "org_count": 5,
           "orgs": [
             {
               "org_name": "いとう会",
@@ -29416,6 +29466,16 @@ window.SEIJISHIKIN_DATA = {
               "verified": "exact",
               "pdf_filename": "2025_宮城県_伊藤信太郎大和町西部地区後援会.pdf",
               "source_url": "https://www.pref.miyagi.jp/documents/67450/070299.pdf"
+            },
+            {
+              "org_name": "自由民主党宮城県第四選挙区支部",
+              "pref_code": "04",
+              "org_category": "政党の支部",
+              "income": 58148,
+              "expenditure": 7258232,
+              "verified": "exact",
+              "pdf_filename": "2025_宮城県_解散_自由民主党宮城県第四選挙区支部.pdf",
+              "source_url": ""
             },
             {
               "org_name": "伊藤信太郎を支援する会",
@@ -29939,10 +29999,20 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "051": {
-          "total_income": 15118400,
-          "total_expenditure": 14679689,
-          "org_count": 1,
+          "total_income": 16618400,
+          "total_expenditure": 16179689,
+          "org_count": 2,
           "orgs": [
+            {
+              "org_name": "中道改革連合衆議院比例区東海第3総支部",
+              "pref_code": "23",
+              "org_category": "政党の支部",
+              "income": 1500000,
+              "expenditure": 1500000,
+              "verified": "exact",
+              "pdf_filename": "2025_愛知県_解散_中道改革連合衆議院比例区東海第3総支部.pdf",
+              "source_url": ""
+            },
             {
               "org_name": "犬かい明佳後援会",
               "pref_code": "23",
@@ -30648,10 +30718,20 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "069": {
-          "total_income": 14301100,
-          "total_expenditure": 9939842,
-          "org_count": 1,
+          "total_income": 15370138,
+          "total_expenditure": 11141635,
+          "org_count": 2,
           "orgs": [
+            {
+              "org_name": "自由民主党神奈川県川崎市多摩区第六支部",
+              "pref_code": "14",
+              "org_category": "政党の支部",
+              "income": 1069038,
+              "expenditure": 1201793,
+              "verified": "exact",
+              "pdf_filename": "2025_神奈川県_解散_自由民主党神奈川県川崎市多摩区第六支部.pdf",
+              "source_url": ""
+            },
             {
               "org_name": "自由民主党神奈川県第九選挙区支部",
               "pref_code": "14",
@@ -38022,9 +38102,9 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "266": {
-          "total_income": 8563900,
-          "total_expenditure": 9234435,
-          "org_count": 2,
+          "total_income": 9271432,
+          "total_expenditure": 20058684,
+          "org_count": 3,
           "orgs": [
             {
               "org_name": "自由民主党愛知県名古屋市千種区第一支部",
@@ -38035,6 +38115,16 @@ window.SEIJISHIKIN_DATA = {
               "verified": "exact",
               "pdf_filename": "2025_愛知県_自由民主党愛知県名古屋市千種区第一支部.pdf",
               "source_url": "https://www.pref.aichi.jp/senkyo/081127/x/c07x0110.pdf"
+            },
+            {
+              "org_name": "自由民主党愛知県第二選挙区支部",
+              "pref_code": "23",
+              "org_category": "政党の支部",
+              "income": 707532,
+              "expenditure": 10824249,
+              "verified": "exact",
+              "pdf_filename": "2025_愛知県_解散_自由民主党愛知県第二選挙区支部.pdf",
+              "source_url": ""
             },
             {
               "org_name": "辻秀樹政経懇話会",
@@ -39262,9 +39352,9 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "300": {
-          "total_income": 17500000,
-          "total_expenditure": 7490981,
-          "org_count": 3,
+          "total_income": 17838161,
+          "total_expenditure": 7917245,
+          "org_count": 4,
           "orgs": [
             {
               "org_name": "永田まりなを応援する会",
@@ -39295,6 +39385,16 @@ window.SEIJISHIKIN_DATA = {
               "verified": "exact",
               "pdf_filename": "2025_神奈川県_自由民主党神奈川県第四選挙区支部.pdf",
               "source_url": "https://www.pref.kanagawa.jp/osirase/9400/r81126/0005jiyuuminsyutou/121_10645.pdf"
+            },
+            {
+              "org_name": "自由民主党神奈川県鎌倉市第四支部",
+              "pref_code": "14",
+              "org_category": "政党の支部",
+              "income": 338161,
+              "expenditure": 426264,
+              "verified": "manual_verified",
+              "pdf_filename": "2025_神奈川県_解散_自由民主党神奈川県鎌倉市第四支部.pdf",
+              "source_url": ""
             }
           ]
         },
