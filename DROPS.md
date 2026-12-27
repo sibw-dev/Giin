@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 202）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 203）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 203** | 2026-12-27 | **`[DP]`/`[FM]` `CR-P5-02`: L1 単一 SSoT 誤読補正・照合キー拡張・`C1` 非届出分離・`C2` `unidentified_corp` 再分類＋新規マッチ P5 カタログ `31` 団体（幸福実現党県本部 `14`・東京税理士政治連盟 `12`・後援会 `5`）ローカル OCR データ化** — **P5 未収載 `4,914 → 4,522` 件 / `¥4,226.2M → ¥3,705.8M (-¥520.4M)`［`A4: 243→6`, `C1: 26→0`］・`matched 7,688 → 7,794 (+106)`・`ABS(diff) ¥23.27B → ¥22.70B (-¥573M)`・`0円完全一致 19,552 → 19,561 (+9)`・全 Hard Gate/二重 MECE 成立・コスト `\$0.00`** |
 | **Drop 202** | 2026-12-27 | **`[DP]`/`[FM]` `CR-P5-01`: 福井・佐賀カタログ欠落補完（`495` PDF）＋総務省 `SD202*`/`SK202*` 衝突上書き修正＋R7 解散支部回収（`96` 報告書）＋新規 P5 `25` 冊（全 `306` 冊中 `304` 冊 0 円一致・原本記載ミス `2` 件［`u22457`/`u22630`］分離）** — **P5 未収載金額 `¥5,810.8M → ¥4,226.2M (-27.3%)`［`B1 -52.7%`］・`0円完全一致 19,248 → 19,552 (+304)`・`matched 7,532 → 7,688 (+156)`・`ABS(diff) ¥23.60B → ¥23.27B (-¥330M)`・全 8 行二重 MECE 成立・コスト `\$0.00`** |
 | **Drop 201** | 2026-12-27 | **`[DP]`/`[FM]` 優先順位 5（P1〜P4 取引先）`未データ化 5,399 → 0`・`reconcil_undigitized 1,424 → 0` 完全ゼロ化（Phase 0 偽 0 円除外救済 `189` 件＋Phase 1/2 Shift-Left 除外・Drop 179 `org_entity_id` 衝突 `395` 件分離/カタログ同期 `225` 件＋Phase 3/3.5 P5 定期公表 `98` PDF・R7 解散分 `96` 冊ローカル OCR＋56 冊原本目視確定＋Phase 4 カタログ裏付け分母・直接ペア化・UI 注記）** — **P1〜P6 `未データ化 0 (100.0%)`・P1〜P5 `reconcil_undigitized 0`・P1/P2/P3/P4/P6/P7 `調整中 0.0%` 完全維持・`>=1,000万円 0`・`0円完全一致 19,248 / 22,306 (86.3%)`・`matched 7,532 (+236)` / 非一致総 `ABS(diff) ¥23.60B (-¥294M)`・全 8 行二重 MECE 成立**・コスト `\$0.00` |
 | **Drop 200** | 2026-12-27 | **`[FM]`/`[GI]` FundMesh サブドメイン変更（`fundmesh.sibw.dev` → `mekuru.sibw.dev`）を `wrangler.jsonc`・`fundmesh/index.html`・Giin リンク・テスト全 10 ファイルへ反映 & 本番デプロイ（本番 DB 除外）** |
@@ -217,6 +218,15 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 203】`[DP]`/`[FM]` `CR-P5-02`: L1 単一 SSoT 誤読補正・照合キー拡張・`C1`/`C2` 分離・新規マッチ P5 `31` 団体データ化（2026-12-27）
+- **主な変更対象**: `pipeline/cleansing/name.py`, `pipeline/org_matching.py`, `pipeline/core_etl.py`, `scripts/reclean_p5_entities_l1.py`（新設）, `testing/dp/test_drop203_p5_l1_cleansing.py`（新設）, `data/quality_priority_matrix_history.json`, `seijishikin_summary.js`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（コスト `\$0.00`・**本番 D1/デプロイ操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **L1 単一 SSoT クレンジング拡張＆再適用**: `cleansing/name.py` へ A1（`tat`/純住所/先頭日付連鎖 `21世紀...` 保護）・A4/A2（`[覚尚学営堂]`, `自民民主党→自由民主党`, `[挙労]政党→参政党`, `第...匹→四`, `税理十→税理士`, `支-部→支部`, `大分県目田市` 保護）・D-1（末尾 ASCII・行番号・`地区[額員]会→地区委員会`・`支部連(AA)?(口耳|IT)→支部連合会`）・B2/B3（末尾役職/選対事務所表記）・C2（`自治会連合会/自治会/町内会/学部$`）・C1（`is_local_assembly_group_name()`）を集約し、`reclean_p5_entities_l1.py --execute` を適用（**`applied_names=4,418, key_collisions_name_only=0, applied_c2=202`**）。
+  2. **照合キー・C1 非届出分離（`org_matching.py` / `core_etl.py`）**: 末尾住所・事務所/連絡所・先頭議員肩書剥離・県連合会/総支部連合会別名キー・同一県 `tx_pref` 厳密 1 件一意照合を追加し、カタログ非一致の地方議会会派・議員団・議員連盟（`C1`）および小計漏出/修復後選挙事務所を突合対象から分離。
+  3. **新規マッチ P5 カタログ `31` 団体のローカル OCR データ化（`\$0`）**: L1 補修により新たに `r7_org_catalog` の実在未データ化エントリとマッチした `31` 団体（幸福実現党県本部 `14`・東京都税理士政治連盟 `12`・後援会 `5`、`314` 頁、`error=0`, `entity_id_remapped=131`, `digitized=31`）を `digitize_catalog_targets.py --priority5-only` で全件データ化。
+  4. **定量改善**: `0円完全一致 19,552 → 19,561 / 22,643 (+9, 86.4%)`、`>=1,000万円 0` 維持、P1〜P6 `未データ化 0 (100.0%)`、P1〜P5 `reconcil_undigitized 0`、P1/P2/P3/P4/P6/P7 `調整中 0.0%` 維持、団体間突合 **`matched 7,688 → 7,794 (+106)`**、非一致総 **`ABS(diff) ¥23.27B → ¥22.70B (-¥573M)`**、P5 カタログ外未収載 **`4,914 → 4,522` 件 / `¥4,226.2M → ¥3,705.8M (-¥520.4M)`**（`A4: 243→6`, `C1: 26→0`, `A1: 89→59`, `D: 2,609→2,450`）。全 8 行二重 MECE 成立。
+  5. **検証**: DP 単体テスト（`test_drop203` 含む・ABR `8013`）ALL OK、Giin `--scope giin` Gate 1〜4 PASS（`15.80s`）、FundMesh Python `66/66 OK`・Vitest `10/10 files / 55/55 PASS`。
 
 ### 【Drop 202】`[DP]`/`[FM]` `CR-P5-01`: 福井・佐賀カタログ欠落補完・総務省 `SD202*`/`SK202*` 衝突修正・R7 解散支部回収（2026-12-27）
 - **主な変更対象**: `data/r7_pages.csv`, `scripts/build_r7_org_catalog.py`, `pipeline/ingest/build_r7_download_list.py`, `scripts/collect_r7_dissolution_reports.py`, `scripts/ocr_and_register_dissolution_r7.py`, `pipeline/org_matching.py`, `scripts/audit_p5_unlisted_mece.py`（新設）, `testing/dp/test_drop202_catalog_and_dissolution.py`（新設）, `seijishikin_overrides/R7_verified.json`（`5,842 → 6,010`）, `data/quality_priority_matrix_history.json`, `seijishikin_summary.js`, `TRACKS.md`, `DROPS.md`（コスト `\$0.00`・**本番 D1/デプロイ操作ゼロ**）

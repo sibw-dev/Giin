@@ -412,6 +412,15 @@ def reconcile_political_org_clusters(
                     merges[eid] = (matched[0][0], "pol_org_exact_pref_reconcile")
                     exact_count += 1
                     continue
+                if epcode in ("00", ""):
+                    eid_tx_prefs = {p for p in tx_prefs.get(eid, set()) if p not in ("00", "")}
+                    if len(eid_tx_prefs) == 1:
+                        only_pref = next(iter(eid_tx_prefs))
+                        tx_matched = [c for c in cands if c[2] == only_pref]
+                        if len(tx_matched) == 1:
+                            merges[eid] = (tx_matched[0][0], "pol_org_exact_tx_pref_reconcile")
+                            exact_count += 1
+                            continue
             # Do not fall through to fuzzy if exact candidates existed but were genuinely multi-pref ambiguous
             continue
 
@@ -959,9 +968,11 @@ from .cleansing.name import (
     _SUBTOTAL_OR_SHEET_NOISE_RE,
     is_ditto_token as _is_ditto_token,
     is_explicit_non_political_corp_name as _is_explicit_non_political_corp_name,
+    is_local_assembly_group_name as _is_local_assembly_group_name,
     is_merged_multirow_corrupt_name as _is_merged_multirow_corrupt_name,
     is_non_entity_reference_name as _is_non_entity_reference_name,
     is_subtotal_leak_name as _is_subtotal_leak_name,
+    repair_political_org_ocr_misreads as _repair_political_org_ocr_misreads,
     strip_attached_ditto_noise as _strip_attached_ditto_noise,
 )
 
@@ -4568,11 +4579,15 @@ def build_inter_org_reconciliation(
                 rnm = name_by_uid.get(r_uid, "")
                 rk = _reconcile_key_cached(rnm)
                 if rk not in catalog_org_keys:
+                    rnm_rep = _repair_political_org_ocr_misreads(rnm, collapse_spaces=True)
                     if (
                         rnm.endswith("選挙事務所")
+                        or rnm_rep.endswith("選挙事務所")
+                        or _is_subtotal_leak_name(rnm)
                         or _is_non_entity_reference_name(rnm)
                         or _is_merged_multirow_corrupt_name(rnm)
                         or _is_explicit_non_political_corp_name(rnm)
+                        or _is_local_assembly_group_name(rnm)
                     ):
                         continue
             sender_agg_filtered[(s_uid, r_uid)] = bkt
@@ -4616,11 +4631,15 @@ def build_inter_org_reconciliation(
                     continue
             if s_uid not in report_by_uid:
                 if pk not in catalog_org_keys:
+                    pnm_rep = _repair_political_org_ocr_misreads(pname_raw, collapse_spaces=True)
                     if (
                         pname_raw.endswith("選挙事務所")
+                        or pnm_rep.endswith("選挙事務所")
+                        or _is_subtotal_leak_name(pname_raw)
                         or _is_non_entity_reference_name(pname_raw)
                         or _is_merged_multirow_corrupt_name(pname_raw)
                         or _is_explicit_non_political_corp_name(pname_raw)
+                        or _is_local_assembly_group_name(pname_raw)
                     ):
                         continue
                 if d_type == "法人その他の団体" and (not pk or pk not in catalog_org_keys):

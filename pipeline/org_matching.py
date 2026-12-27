@@ -127,11 +127,19 @@ _PAREN_ALIAS_SKIP_RE = re.compile(
     re.IGNORECASE,
 )
 _COUNTERPARTY_TRAIL_ADDR_RE = re.compile(
-    r"((?:後援会|総支部|支部|政治連盟|連盟|研究会|懇話会)(?:事務所|事務局)?)"
-    r"(?:(?:北海道|東京都|大阪府|京都府|[\u4e00-\u9fff]{2,3}県)?[\u4e00-\u9fff]{1,5}[市区町村郡][^\s]{0,18}\d+[\-－ー丁目番地号][^\s]*)$"
+    r"((?:支部連合会|総支部連合会|後援会|総支部|選挙区支部|選挙区支|支部|地区委員会|地区|委員会|協議会|政治連盟|連盟|研究会|懇話会|フォーラム|本部|の会)(?:事務所|事務局)?)"
+    r"[\s\u3000]*(?:(?:北海道|東京都|大阪府|京都府|[\u4e00-\u9fff]{2,3}県)?[\u4e00-\u9fff]{1,5}[市区町村郡][^\s]{0,18}\d+[\-－ー丁目番地号][^\s]*)$"
 )
 _COUNTERPARTY_OFFICE_SUFFIX_RE = re.compile(
-    r"((?:後援会|総支部|支部|政治連盟|連盟|研究会|懇話会|政治団体))(?:選挙)?(?:事務所|事務局|会計)$"
+    r"((?:後援会|総支部|支部|政治連盟|連盟|研究会|懇話会|政治団体|フォーラム|本部|の会|会))(?:選挙対策|選対|選挙)?(?:事務所|事務局|連絡所|会計)$"
+)
+_LEADING_DIET_TITLE_RE = re.compile(
+    r"^(?:元)?(?:衆議院議員|参議院議員)[\s\u3000]*(?=.{3,}(?:後援会|の会|を育てる会|を励ます会|を支える会|と語る会|事務所|事務局|政経|懇話会|フォーラム))"
+)
+_PARTY_PREF_FED_ALT_RES: Tuple[Tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"^(自由民主党.{2,4}[都道府県])連合会$"), r"\1支部連合会"),
+    (re.compile(r"^(立憲民主党.{2,4}[都道府県])連$"), r"\1総支部連合会"),
+    (re.compile(r"^(国民民主党.{2,4}[都道府県])連$"), r"\1総支部連合会"),
 )
 _RECONCILE_NOISE_RE = re.compile(r"[\s\u3000\u200b\u200c\u200d\ufeff、,\.。・\*「」\)）\(（!\-－ー―‐]+")
 _RECONCILE_SENKYOKU_RE = re.compile(r"(?:選挙|連挙|選拳|選局|陸挙)(?=(?:区|支|総))")
@@ -317,10 +325,14 @@ def _strip_catalog_leading_digits(s: str) -> str:
 
 
 def _strip_counterparty_tail_noise(s: str) -> str:
-    """Strip trailing concatenated street address and 事務所/事務局/会計 after a known political-org suffix."""
-    t = s
+    """Strip leading diet-member title, trailing concatenated street address, and 事務所/事務局/連絡所/会計."""
+    t = _LEADING_DIET_TITLE_RE.sub("", s).strip()
     t = _COUNTERPARTY_TRAIL_ADDR_RE.sub(r"\1", t).strip()
-    t = _COUNTERPARTY_OFFICE_SUFFIX_RE.sub(r"\1", t).strip()
+    m_off = _COUNTERPARTY_OFFICE_SUFFIX_RE.search(t)
+    if m_off:
+        cand = _COUNTERPARTY_OFFICE_SUFFIX_RE.sub(r"\1", t).strip()
+        if len(re.sub(r"[\s\u3000]+", "", cand)) >= 4:
+            t = cand
     return t
 
 
@@ -392,6 +404,9 @@ def extract_political_org_reconcile_keys(text: Optional[str]) -> Set[str]:
     primary = build_political_org_reconcile_key(raw)
     if primary:
         keys.add(primary)
+        for pat, repl in _PARTY_PREF_FED_ALT_RES:
+            if pat.match(primary):
+                keys.add(pat.sub(repl, primary))
     no_annot = _PAREN_ANNOTATION_STRIP_RE.sub("", raw).strip()
     base_outside = re.sub(r"[\(（][^\)）]*[\)）]", "", no_annot).strip()
     if len(re.sub(r"[\s\u3000]+", "", _strip_catalog_leading_digits(base_outside))) >= 4:
