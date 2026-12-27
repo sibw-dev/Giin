@@ -279,6 +279,47 @@ class TestBuildR7OrgCatalog(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_load_priority5_reconcile_keys_filters_p1_4_undigitized_counterparties(self) -> None:
+        import sqlite3
+        from scripts.digitize_catalog_targets import _load_priority5_reconcile_keys
+
+        conn = sqlite3.connect(":memory:")
+        try:
+            conn.executescript(
+                """
+                CREATE TABLE v_public_organizations (
+                    unique_entity_id TEXT PRIMARY KEY,
+                    org_category TEXT,
+                    is_diet_member_related_org INTEGER
+                );
+                CREATE TABLE core_inter_org_reconciliation (
+                    fiscal_year TEXT,
+                    sender_unique_entity_id TEXT,
+                    receiver_unique_entity_id TEXT,
+                    sender_name TEXT,
+                    receiver_name TEXT
+                );
+                INSERT INTO v_public_organizations VALUES
+                    ('D_PARTY', '政党', 0),
+                    ('D_BRANCH', '政党の支部', 0),
+                    ('D_OTHER_DIG', 'その他の政治団体', 0);
+                INSERT INTO core_inter_org_reconciliation VALUES
+                    ('R7', 'D_PARTY', 'U_MISSING_A', '自由民主党', 'テスト後援会'),
+                    ('R7', 'U_MISSING_B', 'D_BRANCH', 'サンプル政治連盟', '公明党東京支部'),
+                    ('R7', 'D_PARTY', 'D_OTHER_DIG', '自由民主党', '既データ化団体'),
+                    ('R7', 'D_OTHER_DIG', 'U_ONLY_OTHER', '既データ化団体', '無関係団体'),
+                    ('R6', 'D_PARTY', 'U_OLD_FY', '自由民主党', '過年度団体');
+                """
+            )
+            keys = _load_priority5_reconcile_keys(conn, "R7")
+            self.assertIn("テスト後援会", keys)
+            self.assertIn("サンプル政治連盟", keys)
+            self.assertNotIn("既データ化団体", keys)
+            self.assertNotIn("無関係団体", keys)
+            self.assertNotIn("過年度団体", keys)
+        finally:
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 194）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 195）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 195** | 2026-12-27 | **`[DP]`/`[FM]` 優先順位 5（P1〜P4 取引先・1〜4 除く）未データ化 `383` 団体（`383` PDF / `3,888` 頁）全件ローカル OCR データ化（`--priority5-only` 追加＋`377` 報告書・`6` ゼロ除外・`r7_org_catalog` 差分更新）** — **`matched 7,073 → 7,291 (+218)`・`0円完全一致 18,633 → 18,813 (+180)`・P5 カバー率 `30.8% → 35.2%`・P1/P4 `未データ化 → 0`（P4 `-233`）・P3 `187 → 1`**・コスト `\$0` |
 | **Drop 194** | 2026-12-27 | **`[DP]`/`[FM]` `/quality` データ品質タブ Matrix・時系列推移の新定義（`原本記載ミス` 分離・団体間突合 5 区分 MECE・非一致内訳 4 区分 MECE・5-Phase 準拠フェーズ名）完全対応 ＋ 履歴 JSON テスト汚染防止・`(最新)` 重複ラベル修正** — 推移グラフ 6 指標タブ拡張（`突合一致ペア数`/`要解消ペア数`/`突合解消率 (%)` 追加＋選択時点 5/4 区分内訳表示）、`quality_priority_matrix_history` 7 列拡張（過去時点 `NULL` 保持）・コスト `\$0` |
 | **Drop 193** | 2026-12-26 | **`[DP]`/`[FM]` Wave 4 原本目視修復（`u3199` 大阪共産 `その16` 16頁 `¥380.13M`・`u8111` 熊本共産 5頁 `¥42.42M`・`u1172` 公明千葉 `f15→f16` 移管・`u1435`/`u1436`/`u24`/`u7887` 住所根拠紐付・`u13` 11行・`u13770`/`u9459` `50M`）＋桁境界 Quad-Lock（`127` 行 / `+¥491.84M`）＋自民 OCR 誤読規則** — **`matched 6,880 → 7,073 (+193)`［初の 7,000 ペア突破］・非一致 `ABS(diff) ¥24.41B → ¥23.81B (-¥602M)`・P1/P2 A-2 `124 → 117 (-¥112.5M)`・小計 `exact 4,982 → 5,023`**・コスト `\$0` |
 | **Drop 192** | 2026-12-26 | **`[DP]`/`[FM]` Wave 3 上位未データ化相手先 `220` PDF（`2,722` 頁 / `¥1.005B` covered_diff）ローカル OCR 展開（Batch 1+2 エラー `0` 件・新規 `218` 報告書）＋新規 P7（総務省 `13` 冊）全件 `0円完全一致` 化（`u21484`/`u21585`/`u21589` 原本目視 6 恒等式確定）** — **`0円完全一致 18,537 → 18,633 (+96)`**・コスト `\$0` |
@@ -209,6 +210,21 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 195】`[DP]`/`[FM]` 優先順位 5 未データ化 `383` 団体（`383` PDF / `3,888` 頁）全件ローカル OCR データ化（`\$0`）（2026-12-27）
+- **主な変更対象**: `scripts/digitize_catalog_targets.py`, `testing/dp/test_r7_org_catalog.py`, `seijishikin_summary.js`, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・本番デプロイ／リモート D1 なし**）
+- **主な内容・定量結果**:
+  1. **事前バックアップ**: `D:\local_data\Giin\backups\20261227_084611\base.db`（`1,117,188,096 B`, `quick_check=ok`）。
+  2. **`--priority5-only` 抽出オプション実装**: `scripts/digitize_catalog_targets.py` に `_load_priority5_reconcile_keys()` および `--priority5-only` を追加し、`r7_org_catalog`（`status='undigitized'`）から P1〜P4 取引先の正味未データ化全 `383` 団体（`383` PDF / `3,888` 頁・欠損 `0`・既登録 `0`、うち P7 `17` 団体・P8 `366` 団体、要解消ペアあり `333` 団体 / `¥180.8M`・5万円以下のみ `50` 団体）を特定。単体テスト `test_r7_org_catalog.py`（`12/12 OK`）。
+  3. **ローカル OCR＋差分 `base.db` 同期（`\$0`）**: `--workers 6 --device auto --commit-batch-size 50` で `56m10s`、`error=0`・`pending=0` 完了（`processed_in_run=3,867` 頁・`zero_activity=6`・`selected=377`、`DIFF-SYNC`: `reports=377`, `fixed_forms=1,779`, `detail_rows=6,586`, `entity_id_remapped=2,571`, `commits=13`）。
+  4. **対象 `383` 件限定の `r7_org_catalog` 更新**: 他行を巻き込まず該当 `383` `org_key` のみ更新（`digitized: 377`, `zero_excluded: 6`, `unmatched: 0`）。全体 `undigitized: 29,192 → 28,809 (-383)`。新規 P7（`pref_code='00'`）`17` 団体中 `11` 団体は初回ローカル OCR で `0円完全一致`（残 `6` 団体調整中）。
+  5. **Stage 4 前後比較（全 8 行 二重 MECE `(True, True)` 維持）**:
+     - `0円完全一致`: **`18,633 / 21,551 → 18,813 / 21,928 (+180)`**（`org_matched: 18,361 → 18,541`）。
+     - 全体突合: **`matched 7,073 → 7,291 (+218)`**・非一致総 `ABS(diff)`: `¥23.81B → ¥23.90B (+¥90M)`（新規 `377` 報告書分の新規ペア追加）。
+     - **P5**: `カバー率 30.8% → 35.2% (+4.4pt)`、`未データ化/未紐付 5,785 → 5,410 (-375)`、`matched 2,690 → 2,897 (+207)`、`非一致内訳・未データ化 1,764 → 1,424 (-340)`。
+     - **P1 / P4 / P3**: **P1 `未データ化 2 → 0`**（`matched 758 → 760`）、**P4 `未データ化 233 → 0 (-233)`**（`matched 5,619 → 5,736`）、**P3 `未データ化 187 → 1 (-186)`**（`matched 3,085 → 3,180`）。
+     - **P6 / P7 / P8**: P6 `未データ化 250 → 200 (-50)` / P7 `u 1,707 → 1,690 (-17)`・`cov 33.4% → 34.1%` / P8 `u 27,485 → 27,119 (-366)`・`cov 36.2% → 37.0%`。
+     - **次 Drop（Drop 196）候補メモ**: 既存報告書（`report_uid < 21405`）の P1〜P4 退行は `0` 件。一方、Wave 3 / Drop 195 新規 OCR の表紙チェック誤認等で P3（`4` 件）・P4（`3` 件）・P6（`39` 件）・P7（`6` 件）に新規調整中が計上されたため、Drop 196 で表紙区分監査＋調整中解消を行う。
 
 ### 【Drop 194】`[DP]`/`[FM]` `/quality` Matrix・時系列推移の新定義（5区分／4区分 MECE・原本ミス分離・5-Phase）対応 ＋ 履歴 JSON テスト汚染防止・`(最新)` 正規化（2026-12-27）
 - **主な変更対象**: `pipeline/exporters.py`, `data/quality_priority_matrix_history.json`, `fundmesh/scripts/export_from_giin.py`, `fundmesh/src/types/graph.ts`, `fundmesh/src/components/DataQualityView.tsx`, `fundmesh/src/components/PriorityMatrixTrendChart.tsx`, `fundmesh/src/components/MeceStackedAreaChart.tsx`, `testing/dp/test_quality_priority_matrix_history.py`, `fundmesh/scripts/test_analytics_and_quality.py`, `fundmesh/src/components/__tests__/DataQualityView.test.tsx`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・本番デプロイ／リモート D1 なし**）

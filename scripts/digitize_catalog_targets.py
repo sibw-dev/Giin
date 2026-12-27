@@ -32,6 +32,7 @@ from pipeline import paths as pf_paths
 from pipeline.base_db import sync_batch_db_to_base_db
 from pipeline.cleansing import AbrGeocoderResolver
 from pipeline.io_utils import configure_utf8_stdio
+from pipeline.org_matching import build_political_org_reconcile_key
 from run_batch import run_batch
 from scripts.build_r7_org_catalog import (
     DEFAULT_CACHE_JSON,
@@ -46,6 +47,63 @@ from scripts.build_r7_org_catalog import (
 configure_utf8_stdio()
 
 
+def _load_priority5_reconcile_keys(conn: sqlite3.Connection, fiscal_year: str) -> Set[str]:
+    """Return normalized reconcile keys of undigitized/unlinked counterparties transacting with P1-P4."""
+    tables = {
+        str(r[0])
+        for r in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table', 'view')").fetchall()
+    }
+    if "core_inter_org_reconciliation" not in tables:
+        return set()
+
+    if "v_public_organizations" in tables:
+        org_rows = conn.execute(
+            "SELECT unique_entity_id, org_category, COALESCE(is_diet_member_related_org, 0) "
+            "FROM v_public_organizations"
+        ).fetchall()
+    elif "core_organizations" in tables:
+        org_rows = conn.execute(
+            "SELECT entity_id, org_category, COALESCE(is_diet_member_related_org, 0) "
+            "FROM core_organizations"
+        ).fetchall()
+    else:
+        return set()
+
+    pub_orgs: Dict[str, Tuple[str, int]] = {
+        str(oid): (str(cat or ""), int(dm or 0))
+        for oid, cat, dm in org_rows
+        if oid is not None
+    }
+    p1_4_uids = {
+        oid
+        for oid, (cat, dm) in pub_orgs.items()
+        if cat in ("政党", "政治資金団体", "政党の支部") or dm == 1
+    }
+    if not p1_4_uids:
+        return set()
+
+    keys_set: Set[str] = set()
+    for s_uid, r_uid, s_name, r_name in conn.execute(
+        """
+        SELECT sender_unique_entity_id, receiver_unique_entity_id, sender_name, receiver_name
+        FROM core_inter_org_reconciliation
+        WHERE fiscal_year = ?
+        """,
+        (fiscal_year,),
+    ).fetchall():
+        su = str(s_uid or "")
+        ru = str(r_uid or "")
+        if su in p1_4_uids and ru and ru not in p1_4_uids and ru not in pub_orgs:
+            rk = build_political_org_reconcile_key(str(r_name or ""))
+            if rk:
+                keys_set.add(rk)
+        if ru in p1_4_uids and su and su not in p1_4_uids and su not in pub_orgs:
+            rk = build_political_org_reconcile_key(str(s_name or ""))
+            if rk:
+                keys_set.add(rk)
+    return keys_set
+
+
 def resolve_target_pdfs(
     base_db: Path,
     reports_dir: Path,
@@ -56,8 +114,9 @@ def resolve_target_pdfs(
     fiscal_year: str = "R7",
     diet_only: bool = False,
     fund_only: bool = False,
+    priority5_only: bool = False,
 ) -> Dict[str, Any]:
-    """Resolve all disk PDFs belonging to undigitized catalog rows in target categories (or diet_only/fund_only)."""
+    """Resolve all disk PDFs belonging to undigitized catalog rows in target categories (or diet_only/fund_only/priority5_only)."""
     if not base_db.is_file():
         raise FileNotFoundError(f"base.db not found: {base_db}")
     if not reports_dir.is_dir():
@@ -80,6 +139,9 @@ def resolve_target_pdfs(
     try:
         pref_rows = cbase.execute("SELECT pref_code, pref_name FROM core_prefectures").fetchall()
         pref_name_to_code = {str(r["pref_name"]): str(r["pref_code"]) for r in pref_rows}
+        p5_keys: Optional[Set[str]] = (
+            _load_priority5_reconcile_keys(cbase, fiscal_year) if priority5_only else None
+        )
         target_rows = cbase.execute(
             f"""
             SELECT org_key, pref_code, official_org_name, org_category, pdf_count, sample_pdf_name, sample_pdf_url
@@ -89,6 +151,12 @@ def resolve_target_pdfs(
             """,
             tuple(params),
         ).fetchall()
+        if p5_keys is not None:
+            target_rows = [
+                r
+                for r in target_rows
+                if build_political_org_reconcile_key(str(r["official_org_name"] or "")) in p5_keys
+            ]
         base_fns: Set[str] = {
             os.path.basename(str(r[0] or ""))
             for r in cbase.execute(
@@ -366,6 +434,11 @@ def main() -> None:
     parser.add_argument("--categories", default=None, help="Comma-separated org_category filter (default: 政党の支部,未判定; omitted when --diet-only or --fund-only)")
     parser.add_argument("--diet-only", action="store_true", help="Filter r7_org_catalog rows to is_diet_member_related_org = 1")
     parser.add_argument("--fund-only", action="store_true", help="Filter r7_org_catalog rows to is_fund_management_org = 1")
+    parser.add_argument(
+        "--priority5-only",
+        action="store_true",
+        help="Filter r7_org_catalog rows to undigitized counterparties transacting with Priority 1-4 orgs",
+    )
     parser.add_argument("--workers", type=int, default=6)
     parser.add_argument("--device", default="auto", choices=["auto", "npu", "gpu", "cpu"])
     parser.add_argument("--dpi", type=int, default=300)
@@ -380,11 +453,11 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.categories is None:
-        categories = [] if (args.diet_only or args.fund_only) else ["政党の支部", "未判定"]
+        categories = [] if (args.diet_only or args.fund_only or args.priority5_only) else ["政党の支部", "未判定"]
     else:
         categories = [c.strip() for c in args.categories.split(",") if c.strip()]
-    if not categories and not (args.diet_only or args.fund_only):
-        raise ValueError("--categories must not be empty unless --diet-only or --fund-only is specified")
+    if not categories and not (args.diet_only or args.fund_only or args.priority5_only):
+        raise ValueError("--categories must not be empty unless --diet-only, --fund-only, or --priority5-only is specified")
 
     base_db = Path(args.base_db)
     batch_db = Path(args.batch_db)
@@ -397,10 +470,14 @@ def main() -> None:
         batch_db=batch_db,
         diet_only=args.diet_only,
         fund_only=args.fund_only,
+        priority5_only=args.priority5_only,
     )
     batch_status = _check_batch_db_status(batch_db, res["matched_pdfs"])
 
-    print(f"[PLAN] categories={categories or 'ALL'} diet_only={args.diet_only} fund_only={args.fund_only}")
+    print(
+        f"[PLAN] categories={categories or 'ALL'} diet_only={args.diet_only} "
+        f"fund_only={args.fund_only} priority5_only={args.priority5_only}"
+    )
     print(f"[PLAN] target_orgs={res['target_orgs_total']} by_cat={res['org_counts_by_cat']}")
     print(f"[PLAN] matched_pdfs={len(res['matched_pdfs'])} by_cat={res['pdf_counts_by_cat']} total_pages={res['total_pages']:,}")
     print(f"[PLAN] pref_top_by_cat={res['pref_counts_by_cat']}")
