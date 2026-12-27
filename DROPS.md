@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 197）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 198）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 198** | 2026-12-27 | **`[DP]`/`[FM]` 残余 P8 `総括表不一致` `\$0` ローカル修復（L2 決定的修復＋新規 `uid>=21330` `315` 冊サマリ局所 Dual-Pass 再 OCR＋`>=1,000万円` 全 `28` 冊原本 PDF 目視確定［`form_02` 欠落 `u21464` 含む］）＋ `pipeline/exporters.py` `phase_label` 表記同期** — **`0円完全一致 18,819 → 18,907 (+88, 86.2%)`・`>=1,000万円 45 → 0`（完全ゼロ化）・`org_adjusting 3,106 → 3,018 (-88, 13.9%)`・P1〜P4/P6/P7 すべて `0.0%` 維持・P5 `adj% 27.6% → 25.4%`・P8 `adj% 23.7% → 23.2%`・非一致 `ABS(diff) -¥845k`**・コスト `\$0` |
 | **Drop 197** | 2026-12-27 | **`[FM]` UI 表現見直し（`収支一致` / `データ調整中` → `総括表一致（内訳検算済）` / `総括表不一致（内訳差異あり）`＋個別明細・団体間突合の非保証注記追加、および資金フロー／寄附者分析上部バナーの表現統一）** — Vitest `54/54`・Python `66/66`・実ブラウザ（`/`・`/donors`・`/quality`・Light/Dark・エラー `0`）検証済・コスト `\$0` |
 | **Drop 196** | 2026-12-27 | **`[DP]`/`[FM]` 公的 HTML 由来 `r7_org_catalog` 優先による表紙チェックボックス誤認遮断（`core_etl.py`）＋ 新規 P7 残余 `6` 冊原本 PDF 目視確定（`R7_verified.json` 6 恒等式）＋ `第[ー－‐―─━] → 第一` 支部名 OCR 補正** — **P1/P2/P3/P4/P6/P7 すべて `データ調整中 0.0%` 完全復帰・P1〜P4 `未データ化` すべて `0` 件・`0円完全一致 18,813 → 18,819 (+6)`・`matched 7,291 → 7,296 (+5)`・非一致 `ABS(diff) ¥23.90B → ¥23.89B (-¥9.8M)`**・コスト `\$0` |
 | **Drop 195** | 2026-12-27 | **`[DP]`/`[FM]` 優先順位 5（P1〜P4 取引先・1〜4 除く）未データ化 `383` 団体（`383` PDF / `3,888` 頁）全件ローカル OCR データ化（`--priority5-only` 追加＋`377` 報告書・`6` ゼロ除外・`r7_org_catalog` 差分更新）** — **`matched 7,073 → 7,291 (+218)`・`0円完全一致 18,633 → 18,813 (+180)`・P5 カバー率 `30.8% → 35.2%`・P1/P4 `未データ化 → 0`（P4 `-233`）・P3 `187 → 1`**・コスト `\$0` |
@@ -212,6 +213,24 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 198】`[DP]`/`[FM]` 残余 P8 `総括表不一致` `\$0` ローカル修復（L2＋局所再 OCR＋`>=1,000万円` 全 `28` 冊原本目視確定）＋ `phase_label` 同期（`\$0`）（2026-12-27）
+- **主な変更対象**: `pipeline/exporters.py`（`_phase_for_catalog()` 文言同期）, `seijishikin_overrides/R7_verified.json`（`5,758 → 5,786`、`+28` 件）, `seijishikin_summary.js`, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・本番デプロイ／リモート D1 なし**）
+- **主な内容・定量結果**:
+  1. **事前バックアップ**: `D:\local_data\Giin\backups\20261227_113917\base.db`（`1,127,100,416 B`, `quick_check=ok`）。
+  2. **決定的 L2 修復＋新規 `uid>=21330` 局所 Dual-Pass 再 OCR（`\$0`）**:
+     - `run_l2_repairs.py --execute`（`18.39s`）: `improved=24`（`pass1=1`, `pass2=23`）、`exact_zero_gained=18`、差額縮小 **`-¥121,341,903`**（`>=1,000万円`: `45 → 41`）。
+     - `reocr_100m_targets.py --uids <315件> --workers-spec npu:1,gpu:1,cpu:4`（`1,050.1s`）: **`improved=148`・`exact0=42`・`errors=0`**、差額縮小 **`-¥21,048,773,283`**（`>=1,000万円`: `41 → 27`）。カスケード L2 は `improved=0`（`52.41s`）。
+  3. **`>=1,000万円` 全 `28` 冊の原本 PDF 目視確定（`R7_verified.json` 6 恒等式 `assert` 全通過）**:
+     - 再 OCR 後残余 `27` 冊（`u21909, u21702, u21834, u21403, u21644, u21828, u21340, u21510, u21543, u16986, u21396, u21350, u21402, u21711, u21429, u21503, u21792, u21398, u21652, u21554, u21389, u21412, u21603, u21349, u21798, u21715, u21887`）＋Stage 4 監査で検知した `form_02` 欠落 `1` 冊（`u21464 栃木県医師連盟`・`exp_diff=¥18,668,000`）をすべて高精細 PNG 目視＋6 恒等式検証の上で追記（`5,758 → 5,786`、`overrides_applied: 5,846 → 5,874`）。
+  4. **`pipeline/exporters.py` `_phase_for_catalog()` 文言同期**: Matrix「整備フェーズ」列の `収支一致済` → `総括表一致済`、`調整中` → `総括表不一致` を統一（Drop 197 引き継ぎ解消）。
+  5. **Stage 4 前後比較（全 8 行 二重 MECE `(True, True)` 維持）**:
+     - **`0円完全一致`**: **`18,819 → 18,907 / 21,928 (+88, 86.2%)`**（`org_matched: 18,547 → 18,635`、**`org_adjusting: 3,106 → 3,018 [-88, 13.9%]`**、`原本記載ミス 2`）。
+     - **高額乖離帯**: **`>=1,000万円: 45 → 0`**（`1億以上 0` / `1,000万〜1億 0`、`inc`/`exp`/`max` すべて **`0`**）、`100万〜1,000万円: 452 → 410`、`10万〜100万円: 573 → 568`、`10万円未満: 2,040`。
+     - **P1/P2/P3/P4/P6/P7**: すべて `総括表不一致 0.0%` 維持（全 12 `law_clause` 区分も `0` 件）。
+     - **P5**: `総括表不一致 812 → 747 (-65, 27.6% → 25.4%)`。**P8**: `2,984 → 2,926 (-58, 23.7% → 23.2%)`。
+     - **全体突合**: `total_pairs=35,072`、`matched=7,296`、**非一致総 `ABS(diff) ¥23,891,814,215 → ¥23,890,969,215 (-¥845,000)`**（P6 `matched 1,283 → 1,284` / `actionable 2,552 → 2,551`）。
+     - **FundMesh 同期**: `inc ¥199.4B → ¥188.1B`、`exp ¥194.9B → ¥184.7B`（縦罫線誤膨張スパイク除去反映）。
 
 ### 【Drop 197】`[FM]` データ品質・資金フロー注意バナー UI 表現見直し（`総括表一致` / `総括表不一致` 明確化）（`\$0`）（2026-12-27）
 - **主な変更対象**: `fundmesh/src/components/HeaderBar.tsx`, `fundmesh/src/components/DonorAnalyticsView.tsx`, `fundmesh/src/components/DetailPopup.tsx`, `fundmesh/src/components/DataQualityView.tsx`, `fundmesh/src/components/PriorityMatrixTrendChart.tsx`, `fundmesh/src/components/MeceStackedAreaChart.tsx`, `fundmesh/src/components/__tests__/DataQualityView.test.tsx`, `fundmesh/src/components/__tests__/DetailPopup.test.tsx`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・DB/backend 変更なし・本番デプロイ／リモート D1 なし**）

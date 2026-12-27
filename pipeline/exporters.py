@@ -579,17 +579,17 @@ def populate_public_quality_priority_matrix(
         ) -> str:
             if undig == 0 and adj == 0:
                 if attr_key == "political_fund_org" and reconcil_undig == 0:
-                    return "収支一致済・相手先未データ化 0"
+                    return "総括表一致済・相手先未データ化 0"
                 if source_err > 0:
-                    return f"収支一致済（原本ミス {source_err:,}）・団体間突合残"
-                return "収支一致済・団体間突合残"
+                    return f"総括表一致済（原本ミス {source_err:,}）・団体間突合残"
+                return "総括表一致済・団体間突合残"
             if undig == 0:
-                return "データ化済・調整中＆突合残"
+                return "データ化済・総括表不一致＆突合残"
             if adj == 0:
                 return "既データ化分 0.0%・Phase 5 対象"
             if attr_key == "fund_management":
                 return f"Phase E-1 実行中（{undig:,} 団体）"
-            return "Phase 5 段階拡充・調整中解消対象"
+            return "Phase 5 段階拡充・総括表不一致解消対象"
 
         defs = [
             (1, "party", "政党", lambda c, fm, dm, p: c == "政党"),
