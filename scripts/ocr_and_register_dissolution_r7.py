@@ -205,13 +205,18 @@ def _sync_and_register(
                 (fiscal_year,),
             ).fetchall()
         }
-        base_by_fn: Dict[str, Tuple[int, str, str, str]] = {}
+        base_by_fn: Dict[str, Tuple[int, str, str, str, int, int, str]] = {}
         name_fixes: List[Tuple[str, int]] = []
-        for ruid, fy_val, pc, nm, fp in cbase.execute(
+        for ruid, fy_val, pc, nm, fp, is_fund_c, is_diet_c, cat_c in cbase.execute(
             """
-            SELECT br.report_uid, br.fiscal_year, br.pref_code, br.org_name_listed, pf.file_path
+            SELECT br.report_uid, br.fiscal_year, br.pref_code, br.org_name_listed, pf.file_path,
+                   COALESCE(co.is_fund_management_org, 0),
+                   COALESCE(co.is_diet_member_related_org, 0),
+                   COALESCE(co.org_category, '')
             FROM base_reports br
             JOIN pdf_files pf ON pf.report_uid = br.report_uid
+            LEFT JOIN core_reports cr ON cr.report_uid = br.report_uid
+            LEFT JOIN core_organizations co ON co.entity_id = COALESCE(cr.org_entity_id, br.org_entity_id)
             """
         ).fetchall():
             bn = os.path.basename(str(fp or ""))
@@ -221,7 +226,7 @@ def _sync_and_register(
             nm_clean = clean_listed_org_name(nm_s) or nm_s
             if nm_s.startswith("解散_") and nm_clean and nm_clean != nm_s:
                 name_fixes.append((nm_clean, int(ruid)))
-            base_by_fn[bn] = (int(ruid), str(fy_val or ""), str(pc or "00").zfill(2), nm_clean)
+            base_by_fn[bn] = (int(ruid), str(fy_val or ""), str(pc or "00").zfill(2), nm_clean, int(is_fund_c or 0), int(is_diet_c or 0), str(cat_c or ""))
 
         if name_fixes:
             for i in range(0, len(name_fixes), 50):
@@ -251,8 +256,11 @@ def _sync_and_register(
                 m_nm = re.match(r"^2025_[^_]+_解散_(.+)\.pdf$", bn)
                 org_nm = clean_listed_org_name(m_nm.group(1)) if m_nm else Path(bn).stem
 
+            is_fund_val = 0
+            is_diet_val = 0
+            cat_base = ""
             if bn in base_by_fn:
-                ruid_b, fy_b, pc_b, nm_b = base_by_fn[bn]
+                ruid_b, fy_b, pc_b, nm_b, is_fund_val, is_diet_val, cat_base = base_by_fn[bn]
                 if fy_b != fiscal_year:
                     reg_counts[f"skipped_fy_{fy_b or 'unknown'}"] += 1
                     continue
@@ -277,7 +285,9 @@ def _sync_and_register(
             if (pc, okey) in existing_keys or (pc, f"{pc}:U:{nk}") in existing_keys:
                 reg_counts["skipped_existing_key"] += 1
                 continue
-            cat = "政党の支部" if ("支部" in org_nm and any(pw in org_nm for pw in _PARTY_WORDS)) else "その他の政治団体"
+            cat = cat_base if cat_base in ("政党", "政治資金団体", "政党の支部", "その他の政治団体") else (
+                "政党の支部" if ("支部" in org_nm and any(pw in org_nm for pw in _PARTY_WORDS)) else "その他の政治団体"
+            )
             rows_to_insert.append(
                 {
                     "fiscal_year": fiscal_year,
@@ -285,8 +295,8 @@ def _sync_and_register(
                     "pref_code": pc,
                     "official_org_name": org_nm,
                     "org_category": cat,
-                    "is_fund_management_org": 0,
-                    "is_diet_member_related_org": 0,
+                    "is_fund_management_org": is_fund_val,
+                    "is_diet_member_related_org": is_diet_val,
                     "category_source": "dissolution_r7",
                     "status": status,
                     "report_uid": ruid_out,
@@ -324,6 +334,7 @@ def _sync_and_register(
 def main() -> None:
     parser = argparse.ArgumentParser(description="OCR downloaded R7 dissolution PDFs and register confirmed R7 rows.")
     parser.add_argument("--diss-dir", default=str(DEFAULT_DISS_DIR))
+    parser.add_argument("--pdf-list-json", default="", help="Optional JSON array of PDF paths to process instead of globbing --diss-dir")
     parser.add_argument("--manifest-json", default=str(DEFAULT_MANIFEST_JSON))
     parser.add_argument("--base-db", default=str(pf_paths.get_default_base_db()))
     parser.add_argument("--batch-db", default=str(pf_paths.get_default_batch_db()))
@@ -334,8 +345,11 @@ def main() -> None:
     parser.add_argument("--execute", action="store_true")
     args = parser.parse_args()
 
-    diss_dir = Path(args.diss_dir)
-    pdf_paths = sorted(str(p.resolve()) for p in diss_dir.glob("*.pdf"))
+    if args.pdf_list_json:
+        pdf_paths = [str(Path(p).resolve()) for p in json.loads(Path(args.pdf_list_json).read_text(encoding="utf-8"))]
+    else:
+        diss_dir = Path(args.diss_dir)
+        pdf_paths = sorted(str(p.resolve()) for p in diss_dir.glob("*.pdf"))
     meta_by_fn: Dict[str, Dict[str, Any]] = {}
     if Path(args.manifest_json).is_file():
         m = json.loads(Path(args.manifest_json).read_text(encoding="utf-8"))

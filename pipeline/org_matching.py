@@ -46,7 +46,7 @@ _STAGING_ID_SUFFIX_RE = re.compile(r"__\d+$")
 _PREF_PREFIX_SPLIT_RE = re.compile(
     rf"^\d{{4}}_(?:{'|'.join(PREFECTURE_NAMES)}|総務省)_"
 )
-_LEADING_DISSOLUTION_PREFIX_RE = re.compile(r"^解散_")
+_LEADING_DISSOLUTION_PREFIX_RE = re.compile(r"^(?:解散_)?(?:SD\d{8}_[A-Za-z0-9\-]+_)?")
 _TRAILING_PAGE_COUNT_NOISE_RE = re.compile(r"[\(（]?\d+\s*(?:枚|頁|ページ)[\)）]?\s*$")
 _LEADING_MUNI_CODE_RE = re.compile(r"^\d{3,5}_(?=\S)")
 _LEADING_LIST_NUM_PARTY_RE = re.compile(

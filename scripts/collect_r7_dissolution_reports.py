@@ -80,6 +80,11 @@ _DISALLOWED_PDF_KW_PAT = re.compile(
     r"(?:" + "|".join(re.escape(k) for k in EXCLUDE_PDF_KEYWORDS + ["届出", "異動", "設立", "変更届", "閲覧場所"]) + r")",
     re.IGNORECASE,
 )
+_PARTY_WORDS = (
+    "自由民主党", "立憲民主党", "公明党", "日本共産党", "国民民主党",
+    "日本維新の会", "参政党", "れいわ新選組", "社会民主党", "日本保守党",
+    "チームみらい", "中道改革連合",
+)
 _EXTRA_KNOWN_SEEDS: Dict[str, List[str]] = {
     "総務省": [SOUMU_PORTAL_URL],
     "北海道": [
@@ -89,7 +94,36 @@ _EXTRA_KNOWN_SEEDS: Dict[str, List[str]] = {
     "島根県": [
         "https://www.pref.shimane.lg.jp/admin/commission/senkyo/shimane_senkyo/sikin/R7teiki/R07_kaisan.html",
     ],
+    "福井県": [
+        "https://www.pref.fukui.lg.jp/doc/senkan/r7shuushi/kaisan-shibu.html",
+        "https://www.pref.fukui.lg.jp/doc/senkan/r7shuushi/kaisan-sonota.html",
+    ],
+    "大阪府": [
+        "https://www.pref.osaka.lg.jp/o190010/senkan/syuushikouhyou/r7teiki/r8kaisann.html",
+    ],
+    "埼玉県": [
+        "https://www.pref.saitama.lg.jp/e1701/seijishikin/seijidantai.html",
+        "https://www.pref.saitama.lg.jp/e1701/seijishikin/shushi/r7/shushi07-top.html",
+    ],
+    "福岡県": [
+        "https://www.pref.fukuoka.lg.jp/contents/seizishikinkouhyou.html",
+        "https://www.pref.fukuoka.lg.jp/contents/seizishikinkouhyou-r81127.html",
+        "https://www.pref.fukuoka.lg.jp/contents/seizishikinkouhyou-r80327.html",
+        "https://www.pref.fukuoka.lg.jp/contents/seizishikinkouhyou-r71128.html",
+        "https://www.pref.fukuoka.lg.jp/contents/seizishikinkouhyou-r70327.html",
+    ],
+    "佐賀県": [
+        "https://www.pref.saga.lg.jp/list00717.html",
+    ],
 }
+
+
+def is_party_branch_entry(title: str) -> bool:
+    """Return True if entry title looks like a major party branch/general branch/committee."""
+    t = _norm_text(title)
+    if not t:
+        return False
+    return any(pw in t for pw in _PARTY_WORDS) and any(k in t for k in ("支部", "総支部", "委員会"))
 
 
 def _norm_text(s: str) -> str:
@@ -153,7 +187,8 @@ def _discover_for_pref(
     seed_urls: List[str],
     limiter: HostRateLimiter,
     existing_regular_urls: Set[str],
-    max_subpages: int = 60,
+    max_subpages: int = 120,
+    max_depth: int = 3,
 ) -> Dict[str, Any]:
     session = requests.Session()
     session.headers.update(DEFAULT_HEADERS)
@@ -236,9 +271,12 @@ def _discover_for_pref(
                     continue
                 if _DISALLOWED_PDF_KW_PAT.search(ltxt) or _DISALLOWED_PDF_KW_PAT.search(os.path.basename(urllib.parse.urlparse(abs_url).path)):
                     continue
-                # On 総務省, require SD2025/SD2026 or explicit R7/R8 indicator
-                if pref == "総務省" and not re.search(r"SD202[56]", abs_url, re.I) and not _TARGET_YEAR_PAT.search(f"{page_title} {ltxt} {abs_url}"):
-                    continue
+                # On 総務省, exclude /SK202, /KSS-, SD20261127, and prior-year SD2025* BEFORE manifest/download
+                if pref == "総務省":
+                    if _EXCLUDED_NON_R7_SOUMU_DISS_PAT.search(f"{page_title} {ltxt} {abs_url}"):
+                        continue
+                    if not re.search(r"SD202[56]", abs_url, re.I) and not _TARGET_YEAR_PAT.search(f"{page_title} {ltxt} {abs_url}"):
+                        continue
                 if abs_url in seen_pdfs:
                     continue
                 seen_pdfs.add(abs_url)
@@ -256,21 +294,23 @@ def _discover_for_pref(
                     }
                 )
             else:
-                # Follow dissolution subpages up to depth 2
-                if depth >= 2:
+                # Follow dissolution / real HTML portal breadcrumb subpages up to max_depth (no guessed URLs)
+                if depth >= max_depth:
                     continue
                 ap = urllib.parse.urlparse(abs_url)
                 if ap.netloc.lower() not in allowed_hosts:
                     continue
                 if ap.path.lower().endswith((".xlsx", ".xls", ".csv", ".doc", ".docx", ".zip", ".png", ".jpg")):
                     continue
+                if pref == "総務省" and _EXCLUDED_NON_R7_SOUMU_DISS_PAT.search(f"{ltxt} {abs_url}"):
+                    continue
                 combined_link = f"{ltxt} {abs_url}"
                 is_cand_diss = bool(_DISSOLUTION_KW_PAT.search(combined_link))
                 is_portal_index = bool(
-                    depth == 0
-                    and any(k in ltxt for k in ("政治資金収支報告書", "収支報告書", "政治資金"))
+                    depth <= 1
+                    and any(k in ltxt for k in ("政治資金収支報告書", "収支報告書", "政治資金", "令和7年分収支報告書", "令和8年", "令和7年"))
                     and not _is_prior_year_only(ltxt, abs_url)
-                    and not any(k in ltxt for k in ("定期", "記載", "手引", "様式", "届出", "概要", "要旨", "訂正"))
+                    and not any(k in ltxt for k in ("定期", "記載", "手引", "様式", "届出", "概要", "要旨", "訂正", "閲覧"))
                 )
                 is_soumu_rel = pref == "総務省" and "seijishikin" in abs_url and (
                     bool(re.search(r"SD202[56]", abs_url, re.I))
@@ -302,19 +342,21 @@ def _download_pdfs(
     out_dir: Path,
     limiter: HostRateLimiter,
     max_workers: int = 4,
+    overwrite_existing: bool = False,
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, str]]]:
     out_dir.mkdir(parents=True, exist_ok=True)
     downloaded: List[Dict[str, Any]] = []
     failed: List[Dict[str, str]] = []
     seen_sha: Set[str] = set()
 
-    # Load existing files' SHA-256 to deduplicate idempotently
-    for p in out_dir.glob("*.pdf"):
-        try:
-            if p.stat().st_size >= 1024:
-                seen_sha.add(hashlib.sha256(p.read_bytes()).hexdigest())
-        except OSError:
-            pass
+    # Load existing files' SHA-256 to deduplicate idempotently (skip when overwrite_existing)
+    if not overwrite_existing:
+        for p in out_dir.glob("*.pdf"):
+            try:
+                if p.stat().st_size >= 1024:
+                    seen_sha.add(hashlib.sha256(p.read_bytes()).hexdigest())
+            except OSError:
+                pass
 
     def _dl_one(entry: Dict[str, str]) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, str]]]:
         sess = requests.Session()
@@ -322,7 +364,12 @@ def _download_pdfs(
         url = entry["pdf_url"]
         pref = entry["pref"]
         title = entry["title"] or "unknown"
-        fname = normalize_pdf_filename(f"2025_{pref}_解散_{title}.pdf")
+        # Include Soumu release directory + stem when present so SD202* never collides with SK202* or another release
+        m_sd = re.search(r"/(SD\d{8})/([^/?#]+)\.pdf$", url, re.I)
+        if pref == "総務省" and m_sd:
+            fname = normalize_pdf_filename(f"2025_{pref}_解散_{m_sd.group(1)}_{m_sd.group(2)}_{title}.pdf")
+        else:
+            fname = normalize_pdf_filename(f"2025_{pref}_解散_{title}.pdf")
         dst = out_dir / fname
         try:
             resp = limiter.fetch(sess, url, timeout=40, referer=entry.get("page_url"))
@@ -523,6 +570,8 @@ def main() -> None:
     parser.add_argument("--prefs", default="", help="Optional comma-separated prefecture filter")
     parser.add_argument("--from-manifest", action="store_true", help="Load discovered entries from --manifest-json instead of re-crawling")
     parser.add_argument("--match-p5-only", action="store_true", help="Download/register only dissolution PDFs matching P5 unlinked counterparties")
+    parser.add_argument("--match-p5-or-branches", action="store_true", help="Download/register dissolution PDFs matching P5 counterparties OR major party branches")
+    parser.add_argument("--overwrite-existing", action="store_true", help="Re-download and overwrite existing files (e.g. Soumu SD replacing clobbered SK)")
     parser.add_argument("--discover-only", action="store_true")
     parser.add_argument("--download", action="store_true")
     parser.add_argument("--register-catalog", action="store_true")
@@ -562,7 +611,7 @@ def main() -> None:
         print(f"[DISS-TOTAL] jurisdictions={len(results)} filtered_pdf_links={len(all_pdfs)} blocked={blocked_prefs}", flush=True)
 
     target_pdfs = all_pdfs
-    if args.match_p5_only:
+    if args.match_p5_only or args.match_p5_or_branches:
         p5_keys, _p5_tuples = _load_priority_counterparty_keys(Path(args.base_db))
         # Build candidate tuples from dissolution PDFs for strict unique >=9-char prefix matching
         diss_cands: List[Tuple[str, str, str]] = []
@@ -572,7 +621,10 @@ def main() -> None:
                 diss_cands.append((ak, dpc, str(idx_d)))
         matched_idx: Set[int] = set()
         for idx_d, d in enumerate(all_pdfs):
-            if extract_political_org_reconcile_keys(str(d.get("title") or "")) & p5_keys:
+            title_s = str(d.get("title") or "")
+            if extract_political_org_reconcile_keys(title_s) & p5_keys:
+                matched_idx.add(idx_d)
+            elif args.match_p5_or_branches and is_party_branch_entry(title_s):
                 matched_idx.add(idx_d)
         # Also allow strict unique >=9-char prefix hits from truncated P5 counterparty keys
         for pk in p5_keys:
@@ -582,13 +634,20 @@ def main() -> None:
             if hit is not None:
                 matched_idx.add(int(hit))
         target_pdfs = [all_pdfs[i] for i in sorted(matched_idx)]
-        print(f"[DISS-P5-MATCH] matched={len(target_pdfs)} / {len(all_pdfs)} (p5_keys={len(p5_keys)})", flush=True)
+        mode_tag = "P5+BRANCH" if args.match_p5_or_branches else "P5"
+        print(f"[DISS-{mode_tag}-MATCH] matched={len(target_pdfs)} / {len(all_pdfs)} (p5_keys={len(p5_keys)})", flush=True)
 
     downloaded: List[Dict[str, Any]] = []
     failed: List[Dict[str, str]] = []
     if args.download and not args.discover_only and target_pdfs:
-        print(f"[DISS-DOWNLOAD] Downloading {len(target_pdfs)} PDFs -> {args.out_dir}", flush=True)
-        downloaded, failed = _download_pdfs(target_pdfs, Path(args.out_dir), limiter, max_workers=4)
+        print(f"[DISS-DOWNLOAD] Downloading {len(target_pdfs)} PDFs -> {args.out_dir} (overwrite={args.overwrite_existing})", flush=True)
+        downloaded, failed = _download_pdfs(
+            target_pdfs,
+            Path(args.out_dir),
+            limiter,
+            max_workers=4,
+            overwrite_existing=bool(args.overwrite_existing),
+        )
         print(f"[DISS-DOWNLOAD] downloaded={len(downloaded)} failed={len(failed)}", flush=True)
 
     reg_stats: Dict[str, int] = {}

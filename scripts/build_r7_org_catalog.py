@@ -665,8 +665,9 @@ def crawl_all_html_catalog(
     pages_csv: Path = Path(DEFAULT_PAGES_CSV),
     delay: float = DEFAULT_CRAWL_DELAY,
     max_workers: int = 8,
+    prefs: Optional[Set[str]] = None,
 ) -> Dict[str, Any]:
-    """Crawl MIC + 47 prefectures HTML pages politely and save JSON cache."""
+    """Crawl MIC + 47 prefectures (or selected --prefs) HTML pages politely and save JSON cache."""
     groups: Dict[str, List[Dict[str, str]]] = defaultdict(list)
     with open(pages_csv, encoding="utf-8-sig") as f:
         for row in csv.DictReader(f):
@@ -680,6 +681,21 @@ def crawl_all_html_catalog(
     source_stats: Dict[str, int] = {}
 
     tasks = [("総務省", [])] + sorted(groups.items(), key=lambda kv: kv[0])
+    if prefs:
+        norm_prefs = {p.strip() for p in prefs if p.strip()}
+        tasks = [(n, r) for n, r in tasks if n in norm_prefs]
+        if cache_path.is_file():
+            existing_cache = json.loads(cache_path.read_text(encoding="utf-8"))
+            all_entries = [e for e in (existing_cache.get("entries") or []) if e.get("source") not in norm_prefs]
+            all_errors = [
+                er for er in (existing_cache.get("errors") or [])
+                if not any(er.startswith(f"{p} ") or er.startswith(f"{p}:") for p in norm_prefs)
+            ]
+            source_stats = {
+                k: v for k, v in (existing_cache.get("source_stats") or {}).items()
+                if k not in norm_prefs
+            }
+            print(f"[CRAWL] Incremental mode for prefs={sorted(norm_prefs)} (preserved {len(all_entries):,} existing entries)")
     print(f"[CRAWL] Start crawling {len(tasks)} jurisdictions (delay={delay}s, max_workers={max_workers})...")
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
         futs = {pool.submit(_crawl_source_with_context, name, rows, limiter): name for name, rows in tasks}
@@ -904,10 +920,23 @@ def _load_non_r7_pdf_filenames(conn: sqlite3.Connection) -> Set[str]:
 def build_and_save_catalog(
     cache_path: Path = DEFAULT_CACHE_JSON,
     apply_org_names: bool = False,
+    prefs: Optional[Set[str]] = None,
+    base_db_path: Optional[Path] = None,
+    reports_dir: Optional[Path] = None,
+    batch_db_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Combine HTML catalog cache + Reports/2025 + download_list + official lists + batch.db + base.db."""
+    """Combine HTML catalog cache + Reports/2025 + download_list + official lists + batch.db + base.db.
+
+    Always preserves `category_source = 'dissolution_r7'` rows in r7_org_catalog.
+    When `prefs` is provided, only rows for those prefectures (excluding dissolution_r7) are rebuilt.
+    """
     if not cache_path.is_file():
         raise FileNotFoundError(f"HTML catalog cache not found: {cache_path}. Run with --crawl first.")
+
+    target_pref_codes: Optional[Set[str]] = None
+    if prefs:
+        target_pref_codes = {_pref_code_for_source(p) for p in prefs if p.strip()}
+        print(f"[BUILD] Incremental catalog rebuild for prefs={sorted(prefs)} codes={sorted(target_pref_codes)}")
 
     cache = json.loads(cache_path.read_text(encoding="utf-8"))
     html_entries: List[Dict[str, str]] = cache.get("entries") or []
@@ -943,39 +972,40 @@ def build_and_save_catalog(
     official_sets = load_official_list_sets(DEFAULT_LIST_PDF_DIR)
 
     # Load batch.db pdf_files (basename -> is_zero_activity), page_jobs form coverage stats, and page-1 cover categories
-    batch_db = pf_paths.get_default_batch_db()
+    batch_db = batch_db_path or pf_paths.get_default_batch_db()
     batch_zero_by_fn: Dict[str, int] = {}
     batch_form_stats_by_fn: Dict[str, Tuple[bool, bool]] = {}
     batch_cover_by_fn: Dict[str, Tuple[str, int, int]] = {}
-    cb = sqlite3.connect(f"file:{batch_db}?mode=ro", uri=True, timeout=30.0)
-    try:
-        for fp, is_z in cb.execute("SELECT file_path, is_zero_activity FROM pdf_files").fetchall():
-            fn = os.path.basename(str(fp or ""))
-            if fn:
-                batch_zero_by_fn[fn] = int(is_z or 0)
-        for fp, form_cnt, total_cnt, not_done_cnt in cb.execute(
-            """
-            SELECT
-                pf.file_path,
-                SUM(CASE WHEN pj.detected_form_no BETWEEN 1 AND 20 THEN 1 ELSE 0 END) AS form_cnt,
-                COUNT(pj.job_id) AS total_cnt,
-                SUM(CASE WHEN pj.status != 'done' THEN 1 ELSE 0 END) AS not_done_cnt
-            FROM pdf_files pf
-            JOIN page_jobs pj ON pj.file_id = pf.file_id
-            GROUP BY pf.file_id, pf.file_path
-            """
-        ).fetchall():
-            fn = os.path.basename(str(fp or ""))
-            if fn:
-                has_report_form = int(form_cnt or 0) > 0
-                all_done = int(total_cnt or 0) > 0 and int(not_done_cnt or 0) == 0
-                batch_form_stats_by_fn[fn] = (has_report_form, all_done)
-        batch_cover_by_fn = _load_batch_cover_categories(cb)
-    finally:
-        cb.close()
+    if Path(batch_db).is_file():
+        cb = sqlite3.connect(f"file:{batch_db}?mode=ro", uri=True, timeout=30.0)
+        try:
+            for fp, is_z in cb.execute("SELECT file_path, is_zero_activity FROM pdf_files").fetchall():
+                fn = os.path.basename(str(fp or ""))
+                if fn:
+                    batch_zero_by_fn[fn] = int(is_z or 0)
+            for fp, form_cnt, total_cnt, not_done_cnt in cb.execute(
+                """
+                SELECT
+                    pf.file_path,
+                    SUM(CASE WHEN pj.detected_form_no BETWEEN 1 AND 20 THEN 1 ELSE 0 END) AS form_cnt,
+                    COUNT(pj.job_id) AS total_cnt,
+                    SUM(CASE WHEN pj.status != 'done' THEN 1 ELSE 0 END) AS not_done_cnt
+                FROM pdf_files pf
+                JOIN page_jobs pj ON pj.file_id = pf.file_id
+                GROUP BY pf.file_id, pf.file_path
+                """
+            ).fetchall():
+                fn = os.path.basename(str(fp or ""))
+                if fn:
+                    has_report_form = int(form_cnt or 0) > 0
+                    all_done = int(total_cnt or 0) > 0 and int(not_done_cnt or 0) == 0
+                    batch_form_stats_by_fn[fn] = (has_report_form, all_done)
+            batch_cover_by_fn = _load_batch_cover_categories(cb)
+        finally:
+            cb.close()
 
     # Load base.db digitized reports + core orgs + pdf_files
-    base_db = pf_paths.get_default_base_db()
+    base_db = base_db_path or pf_paths.get_default_base_db()
     cbase = sqlite3.connect(str(base_db), timeout=30.0)
     cbase.row_factory = sqlite3.Row
     try:
@@ -1064,7 +1094,8 @@ def build_and_save_catalog(
         reason_stats: Counter = Counter()
 
         disk_files: List[Tuple[str, str]] = []
-        for dp, _dns, fns in os.walk(DEFAULT_REPORTS_2025_DIR):
+        walk_dir = reports_dir or DEFAULT_REPORTS_2025_DIR
+        for dp, _dns, fns in os.walk(walk_dir):
             for fn in sorted(fns):
                 if fn.lower().endswith(".pdf"):
                     disk_files.append((fn, os.path.join(dp, fn)))
@@ -1077,6 +1108,8 @@ def build_and_save_catalog(
             raw_pref = m_pref.group(1) if m_pref else "総務省"
             raw_fn_org = m_pref.group(2) if m_pref else Path(fn).stem
             pref_code = "00" if raw_pref == "総務省" else pref_name_to_code.get(raw_pref, _pref_code_for_source(raw_pref))
+            if target_pref_codes is not None and pref_code not in target_pref_codes:
+                continue
             source_name = "総務省" if pref_code == "00" else raw_pref
 
             dl = dl_by_filename.get(fn) or {}
@@ -1215,12 +1248,26 @@ def build_and_save_catalog(
         cbase.execute("PRAGMA journal_mode = WAL;")
         with cbase:
             cbase.execute(R7_ORG_CATALOG_DDL)
-            cbase.execute("DELETE FROM r7_org_catalog WHERE fiscal_year = 'R7'")
+            if target_pref_codes is not None:
+                # Preserve dissolution_r7 rows and all other prefectures
+                ph_pc = ",".join("?" for _ in target_pref_codes)
+                cbase.execute(
+                    f"DELETE FROM r7_org_catalog WHERE fiscal_year = 'R7' "
+                    f"AND COALESCE(category_source, '') != 'dissolution_r7' "
+                    f"AND pref_code IN ({ph_pc})",
+                    sorted(target_pref_codes),
+                )
+            else:
+                # Preserve dissolution_r7 rows during full regular rebuild
+                cbase.execute(
+                    "DELETE FROM r7_org_catalog WHERE fiscal_year = 'R7' "
+                    "AND COALESCE(category_source, '') != 'dissolution_r7'"
+                )
         for i in range(0, len(rows_to_insert), 500):
             with cbase:
                 cbase.executemany(
                     """
-                    INSERT OR REPLACE INTO r7_org_catalog (
+                    INSERT OR IGNORE INTO r7_org_catalog (
                         fiscal_year, org_key, pref_code, official_org_name,
                         org_category, is_fund_management_org, is_diet_member_related_org,
                         category_source, status, report_uid, pdf_count,
@@ -1290,16 +1337,18 @@ def main() -> None:
     parser.add_argument("--refresh-kumamoto", action="store_true", help="Refresh Kumamoto 282189.html once with <p> heading extraction")
     parser.add_argument("--delay", type=float, default=DEFAULT_CRAWL_DELAY, help="Per-host crawl delay seconds")
     parser.add_argument("--workers", type=int, default=8, help="Cross-host parallel workers")
+    parser.add_argument("--prefs", default="", help="Optional comma-separated prefecture filter for incremental crawl/build")
     args = parser.parse_args()
 
     cache_path = Path(args.cache)
+    prefs = {p.strip() for p in args.prefs.split(",") if p.strip()} if args.prefs else None
     if args.crawl:
-        crawl_all_html_catalog(cache_path=cache_path, delay=args.delay, max_workers=args.workers)
+        crawl_all_html_catalog(cache_path=cache_path, delay=args.delay, max_workers=args.workers, prefs=prefs)
     if args.local_err_dir or args.refresh_kumamoto:
         err_dir = Path(args.local_err_dir) if args.local_err_dir else DEFAULT_LOCAL_ERR_DIR
         ingest_local_err_html(cache_path=cache_path, err_dir=err_dir, refresh_kumamoto=args.refresh_kumamoto)
     if args.build or args.apply_org_names:
-        build_and_save_catalog(cache_path=cache_path, apply_org_names=args.apply_org_names)
+        build_and_save_catalog(cache_path=cache_path, apply_org_names=args.apply_org_names, prefs=prefs)
     if not (args.crawl or args.local_err_dir or args.refresh_kumamoto or args.build or args.apply_org_names):
         parser.print_help()
 

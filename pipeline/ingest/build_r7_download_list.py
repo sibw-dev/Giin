@@ -623,12 +623,16 @@ def _crawl_single_source_group(
     return source_name, collected, errors
 
 
-def index_existing_reports_dir(reports_dir: str) -> Tuple[Dict[str, str], Dict[Tuple[str, str], List[str]], Dict[Tuple[str, str], List[str]]]:
+def index_existing_reports_dir(
+    reports_dir: str,
+    allowed_sources: Optional[Set[str]] = None,
+) -> Tuple[Dict[str, str], Dict[Tuple[str, str], List[str]], Dict[Tuple[str, str], List[str]]]:
     """
     Reports/2025 内の既存有効 PDF を走査し、以下3つの索引を構築する:
     - exact_names: {filename: full_path}
     - norm_index: {(source, norm_key): [filename, ...]}
     - norm_no_code_index: {(source, norm_key_without_leading_digits): [filename, ...]}
+    `allowed_sources` 指定時は該当ソース（例: {'福井県', '佐賀県'}）の PDF のみ走査して高速化する。
     """
     exact_names: Dict[str, str] = {}
     norm_index: Dict[Tuple[str, str], List[str]] = {}
@@ -637,9 +641,14 @@ def index_existing_reports_dir(reports_dir: str) -> Tuple[Dict[str, str], Dict[T
     if not os.path.exists(reports_dir):
         return exact_names, norm_index, norm_no_code_index
 
+    allowed_prefixes = tuple(f"{TARGET_YEAR_PREFIX}_{s}_" for s in allowed_sources) if allowed_sources else None
     for fn in sorted(os.listdir(reports_dir)):
+        if not fn.lower().endswith('.pdf'):
+            continue
+        if allowed_prefixes is not None and not fn.startswith(allowed_prefixes):
+            continue
         full = os.path.join(reports_dir, fn)
-        if os.path.isdir(full) or not fn.lower().endswith('.pdf'):
+        if os.path.isdir(full):
             continue
         if not is_valid_existing_pdf(full):
             continue
@@ -662,6 +671,7 @@ def assign_filenames_and_reconcile(
     raw_entries: List[Dict[str, str]],
     out_dir: str,
     rename_matched_existing: bool = True,
+    allowed_sources: Optional[Set[str]] = None,
 ) -> Tuple[List[Dict[str, str]], Dict[str, int]]:
     """
     重複 URL 排除・一意な保存ファイル名（2025_<ソース>_<団体名>.pdf）割り当て・
@@ -676,8 +686,8 @@ def assign_filenames_and_reconcile(
         seen_urls.add(u)
         deduped.append(e)
 
-    # 既存ファイル索引を構築
-    exact_names, norm_index, norm_no_code_index = index_existing_reports_dir(out_dir)
+    # 既存ファイル索引を構築（差分モード時は対象ソースのみ）
+    exact_names, norm_index, norm_no_code_index = index_existing_reports_dir(out_dir, allowed_sources=allowed_sources)
     claimed_existing: Set[str] = set()
     used_target_filenames: Set[str] = set()
 
@@ -760,8 +770,9 @@ def build_download_list(
     workers: int = 8,
     include_soumu: bool = True,
     rename_matched_existing: bool = True,
+    prefs: Optional[Set[str]] = None,
 ) -> Dict:
-    """data/r7_pages.csv＋総務省一覧から最新の 2025_download_list.csv を構築する。"""
+    """data/r7_pages.csv＋総務省一覧から最新の 2025_download_list.csv を構築（--prefs 指定時は非破壊マージ追記）。"""
     os.makedirs(out_dir, exist_ok=True)
     limiter = HostRateLimiter(delay=delay)
 
@@ -769,14 +780,16 @@ def build_download_list(
         page_rows = list(csv.DictReader(f))
 
     by_source: Dict[str, List[Dict[str, str]]] = {}
-    if include_soumu:
+    if include_soumu and not prefs:
         by_source['総務省'] = []
     for r in page_rows:
         src = (r.get('都道府県') or '').strip()
         if src:
+            if prefs and src not in prefs:
+                continue
             by_source.setdefault(src, []).append(r)
 
-    print(f"[Step 1開始] 対象ソース数: {len(by_source)} (R7_Pages行数: {len(page_rows)}, delay={limiter.delay}s/host)")
+    print(f"[Step 1開始] 対象ソース数: {len(by_source)} (R7_Pages行数: {len(page_rows)}, delay={limiter.delay}s/host, incremental={bool(prefs)})")
 
     all_entries: List[Dict[str, str]] = []
     all_errors: List[str] = []
@@ -803,6 +816,7 @@ def build_download_list(
         all_entries,
         out_dir=out_dir,
         rename_matched_existing=rename_matched_existing,
+        allowed_sources=prefs,
     )
 
     fieldnames = [
@@ -814,7 +828,33 @@ def build_download_list(
         '保存先パス',
         'ダウンロード済みフラグ',
     ]
-    _atomic_write_csv(out_csv, fieldnames, rows_out)
+    if prefs and os.path.isfile(out_csv):
+        with open(out_csv, 'r', encoding='utf-8-sig') as f:
+            existing_rows = list(csv.DictReader(f))
+        existing_urls = {(r.get('ダウンロードURL') or '').strip() for r in existing_rows}
+        existing_fns = {(r.get('保存ファイル名') or '').strip() for r in existing_rows}
+        added = 0
+        for r in rows_out:
+            u = (r.get('ダウンロードURL') or '').strip()
+            if u in existing_urls:
+                continue
+            fn = (r.get('保存ファイル名') or '').strip()
+            if fn in existing_fns:
+                stem, ext = os.path.splitext(fn)
+                h6 = hashlib.sha1(u.encode('utf-8')).hexdigest()[:6]
+                fn = normalize_pdf_filename(f"{stem}_{h6}{ext}")
+                r['保存ファイル名'] = fn
+                r['保存先パス'] = os.path.join(out_dir, fn)
+            existing_rows.append(r)
+            existing_urls.add(u)
+            existing_fns.add(fn)
+            added += 1
+        stats['merged_added'] = added
+        print(f"  [差分マージ] 既存 {len(existing_rows) - added} 件 + 新規追記 {added} 件 -> 計 {len(existing_rows)} 件")
+        rows_to_write = existing_rows
+    else:
+        rows_to_write = rows_out
+    _atomic_write_csv(out_csv, fieldnames, rows_to_write)
 
     per_source_final: Dict[str, Dict[str, int]] = {}
     for r in rows_out:
@@ -853,9 +893,11 @@ def main():
     parser.add_argument('--delay', type=float, default=DEFAULT_CRAWL_DELAY, help=f'同一ホスト最小アクセス間隔（秒、最小 {MIN_DELAY}）')
     parser.add_argument('--workers', type=int, default=8, help='異なるホスト間の並列数')
     parser.add_argument('--no-soumu', action='store_true', help='総務省分をスキップする')
+    parser.add_argument('--prefs', default='', help='指定都道府県のみ差分クロールし既存 CSV へ非破壊追記する（カンマ区切り）')
     args = parser.parse_args()
 
     validate_delay(args.delay)
+    prefs = {p.strip() for p in args.prefs.split(',') if p.strip()} if args.prefs else None
     build_download_list(
         pages_csv=args.pages_csv,
         out_dir=args.out_dir,
@@ -864,6 +906,8 @@ def main():
         delay=args.delay,
         workers=args.workers,
         include_soumu=not args.no_soumu,
+        rename_matched_existing=not bool(prefs),
+        prefs=prefs,
     )
 
 

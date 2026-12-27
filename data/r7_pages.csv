@@ -84,6 +84,14 @@
 令和7年分,福井県,政党の支部（公明党）,確認済みサブページ（PDF直接掲載）,https://www.pref.fukui.lg.jp/doc/senkan/r7shuushi/koumeitou.html,DIRECT
 令和7年分,福井県,資金管理団体（あ行）,確認済みサブページ（PDF直接掲載）,https://www.pref.fukui.lg.jp/doc/senkan/r7shuushi/shikinkanri-a.html,DIRECT
 令和7年分,福井県,その他の政治団体（あ）,確認済みサブページ（PDF直接掲載）,https://www.pref.fukui.lg.jp/doc/senkan/r7shuushi/sonota-a.html,DIRECT
+令和7年分,福井県,政党の支部（自由民主党・国会議員関係）,HOP2確認済みサブページ（PDF直接掲載）,https://www.pref.fukui.lg.jp/doc/senkan/r7shuushi/jiyuuminshutou-kokugi.html,DIRECT
+令和7年分,福井県,政党の支部（自由民主党・あ〜さ行）,HOP2確認済みサブページ（PDF直接掲載）,https://www.pref.fukui.lg.jp/doc/senkan/r7shuushi/jiyuuminshutou-aks.html,DIRECT
+令和7年分,福井県,政党の支部（自由民主党・た〜わ行）,HOP2確認済みサブページ（PDF直接掲載）,https://www.pref.fukui.lg.jp/doc/senkan/r7shuushi/jiyuuminshutou-tnhmyrw.html,DIRECT
+令和7年分,福井県,政党の支部（自由民主党・福井市あ〜か行）,HOP2確認済みサブページ（PDF直接掲載）,https://www.pref.fukui.lg.jp/doc/senkan/r7shuushi/jiyuuminshutou-fukui-ak.html,DIRECT
+令和7年分,福井県,政党の支部（自由民主党・福井市さ〜た行）,HOP2確認済みサブページ（PDF直接掲載）,https://www.pref.fukui.lg.jp/doc/senkan/r7shuushi/jiyuuminshutou-fukui-st.html,DIRECT
+令和7年分,福井県,政党の支部（自由民主党・福井市な〜ら行）,HOP2確認済みサブページ（PDF直接掲載）,https://www.pref.fukui.lg.jp/doc/senkan/r7shuushi/jiyuuminshutou-fukui-nhmyr.html,DIRECT
+令和7年分,福井県,政党の支部（社会民主党）,確認済みサブページ（PDF直接掲載）,https://www.pref.fukui.lg.jp/doc/senkan/r7shuushi/shakaiminshutou.html,DIRECT
+令和7年分,福井県,国会議員関係政治団体,確認済みサブページ（PDF直接掲載）,https://www.pref.fukui.lg.jp/doc/senkan/r7shuushi/kokkaigiin.html,DIRECT
 令和7年分,岐阜県,政党の支部,PDF直接掲載（国会議員関係混在）,https://www.pref.gifu.lg.jp/page/524566.html,DIRECT
 令和7年分,岐阜県,資金管理団体,PDF直接掲載（国会議員関係混在）,https://www.pref.gifu.lg.jp/page/524177.html,DIRECT
 令和7年分,岐阜県,その他の政治団体（国会議員関係・ア〜タ行）,PDF直接掲載,https://www.pref.gifu.lg.jp/page/525460.html,DIRECT
@@ -216,6 +224,34 @@
 令和7年分,佐賀県,資金管理団体（あ行R7記事）,確認済みサブページ（PDF直接掲載）,https://www.pref.saga.lg.jp/kiji003122047/index.html,DIRECT
 令和7年分,佐賀県,その他の政治団体（あ行一覧）,五十音別一覧（各記事への分岐元）,https://www.pref.saga.lg.jp/list02702.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
 令和7年分,佐賀県,その他の政治団体（わ行R7記事）,確認済みサブページ（PDF直接掲載）,https://www.pref.saga.lg.jp/kiji003122066/index.html,DIRECT
+令和7年分,佐賀県,政党の支部（公明党一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02292.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,政党の支部（国民民主党一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list04053.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,政党の支部（参政党一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list05991.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,政党の支部（社会民主党一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02294.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,政党の支部（自由民主党一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02295.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,政党の支部（中道改革連合一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list06769.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,政党の支部（日本維新の会一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list06392.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,政党の支部（日本共産党一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02296.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,政党の支部（立憲民主党一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list05384.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,資金管理団体（あ行一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02692.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,資金管理団体（か行一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02693.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,資金管理団体（さ行一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02694.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,資金管理団体（た行一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02695.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,資金管理団体（な行一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02696.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,資金管理団体（は行一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02697.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,資金管理団体（ま行一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02698.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,資金管理団体（や行一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02699.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,資金管理団体（ら行一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02700.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,資金管理団体（わ行一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list04270.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,その他の政治団体（か行一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02703.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,その他の政治団体（さ行一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02704.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,その他の政治団体（た行一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02705.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,その他の政治団体（な行一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02706.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,その他の政治団体（は行一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02707.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,その他の政治団体（ま行一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02708.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,その他の政治団体（や行一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02709.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,その他の政治団体（ら行一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02710.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
+令和7年分,佐賀県,その他の政治団体（わ行一覧）,list00717確認済み（各記事への分岐元）,https://www.pref.saga.lg.jp/list02711.html,HOP1 | title_prefix:令和7年分（政治資金報告書：
 令和7年分,長崎県,政党の支部,PDF直接掲載,https://www.pref.nagasaki.jp/doc/55550.html,DIRECT
 令和7年分,長崎県,国会議員関係政治団体・資金管理団体,PDF直接掲載（前半資金管理・後半国会議員関係）,https://www.pref.nagasaki.jp/doc/55560.html,DIRECT
 令和7年分,長崎県,その他の政治団体（あ行～な行）,PDF直接掲載,https://www.pref.nagasaki.jp/doc/55557.html,DIRECT
