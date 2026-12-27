@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 195）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 196）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 196** | 2026-12-27 | **`[DP]`/`[FM]` 公的 HTML 由来 `r7_org_catalog` 優先による表紙チェックボックス誤認遮断（`core_etl.py`）＋ 新規 P7 残余 `6` 冊原本 PDF 目視確定（`R7_verified.json` 6 恒等式）＋ `第[ー－‐―─━] → 第一` 支部名 OCR 補正** — **P1/P2/P3/P4/P6/P7 すべて `データ調整中 0.0%` 完全復帰・P1〜P4 `未データ化` すべて `0` 件・`0円完全一致 18,813 → 18,819 (+6)`・`matched 7,291 → 7,296 (+5)`・非一致 `ABS(diff) ¥23.90B → ¥23.89B (-¥9.8M)`**・コスト `\$0` |
 | **Drop 195** | 2026-12-27 | **`[DP]`/`[FM]` 優先順位 5（P1〜P4 取引先・1〜4 除く）未データ化 `383` 団体（`383` PDF / `3,888` 頁）全件ローカル OCR データ化（`--priority5-only` 追加＋`377` 報告書・`6` ゼロ除外・`r7_org_catalog` 差分更新）** — **`matched 7,073 → 7,291 (+218)`・`0円完全一致 18,633 → 18,813 (+180)`・P5 カバー率 `30.8% → 35.2%`・P1/P4 `未データ化 → 0`（P4 `-233`）・P3 `187 → 1`**・コスト `\$0` |
 | **Drop 194** | 2026-12-27 | **`[DP]`/`[FM]` `/quality` データ品質タブ Matrix・時系列推移の新定義（`原本記載ミス` 分離・団体間突合 5 区分 MECE・非一致内訳 4 区分 MECE・5-Phase 準拠フェーズ名）完全対応 ＋ 履歴 JSON テスト汚染防止・`(最新)` 重複ラベル修正** — 推移グラフ 6 指標タブ拡張（`突合一致ペア数`/`要解消ペア数`/`突合解消率 (%)` 追加＋選択時点 5/4 区分内訳表示）、`quality_priority_matrix_history` 7 列拡張（過去時点 `NULL` 保持）・コスト `\$0` |
 | **Drop 193** | 2026-12-26 | **`[DP]`/`[FM]` Wave 4 原本目視修復（`u3199` 大阪共産 `その16` 16頁 `¥380.13M`・`u8111` 熊本共産 5頁 `¥42.42M`・`u1172` 公明千葉 `f15→f16` 移管・`u1435`/`u1436`/`u24`/`u7887` 住所根拠紐付・`u13` 11行・`u13770`/`u9459` `50M`）＋桁境界 Quad-Lock（`127` 行 / `+¥491.84M`）＋自民 OCR 誤読規則** — **`matched 6,880 → 7,073 (+193)`［初の 7,000 ペア突破］・非一致 `ABS(diff) ¥24.41B → ¥23.81B (-¥602M)`・P1/P2 A-2 `124 → 117 (-¥112.5M)`・小計 `exact 4,982 → 5,023`**・コスト `\$0` |
@@ -210,6 +211,18 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 196】`[DP]`/`[FM]` 公的 HTML 由来 `r7_org_catalog` 優先＋新規 P7 残余 `6` 冊原本目視確定＋`第ー→第一` 支部名 OCR 補正（`\$0`）（2026-12-27）
+- **主な変更対象**: `pipeline/core_etl.py`, `pipeline/cleansing/name.py`, `pipeline/org_matching.py`, `seijishikin_overrides/R7_verified.json`（`5,752 → 5,758` 件）, `testing/dp/test_core_ssot.py`, `testing/dp/test_org_matching.py`, `seijishikin_summary.js`, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・本番デプロイ／リモート D1 なし**）
+- **主な内容・定量結果**:
+  1. **表紙 `その1` チェックボックス誤認の恒久遮断（Shift-Left L3: `pipeline/core_etl.py`）**: `r7_org_catalog` の公的 HTML / 公式一覧由来（`category_source LIKE 'html_%' OR category_source LIKE 'official_list_%'`、既検証 `'base_db'` 行は除外）を `form_01_cover` チェックボックス OCR より優先適用し、`is_diet_org == 0` 時は `law_clause` をクリア。Wave 3 / Drop 195 で誤分類されていた税理士政治連盟・行政書士政治連盟・医師連盟支部等を正しい区分（`その他の政治団体`）へ復帰。
+  2. **新規 P7（総務省 `pref_code='00'`）残余 `6` 冊の原本 PDF 目視確定（`R7_verified.json`）**: `u21932 日本遺族政治連盟`, `u21934 未来進歩党`, `u21936 直諫の会`, `u21938 若松かねしげ市民フォーラム`, `u21939 西日本ときわ会福知山支部`, `u21940 豪志の会` の `その2/その3/その4/その6/その13` を高精細 PNG 目視＋6 恒等式 `assert` 通過後にアトミック追記（`overrides_applied: 5,840 → 5,846`）。
+  3. **支部名長音/罫線 OCR 補正（Shift-Left L1: `pipeline/cleansing/name.py`, `pipeline/org_matching.py`）**: `第[ー－‐―─━](?=[選挙区総支部十百\d]) → 第一` を追加（`自由民主党福島県第ー選挙区支部` 等を正規化一致化、`大分県目田市` 保護維持）。
+  4. **Stage 4 前後比較（全 8 行 二重 MECE `(True, True)` 維持）**:
+     - **`0円完全一致`**: **`18,813 → 18,819 / 21,928 (+6)`**（`org_matched: 18,541 → 18,547`、`org_adjusting: 3,112 → 3,106 [14.3%]`、`原本ミス 2`）。
+     - **P1 / P2 / P3 / P4 / P6 / P7 すべて `データ調整中 0 (0.0%)` 復帰**（全 12 `law_clause` 区分も `0` 件）。
+     - **P1 / P2 / P3 / P4 の `未データ化` すべて `0` 件**（P3 `1 → 0`）。
+     - **全体突合**: `total_pairs=35,072`、**`matched 7,291 → 7,296 (+5)`**、**非一致総 `ABS(diff) ¥23.90B → ¥23.89B (-¥9.82M)`**。P5 `cov 35.2% → 35.3%`・`u 5,410 → 5,399 (-11)`・`matched 2,897 → 2,903 (+6)`。
 
 ### 【Drop 195】`[DP]`/`[FM]` 優先順位 5 未データ化 `383` 団体（`383` PDF / `3,888` 頁）全件ローカル OCR データ化（`\$0`）（2026-12-27）
 - **主な変更対象**: `scripts/digitize_catalog_targets.py`, `testing/dp/test_r7_org_catalog.py`, `seijishikin_summary.js`, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・本番デプロイ／リモート D1 なし**）

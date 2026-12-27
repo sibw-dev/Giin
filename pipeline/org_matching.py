@@ -300,6 +300,7 @@ def build_political_org_reconcile_key(text: Optional[str]) -> str:
     s = _KANSUJI_OCR_3_RE.sub(r"第\1十\2", s)
     s = _KANSUJI_OCR_4_RE.sub(r"第\1十", s)
     s = _ARABIC_ORDINAL_KEY_RE.sub(lambda m: "第" + _int_to_kanji_ordinal(int(m.group(1))), s)
+    s = re.sub(r"第[ー－‐―─━](?=[選挙区総支部十百\d])", "第一", s)
     s = _RECONCILE_NOISE_RE.sub("", s)
     s = _RECONCILE_SENKYOKU_RE.sub("選挙区", s)
     s = s.replace("選挙区区", "選挙区")

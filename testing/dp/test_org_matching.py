@@ -316,6 +316,25 @@ class TestOrgMatching(unittest.TestCase):
             build_political_org_reconcile_key("公明党東京都本部(令和8年11月20日訂正)"),
             build_political_org_reconcile_key("公明党東京都本部"),
         )
+        # Long-vowel / horizontal-rule OCR misread after 第 before branch keywords -> 第一
+        from pipeline.cleansing.name import repair_political_org_ocr_misreads
+
+        self.assertEqual(
+            repair_political_org_ocr_misreads("自由民主党福島県第ー選挙区支部"),
+            "自由民主党福島県第一選挙区支部",
+        )
+        self.assertEqual(
+            repair_political_org_ocr_misreads("大分県目田市"),
+            "大分県目田市",
+        )
+        self.assertEqual(
+            build_political_org_reconcile_key("自由民主党福島県第ー選挙区支部"),
+            build_political_org_reconcile_key("自由民主党福島県第一選挙区支部"),
+        )
+        self.assertEqual(
+            build_political_org_reconcile_key("自由民主党鹿児島県第―選挙区支部"),
+            build_political_org_reconcile_key("自由民主党鹿児島県第一選挙区支部"),
+        )
 
 
 if __name__ == "__main__":

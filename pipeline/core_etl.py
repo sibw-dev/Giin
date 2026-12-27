@@ -1750,6 +1750,36 @@ def build_core(
             pending_org_merges: Dict[str, Tuple[str, str]] = {}
             pol_link_rows: Dict[Tuple[str, str, str], Tuple[Any, ...]] = {}
             party_link_rows: Dict[Tuple[str, str], Tuple[Any, ...]] = {}
+            # Preload authoritative public HTML / official list classifications from r7_org_catalog
+            # to prevent noisy form_01_cover checkbox OCR from misclassifying newly digitized reports.
+            # Excludes category_source='base_db' so already-verified classifications remain untouched.
+            catalog_cls_by_ruid: Dict[int, Tuple[str, int, int]] = {}
+            catalog_cls_by_pdf: Dict[str, Tuple[str, int, int]] = {}
+            if conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='r7_org_catalog'"
+            ).fetchone():
+                _rc_cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(r7_org_catalog)").fetchall()}
+                if {"fiscal_year", "category_source", "org_category", "report_uid"}.issubset(_rc_cols):
+                    _sfn_expr = "sample_pdf_name" if "sample_pdf_name" in _rc_cols else "''"
+                    _fm_expr = "COALESCE(is_fund_management_org, 0)" if "is_fund_management_org" in _rc_cols else "0"
+                    _dm_expr = "COALESCE(is_diet_member_related_org, 0)" if "is_diet_member_related_org" in _rc_cols else "0"
+                    _fy_list = sorted(norm_fys)
+                    _fy_ph = ",".join("?" for _ in _fy_list)
+                    for _ruid, _sfn, _ocat, _fm, _dm in conn.execute(
+                        f"""
+                        SELECT report_uid, {_sfn_expr}, org_category, {_fm_expr}, {_dm_expr}
+                        FROM r7_org_catalog
+                        WHERE fiscal_year IN ({_fy_ph})
+                          AND (category_source LIKE 'html_%' OR category_source LIKE 'official_list_%')
+                          AND COALESCE(org_category, '') NOT IN ('', '未判定')
+                        """,
+                        tuple(_fy_list),
+                    ).fetchall():
+                        _cls = (str(_ocat), int(_fm or 0), int(_dm or 0))
+                        if _ruid is not None:
+                            catalog_cls_by_ruid[int(_ruid)] = _cls
+                        if _sfn:
+                            catalog_cls_by_pdf[os.path.basename(str(_sfn))] = _cls
             eligible_items: List[Tuple[int, Dict[str, Any], str, str, str, str, str, str, str]] = []
             non_incumbent_pols: Dict[Tuple[Any, ...], Dict[str, Any]] = {}
             non_incumbent_pending_links: List[Tuple[Tuple[Any, ...], str, str, str, str, str, str, str]] = []
@@ -1966,6 +1996,18 @@ def build_core(
                     is_party_hq=bool(hq_party),
                     mic_registry=mic_registry,
                 )
+                if not hq_party:
+                    _cat_override = catalog_cls_by_ruid.get(uid)
+                    if _cat_override is None:
+                        for _cpn in cand_pdf_names:
+                            if _cpn:
+                                _cat_override = catalog_cls_by_pdf.get(os.path.basename(_cpn))
+                                if _cat_override is not None:
+                                    break
+                    if _cat_override is not None:
+                        org_cat, is_fm_org, is_diet_org = _cat_override
+                        if not is_diet_org:
+                            law_clause = ""
                 org_cat = str(org_cat or "その他の政治団体")
                 law_clause = str(law_clause or "")
                 rep_name = str(sr.get("representative_name_raw") or (cov.get("representative_name_raw") if cov else "") or "").strip()

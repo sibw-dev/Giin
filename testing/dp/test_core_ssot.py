@@ -2587,6 +2587,99 @@ class TestCoreSsot(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_drop196_catalog_html_overrides_cover_checkbox_and_skips_base_db(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            data_js = str(tdir / "data.js")
+            member_db_js = str(tdir / "member_name_db.json")
+            pages_csv = str(tdir / "pages.csv")
+            Path(data_js).write_text('window.DIET_DATA = {"members": []};\n', encoding="utf-8")
+            Path(member_db_js).write_text(json.dumps({"members": [], "lookup_index": {}}), encoding="utf-8")
+            Path(pages_csv).write_text("page_url\n", encoding="utf-8")
+
+            conn = sqlite3.connect(str(tdir / "base.db"))
+            try:
+                init_base_db_schema(conn)
+                e1 = register_or_get_entity(
+                    conn, entity_type="political_org", canonical_name="テスト税理士政治連盟", entity_key="テスト税理士政治連盟", pref_code="13"
+                )
+                e2 = register_or_get_entity(
+                    conn, entity_type="political_org", canonical_name="既存検証済支部", entity_key="既存検証済支部", pref_code="13"
+                )
+                conn.executemany(
+                    """
+                    INSERT INTO base_reports(report_uid, fiscal_year, pref_code, jurisdiction_type, report_group_key, org_name_listed, org_entity_id, filing_type, revision_no, is_active, created_at, updated_at)
+                    VALUES (?, 'R7', '13', 'prefecture', ?, ?, ?, 'regular', 0, 1, 'now', 'now')
+                    """,
+                    [
+                        (101, "R7|13|テスト税理士政治連盟|regular|0", "テスト税理士政治連盟", e1),
+                        (102, "R7|13|既存検証済支部|regular|0", "既存検証済支部", e2),
+                    ],
+                )
+                conn.executemany(
+                    "INSERT INTO pdf_files(file_id, report_uid, part_no, total_parts, file_path, file_hash, total_pages, source_pdf_url, registered_at) VALUES (?, ?, 1, 1, ?, 'h', 1, ?, 'now')",
+                    [
+                        (101, 101, r"D:\Reports\2025\2025_東京都_テスト税理士政治連盟.pdf", "https://example.com/101.pdf"),
+                        (102, 102, r"D:\Reports\2025\2025_東京都_既存検証済支部.pdf", "https://example.com/102.pdf"),
+                    ],
+                )
+                conn.executemany(
+                    "INSERT INTO page_jobs(job_id, file_id, page_no, form_no, status, updated_at) VALUES (?, ?, 1, 1, 'done', 'now')",
+                    [(101, 101), (102, 102)],
+                )
+                # Noisy form_01_cover checkbox OCR falsely marks 101 as 政党の支部 + fm=1 + dm=1
+                conn.execute(
+                    "INSERT INTO form_01_cover(report_uid, file_id, job_id, page_no, row_index, extracted_at, org_name_raw, is_cat_party_branch, is_fund_mgmt_org, is_diet_clause_1) VALUES (101, 101, 101, 1, 0, 'now', 'テスト税理士政治連盟', 1, 1, 1)"
+                )
+                conn.execute(
+                    "INSERT INTO form_01_cover(report_uid, file_id, job_id, page_no, row_index, extracted_at, org_name_raw, is_cat_party_branch) VALUES (102, 102, 102, 1, 0, 'now', '既存検証済支部', 1)"
+                )
+                conn.executemany(
+                    "INSERT INTO form_02_summary(report_uid, file_id, job_id, page_no, row_index, extracted_at, total_income, income_current_year, total_expense, carry_over_prev, carry_over_next) VALUES (?, ?, ?, 1, 0, 'now', 1000, 1000, 0, 0, 1000)",
+                    [(101, 101, 101), (102, 102, 102)],
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE r7_org_catalog(
+                        fiscal_year TEXT, org_key TEXT, pref_code TEXT, official_org_name TEXT,
+                        org_category TEXT, is_fund_management_org INTEGER, is_diet_member_related_org INTEGER,
+                        category_source TEXT, status TEXT, report_uid INTEGER, sample_pdf_name TEXT
+                    )
+                    """
+                )
+                conn.executemany(
+                    "INSERT INTO r7_org_catalog VALUES ('R7', ?, '13', ?, ?, 0, 0, ?, 'digitized', ?, ?)",
+                    [
+                        ("k101", "テスト税理士政治連盟", "その他の政治団体", "html_title", None, "2025_東京都_テスト税理士政治連盟.pdf"),
+                        ("k102", "既存検証済支部", "その他の政治団体", "base_db", 102, "2025_東京都_既存検証済支部.pdf"),
+                    ],
+                )
+                conn.commit()
+                build_core(
+                    conn,
+                    fiscal_years=("R7",),
+                    data_js_path=data_js,
+                    pages_csv_path=pages_csv,
+                    member_db_path=member_db_js,
+                    overrides_dir=str(tdir / "empty_overrides"),
+                    address_resolver=_StubAddrResolver(),
+                    progress_every=0,
+                )
+                got101 = conn.execute(
+                    "SELECT org_category, is_fund_management_org, is_diet_member_related_org, law_clause FROM core_organizations WHERE entity_id=?",
+                    (e1,),
+                ).fetchone()
+                got102 = conn.execute(
+                    "SELECT org_category, is_fund_management_org, is_diet_member_related_org FROM core_organizations WHERE entity_id=?",
+                    (e2,),
+                ).fetchone()
+                # html_title overrides noisy checkbox OCR and clears law_clause
+                self.assertEqual(got101, ("その他の政治団体", 0, 0, ""))
+                # base_db row is NOT overridden
+                self.assertEqual(got102, ("政党の支部", 0, 0))
+            finally:
+                conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

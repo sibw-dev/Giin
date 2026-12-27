@@ -9,7 +9,7 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-27T10:09:55+09:00",
+  "last_updated": "2026-12-27T10:41:22+09:00",
   "matched_member_count": 659,
   "matched_org_count": 2204,
   "by_member_id": {
@@ -7129,7 +7129,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "その他の政治団体",
           "income": 2966456,
           "expenditure": 2180951,
-          "verified": "partial",
+          "verified": "manual_verified",
           "pdf_filename": "2025_総務省_直諫の会.pdf",
           "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/315060_0014.pdf"
         },
@@ -27295,7 +27295,7 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-27T10:09:55+09:00",
+      "last_updated": "2026-12-27T10:41:22+09:00",
       "matched_member_count": 659,
       "matched_org_count": 2204,
       "by_member_id": {
@@ -34415,7 +34415,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "その他の政治団体",
               "income": 2966456,
               "expenditure": 2180951,
-              "verified": "partial",
+              "verified": "manual_verified",
               "pdf_filename": "2025_総務省_直諫の会.pdf",
               "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/315060_0014.pdf"
             },

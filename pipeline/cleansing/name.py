@@ -319,6 +319,7 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = _OCR_LDP_MISSING_JI_RE.sub("自由民主党", s)
     s = _OCR_ORD_YON_HI_RE.sub("第四", s)
     s = _OCR_ORD_ICHI_KO_RE.sub("第一", s)
+    s = re.sub(r"第[ー－‐―─━](?=[選挙区総支部十百\d])", "第一", s)
     s = s.replace("熊木県", "熊本県").replace("烏取県", "鳥取県")
     for _pat, _rep in _OCR_YAMAGUCHI_CITY_TYPOS:
         s = _pat.sub(_rep, s)
