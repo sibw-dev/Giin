@@ -212,7 +212,15 @@ def _process_single_job_record(
         )
         became_zero = False
         skipped_cnt = 0
-        if son2_zero_skip and ext_res.detected_form_no == 2 and is_son2_zero_activity(ext_res.structured_data):
+        if (
+            son2_zero_skip
+            and ext_res.detected_form_no == 2
+            and is_son2_zero_activity(
+                ext_res.structured_data,
+                total_pages=total_pages,
+                raw_rows=ext_res.raw_rows,
+            )
+        ):
             skipped_cnt = mark_file_zero_activity_and_skip_pages(conn, file_id)
             became_zero = True
         print(

@@ -891,6 +891,47 @@ class PipelineBatchTest(unittest.TestCase):
         )
         self.assertFalse(is_son2_zero_activity({"income_current_year": None, "total_expense": 0}))
         self.assertFalse(is_son2_zero_activity({"income_current_year": 0, "total_expense": 0, "donation_total": 10000}))
+        # Phase 0 hardening: total_pages >= 6, any breakdown column > 0, carryover mismatch, raw_text amounts, Hiroshima REC No.
+        self.assertFalse(
+            is_son2_zero_activity(
+                {"carry_over_prev": 0, "income_current_year": 0, "total_income": 0, "total_expense": 0, "carry_over_next": 0},
+                total_pages=6,
+            )
+        )
+        self.assertFalse(
+            is_son2_zero_activity(
+                {"income_current_year": 0, "total_expense": 0, "dues_amount": 87134},
+            )
+        )
+        self.assertFalse(
+            is_son2_zero_activity(
+                {"income_current_year": 0, "total_expense": 0, "loan_income_total": 100000},
+            )
+        )
+        self.assertFalse(
+            is_son2_zero_activity(
+                {"carry_over_prev": 0, "income_current_year": 0, "total_income": 0, "total_expense": 0, "carry_over_next": 0, "raw_text": "党費 87,134 円"},
+            )
+        )
+        self.assertFalse(
+            is_son2_zero_activity(
+                {"carry_over_prev": 0, "income_current_year": 0, "total_income": 0, "total_expense": 0, "carry_over_next": 0, "raw_text": "REC No. 0 | 3 | 0"},
+            )
+        )
+        # Carryover-only positive amount in raw_text must still be recognized as genuine zero activity
+        self.assertTrue(
+            is_son2_zero_activity(
+                {
+                    "carry_over_prev": 3327389,
+                    "income_current_year": 0,
+                    "total_income": 3327389,
+                    "total_expense": 0,
+                    "carry_over_next": 3327389,
+                    "raw_text": "前年からの繰越額 3,327,389\n本年の収入額 0\n支出総額 0\n翌年への繰越額 3,327,389",
+                },
+                total_pages=4,
+            )
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             zero_pdf = os.path.join(tmp, "2025_東京都_テスト0円団体.pdf")

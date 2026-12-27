@@ -15,7 +15,11 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 from . import keys
 from .core_schema import PUBLIC_DB_INDEXES_DDL, PUBLIC_DB_TABLES_DDL, STD_7_ORG_CATEGORIES
 from .diet_members_db import build_member_name_db_dict_from_db, load_diet_members_from_db
-from .org_matching import build_political_org_reconcile_key
+from .org_matching import (
+    build_political_org_reconcile_key,
+    extract_political_org_reconcile_keys,
+    find_unique_prefix_match,
+)
 from .domain import (
     DEFAULT_BASE_DB_PATH,
     DEFAULT_DATA_JS,
@@ -487,56 +491,115 @@ def populate_public_quality_priority_matrix(
 
         cat_cols = {str(r[1]) for r in src.execute("PRAGMA table_info(r7_org_catalog)").fetchall()}
         oname_expr = "official_org_name" if "official_org_name" in cat_cols else "'' AS official_org_name"
+        okey_expr = "org_key" if "org_key" in cat_cols else "'' AS org_key"
         cat_rows = src.execute(
             f"""
             SELECT pref_code, org_category, COALESCE(is_fund_management_org, 0),
-                   COALESCE(is_diet_member_related_org, 0), status, report_uid, {oname_expr}
+                   COALESCE(is_diet_member_related_org, 0), status, report_uid, {oname_expr}, {okey_expr}
             FROM r7_org_catalog
             WHERE fiscal_year = ? AND status != 'non_report'
             """,
             (fy,),
         ).fetchall()
 
-        undigitized_cat_keys: Set[str] = set()
-        for _pc, _cat, _fm, _dm, st_raw, _ruid, oname_raw in cat_rows:
-            if str(st_raw or "") == "undigitized":
-                rk = build_political_org_reconcile_key(str(oname_raw or ""))
-                if rk:
-                    undigitized_cat_keys.add(rk)
+        # Load entity (canonical_name, pref_code) by unique_entity_id for pref-aware catalog matching
+        ent_info_by_uid: Dict[str, Tuple[str, str]] = {}
+        if "entities" in src_tables and "entity_clusters" in src_tables:
+            for u_raw, nm_raw, pc_raw in src.execute(
+                """
+                SELECT ec.unique_entity_id, COALESCE(e.canonical_name, ''), COALESCE(e.pref_code, '00')
+                FROM entity_clusters ec
+                JOIN entities e ON e.entity_id = ec.entity_id
+                ORDER BY CASE WHEN e.entity_id = ec.unique_entity_id THEN 0 ELSE 1 END, e.entity_id ASC
+                """
+            ).fetchall():
+                us = str(u_raw or "").strip()
+                if us and us not in ent_info_by_uid:
+                    ent_info_by_uid[us] = (str(nm_raw or ""), str(pc_raw or "00").zfill(2))
+
+        _cat_status_rank = {"undigitized": 1, "zero_excluded": 2, "digitized": 3}
+        cat_by_key: Dict[str, List[Tuple[str, str, str]]] = {}
+        cat_prefix_cands: List[Tuple[str, str, str]] = []
+        cat_status_by_okey: Dict[str, str] = {}
+        for _idx_c, (pc_c, _cat_c, _fm_c, _dm_c, st_raw, _ruid_c, oname_raw, okey_raw) in enumerate(cat_rows):
+            pc_s = str(pc_c or "00").zfill(2)
+            st_s = str(st_raw or "undigitized")
+            ok_s = str(okey_raw or "").strip() or f"{pc_s}:IDX{_idx_c}:{oname_raw}"
+            cat_status_by_okey[ok_s] = st_s
+            for ak in extract_political_org_reconcile_keys(str(oname_raw or "")):
+                cat_by_key.setdefault(ak, []).append((ok_s, pc_s, st_s))
+            pk_c = build_political_org_reconcile_key(str(oname_raw or ""))
+            if pk_c:
+                cat_prefix_cands.append((pk_c, pc_s, ok_s))
+
+        def _match_catalog_org(raw_name: str, entity_pref_code: str = "") -> Optional[Tuple[str, str]]:
+            """Pref-aware catalog match returning (org_key, status) or None (blocks cross-pref homonym collisions)."""
+            epc = str(entity_pref_code or "").strip().zfill(2) if entity_pref_code else ""
+            primary_rk = build_political_org_reconcile_key(raw_name)
+            all_keys = [primary_rk] if primary_rk else []
+            for ak in sorted(extract_political_org_reconcile_keys(raw_name)):
+                if ak not in all_keys:
+                    all_keys.append(ak)
+            for k in all_keys:
+                hits = cat_by_key.get(k)
+                if not hits:
+                    continue
+                if epc and epc != "00":
+                    filtered = [h for h in hits if h[1] == epc]
+                    if not filtered:
+                        # Do NOT match a different non-'00' prefecture's homonym (e.g. Aomori 新風会 vs Kyoto 新風会)
+                        if any(h[1] != "00" for h in hits):
+                            continue
+                        filtered = hits
+                else:
+                    filtered = hits
+                best = max(filtered, key=lambda h: _cat_status_rank.get(h[2], 0))
+                return (best[0], best[2])
+            if primary_rk and len(primary_rk) >= 9:
+                hit_ok = find_unique_prefix_match(primary_rk, cat_prefix_cands, pref_code=epc, min_len=9)
+                if hit_ok and hit_ok in cat_status_by_okey:
+                    return (hit_ok, cat_status_by_okey[hit_ok])
+            return None
+
+        def _calc_reconcil_rows(rows_subset: Sequence[Tuple[str, str, str, str, str, str, Optional[int], Optional[int]]]) -> Tuple[int, int, int, int, int, int, int, int, int, int]:
+            total_pairs = matched = actionable = below_50k = acct_asym = cross_ent = amt_mm = omis = undig_pairs = cp_miss = 0
+            for s_uid, r_uid, ms, tc, s_nm, r_nm, s_ruid, r_ruid in rows_subset:
+                total_pairs += 1
+                if ms == "matched":
+                    matched += 1
+                elif tc == "below_50k_threshold":
+                    below_50k += 1
+                elif tc == "account_asymmetry":
+                    acct_asym += 1
+                elif tc == "cross_entity_attribution":
+                    cross_ent += 1
+                else:
+                    actionable += 1
+                    if tc == "both_parsed_amount_mismatch":
+                        amt_mm += 1
+                    elif tc == "both_parsed_omission_or_ocr_suspect":
+                        omis += 1
+                    elif tc == "counterparty_report_missing":
+                        miss_uid = r_uid if r_ruid is None else s_uid
+                        miss_nm = r_nm if r_ruid is None else s_nm
+                        miss_pc = ent_info_by_uid.get(miss_uid, ("", ""))[1]
+                        cat_hit = _match_catalog_org(miss_nm, miss_pc)
+                        if cat_hit is not None and cat_hit[1] == "undigitized":
+                            undig_pairs += 1
+                        else:
+                            cp_miss += 1
+            return total_pairs, matched, actionable, below_50k, acct_asym, cross_ent, amt_mm, omis, undig_pairs, cp_miss
 
         def _calc_reconcil(target_uids: set[str]) -> Tuple[int, int, int, int, int, int, int, int, int, int]:
-            total_pairs = matched = actionable = below_50k = acct_asym = cross_ent = amt_mm = omis = undig_pairs = cp_miss = 0
-            for s_uid, r_uid, ms, tc, s_nm, r_nm, s_ruid, r_ruid in reconcil_rows:
-                if s_uid in target_uids or r_uid in target_uids:
-                    total_pairs += 1
-                    if ms == "matched":
-                        matched += 1
-                    elif tc == "below_50k_threshold":
-                        below_50k += 1
-                    elif tc == "account_asymmetry":
-                        acct_asym += 1
-                    elif tc == "cross_entity_attribution":
-                        cross_ent += 1
-                    else:
-                        actionable += 1
-                        if tc == "both_parsed_amount_mismatch":
-                            amt_mm += 1
-                        elif tc == "both_parsed_omission_or_ocr_suspect":
-                            omis += 1
-                        elif tc == "counterparty_report_missing":
-                            miss_nm = r_nm if r_ruid is None else s_nm
-                            rk = build_political_org_reconcile_key(miss_nm)
-                            if rk and rk in undigitized_cat_keys:
-                                undig_pairs += 1
-                            else:
-                                cp_miss += 1
-            return total_pairs, matched, actionable, below_50k, acct_asym, cross_ent, amt_mm, omis, undig_pairs, cp_miss
+            return _calc_reconcil_rows(
+                [row for row in reconcil_rows if row[0] in target_uids or row[1] in target_uids]
+            )
 
         def _calc_catalog(filter_fn) -> Tuple[int, int, int, int, int, int, set[str]]:
             total = matched = source_err = adjusting = zero_ex = undig = 0
             seen_dig: set[str] = set()
             dig_uids: set[str] = set()
-            for pref_raw, cat_raw, fm_raw, dm_raw, st_raw, ruid_raw, _oname in cat_rows:
+            for pref_raw, cat_raw, fm_raw, dm_raw, st_raw, ruid_raw, _oname, _okey in cat_rows:
                 pcode = str(pref_raw or "00").zfill(2)
                 cat = str(cat_raw or "未判定")
                 is_fm = int(fm_raw or 0)
@@ -612,18 +675,44 @@ def populate_public_quality_priority_matrix(
                 *rec, _phase_for_catalog(undig, adjusting, akey, source_err, rec[8]),
             ))
 
-        # Priority 5: political orgs transacting with Priority 1-4 (excluding 1-4 themselves)
-        p5_total = len(p5_excl_all)
+        # Priority 5: political orgs transacting directly with Priority 1-4 (excluding 1-4 themselves)
+        # Catalog-grounded denominator (Q1=Option B) + direct P1-P4 <-> P5 pair scope (Q2=Option 2)
         p5_dig = len(p5_excl_dig)
         p5_adj = sum(1 for oid in p5_excl_dig if pub_orgs[oid][4])
         p5_se = sum(1 for oid in p5_excl_dig if pub_orgs[oid][5])
         p5_mat = p5_dig - p5_adj - p5_se
-        p5_undig = p5_total - p5_dig
-        p5_rec = _calc_reconcil(p5_excl_all)
+        p5_zero_okeys: Set[str] = set()
+        p5_undig_okeys: Set[str] = set()
+        p5_unlisted = 0
+        for oid in p5_excl_all - p5_excl_dig:
+            ent_nm, ent_pc = ent_info_by_uid.get(oid, ("", ""))
+            hit = _match_catalog_org(ent_nm, ent_pc)
+            if hit is None:
+                p5_unlisted += 1
+            elif hit[1] == "zero_excluded":
+                p5_zero_okeys.add(hit[0])
+            elif hit[1] == "undigitized":
+                p5_undig_okeys.add(hit[0])
+        p5_zero_ex = len(p5_zero_okeys)
+        p5_undig = len(p5_undig_okeys - p5_zero_okeys)
+        p5_total = p5_dig + p5_zero_ex + p5_undig
+        p5_direct_rows = [
+            row
+            for row in reconcil_rows
+            if (row[0] in p1_4_uids and row[1] in p5_excl_all)
+            or (row[1] in p1_4_uids and row[0] in p5_excl_all)
+        ]
+        p5_rec = _calc_reconcil_rows(p5_direct_rows)
+        if p5_undig == 0 and p5_adj == 0:
+            p5_phase = f"公開カタログ分 100% 完了（カタログ外未収載 {p5_unlisted:,}）"
+        elif p5_undig == 0:
+            p5_phase = f"公開カタログ分 100% データ化済・総括表不一致 {p5_adj:,}（カタログ外未収載 {p5_unlisted:,}）"
+        else:
+            p5_phase = f"公開カタログ残 {p5_undig:,}・総括表不一致 {p5_adj:,}（カタログ外未収載 {p5_unlisted:,}）"
         insert_rows.append((
-            fy, 5, "transacting_with_p1_4", "上記 1〜4 いずれかと資金授受のある政治団体 (1〜4除く)", 1,
-            p5_total, None, p5_undig, p5_dig, p5_mat, p5_se, p5_adj,
-            *p5_rec, "相手先特定・データ化/名寄せ待ち",
+            fy, 5, "transacting_with_p1_4", "上記 1〜4 いずれかと資金授受のある政治団体 (1〜4除く)", 0,
+            p5_total, p5_zero_ex, p5_undig, p5_dig, p5_mat, p5_se, p5_adj,
+            *p5_rec, p5_phase,
         ))
 
         insert_rows.sort(key=lambda x: x[1])

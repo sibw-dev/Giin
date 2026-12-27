@@ -46,6 +46,8 @@ _STAGING_ID_SUFFIX_RE = re.compile(r"__\d+$")
 _PREF_PREFIX_SPLIT_RE = re.compile(
     rf"^\d{{4}}_(?:{'|'.join(PREFECTURE_NAMES)}|総務省)_"
 )
+_LEADING_DISSOLUTION_PREFIX_RE = re.compile(r"^解散_")
+_TRAILING_PAGE_COUNT_NOISE_RE = re.compile(r"[\(（]?\d+\s*(?:枚|頁|ページ)[\)）]?\s*$")
 _LEADING_MUNI_CODE_RE = re.compile(r"^\d{3,5}_(?=\S)")
 _LEADING_LIST_NUM_PARTY_RE = re.compile(
     r"^\d{1,3}\s*(?=(?:自由民主党|立憲民主党|公明党|日本維新の会|国民民主党|日本共産党|社会民主党|参政党|れいわ新選組|日本保守党|チームみらい|おきなわ維新の会|大阪維新の会|東京維新の会|京都維新の会|兵庫維新の会|神奈川維新の会|福岡維新の会))"
@@ -111,6 +113,26 @@ _KANSUJI_OCR_1_RE = re.compile(r"([二三四五六七八九])一([一二三四�
 _KANSUJI_OCR_2_RE = re.compile(r"第一([二三四五六七八九])(?=(?:選挙|区|支|総|比))")
 _KANSUJI_OCR_3_RE = re.compile(r"第([二三四五六七八九])([一二三四五六七八九])(?=(?:選挙|区|支|総|比))")
 _KANSUJI_OCR_4_RE = re.compile(r"第([二三四五六七八九])一(?=(?:支部|総支部))")
+_LEADING_CATALOG_NUM_RE = re.compile(
+    r"^(?!21世紀|20世紀|19世紀|100万)\d{2,6}[\-_＿\s]*(?=[^\dA-Za-z年万億日時回番条号%％ヶケ階人代])"
+)
+_PAREN_ANNOTATION_STRIP_RE = re.compile(
+    r"[\(（]\s*(?:注\s*\d+|PDF[^\)）]*|代表者?[:：][^\)）]*|訂正[^\)）]*|略称[:：、][^\)）]*|R\d+[^\)）]*|\d{5,8}|資|[0-9]+\s*(?:KB|MB|頁|ページ))\s*[\)）]",
+    re.IGNORECASE,
+)
+_PAREN_ORG_MARKER_RE = re.compile(r"(?:会|支部|連盟|連合|党|協会|機構|団|塾|会議|センター)")
+_PAREN_ALIAS_EXTRACT_RE = re.compile(r"[\(（]([^\)）]{3,40})[\)）]")
+_PAREN_ALIAS_SKIP_RE = re.compile(
+    r"^(?:注\s*\d+|PDF|代表|訂正|解散|休止|廃止|変更|移動|移転|新設|設立|R\d|\d+|[\d\s/\-\.]+(?:KB|MB|頁|ページ)?$)",
+    re.IGNORECASE,
+)
+_COUNTERPARTY_TRAIL_ADDR_RE = re.compile(
+    r"((?:後援会|総支部|支部|政治連盟|連盟|研究会|懇話会)(?:事務所|事務局)?)"
+    r"(?:(?:北海道|東京都|大阪府|京都府|[\u4e00-\u9fff]{2,3}県)?[\u4e00-\u9fff]{1,5}[市区町村郡][^\s]{0,18}\d+[\-－ー丁目番地号][^\s]*)$"
+)
+_COUNTERPARTY_OFFICE_SUFFIX_RE = re.compile(
+    r"((?:後援会|総支部|支部|政治連盟|連盟|研究会|懇話会|政治団体))(?:選挙)?(?:事務所|事務局|会計)$"
+)
 _RECONCILE_NOISE_RE = re.compile(r"[\s\u3000\u200b\u200c\u200d\ufeff、,\.。・\*「」\)）\(（!\-－ー―‐]+")
 _RECONCILE_SENKYOKU_RE = re.compile(r"(?:選挙|連挙|選拳|選局|陸挙)(?=(?:区|支|総))")
 
@@ -245,6 +267,7 @@ def clean_listed_org_name(raw_name: Optional[str]) -> str:
         return ""
     s = _STAGING_ID_SUFFIX_RE.sub("", s).strip()
     s = _PREF_PREFIX_SPLIT_RE.sub("", s).strip()
+    s = _LEADING_DISSOLUTION_PREFIX_RE.sub("", s).strip()
     s = _LEADING_MUNI_CODE_RE.sub("", s).strip()
     s = _LEADING_LIST_NUM_PARTY_RE.sub("", s).strip()
     s = strip_pdf_noise(s)
@@ -254,6 +277,7 @@ def clean_listed_org_name(raw_name: Optional[str]) -> str:
     for _ in range(4):
         prev = s
         s = _PART_SUFFIX_RE.sub("", s).strip()
+        s = _TRAILING_PAGE_COUNT_NOISE_RE.sub("", s).strip()
         cand_corr = _CORRECTION_SUFFIX_RE.sub("", s).strip()
         if cand_corr:
             s = cand_corr
@@ -284,16 +308,41 @@ def normalize_political_org_ocr_name(text: Optional[str]) -> str:
     return s
 
 
-def build_political_org_reconcile_key(text: Optional[str]) -> str:
-    """名寄せ照合用に OCR 誤読・旧字体・漢数字/算用数字序数（「第15」⇔「第十五」・「二一八」→「二十八」等）・訂正注記・句読点ノイズを正規化したキーを返す。"""
-    s = normalize_political_org_ocr_name(text)
+def _strip_catalog_leading_digits(s: str) -> str:
+    """Strip Okinawa/Hokkaido-style leading filing digits while protecting 21世紀/20世紀/100万 etc."""
+    t = unicodedata.normalize("NFKC", str(s or "")).strip()
+    if not t:
+        return ""
+    return _LEADING_CATALOG_NUM_RE.sub("", t).strip()
+
+
+def _strip_counterparty_tail_noise(s: str) -> str:
+    """Strip trailing concatenated street address and 事務所/事務局/会計 after a known political-org suffix."""
+    t = s
+    t = _COUNTERPARTY_TRAIL_ADDR_RE.sub(r"\1", t).strip()
+    t = _COUNTERPARTY_OFFICE_SUFFIX_RE.sub(r"\1", t).strip()
+    return t
+
+
+def _build_single_reconcile_key(raw_text: str) -> str:
+    t = unicodedata.normalize("NFKC", str(raw_text or "")).strip()
+    t = _LEADING_DISSOLUTION_PREFIX_RE.sub("", t).strip()
+    t = _TRAILING_PAGE_COUNT_NOISE_RE.sub("", t).strip()
+    s = _strip_catalog_leading_digits(t)
+    s = _PAREN_ANNOTATION_STRIP_RE.sub("", s).strip()
+    s = normalize_political_org_ocr_name(s)
     if not s:
         return ""
+    s = _LEADING_DISSOLUTION_PREFIX_RE.sub("", s).strip()
+    s = _TRAILING_PAGE_COUNT_NOISE_RE.sub("", s).strip()
+    s = _strip_catalog_leading_digits(s)
+    s = _PAREN_ANNOTATION_STRIP_RE.sub("", s).strip()
     for _ in range(3):
         cand = _CORRECTION_SUFFIX_RE.sub("", s).strip()
         if not cand or cand == s:
             break
         s = cand
+    s = _strip_counterparty_tail_noise(s)
     s = s.translate(_OLD_KANJI_TRANS)
     s = _KANSUJI_OCR_1_RE.sub(r"\1十\2", s)
     s = _KANSUJI_OCR_2_RE.sub(r"第十\1", s)
@@ -309,6 +358,97 @@ def build_political_org_reconcile_key(text: Optional[str]) -> str:
     s = s.replace("支部連合金", "支部連合会")
     s = s.replace("支部連支部連合会", "支部連合会")
     return s
+
+
+def build_political_org_reconcile_key(text: Optional[str]) -> str:
+    """名寄せ照合用に OCR 誤読・先頭管理番号・注記・事務所接尾辞・旧字体・漢数字/算用数字序数を正規化したキーを返す。
+
+    総務省の同名異団体区別用代表者名（例: `地域政策研究会(務台 俊介)`）は保持し、
+    注記（`(注1)`/`(代表者:...)`/`(PDF...)`/`(資)`等）および組織マーカーを含む末尾括弧別名（`(日政連北海道支部)`等）のみ除去する。
+    """
+    raw = unicodedata.normalize("NFKC", str(text or "")).strip()
+    if not raw:
+        return ""
+    no_annot = _PAREN_ANNOTATION_STRIP_RE.sub("", raw).strip()
+
+    def _drop_org_alias_paren(m: re.Match[str]) -> str:
+        inner = m.group(1).strip()
+        if inner and _PAREN_ORG_MARKER_RE.search(inner):
+            return ""
+        return m.group(0)
+
+    target = re.sub(r"[\(（]([^\)）]{2,40})[\)）]\s*$", _drop_org_alias_paren, no_annot).strip()
+    if len(re.sub(r"[\s\u3000]+", "", _strip_catalog_leading_digits(target))) < 4:
+        target = no_annot
+    return _build_single_reconcile_key(target)
+
+
+def extract_political_org_reconcile_keys(text: Optional[str]) -> Set[str]:
+    """主名称キーに加えて、括弧外のベース名（>=4文字）および括弧内組織別名（例: `(日政連北海道支部)`）の照合キー集合を返す。"""
+    raw = unicodedata.normalize("NFKC", str(text or "")).strip()
+    if not raw:
+        return set()
+    keys: Set[str] = set()
+    primary = build_political_org_reconcile_key(raw)
+    if primary:
+        keys.add(primary)
+    no_annot = _PAREN_ANNOTATION_STRIP_RE.sub("", raw).strip()
+    base_outside = re.sub(r"[\(（][^\)）]*[\)）]", "", no_annot).strip()
+    if len(re.sub(r"[\s\u3000]+", "", _strip_catalog_leading_digits(base_outside))) >= 4:
+        bk = _build_single_reconcile_key(base_outside)
+        if bk and len(bk) >= 4:
+            keys.add(bk)
+    for m in _PAREN_ALIAS_EXTRACT_RE.finditer(raw):
+        inner = m.group(1).strip()
+        if not inner or _PAREN_ALIAS_SKIP_RE.search(inner):
+            continue
+        inner = re.sub(r"^略称[:：、\s]+", "", inner).strip()
+        if len(re.sub(r"[\s\u3000]+", "", inner)) < 4:
+            continue
+        if not _PAREN_ORG_MARKER_RE.search(inner):
+            continue
+        ak = _build_single_reconcile_key(inner)
+        if ak and len(ak) >= 4:
+            keys.add(ak)
+    return keys
+
+
+def find_unique_prefix_match(
+    truncated_key: str,
+    candidates: Sequence[Tuple[str, str, str]],
+    *,
+    pref_code: str = "",
+    min_len: int = 9,
+) -> Optional[str]:
+    """Strict unique prefix match for right-edge truncated org names.
+
+    Args:
+        truncated_key: normalized reconcile key of the truncated name.
+        candidates: sequence of `(reconcile_key, pref_code, target_id)`.
+        pref_code: optional sender/target prefecture code (`'01'..'47'`).
+        min_len: minimum prefix length required (default 9).
+    Returns:
+        target_id iff strictly one unique target_id matches (preferring same non-'00' pref_code); else None.
+    """
+    k = str(truncated_key or "").strip()
+    if len(k) < min_len:
+        return None
+    pc = str(pref_code or "").strip().zfill(2) if pref_code else ""
+    same_pref_ids: Set[str] = set()
+    all_ids: Set[str] = set()
+    for cand_key, cand_pref, tid in candidates:
+        if not cand_key or not tid:
+            continue
+        if cand_key == k or cand_key.startswith(k):
+            all_ids.add(tid)
+            cpc = str(cand_pref or "").strip().zfill(2) if cand_pref else ""
+            if pc and pc != "00" and cpc == pc:
+                same_pref_ids.add(tid)
+    if len(same_pref_ids) == 1:
+        return next(iter(same_pref_ids))
+    if len(all_ids) == 1:
+        return next(iter(all_ids))
+    return None
 
 
 _BRANCH_SUFFIXES: Tuple[str, ...] = ("支部", "総支部", "支部連合会", "都道府県委員会", "地区委員会", "都委員会", "府委員会", "県委員会", "道委員会")

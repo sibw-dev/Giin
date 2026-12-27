@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 200）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 201）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 201** | 2026-12-27 | **`[DP]`/`[FM]` 優先順位 5（P1〜P4 取引先）`未データ化 5,399 → 0`・`reconcil_undigitized 1,424 → 0` 完全ゼロ化（Phase 0 偽 0 円除外救済 `189` 件＋Phase 1/2 Shift-Left 除外・Drop 179 `org_entity_id` 衝突 `395` 件分離/カタログ同期 `225` 件＋Phase 3/3.5 P5 定期公表 `98` PDF・R7 解散分 `96` 冊ローカル OCR＋56 冊原本目視確定＋Phase 4 カタログ裏付け分母・直接ペア化・UI 注記）** — **P1〜P6 `未データ化 0 (100.0%)`・P1〜P5 `reconcil_undigitized 0`・P1/P2/P3/P4/P6/P7 `調整中 0.0%` 完全維持・`>=1,000万円 0`・`0円完全一致 19,248 / 22,306 (86.3%)`・`matched 7,532 (+236)` / 非一致総 `ABS(diff) ¥23.60B (-¥294M)`・全 8 行二重 MECE 成立**・コスト `\$0.00` |
 | **Drop 200** | 2026-12-27 | **`[FM]`/`[GI]` FundMesh サブドメイン変更（`fundmesh.sibw.dev` → `mekuru.sibw.dev`）を `wrangler.jsonc`・`fundmesh/index.html`・Giin リンク・テスト全 10 ファイルへ反映 & 本番デプロイ（本番 DB 除外）** |
 | **Drop 199** | 2026-12-27 | **`[FM]` `/quality` 時系列推移グラフ（優先順位別・MECE 4区分）の X 軸ラベルを `mm/dd` 改行 `Drop XXX` の 2 行 `<tspan>` 表示へ変更 & 本番反映（本番 DB 除外）** |
 | **Drop 198** | 2026-12-27 | **`[DP]`/`[FM]` 残余 P8 `総括表不一致` `\$0` ローカル修復（L2 決定的修復＋新規 `uid>=21330` `315` 冊サマリ局所 Dual-Pass 再 OCR＋`>=1,000万円` 全 `28` 冊原本 PDF 目視確定［`form_02` 欠落 `u21464` 含む］）＋ `pipeline/exporters.py` `phase_label` 表記同期** — **`0円完全一致 18,819 → 18,907 (+88, 86.2%)`・`>=1,000万円 45 → 0`（完全ゼロ化）・`org_adjusting 3,106 → 3,018 (-88, 13.9%)`・P1〜P4/P6/P7 すべて `0.0%` 維持・P5 `adj% 27.6% → 25.4%`・P8 `adj% 23.7% → 23.2%`・非一致 `ABS(diff) -¥845k`**・コスト `\$0` |
@@ -215,6 +216,21 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 201】`[DP]`/`[FM]` 優先順位 5（P1〜P4 取引先）`未データ化 0`・`reconcil_undigitized 0` 完全ゼロ化（2026-12-27）
+- **主な変更対象**: `pipeline/extractor.py`, `run_batch.py`, `pipeline/cleansing/name.py`, `pipeline/core_etl.py`, `pipeline/org_matching.py`, `pipeline/exporters.py`, `scripts/digitize_catalog_targets.py`, `scripts/rescue_false_zero_excluded.py`, `scripts/audit_and_fix_drop179_org_collisions.py`, `scripts/collect_r7_dissolution_reports.py`, `scripts/ocr_and_register_dissolution_r7.py`, `fundmesh/src/components/DataQualityView.tsx`, `seijishikin_overrides/R7_verified.json`, `data/quality_priority_matrix_history.json`, `seijishikin_summary.js`, `fundmesh/src/data/meta_summary.json`, `testing/dp/test_org_matching.py`, `testing/dp/test_pipeline_batch.py`, `TRACKS.md`, `DROPS.md`（コスト `\$0.00`・**本番 D1/デプロイ操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **Phase 0（偽 `is_zero_activity=1` 排除・救済）**: `is_son2_zero_activity()` を 35 項目ガード・繰越整合・カンマ金額・広島 `REC No.` ガードで強化し、`rescue_false_zero_excluded.py` で `234` ファイル / `1,296` 頁を再 OCR（`active_fids=189 / 216` 救済、`27` 件は正当 `zero_excluded` 維持）。
+  2. **Phase 1/2（Shift-Left 除外・名寄せ正規化・Drop 179 衝突修復）**: `cleansing/name.py` に複数行融合ノイズ・明示的非政治法人除外・`自日民主党→自由民主党` 補正を追加し、`org_matching.py` で先頭カタログ番号・注記・`^解散_`・枚数表記の除去と同名異人代表者名保護・一意前方一致（`min_len=9`）を整備。`audit_and_fix_drop179_org_collisions.py` で `395` 件の `base_reports.org_entity_id` 衝突を非破壊分割し、`entity_sequences` 双方同期・`r7_org_catalog` 1対1 同期（`undigitized→digitized 225` 件）を完了。
+  3. **Phase 3/3.5（P5 定期公表＋R7 解散分ローカル OCR）**: 定期公表 P5 `98` PDF / `1,095` 頁をローカル OCR（`digitized=95`, `zero_excluded=3`）。総務省・47 都道府県選管の R7 解散分を礼儀正しく巡回（`3,515` リンク発見・`blocked=[]`、`215` PDF / `3,053` 頁 OCR）し、`政党交付金使途等報告書` `109` 件・R8 `8` 件・過年度 `2` 件を厳格除外の上で純粋な R7 収支報告書 `96` 冊（`diss_prefix=0`、`inserted_digitized=93`）を反映。
+  4. **局所再 OCR＋原本 PDF 目視確定（`source_error=0` 追加）**: 新規 `ruid > 21980` 乖離報告書の局所再 OCR（`improved=27, exact0=14, -¥59,233,171`）後、新規 `52` 冊（`u22254` `宮崎県宅建政治連盟` 党費 `2,526,600` 高解像度確認・`u22287` / `u21982` / `u22277` 訂正印・`u22294` ±100 OCR 転置是正含む）および残余 P3/P4/P6 `4` 冊（`u22023`, `u22122`, `u22279`, `u22314`）の計 `56` 冊を 6 恒等式 1 円一致で `R7_verified.json`（計 `5,842` 件）へ確定反映。
+  5. **Phase 4（カタログ裏付け分母・直接ペア化・UI 注記）**: `exporters.py` で P5 分母を `r7_org_catalog` 裏付け集合（`tot=3,092`, `zero=27`, `カタログ外未収載 4,999` 分離）へ整合し、突合ペア列を直接 `P1〜P4 ↔ P5` 対象へ整理。`DataQualityView.tsx` の Matrix 脚注を同期。
+  6. **最終定量結果（`political_funds_public.db` & `base.db`）**:
+     - **P5**: `未データ化 5,399 → 0`（**カバー率 `100.0%`**）・`非一致内訳: 未データ化 1,424 → 0`・`0円除外 27`
+     - **P1/P2/P3/P4/P6/P7**: すべて `調整中 0 (0.0%)`（P4 原本ミス `2`）・P1〜P6 `未データ化 0 (100.0%)`
+     - **全体 `0円完全一致`**: `18,907 / 21,928 (86.2%) → 19,248 / 22,306 (86.3%)`（`+341`・**`>=1,000万円 0`**）
+     - **団体間突合**: `matched 7,296 → 7,532 (+236)`・非一致総 `ABS(diff) ¥23.89B → ¥23.60B (-¥294M)`・全 8 行二重 MECE `(True, True)`
+  7. **検証**: `test_drop65`（1/1）・DP 単体（62/62）・Giin `--scope giin`（Gate 1〜4 PASS）・FundMesh Vitest（10 ファイル / 55 件）・FundMesh Python（66/66）・`sync_local_fast.py --force-build`（`applied=18,946`, `dist/` build OK）。
 
 ### 【Drop 200】`[FM]`/`[GI]` FundMesh サブドメイン `mekuru.sibw.dev` 移行（`wrangler.jsonc`・UI リンク・テスト 10 ファイル）& 本番デプロイ（2026-12-27）
 - **主な変更対象**: `fundmesh/wrangler.jsonc`, `fundmesh/index.html`, `fundmesh/src/components/VenuesView.tsx`, `fundmesh/src/lib/__tests__/venues.test.ts`, `fundmesh/src/lib/__tests__/workerRoutes.test.ts`, `index.html`, `app.js`, `testing/run_test_suite.py`, `testing/giin/test_gate1_html_inspector.py`, `testing/giin/test_render_runtime.js`, `DROPS.md`, `TRACKS.md`（**本番 D1 操作ゼロ**）

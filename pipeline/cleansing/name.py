@@ -73,18 +73,37 @@ DITTO_ONLY_TOKENS = frozenset({
 })
 _SUBTOTAL_OR_SHEET_NOISE_RE = re.compile(
     r"^(?:小言十|合合計|計合計|このいな|この[頁項]の.*|の頁の小.*|本頁上記の?.*|上記の小.*|別紙明細書?|別紙.*|明細別紙|"
-    r"\(?計\)?|\(?内訳\)?|政党交付金|政党支部交付金.*|"
+    r"\(?[小合計総]+計?\)?|\(\d{1,3}\)計|[A-Za-z]計合?|\(?内訳\)?|政党交付金|政党支部交付金.*|"
     r"そ(?:の)?他.*(?:寄|害)附.*|この\([A-Za-z0-9]+\)|"
     r"1?[丁行]番[号方].*|\(\d+\)\(\d+\)|"
-    r"[\d,\.\-ー―\s/]+(?:円)?|"
+    r"[\d,\.\-ー―\s/:()（）\[\]{}・]+(?:円)?|"
     r"(?:\d{1,2}\s+){3,}\d{1,2}.*|"
     r"[\d\$\s\.,\-+*/=・]+|[A-Za-z0-9]{1,2}|[一二三四五六七八九十]{1}|一一+)$"
 )
-_PURE_NUM_DATE_YEN_RE = re.compile(r"^[\d,\.\-ー―\s/]+(?:円)?$")
+_PURE_NUM_DATE_YEN_RE = re.compile(r"^[\d,\.\-ー―\s/:()（）\[\]{}・]+(?:円)?$")
 _SEQUENTIAL_ROW_NUMS_RE = re.compile(r"^(?:\d{1,2}\s+){3,}\d{1,2}")
 _ASCII_STUTTER_GIBBERISH_RE = re.compile(r"^[A-Z]{15,}$")
+_ASCII_CODE_NOISE_RE = re.compile(
+    r"^(?:(?:MAN|TES|TOT|TOTAL|SUB|SUM|NO\.?|ID|PDF|FAX|TEL)|[A-Z]{2,5}(?:\s+\d+){1,4}|[A-Z]\s*\d{1,4})$"
+)
 _DIGIT_ASCII_GIBBERISH_RE = re.compile(r"^\d+\.\d+.*[A-Za-z]{4,}")
 _SHORT_LOWER_GIBBERISH_RE = re.compile(r"^(?:[a-z]{1,2}\s+){1,2}[a-z]{1,2}$")
+_MULTIROW_CORRUPT_STUTTER_RE = re.compile(r"TOTAL[\s_]*(?:STALE)?STATE|STATE[\s_]*TOTAL", re.IGNORECASE)
+_MULTIROW_ORG_MARKER_RE = re.compile(
+    r"(?:株式会社|有限会社|合同会社|一般社団法人|公益社団法人|一般財団法人|公益財団法人|"
+    r"自由民主党|立憲民主党|公明党|日本共産党|国民民主党|参政党|れいわ新選組|日本維新の会|日本保守党)"
+)
+_POLITICAL_PROTECT_RE = re.compile(
+    r"(?:国民政治協会|政治連盟|政治団体|後援会|選挙区|総支部|政党|"
+    r"^(?:自由民主党|立憲民主党|公明党|日本共産党|国民民主党|日本維新の会|参政党|れいわ新選組|社会民主党|日本保守党|チームみらい))"
+)
+_EXPLICIT_NON_POLITICAL_CORP_RE = re.compile(
+    r"(?:株式会社|有限会社|合同会社|合資会社|合名会社|"
+    r"一般社団法人|公益社団法人|一般財団法人|公益財団法人|"
+    r"医療法人|学校法人|宗教法人|社会福祉法人|協同組合|商工会議所|労働組合|"
+    r"(?:（株）|\(株\)|（有）|\(有\)|（同）|\(同\)|㈱|㈲)|"
+    r"(?:医師会|歯科医師会|薬剤師会|看護協会)$)"
+)
 
 # Shared context-anchored political-org & party OCR misread repairs (single SSoT for L1 clean_name & org_matching)
 _JP_OCR_CHAR_CLS = r"\u3005\u3006\u3040-\u309f\u30a0-\u30ff\u31f0-\u31ff\u4e00-\u9fff"
@@ -245,6 +264,8 @@ def is_non_entity_reference_name(name: Optional[str]) -> bool:
         return True
     if _PURE_NUM_DATE_YEN_RE.match(raw_norm) or _SEQUENTIAL_ROW_NUMS_RE.match(raw_norm):
         return True
+    if _ASCII_CODE_NOISE_RE.match(raw_norm):
+        return True
     if _SHORT_LOWER_GIBBERISH_RE.match(raw_norm) or _DIGIT_ASCII_GIBBERISH_RE.match(comp):
         return True
     if _ASCII_STUTTER_GIBBERISH_RE.match(comp):
@@ -256,6 +277,41 @@ def is_non_entity_reference_name(name: Optional[str]) -> bool:
     ):
         return True
     return bool(_SUBTOTAL_OR_SHEET_NOISE_RE.match(comp))
+
+
+def is_merged_multirow_corrupt_name(name: Optional[str]) -> bool:
+    """Return True when a name cell holds collapsed multi-row OCR concatenation (e.g. 60+ chars spanning multiple orgs/dates)."""
+    raw_norm = unicodedata.normalize("NFKC", name or "").strip()
+    if not raw_norm:
+        return False
+    if _MULTIROW_CORRUPT_STUTTER_RE.search(raw_norm):
+        return True
+    comp = re.sub(r"[\s\u3000]+", "", raw_norm)
+    if len(comp) < 60:
+        return False
+    if len(_MULTIROW_ORG_MARKER_RE.findall(comp)) >= 2:
+        return True
+    if len(re.findall(r"(?:R\d\.\d{1,2}\.\d{1,2}|20\d{2}[/\-]\d{1,2}[/\-]\d{1,2})", comp)) >= 2:
+        return True
+    if len(re.findall(r"\d{1,3}(?:,\d{3})+", comp)) >= 3:
+        return True
+    tokens = [t for t in re.split(r"[\s\u3000]+", raw_norm) if t]
+    if len(tokens) >= 6:
+        return True
+    return False
+
+
+def is_explicit_non_political_corp_name(name: Optional[str]) -> bool:
+    """Return True for clearly non-political corporations, foundations, cooperatives, or trade associations.
+
+    Explicitly preserves political organizations such as 政治連盟, 後援会, 支部, parties, and 一般財団法人国民政治協会.
+    """
+    comp = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", name or ""))
+    if not comp:
+        return False
+    if _POLITICAL_PROTECT_RE.search(comp):
+        return False
+    return bool(_EXPLICIT_NON_POLITICAL_CORP_RE.search(comp))
 
 
 def strip_japanese_ocr_spaces(text: Optional[str]) -> str:
@@ -281,6 +337,7 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     if not s:
         return ""
     s = s.replace("自臼民主党", "自由民主党")
+    s = s.replace("自日民主党", "自由民主党")
     s = s.replace("自由民三党", "自由民主党")
     s = re.sub(r"(自由|立憲|国民|社会)[\.・･,、](民主党)", r"\1\2", s)
     s = s.replace("目田民主", "自由民主")

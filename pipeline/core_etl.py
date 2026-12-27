@@ -958,6 +958,8 @@ from .cleansing.name import (
     DITTO_ONLY_TOKENS as _DITTO_ONLY_TOKENS,
     _SUBTOTAL_OR_SHEET_NOISE_RE,
     is_ditto_token as _is_ditto_token,
+    is_explicit_non_political_corp_name as _is_explicit_non_political_corp_name,
+    is_merged_multirow_corrupt_name as _is_merged_multirow_corrupt_name,
     is_non_entity_reference_name as _is_non_entity_reference_name,
     is_subtotal_leak_name as _is_subtotal_leak_name,
     strip_attached_ditto_noise as _strip_attached_ditto_noise,
@@ -2044,14 +2046,17 @@ def build_core(
                         alias_cache[orig_eid] = org_eid
                 elif org_eid in org_map:
                     existing_pc = str(org_map[org_eid][8] or "00").zfill(2)
+                    existing_nm = str(org_map[org_eid][1] or "")
+                    existing_rk = _reconcile_key_cached(existing_nm)
+                    cur_rk = _reconcile_key_cached(org_name)
+                    pref_conflict = existing_pc != pref_code
+                    name_conflict = bool(existing_rk and cur_rk and existing_rk != cur_rk)
                     if (
                         not hq_party
                         and org_name != "一般財団法人国民政治協会"
-                        and pref_code not in ("00", "")
-                        and existing_pc not in ("00", "")
-                        and existing_pc != pref_code
+                        and (pref_conflict or name_conflict)
                     ):
-                        # Do not reuse another prefecture's org_eid for a homonym organization
+                        # Do not reuse another prefecture's or distinct organization's org_eid
                         new_eid = entity_idx.ensure_counterparty(
                             raw_eid="",
                             alias_map=alias_cache,
@@ -2062,15 +2067,18 @@ def build_core(
                             occupation="",
                             pref_code=pref_code,
                         )
-                        if new_eid in org_map and str(org_map[new_eid][8] or "00").zfill(2) not in ("00", "", pref_code):
-                            new_eid = register_or_get_entity(
-                                conn,
-                                entity_type="political_org",
-                                canonical_name=org_name,
-                                entity_key=f"{normalize_compact_text(org_name)}#{pref_code}",
-                                prefecture=pref_name_by_code.get(pref_code, ""),
-                                pref_code=pref_code,
-                            )
+                        if new_eid in org_map:
+                            new_pc = str(org_map[new_eid][8] or "00").zfill(2)
+                            new_rk = _reconcile_key_cached(str(org_map[new_eid][1] or ""))
+                            if new_pc != pref_code or (new_rk and cur_rk and new_rk != cur_rk):
+                                new_eid = register_or_get_entity(
+                                    conn,
+                                    entity_type="political_org",
+                                    canonical_name=org_name,
+                                    entity_key=f"{normalize_compact_text(org_name)}#{pref_code}",
+                                    prefecture=pref_name_by_code.get(pref_code, ""),
+                                    pref_code=pref_code,
+                                )
                         org_eid = new_eid
                         if org_eid not in org_map:
                             org_eid_by_name_pref[org_key_pair] = org_eid
@@ -4558,8 +4566,15 @@ def build_inter_org_reconciliation(
         for (s_uid, r_uid), bkt in sender_agg.items():
             if r_uid not in report_by_uid:
                 rnm = name_by_uid.get(r_uid, "")
-                if rnm.endswith("選挙事務所") and _reconcile_key_cached(rnm) not in catalog_org_keys:
-                    continue
+                rk = _reconcile_key_cached(rnm)
+                if rk not in catalog_org_keys:
+                    if (
+                        rnm.endswith("選挙事務所")
+                        or _is_non_entity_reference_name(rnm)
+                        or _is_merged_multirow_corrupt_name(rnm)
+                        or _is_explicit_non_political_corp_name(rnm)
+                    ):
+                        continue
             sender_agg_filtered[(s_uid, r_uid)] = bkt
         sender_agg = sender_agg_filtered
 
@@ -4600,8 +4615,14 @@ def build_inter_org_reconciliation(
                 if s_uid not in report_by_uid and (not pk or pk not in catalog_org_keys):
                     continue
             if s_uid not in report_by_uid:
-                if pname_raw.endswith("選挙事務所") and pk not in catalog_org_keys:
-                    continue
+                if pk not in catalog_org_keys:
+                    if (
+                        pname_raw.endswith("選挙事務所")
+                        or _is_non_entity_reference_name(pname_raw)
+                        or _is_merged_multirow_corrupt_name(pname_raw)
+                        or _is_explicit_non_political_corp_name(pname_raw)
+                    ):
+                        continue
                 if d_type == "法人その他の団体" and (not pk or pk not in catalog_org_keys):
                     continue
                 if etype_by_uid.get(s_uid) in ("politician", "individual"):

@@ -32,7 +32,11 @@ from pipeline import paths as pf_paths
 from pipeline.base_db import sync_batch_db_to_base_db
 from pipeline.cleansing import AbrGeocoderResolver
 from pipeline.io_utils import configure_utf8_stdio
-from pipeline.org_matching import build_political_org_reconcile_key
+from pipeline.org_matching import (
+    build_political_org_reconcile_key,
+    extract_political_org_reconcile_keys,
+    find_unique_prefix_match,
+)
 from run_batch import run_batch
 from scripts.build_r7_org_catalog import (
     DEFAULT_CACHE_JSON,
@@ -94,13 +98,9 @@ def _load_priority5_reconcile_keys(conn: sqlite3.Connection, fiscal_year: str) -
         su = str(s_uid or "")
         ru = str(r_uid or "")
         if su in p1_4_uids and ru and ru not in p1_4_uids and ru not in pub_orgs:
-            rk = build_political_org_reconcile_key(str(r_name or ""))
-            if rk:
-                keys_set.add(rk)
+            keys_set.update(extract_political_org_reconcile_keys(str(r_name or "")))
         if ru in p1_4_uids and su and su not in p1_4_uids and su not in pub_orgs:
-            rk = build_political_org_reconcile_key(str(s_name or ""))
-            if rk:
-                keys_set.add(rk)
+            keys_set.update(extract_political_org_reconcile_keys(str(s_name or "")))
     return keys_set
 
 
@@ -152,11 +152,27 @@ def resolve_target_pdfs(
             tuple(params),
         ).fetchall()
         if p5_keys is not None:
-            target_rows = [
-                r
-                for r in target_rows
-                if build_political_org_reconcile_key(str(r["official_org_name"] or "")) in p5_keys
-            ]
+            # Build candidate index of undigitized catalog orgs for strict unique prefix matching
+            cand_tuples: List[Tuple[str, str, str]] = []
+            for r in target_rows:
+                okey = str(r["org_key"] or "")
+                pc_r = str(r["pref_code"] or "00").zfill(2)
+                for ak in extract_political_org_reconcile_keys(str(r["official_org_name"] or "")):
+                    cand_tuples.append((ak, pc_r, okey))
+            matched_okeys: Set[str] = set()
+            for r in target_rows:
+                okey = str(r["org_key"] or "")
+                r_keys = extract_political_org_reconcile_keys(str(r["official_org_name"] or ""))
+                if r_keys & p5_keys:
+                    matched_okeys.add(okey)
+            # Also allow strict unique >=9-char prefix matches from truncated P5 counterparty keys
+            for pk in p5_keys:
+                if len(pk) < 9:
+                    continue
+                hit_ok = find_unique_prefix_match(pk, cand_tuples, min_len=9)
+                if hit_ok:
+                    matched_okeys.add(hit_ok)
+            target_rows = [r for r in target_rows if str(r["org_key"] or "") in matched_okeys]
         base_fns: Set[str] = {
             os.path.basename(str(r[0] or ""))
             for r in cbase.execute(
@@ -426,6 +442,81 @@ def _run_differential_base_sync(
         resolver.close()
 
 
+def _update_catalog_status_for_pdfs(
+    base_db: Path,
+    batch_db: Path,
+    target_pdfs: List[str],
+    fiscal_year: str = "R7",
+) -> Dict[str, int]:
+    """Update r7_org_catalog status for newly processed target PDFs in 50-row commits."""
+    if not target_pdfs:
+        return {"digitized": 0, "zero_excluded": 0, "non_report": 0}
+    target_fns = {os.path.basename(p) for p in target_pdfs}
+    cbase = sqlite3.connect(str(base_db), timeout=60.0)
+    cbase.execute("PRAGMA journal_mode=WAL")
+    cbase.execute("PRAGMA busy_timeout=60000")
+    cbatch = sqlite3.connect(f"file:{batch_db}?mode=ro", uri=True, timeout=30.0)
+    stats = {"digitized": 0, "zero_excluded": 0, "non_report": 0}
+    try:
+        base_by_fn: Dict[str, Tuple[int, str]] = {}
+        for ruid, fy_raw, fp in cbase.execute(
+            "SELECT br.report_uid, br.fiscal_year, pf.file_path FROM base_reports br JOIN pdf_files pf ON pf.report_uid = br.report_uid"
+        ).fetchall():
+            bn = os.path.basename(str(fp or ""))
+            if bn in target_fns:
+                base_by_fn[bn] = (int(ruid), str(fy_raw or ""))
+        batch_by_fn: Dict[str, Tuple[int, int]] = {}
+        for fp, is_z, form_cnt in cbatch.execute(
+            """
+            SELECT pf.file_path, pf.is_zero_activity,
+                   SUM(CASE WHEN pj.detected_form_no BETWEEN 1 AND 20 THEN 1 ELSE 0 END)
+            FROM pdf_files pf
+            LEFT JOIN page_jobs pj ON pj.file_id = pf.file_id
+            GROUP BY pf.file_id, pf.file_path, pf.is_zero_activity
+            """
+        ).fetchall():
+            bn = os.path.basename(str(fp or ""))
+            if bn in target_fns:
+                batch_by_fn[bn] = (int(is_z or 0), int(form_cnt or 0))
+
+        updates: List[Tuple[str, Optional[int], str, str]] = []
+        for ok, sfn in cbase.execute(
+            "SELECT org_key, sample_pdf_name FROM r7_org_catalog WHERE fiscal_year = ? AND status = 'undigitized'",
+            (fiscal_year,),
+        ).fetchall():
+            bn = os.path.basename(str(sfn or ""))
+            if bn not in target_fns:
+                continue
+            b_hit = base_by_fn.get(bn)
+            if b_hit is not None:
+                ruid, fy_val = b_hit
+                if fy_val == fiscal_year:
+                    updates.append(("digitized", ruid, fiscal_year, str(ok)))
+                    stats["digitized"] += 1
+                else:
+                    updates.append(("non_report", None, fiscal_year, str(ok)))
+                    stats["non_report"] += 1
+            elif bn in batch_by_fn:
+                is_z, form_cnt = batch_by_fn[bn]
+                if is_z == 1:
+                    updates.append(("zero_excluded", None, fiscal_year, str(ok)))
+                    stats["zero_excluded"] += 1
+                elif form_cnt == 0:
+                    updates.append(("non_report", None, fiscal_year, str(ok)))
+                    stats["non_report"] += 1
+
+        for i in range(0, len(updates), 50):
+            with cbase:
+                cbase.executemany(
+                    "UPDATE r7_org_catalog SET status = ?, report_uid = ? WHERE fiscal_year = ? AND org_key = ?",
+                    updates[i : i + 50],
+                )
+        return stats
+    finally:
+        cbatch.close()
+        cbase.close()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Digitize undigitized R7 orgs from r7_org_catalog via run_batch.")
     parser.add_argument("--base-db", default=str(pf_paths.get_default_base_db()))
@@ -448,6 +539,7 @@ def main() -> None:
     parser.add_argument("--no-base-sync", action="store_true", help="Skip syncing batch.db to base.db in this run")
     parser.add_argument("--sync-only", action="store_true", help="Skip OCR/enrich and run differential base.db sync only")
     parser.add_argument("--no-son2-zero-skip", action="store_true")
+    parser.add_argument("--update-catalog", action="store_true", help="Update r7_org_catalog status for processed target PDFs")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--execute", action="store_true")
     args = parser.parse_args()
@@ -549,6 +641,14 @@ def main() -> None:
             target_pdfs=res["matched_pdfs"],
             commit_batch_size=args.commit_batch_size,
         )
+    if args.update_catalog and not summary.get("interrupted"):
+        summary["catalog_update"] = _update_catalog_status_for_pdfs(
+            base_db=base_db,
+            batch_db=batch_db,
+            target_pdfs=res["matched_pdfs"],
+            fiscal_year="R7",
+        )
+        print(f"[CATALOG-UPDATE] {summary['catalog_update']}", flush=True)
     print(f"[DONE] summary={json.dumps(summary, ensure_ascii=False)}")
     if summary.get("interrupted"):
         sys.exit(130)

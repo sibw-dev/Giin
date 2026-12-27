@@ -336,6 +336,90 @@ class TestOrgMatching(unittest.TestCase):
             build_political_org_reconcile_key("自由民主党鹿児島県第一選挙区支部"),
         )
 
+    def test_p5_zero_phase1_and_phase2_predicates_and_keys(self) -> None:
+        from pipeline.cleansing.name import (
+            is_explicit_non_political_corp_name,
+            is_merged_multirow_corrupt_name,
+            is_non_entity_reference_name,
+            repair_political_org_ocr_misreads,
+        )
+        from pipeline.org_matching import (
+            build_political_org_reconcile_key,
+            extract_political_org_reconcile_keys,
+            find_unique_prefix_match,
+        )
+
+        # Phase 1: non-entity garbage & non-political corporate entities
+        for g in ("(計)", "(1)計", "F 計合", "MAN", "TES 183 120", "E 12"):
+            self.assertTrue(is_non_entity_reference_name(g), g)
+        self.assertTrue(
+            is_merged_multirow_corrupt_name(
+                "株式会社テスト第一ビル 東京都千代田区永田町1-1-1 有限会社テスト第二ビル 大阪府大阪市中央区2-2-2 100,000 200,000 300,000"
+            )
+        )
+        self.assertFalse(is_merged_multirow_corrupt_name("自由民主党東京都参議院比例区第十二支部"))
+
+        for corp in (
+            "株式会社大垣フォーラムホテル",
+            "公益社団法人日本将棋連盟",
+            "大隅地区生コンクリート協同組合",
+            "日本医師会",
+        ):
+            self.assertTrue(is_explicit_non_political_corp_name(corp), corp)
+        for keep_pol in (
+            "一般財団法人国民政治協会",
+            "北海道行政書士政治連盟",
+            "日本医師連盟",
+            "自由民主党本部",
+            "山田太郎後援会",
+        ):
+            self.assertFalse(is_explicit_non_political_corp_name(keep_pol), keep_pol)
+
+        # Phase 2: leading digits (protecting 21世紀), annotations/aliases, office tail, attached addr, typo, prefix
+        self.assertEqual(build_political_org_reconcile_key("414ちゅらの会"), "ちゅらの会")
+        self.assertEqual(build_political_org_reconcile_key("96未来のうるま市を創る会"), "未来のうるま市を創る会")
+        self.assertEqual(build_political_org_reconcile_key("4154_北海道行政書士政治連盟(日政連北海道支部)"), "北海道行政書士政治連盟")
+        self.assertEqual(build_political_org_reconcile_key("21世紀政策研究会"), "21世紀政策研究会")
+        self.assertEqual(build_political_org_reconcile_key("名古屋政経研究会(代表者:山田太郎)"), "名古屋政経研究会")
+        self.assertEqual(build_political_org_reconcile_key("高本一臣後援会(注1)"), "高本一臣後援会")
+        self.assertEqual(build_political_org_reconcile_key("猫田孝後援会事務所"), "猫田孝後援会")
+        self.assertEqual(build_political_org_reconcile_key("矢吹えいしゅう後援会天童市小路2-4-34"), "矢吹えいしゅう後援会")
+        self.assertEqual(build_political_org_reconcile_key("参政党兵庫第2支部"), build_political_org_reconcile_key("参政党兵庫第二支部"))
+        self.assertEqual(repair_political_org_ocr_misreads("自日民主党東京都支部"), "自由民主党東京都支部")
+        self.assertEqual(repair_political_org_ocr_misreads("大分県目田市"), "大分県目田市")
+
+        alias_keys = extract_political_org_reconcile_keys("4154_北海道行政書士政治連盟(日政連北海道支部)")
+        self.assertIn("北海道行政書士政治連盟", alias_keys)
+        self.assertIn("日政連北海道支部", alias_keys)
+        self.assertNotIn("注1", extract_political_org_reconcile_keys("高本一臣後援会(注1)"))
+
+        # Soumu homonyms distinguished by parenthesized representative name MUST keep distinct primary keys
+        self.assertNotEqual(
+            build_political_org_reconcile_key("地域政策研究会(務台 俊介)"),
+            build_political_org_reconcile_key("地域政策研究会(尾﨑 充典)"),
+        )
+        # While base key is still exposed in extract_political_org_reconcile_keys() for P5 discovery
+        self.assertIn("地域政策研究会", extract_political_org_reconcile_keys("地域政策研究会(務台 俊介)"))
+
+        # Dissolution prefix & trailing page-count annotation cleanup (Drop 200)
+        from pipeline.org_matching import clean_listed_org_name
+        self.assertEqual(clean_listed_org_name("2025_東京都_解散_長橋桂一後援会"), "長橋桂一後援会")
+        self.assertEqual(clean_listed_org_name("宮崎県柔道整復師政治連盟13枚)"), "宮崎県柔道整復師政治連盟")
+        self.assertEqual(build_political_org_reconcile_key("解散_長橋桂一後援会"), "長橋桂一後援会")
+        self.assertEqual(build_political_org_reconcile_key("宮崎県柔道整復師政治連盟13枚)"), "宮崎県柔道整復師政治連盟")
+
+        cands = [
+            ("自由民主党東京都参議院比例区第十二支部", "13", "D1"),
+            ("自由民主党東京都参議院比例区第十三支部", "13", "D2"),
+            ("北海道行政書士政治連盟", "01", "D3"),
+        ]
+        # Ambiguous prefix MUST return None
+        self.assertIsNone(find_unique_prefix_match("自由民主党東京都参議院比", cands, pref_code="13"))
+        # Unique >=9 char prefix matches
+        self.assertEqual(find_unique_prefix_match("北海道行政書士政治", cands, pref_code="01"), "D3")
+        # Too short (<9) MUST return None
+        self.assertIsNone(find_unique_prefix_match("北海道行政書士政", cands, pref_code="01"))
+
 
 if __name__ == "__main__":
     unittest.main()

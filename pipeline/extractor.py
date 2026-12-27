@@ -54,8 +54,58 @@ class PageExtractionResult:
     is_skipped: bool = False
 
 
-def is_son2_zero_activity(structured_data: Optional[Dict[str, Any]]) -> bool:
-    """Return True iff Son-2 explicitly confirms 0 current-year income, 0 total expense, and all subtotals 0."""
+_SON2_NONZERO_GUARD_KEYS = (
+    "dues_amount",
+    "dues_member_count",
+    "donation_individual",
+    "donation_specified",
+    "donation_corp",
+    "donation_political_org",
+    "donation_subtotal",
+    "donation_mediated",
+    "donation_anonymous",
+    "donation_total",
+    "business_income_total",
+    "specified_party_income",
+    "party_over200k_income",
+    "party_mediated_income",
+    "loan_income_total",
+    "grant_income_total",
+    "other_income_total",
+    "other_income_under100k",
+    "other_income_over100k",
+    "ordinary_expense_total",
+    "exp_personnel",
+    "exp_utility",
+    "exp_supplies",
+    "exp_office",
+    "political_expense_total",
+    "exp_org_activity",
+    "exp_election",
+    "exp_business_total",
+    "exp_business_media",
+    "exp_business_pr",
+    "exp_business_party",
+    "exp_business_other",
+    "exp_research",
+    "exp_grants",
+    "exp_other",
+)
+_SON2_COMMA_AMOUNT_RE = re.compile(r"(?<!\d)(\d{1,3}(?:,\d{3})+)(?!\d)")
+_SON2_REC_NO_RE = re.compile(r"REC\s*No\.?", re.IGNORECASE)
+_SON2_HIROSHIMA_FALSE_ZERO_RE = re.compile(r"(?:^|[\s|｜])0\s*[|｜]\s*[34]\s*[|｜]\s*0(?:$|[\s|｜])")
+
+
+def is_son2_zero_activity(
+    structured_data: Optional[Dict[str, Any]],
+    *,
+    total_pages: Optional[int] = None,
+    raw_rows: Optional[List[Dict[str, Any]]] = None,
+    raw_text: Optional[str] = None,
+) -> bool:
+    """Return True iff Son-2 explicitly confirms 0 current-year income, 0 total expense, and all safety checks pass."""
+    if total_pages is not None and not isinstance(total_pages, bool) and int(total_pages) >= 6:
+        return False
     if not isinstance(structured_data, dict):
         return False
     cur_inc = structured_data.get("income_current_year")
@@ -64,23 +114,53 @@ def is_son2_zero_activity(structured_data: Optional[Dict[str, Any]]) -> bool:
         return False
     if int(cur_inc) != 0 or int(tot_exp) != 0:
         return False
-    for key in (
-        "donation_total",
-        "donation_subtotal",
-        "donation_political_org",
-        "grant_income_total",
-        "business_income_total",
-        "ordinary_expense_total",
-        "political_expense_total",
-        "exp_grants",
-    ):
+    for key in _SON2_NONZERO_GUARD_KEYS:
         val = structured_data.get(key)
         if val is not None and not isinstance(val, bool) and int(val) != 0:
             return False
     co_prev = structured_data.get("carry_over_prev")
     co_next = structured_data.get("carry_over_next")
+    tot_inc = structured_data.get("total_income")
+    if co_prev is not None and isinstance(co_prev, bool):
+        return False
+    if co_next is not None and isinstance(co_next, bool):
+        return False
+    if tot_inc is not None and isinstance(tot_inc, bool):
+        return False
     if co_prev is not None and co_next is not None and int(co_prev) != int(co_next):
         return False
+    if tot_inc is not None:
+        expected_tot = int(co_prev) if co_prev is not None else 0
+        if int(tot_inc) != expected_tot:
+            return False
+
+    allowed_carryover = {
+        int(v) for v in (co_prev, co_next, tot_inc) if v is not None and not isinstance(v, bool) and int(v) > 0
+    }
+    text_to_check = raw_text if raw_text is not None else str(structured_data.get("raw_text") or "")
+    if text_to_check:
+        norm_text = unicodedata.normalize("NFKC", str(text_to_check))
+        if _SON2_REC_NO_RE.search(norm_text) or _SON2_HIROSHIMA_FALSE_ZERO_RE.search(norm_text):
+            return False
+        for m in _SON2_COMMA_AMOUNT_RE.finditer(norm_text):
+            amt = int(m.group(1).replace(",", ""))
+            if amt > 0 and amt not in allowed_carryover:
+                return False
+
+    if raw_rows:
+        for row in raw_rows:
+            if not isinstance(row, dict):
+                continue
+            label = str(row.get("item") or row.get("label") or row.get("name") or row.get("raw_text") or "")
+            if any(k in label for k in ("繰越", "収入総額")):
+                continue
+            val = row.get("amount")
+            if val is not None and not isinstance(val, bool):
+                try:
+                    if int(val) > 0:
+                        return False
+                except (TypeError, ValueError):
+                    pass
     return True
 
 
