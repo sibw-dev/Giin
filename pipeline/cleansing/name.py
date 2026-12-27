@@ -139,7 +139,17 @@ _OCR_SUITOU_SEKININSHA_RE = re.compile(r"(選挙事務所)[」』\s\u3000]*出�
 _OCR_TITLE_TAIL_RE = re.compile(
     r"(支部連合会|総支部連合会|選挙区支部|総支部|支部|後援会|政治連盟|連盟|研究会|協議会|委員会)(?:代表|会長|幹事長|支部長)[\u4e00-\u9fff\u3040-\u30ff]{2,8}$"
 )
-_OCR_REN_TAIL_NOISE_RE = re.compile(r"((?:総)?支部連)[\s\u3000]*(?:AA[\s\u3000]*)?(?:口耳|AA[\s\u3000]*IT|IT)$")
+_OCR_REN_TAIL_NOISE_RE = re.compile(
+    r"((?:総)?支部連)[.・･\s\u3000]*(?:(?:AA|DE|LIS|DIT|ヘヘ|ロム|口[耳工玉]|IT|15|合会|合金|会会|同)[.・･\s\u3000]*)+$"
+)
+_OCR_REN_BARE_RE = re.compile(
+    r"^((?:自由民主党|立憲民主党|国民民主党|公明党|日本維新の会|参政党|社会民主党)"
+    r"(?:北海道|東京都|大阪府|京都府|[\u4e00-\u9fff]{2,3}県|[\u4e00-\u9fff]{1,4}市)(?:総)?支部連)$"
+)
+_OCR_RENGO_TAIL_RE = re.compile(
+    r"^((?:自由民主党|立憲民主党|国民民主党|公明党|日本維新の会|参政党|社会民主党)"
+    r"[^\s\u3000]+?(?:総)?支部連合)(?:[仝全公一]|[\s\u3000]*[△A][\s\u3000]*[五云]|会[→!])$"
+)
 _OCR_ORD_YON_HIKI_RE = re.compile(r"(第[一二三四五六七八九十百0-9]{1,4})匹(?=支部|総支部|選挙区)")
 _OCR_NIHON_KIKU_RE = re.compile(
     r"日木(?=(?:養豚|商工|商丁|医師|歯科|薬剤|看護|建設|不動産|薬業|行政書士|司法書士|税理士))"
@@ -448,6 +458,8 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = _OCR_SHIBU_TAIL_TYPO_RE.sub("支部", s)
     s = _OCR_SHIBU_RENGO_KO_RE.sub(lambda m: "総支部連合会" if m.group(0).startswith("総") else "支部連合会", s)
     s = _OCR_REN_TAIL_NOISE_RE.sub(lambda m: "総支部連合会" if m.group(1).startswith("総") else "支部連合会", s)
+    s = _OCR_RENGO_TAIL_RE.sub(r"\1会", s)
+    s = _OCR_REN_BARE_RE.sub(r"\1合会", s)
     s = _OCR_SHIBU_TAIL_GARBAGE_RE.sub(r"\1", s)
     s = _OCR_REGIONAL_ISHIN_GARBAGE_RE.sub(r"\1", s)
     s = _OCR_SUITOU_SEKININSHA_RE.sub(r"\1", s)
