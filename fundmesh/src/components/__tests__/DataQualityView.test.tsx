@@ -517,7 +517,9 @@ describe('DataQualityView smoke tests', () => {
     expect(trendSection.textContent).toContain('内訳[金額 2,998・漏れ 4,015・未データ 233・欠落 2,554]');
     // Only one (最新) label should exist in the chart section
     expect((trendSection.textContent?.match(/\(最新\)/g) || []).length).toBeGreaterThanOrEqual(1);
-    const xLabels = Array.from(trendSection.querySelectorAll('svg text')).map((el) => el.textContent || '');
-    expect(xLabels.filter((t) => t.includes('(最新)')).length).toBe(1);
+    const xLabels = Array.from(trendSection.querySelectorAll('svg text')).map((el) =>
+      Array.from(el.querySelectorAll('tspan')).map((ts) => ts.textContent || '')
+    );
+    expect(xLabels.filter((parts) => parts.length === 2 && parts[1] === '最新').length).toBe(1);
   });
 });

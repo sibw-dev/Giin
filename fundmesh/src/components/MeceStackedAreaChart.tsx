@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Layers } from 'lucide-react';
 import type { QualityMeceHistoryRow, QualityMeceHistorySnapshot } from '../types/graph';
+import { splitSnapshotXAxisLabel } from '../lib/format';
 
 type ScaleMode = 'count' | 'percent';
 type TierKey =
@@ -135,11 +136,11 @@ export const MeceStackedAreaChart: React.FC<{
   if (history.length === 0) return null;
 
   const W = 880;
-  const H = 330;
+  const H = 336;
   const PAD_L = 64;
   const PAD_R = 58;
   const PAD_T = 22;
-  const PAD_B = 46;
+  const PAD_B = 50;
   const innerW = W - PAD_L - PAD_R;
   const innerH = H - PAD_T - PAD_B;
 
@@ -335,18 +336,24 @@ export const MeceStackedAreaChart: React.FC<{
           {history.map((snap, i) => {
             const x = xForIdx(i);
             const isSel = i === safeIdx;
+            const [dateLine, subLine] = splitSnapshotXAxisLabel(snap.label);
             return (
               <text
                 key={snap.snapshot_id}
                 x={x}
-                y={H - 18}
+                y={PAD_T + innerH + 18}
                 textAnchor="middle"
                 fontSize="11"
                 fontWeight={isSel ? 700 : 400}
                 fill="currentColor"
                 opacity={isSel ? 1 : 0.7}
               >
-                {snap.label}
+                <tspan x={x} dy="0">{dateLine}</tspan>
+                {subLine && (
+                  <tspan x={x} dy="14" fontSize="10" opacity={isSel ? 0.95 : 0.75}>
+                    {subLine}
+                  </tspan>
+                )}
               </text>
             );
           })}

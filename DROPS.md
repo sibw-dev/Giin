@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 198）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 199）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 199** | 2026-12-27 | **`[FM]` `/quality` 時系列推移グラフ（優先順位別・MECE 4区分）の X 軸ラベルを `mm/dd` 改行 `Drop XXX` の 2 行 `<tspan>` 表示へ変更 & 本番反映（本番 DB 除外）** |
 | **Drop 198** | 2026-12-27 | **`[DP]`/`[FM]` 残余 P8 `総括表不一致` `\$0` ローカル修復（L2 決定的修復＋新規 `uid>=21330` `315` 冊サマリ局所 Dual-Pass 再 OCR＋`>=1,000万円` 全 `28` 冊原本 PDF 目視確定［`form_02` 欠落 `u21464` 含む］）＋ `pipeline/exporters.py` `phase_label` 表記同期** — **`0円完全一致 18,819 → 18,907 (+88, 86.2%)`・`>=1,000万円 45 → 0`（完全ゼロ化）・`org_adjusting 3,106 → 3,018 (-88, 13.9%)`・P1〜P4/P6/P7 すべて `0.0%` 維持・P5 `adj% 27.6% → 25.4%`・P8 `adj% 23.7% → 23.2%`・非一致 `ABS(diff) -¥845k`**・コスト `\$0` |
 | **Drop 197** | 2026-12-27 | **`[FM]` UI 表現見直し（`収支一致` / `データ調整中` → `総括表一致（内訳検算済）` / `総括表不一致（内訳差異あり）`＋個別明細・団体間突合の非保証注記追加、および資金フロー／寄附者分析上部バナーの表現統一）** — Vitest `54/54`・Python `66/66`・実ブラウザ（`/`・`/donors`・`/quality`・Light/Dark・エラー `0`）検証済・コスト `\$0` |
 | **Drop 196** | 2026-12-27 | **`[DP]`/`[FM]` 公的 HTML 由来 `r7_org_catalog` 優先による表紙チェックボックス誤認遮断（`core_etl.py`）＋ 新規 P7 残余 `6` 冊原本 PDF 目視確定（`R7_verified.json` 6 恒等式）＋ `第[ー－‐―─━] → 第一` 支部名 OCR 補正** — **P1/P2/P3/P4/P6/P7 すべて `データ調整中 0.0%` 完全復帰・P1〜P4 `未データ化` すべて `0` 件・`0円完全一致 18,813 → 18,819 (+6)`・`matched 7,291 → 7,296 (+5)`・非一致 `ABS(diff) ¥23.90B → ¥23.89B (-¥9.8M)`**・コスト `\$0` |
@@ -213,6 +214,13 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 199】`[FM]` `/quality` 時系列推移グラフ（優先順位別・MECE 4区分）X 軸ラベル 2 行表示化 & 本番反映（2026-12-27）
+- **主な変更対象**: `fundmesh/src/lib/format.ts`, `fundmesh/src/components/PriorityMatrixTrendChart.tsx`, `fundmesh/src/components/MeceStackedAreaChart.tsx`, `fundmesh/src/lib/__tests__/format.test.ts`, `fundmesh/src/components/__tests__/DataQualityView.test.tsx`, `DROPS.md`, `TRACKS.md`（**本番 D1 操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **共通ラベル分割ヘルパー（`format.ts`）**: `splitSnapshotXAxisLabel(label)` を追加し、`12/22 (Drop 129)` → `['12/22', 'Drop 129']`、`12/27 (最新)` → `['12/27', '最新']`、`12/25` → `['12/25', null]` の形式へ統一分割。
+  2. **両 SVG チャートの 2 行 `<tspan>` 表示**: `PriorityMatrixTrendChart.tsx`（`H=316, PAD_B=50`）および `MeceStackedAreaChart.tsx`（`H=336, PAD_B=50`）の X 軸を `mm/dd` 改行 `Drop XXX` の 2 行 `<tspan>` 表示へ変更。
+  3. **検証・本番反映**: Vitest **`10` ファイル / `55` テスト合格**（`1.97s`）、`npm run build` Exit `0`（`dist/assets/index-DQrELoDS.js`）、`https://fundmesh.sibw.dev/` へ本番 D1 操作なしでデプロイ。
 
 ### 【Drop 198】`[DP]`/`[FM]` 残余 P8 `総括表不一致` `\$0` ローカル修復（L2＋局所再 OCR＋`>=1,000万円` 全 `28` 冊原本目視確定）＋ `phase_label` 同期（`\$0`）（2026-12-27）
 - **主な変更対象**: `pipeline/exporters.py`（`_phase_for_catalog()` 文言同期）, `seijishikin_overrides/R7_verified.json`（`5,758 → 5,786`、`+28` 件）, `seijishikin_summary.js`, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・本番デプロイ／リモート D1 なし**）

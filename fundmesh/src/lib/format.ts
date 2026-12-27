@@ -247,3 +247,17 @@ export function getRowSourcePdfUrl(
   }
   return null;
 }
+
+/** 時系列スナップショットの X 軸ラベルを [日付行, サブ行(Drop番号等)] に分割する。 */
+export function splitSnapshotXAxisLabel(label: string): [string, string | null] {
+  const trimmed = (label || '').trim();
+  const parenMatch = trimmed.match(/^(\d{1,2}\/\d{1,2})\s*[（(]([^）)]+)[）)]$/);
+  if (parenMatch) {
+    return [parenMatch[1], parenMatch[2].trim()];
+  }
+  const spaceMatch = trimmed.match(/^(\d{1,2}\/\d{1,2})\s+(.+)$/);
+  if (spaceMatch) {
+    return [spaceMatch[1], spaceMatch[2].trim()];
+  }
+  return [trimmed, null];
+}

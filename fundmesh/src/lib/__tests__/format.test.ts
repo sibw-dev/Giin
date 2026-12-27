@@ -16,6 +16,7 @@ import {
   isSafeHttpUrl,
   isValidCorporateNumber,
   shouldShowRowSourcePdfLink,
+  splitSnapshotXAxisLabel,
 } from '../format';
 
 describe('FundMesh formatting helpers', () => {
@@ -221,5 +222,12 @@ describe('FundMesh formatting helpers', () => {
         counterparty_pdf_url: 'https://example.com/cp.pdf',
       })
     ).toBe('https://example.com/cp.pdf');
+  });
+
+  it('splits snapshot X-axis labels into date and Drop subline', () => {
+    expect(splitSnapshotXAxisLabel('12/22 (Drop 129)')).toEqual(['12/22', 'Drop 129']);
+    expect(splitSnapshotXAxisLabel('12/27 (最新)')).toEqual(['12/27', '最新']);
+    expect(splitSnapshotXAxisLabel('12/25')).toEqual(['12/25', null]);
+    expect(splitSnapshotXAxisLabel('12/26 Drop 187')).toEqual(['12/26', 'Drop 187']);
   });
 });
