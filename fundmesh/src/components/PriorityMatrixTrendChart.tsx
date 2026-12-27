@@ -28,10 +28,10 @@ interface MetricConfig {
 const METRIC_OPTIONS: MetricConfig[] = [
   {
     key: 'adjusting_rate',
-    label: '調整中率 (%)',
+    label: '総括表不一致率 (%)',
     unit: '%',
     directionHint: '低いほど良好 ↓',
-    formulaHint: 'データ調整中 ÷ データ化済（原本記載ミス除外）',
+    formulaHint: '総括表不一致 ÷ データ化済（原本記載ミス除外）',
     lowerIsBetter: true,
     isPairMetric: false,
     fixedMax: 60,
@@ -50,10 +50,10 @@ const METRIC_OPTIONS: MetricConfig[] = [
   },
   {
     key: 'matched_orgs',
-    label: '収支一致団体数',
+    label: '総括表一致団体数',
     unit: '団体',
     directionHint: '高いほど良好 ↑',
-    formulaHint: '0円完全一致団体数（原本記載ミスは別集計）',
+    formulaHint: '総括表（その2・その13）で内訳合計と0円完全一致した団体数（原本記載ミスは別集計）',
     lowerIsBetter: false,
     isPairMetric: false,
     highlightRanks: [3, 4, 6, 8],
@@ -557,10 +557,10 @@ export const PriorityMatrixTrendChart: React.FC<{
                   <div
                     className="mt-1 text-[10px] font-mono tabular-nums truncate"
                     style={{ color: 'var(--text-secondary)' }}
-                    title="データ化済内訳（一致 / 原本ミス / 調整中）"
+                    title="データ化済内訳（総括表一致 / 原本ミス / 総括表不一致）"
                   >
-                    一致 <span className="text-emerald-500">{fmtInt(row.matched_orgs)}</span> / 原本ミス{' '}
-                    <span className="text-violet-500">{fmtInt(row.source_error_orgs ?? 0)}</span> / 調整中{' '}
+                    総括表一致 <span className="text-emerald-500">{fmtInt(row.matched_orgs)}</span> / 原本ミス{' '}
+                    <span className="text-violet-500">{fmtInt(row.source_error_orgs ?? 0)}</span> / 総括表不一致{' '}
                     <span className="text-amber-500">{fmtInt(row.adjusting_orgs)}</span>
                   </div>
                 )}

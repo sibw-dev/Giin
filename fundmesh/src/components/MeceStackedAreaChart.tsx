@@ -13,11 +13,11 @@ type TierKey =
   | 'undigitized';
 
 const TIERS_STACK_ORDER: { key: TierKey; label: string; shortLabel: string; sampleHex: string }[] = [
-  { key: 'verified_full', label: '収支一致・突合ペア一致・要解消なし', shortLabel: '突合ペア一致＆要解消なし', sampleHex: '#1e3a8a' },
-  { key: 'matched_no_unmatch', label: '収支一致・要解消なし（法定基準差・科目差・名義差のみ）', shortLabel: '要解消アンマッチなし', sampleHex: '#1d4ed8' },
-  { key: 'matched_has_unmatch', label: '収支一致（突合残あり）', shortLabel: '収支一致・突合残', sampleHex: '#3b82f6' },
+  { key: 'verified_full', label: '総括表一致・突合ペア一致・要解消なし', shortLabel: '突合ペア一致＆要解消なし', sampleHex: '#1e3a8a' },
+  { key: 'matched_no_unmatch', label: '総括表一致・要解消なし（法定基準差・科目差・名義差のみ）', shortLabel: '要解消アンマッチなし', sampleHex: '#1d4ed8' },
+  { key: 'matched_has_unmatch', label: '総括表一致（突合残あり）', shortLabel: '総括表一致・突合残', sampleHex: '#3b82f6' },
   { key: 'source_error', label: '原本記載ミス', shortLabel: '原本記載ミス', sampleHex: '#7c3aed' },
-  { key: 'adjusting', label: 'データ調整中', shortLabel: 'データ調整中', sampleHex: '#60a5fa' },
+  { key: 'adjusting', label: '総括表不一致', shortLabel: '総括表不一致', sampleHex: '#60a5fa' },
   { key: 'zero_excluded', label: '0円除外', shortLabel: '0円除外', sampleHex: '#93c5fd' },
   { key: 'undigitized', label: '未データ化', shortLabel: '未データ化', sampleHex: '#dbeafe' },
 ];
@@ -199,7 +199,7 @@ export const MeceStackedAreaChart: React.FC<{
             MECE 4区分 積み上げ面グラフ（品質階層別）
           </h2>
           <p className="text-[11px] mt-0.5 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-            全政治団体を重複なく 4 区分に積み上げ、区分内でも品質が高いほど<strong>濃い色</strong>（収支一致・突合ペア一致・要解消なし）で表示しています。
+            全政治団体を重複なく 4 区分に積み上げ、区分内でも品質が高いほど<strong>濃い色</strong>（総括表一致・突合ペア一致・要解消なし）で表示しています。
             <span className="ml-1">※団体間突合の細分化は Drop 143 以降の実測値。</span>
           </p>
         </div>
@@ -389,9 +389,9 @@ export const MeceStackedAreaChart: React.FC<{
               <th className="py-1 pr-2 text-left font-medium">区分</th>
               <th className="py-1 px-2 text-right font-medium">突合ペア一致＆要解消なし</th>
               <th className="py-1 px-2 text-right font-medium">要解消なし</th>
-              <th className="py-1 px-2 text-right font-medium">収支一致・突合残</th>
+              <th className="py-1 px-2 text-right font-medium">総括表一致・突合残</th>
               <th className="py-1 px-2 text-right font-medium">原本記載ミス</th>
-              <th className="py-1 px-2 text-right font-medium">調整中</th>
+              <th className="py-1 px-2 text-right font-medium">総括表不一致</th>
               <th className="py-1 px-2 text-right font-medium">0円除外</th>
               <th className="py-1 px-2 text-right font-medium">未データ化</th>
               <th className="py-1 pl-2 text-right font-medium">合計</th>

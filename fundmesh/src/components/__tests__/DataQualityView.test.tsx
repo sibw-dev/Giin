@@ -269,8 +269,8 @@ describe('DataQualityView smoke tests', () => {
       '0円除外',
       '未データ化',
       'カバー率',
-      'データ化済 (一致 / 原本ミス / 調整中)',
-      '調整中率',
+      'データ化済 (総括表一致 / 原本ミス / 総括表不一致)',
+      '総括表不一致率',
       '団体間突合ペア (一致 / 法定基準差 / 科目差 / 名義差 / 要解消)',
       '非一致内訳 (金額不一致 / 片側漏れ / 未データ化 / 相手先欠落)',
       '整備フェーズ',
@@ -286,13 +286,13 @@ describe('DataQualityView smoke tests', () => {
 
     // Time-series trend chart rendered with metric switching and priority chips
     expect(screen.getByText('優先順位別 データ整備状況の推移（時系列）')).toBeTruthy();
-    expect(screen.getByRole('img', { name: '優先順位別 調整中率 (%) 時系列グラフ' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: '優先順位別 総括表不一致率 (%) 時系列グラフ' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: 'カバー率 (%)' }));
     expect(screen.getByRole('img', { name: '優先順位別 カバー率 (%) 時系列グラフ' })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('tab', { name: '収支一致団体数' }));
-    expect(screen.getByRole('img', { name: '優先順位別 収支一致団体数 時系列グラフ' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: '総括表一致団体数' }));
+    expect(screen.getByRole('img', { name: '優先順位別 総括表一致団体数 時系列グラフ' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: '突合一致ペア数' }));
     expect(screen.getByRole('img', { name: '優先順位別 突合一致ペア数 時系列グラフ' })).toBeTruthy();

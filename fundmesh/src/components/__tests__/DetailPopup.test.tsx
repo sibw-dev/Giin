@@ -164,7 +164,7 @@ describe('DetailPopup smoke tests', () => {
     expect(screen.getByText('テスト選挙区支部')).toBeTruthy();
     const pdfLink = screen.getByRole('link', { name: /2025_東京都_テスト選挙区支部\.pdf/ });
     expect(pdfLink.getAttribute('href')).toBe('https://example.com/test_branch.pdf');
-    expect(screen.getByText(/データ調整中（本年の収支とカテゴリ内訳合計が一致していません）/)).toBeTruthy();
+    expect(screen.getByText(/総括表不一致（本年の収支とカテゴリ内訳合計が一致していません）/)).toBeTruthy();
     expect(screen.queryByText(/目視レビュー記録/)).toBeNull();
   });
 
@@ -186,7 +186,7 @@ describe('DetailPopup smoke tests', () => {
     expect(await screen.findByText(/目視レビュー記録/)).toBeTruthy();
   });
 
-  it('shows violet 原本記載ミス badge and explanation note instead of データ調整中 when flagged', () => {
+  it('shows violet 原本記載ミス badge and explanation note instead of 総括表不一致 when flagged', () => {
     vi.spyOn(api, 'isLocalhostClient').mockReturnValue(false);
     const sourceErrorBreakdown: OrgCategoryBreakdown = {
       ...mismatchedBreakdown,
@@ -209,6 +209,6 @@ describe('DetailPopup smoke tests', () => {
     expect(screen.getByText('原本記載ミス')).toBeTruthy();
     expect(screen.getByText(/原本記載ミス（公開原本上の記載不整合）/)).toBeTruthy();
     expect(screen.getByText(/公開原本の党費・会費欄が空欄（原本差額 ¥48,400）/)).toBeTruthy();
-    expect(screen.queryByText(/データ調整中（本年の収支とカテゴリ内訳合計が一致していません）/)).toBeNull();
+    expect(screen.queryByText(/総括表不一致（本年の収支とカテゴリ内訳合計が一致していません）/)).toBeNull();
   });
 });

@@ -460,7 +460,7 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
                       }
                 }
               >
-                {breakdown?.is_source_error ? '原本記載ミス' : 'データ調整中'}
+                {breakdown?.is_source_error ? '原本記載ミス' : '総括表不一致'}
               </span>
             )}
           </div>
@@ -492,7 +492,7 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
                       }
                 }
               >
-                {breakdown?.is_source_error ? '原本記載ミス' : 'データ調整中'}
+                {breakdown?.is_source_error ? '原本記載ミス' : '総括表不一致'}
               </span>
             )}
           </div>
@@ -526,7 +526,7 @@ export const DetailPopup: React.FC<DetailPopupProps> = ({
             <div className="font-semibold">
               {breakdown?.is_source_error
                 ? '原本記載ミス（公開原本上の記載不整合）'
-                : 'データ調整中（本年の収支とカテゴリ内訳合計が一致していません）'}
+                : '総括表不一致（本年の収支とカテゴリ内訳合計が一致していません）'}
             </div>
             {breakdown?.is_source_error && breakdown.source_error_note && (
               <div className="opacity-95 text-[10px] leading-relaxed">{breakdown.source_error_note}</div>

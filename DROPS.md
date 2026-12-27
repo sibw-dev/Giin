@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 196）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 197）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 197** | 2026-12-27 | **`[FM]` UI 表現見直し（`収支一致` / `データ調整中` → `総括表一致（内訳検算済）` / `総括表不一致（内訳差異あり）`＋個別明細・団体間突合の非保証注記追加、および資金フロー／寄附者分析上部バナーの表現統一）** — Vitest `54/54`・Python `66/66`・実ブラウザ（`/`・`/donors`・`/quality`・Light/Dark・エラー `0`）検証済・コスト `\$0` |
 | **Drop 196** | 2026-12-27 | **`[DP]`/`[FM]` 公的 HTML 由来 `r7_org_catalog` 優先による表紙チェックボックス誤認遮断（`core_etl.py`）＋ 新規 P7 残余 `6` 冊原本 PDF 目視確定（`R7_verified.json` 6 恒等式）＋ `第[ー－‐―─━] → 第一` 支部名 OCR 補正** — **P1/P2/P3/P4/P6/P7 すべて `データ調整中 0.0%` 完全復帰・P1〜P4 `未データ化` すべて `0` 件・`0円完全一致 18,813 → 18,819 (+6)`・`matched 7,291 → 7,296 (+5)`・非一致 `ABS(diff) ¥23.90B → ¥23.89B (-¥9.8M)`**・コスト `\$0` |
 | **Drop 195** | 2026-12-27 | **`[DP]`/`[FM]` 優先順位 5（P1〜P4 取引先・1〜4 除く）未データ化 `383` 団体（`383` PDF / `3,888` 頁）全件ローカル OCR データ化（`--priority5-only` 追加＋`377` 報告書・`6` ゼロ除外・`r7_org_catalog` 差分更新）** — **`matched 7,073 → 7,291 (+218)`・`0円完全一致 18,633 → 18,813 (+180)`・P5 カバー率 `30.8% → 35.2%`・P1/P4 `未データ化 → 0`（P4 `-233`）・P3 `187 → 1`**・コスト `\$0` |
 | **Drop 194** | 2026-12-27 | **`[DP]`/`[FM]` `/quality` データ品質タブ Matrix・時系列推移の新定義（`原本記載ミス` 分離・団体間突合 5 区分 MECE・非一致内訳 4 区分 MECE・5-Phase 準拠フェーズ名）完全対応 ＋ 履歴 JSON テスト汚染防止・`(最新)` 重複ラベル修正** — 推移グラフ 6 指標タブ拡張（`突合一致ペア数`/`要解消ペア数`/`突合解消率 (%)` 追加＋選択時点 5/4 区分内訳表示）、`quality_priority_matrix_history` 7 列拡張（過去時点 `NULL` 保持）・コスト `\$0` |
@@ -211,6 +212,14 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 197】`[FM]` データ品質・資金フロー注意バナー UI 表現見直し（`総括表一致` / `総括表不一致` 明確化）（`\$0`）（2026-12-27）
+- **主な変更対象**: `fundmesh/src/components/HeaderBar.tsx`, `fundmesh/src/components/DonorAnalyticsView.tsx`, `fundmesh/src/components/DetailPopup.tsx`, `fundmesh/src/components/DataQualityView.tsx`, `fundmesh/src/components/PriorityMatrixTrendChart.tsx`, `fundmesh/src/components/MeceStackedAreaChart.tsx`, `fundmesh/src/components/__tests__/DataQualityView.test.tsx`, `fundmesh/src/components/__tests__/DetailPopup.test.tsx`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・DB/backend 変更なし・本番デプロイ／リモート D1 なし**）
+- **主な内容・定量結果**:
+  1. **資金フロー・寄附者分析の上部バナー文言統一（`HeaderBar.tsx`, `DonorAnalyticsView.tsx`）**: `データ調整中: ...` を `注意: 公開PDFからの自動抽出・名寄せによる集計のため、表示されている数値や関係性に誤り・欠落が含まれる場合があります。データの整合状況は データ品質ページ で確認できます。` へ統一し、折りたたみ時のアラートアイコン `title`/`aria-label` を `データ品質ページへ（データ整合状況）` へ更新。
+  2. **総括表整合指標の誤解防止リネーム（`DataQualityView.tsx`, `DetailPopup.tsx`, `PriorityMatrixTrendChart.tsx`, `MeceStackedAreaChart.tsx`）**: `収支一致` → `総括表一致（内訳検算済）`（表見出し・凡例・タブは `総括表一致`）、`データ調整中` → `総括表不一致（内訳差異あり）`（バッジ・表見出し・凡例は `総括表不一致`）、`調整中率` → `総括表不一致率` へ改称。リード文および下部定義カードに「本指標は報告書（その2・その13）における本年の収支と内訳合計の一致のみを判定し、個別明細行（その5/7/14/15/16）の読取精度や団体間突合の正確性を保証するものではない」旨を明記。
+  3. **検証結果**: `fundmesh/src/` 内旧表現（`データ調整中`・`収支一致`・`調整中率`）残存 `0` 件、Vitest `10/10` ファイル `54/54` テスト PASS、`fundmesh/scripts` Python 単体テスト `66/66` OK、`sync_local_fast.py --force-build`（`58.18s`、`tsc -b && vite build` 通過）後にローカルポート `8012` を再起動し、実ブラウザで `/`・`/donors`・`/quality`（Light/Dark 両モード、コンソールエラー `0`、HTTP 失敗 `0`）を確認。
+  4. **次 Drop（Drop 198）引き継ぎ**: `pipeline/exporters.py` の `_phase_for_catalog()` が生成する `phase_label` 文字列（P1〜P4/P6 の `収支一致済...` および P8 の `調整中解消対象`）は backend SSoT 側の残件として、次 Drop（Drop 198：残余 P8 `3,107` 報告書 `\$0` ローカル修復＋高額帯 `>=1,000万円` `45` 件目視確認＋Stage 4 再構築）で合わせて同期更新する。
 
 ### 【Drop 196】`[DP]`/`[FM]` 公的 HTML 由来 `r7_org_catalog` 優先＋新規 P7 残余 `6` 冊原本目視確定＋`第ー→第一` 支部名 OCR 補正（`\$0`）（2026-12-27）
 - **主な変更対象**: `pipeline/core_etl.py`, `pipeline/cleansing/name.py`, `pipeline/org_matching.py`, `seijishikin_overrides/R7_verified.json`（`5,752 → 5,758` 件）, `testing/dp/test_core_ssot.py`, `testing/dp/test_org_matching.py`, `seijishikin_summary.js`, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**有料 API 呼出ゼロ `\$0`・本番デプロイ／リモート D1 なし**）

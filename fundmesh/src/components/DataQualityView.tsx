@@ -61,7 +61,7 @@ const CoverageBar: React.FC<{ row: QualityOrgCoverageRow; heightClass?: string }
   const sePct = pctOf(seOrgs, row.total_orgs);
   const aPct = pctOf(row.adjusting_orgs, row.total_orgs);
   const zPct = pctOf(row.zero_excluded_orgs, row.total_orgs);
-  const tip = `収支一致 ${row.matched_orgs.toLocaleString('ja-JP')} (${mPct}%) / 原本記載ミス ${seOrgs.toLocaleString('ja-JP')} (${sePct}%) / データ調整中 ${row.adjusting_orgs.toLocaleString('ja-JP')} (${aPct}%) / 対象外(0円) ${row.zero_excluded_orgs.toLocaleString('ja-JP')} (${zPct}%) / 未データ化 ${row.undigitized_orgs.toLocaleString('ja-JP')} (${pctOf(row.undigitized_orgs, row.total_orgs)}%)`;
+  const tip = `総括表一致 ${row.matched_orgs.toLocaleString('ja-JP')} (${mPct}%) / 原本記載ミス ${seOrgs.toLocaleString('ja-JP')} (${sePct}%) / 総括表不一致 ${row.adjusting_orgs.toLocaleString('ja-JP')} (${aPct}%) / 対象外(0円) ${row.zero_excluded_orgs.toLocaleString('ja-JP')} (${zPct}%) / 未データ化 ${row.undigitized_orgs.toLocaleString('ja-JP')} (${pctOf(row.undigitized_orgs, row.total_orgs)}%)`;
 
   return (
     <div
@@ -129,9 +129,9 @@ const CoverageTable: React.FC<{
           <tr className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
             <th className="py-1.5 pr-3 text-left font-medium">区分</th>
             <th className="py-1.5 px-2 text-right font-medium">総団体数</th>
-            <th className="py-1.5 px-2 text-right font-medium">収支一致</th>
+            <th className="py-1.5 px-2 text-right font-medium">総括表一致</th>
             <th className="py-1.5 px-2 text-right font-medium">原本記載ミス</th>
-            <th className="py-1.5 px-2 text-right font-medium">データ調整中</th>
+            <th className="py-1.5 px-2 text-right font-medium">総括表不一致</th>
             <th className="py-1.5 px-2 text-right font-medium">対象外(0円)</th>
             <th className="py-1.5 px-2 text-right font-medium">未データ化</th>
             <th className="py-1.5 pl-3 text-right font-medium">処理済率</th>
@@ -162,7 +162,7 @@ const PriorityMatrixTable: React.FC<{
           style={{ color: 'var(--text-secondary)' }}
         >
           <p>
-            優先順位 1〜8 は重複を許容する非 MECE 区分。<strong>団体収支</strong>: データ化済 ＝ 一致 ＋ 原本ミス（公開原本自体の記載不整合・調整中から分離） ＋ 調整中。カバー率 ＝（データ化済 ＋ 0円除外）÷ 総団体数、調整中率 ＝ データ調整中 ÷ データ化済。
+            優先順位 1〜8 は重複を許容する非 MECE 区分。<strong>団体収支</strong>: データ化済 ＝ 総括表一致 ＋ 原本ミス（公開原本自体の記載不整合・総括表不一致から分離） ＋ 総括表不一致。カバー率 ＝（データ化済 ＋ 0円除外）÷ 総団体数、総括表不一致率 ＝ 総括表不一致 ÷ データ化済。
           </p>
           <p>
             <strong>団体間突合ペア（5区分 MECE）</strong>: 一致 ＋ 法定基準差［5万円以下］ ＋ 科目差［党費・年会費等の明細非記載科目］ ＋ 名義差［関係議員個人・関係別団体名義での同額一致計上］ ＋ 要解消 ＝ 全ペア数。
@@ -181,8 +181,8 @@ const PriorityMatrixTable: React.FC<{
             <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">0円除外</th>
             <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">未データ化</th>
             <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">カバー率</th>
-            <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">データ化済 (一致 / 原本ミス / 調整中)</th>
-            <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">調整中率</th>
+            <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">データ化済 (総括表一致 / 原本ミス / 総括表不一致)</th>
+            <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">総括表不一致率</th>
             <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">団体間突合ペア (一致 / 法定基準差 / 科目差 / 名義差 / 要解消)</th>
             <th className="py-1.5 px-2 text-right font-medium whitespace-nowrap">非一致内訳 (金額不一致 / 片側漏れ / 未データ化 / 相手先欠落)</th>
             <th className="py-1.5 pl-2 text-left font-medium whitespace-nowrap">整備フェーズ</th>
@@ -222,9 +222,9 @@ const PriorityMatrixTable: React.FC<{
               <td className="py-2.5 px-2 text-right font-mono tabular-nums whitespace-nowrap">
                 {fmt(row.digitized_orgs)}{' '}
                 <span className="text-[11px]">
-                  (<span className="text-emerald-500" title="収支一致">{fmt(row.matched_orgs)}</span> /{' '}
-                  <span className="text-violet-500" title="原本記載ミス（調整中から分離）">{fmt(row.source_error_orgs ?? 0)}</span> /{' '}
-                  <span className="text-amber-500" title="データ調整中">{fmt(row.adjusting_orgs)}</span>)
+                  (<span className="text-emerald-500" title="総括表一致（内訳検算済）">{fmt(row.matched_orgs)}</span> /{' '}
+                  <span className="text-violet-500" title="原本記載ミス（総括表不一致から分離）">{fmt(row.source_error_orgs ?? 0)}</span> /{' '}
+                  <span className="text-amber-500" title="総括表不一致（内訳差異あり）">{fmt(row.adjusting_orgs)}</span>)
                 </span>
               </td>
               <td
@@ -472,7 +472,9 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
           <div>
             <h1 className="text-xl font-bold tracking-tight">データ品質・データ化状況</h1>
             <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              {data?.fiscal_year_label ? `${data.fiscal_year_label}分` : fiscalYear} 政治資金収支報告書の全政治団体を対象に、データ化状態（データ化済［収支一致・原本記載ミス・データ調整中］／データ化対象外（収支ともに0円）／未データ化）を集計しています。処理済率 ＝（データ化済 ＋ 対象外0円）÷ 総団体数。
+              {data?.fiscal_year_label ? `${data.fiscal_year_label}分` : fiscalYear} 政治資金収支報告書の全政治団体を対象に、データ化状態（データ化済［総括表一致（内訳検算済）・原本記載ミス・総括表不一致（内訳差異あり）］／データ化対象外（収支ともに0円）／未データ化）を集計しています。処理済率 ＝（データ化済 ＋ 対象外0円）÷ 総団体数。
+              <br />
+              ※「総括表一致／総括表不一致」は、報告書（その2・その13）における「本年の収入・支出」と「収入内訳・支出内訳の合計」の一致のみを判定した指標です。個別明細行（その5/7/14/15/16）の読取精度や団体間突合の正確性を保証するものではありません。
             </p>
           </div>
           {data?.generated_at && (
@@ -535,7 +537,7 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
                 style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
               >
                 <div className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  収支一致
+                  総括表一致（内訳検算済）
                 </div>
                 <div className="text-xl font-bold mt-1 tabular-nums text-emerald-400">
                   {summary.matched_orgs.toLocaleString('ja-JP')}
@@ -550,7 +552,7 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
                 style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
               >
                 <div className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  データ調整中（差異あり）
+                  総括表不一致（内訳差異あり）
                 </div>
                 <div className="text-xl font-bold mt-1 tabular-nums text-amber-400">
                   {summary.adjusting_orgs.toLocaleString('ja-JP')}
@@ -571,7 +573,7 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] tabular-nums">
                   <span className="inline-flex items-center gap-1.5 text-emerald-400">
                     <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500/85 inline-block" />
-                    収支一致 {summary.matched_orgs.toLocaleString('ja-JP')} ({pctOf(summary.matched_orgs, summary.total_orgs)}%)
+                    総括表一致 {summary.matched_orgs.toLocaleString('ja-JP')} ({pctOf(summary.matched_orgs, summary.total_orgs)}%)
                   </span>
                   {(summary.source_error_orgs ?? 0) > 0 && (
                     <span className="inline-flex items-center gap-1.5 text-violet-400">
@@ -581,7 +583,7 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
                   )}
                   <span className="inline-flex items-center gap-1.5 text-amber-400">
                     <span className="w-2.5 h-2.5 rounded-sm bg-amber-500/90 inline-block" />
-                    データ調整中 {summary.adjusting_orgs.toLocaleString('ja-JP')} ({pctOf(summary.adjusting_orgs, summary.total_orgs)}%)
+                    総括表不一致 {summary.adjusting_orgs.toLocaleString('ja-JP')} ({pctOf(summary.adjusting_orgs, summary.total_orgs)}%)
                   </span>
                   <span className="inline-flex items-center gap-1.5 text-slate-400">
                     <span className="w-2.5 h-2.5 rounded-sm bg-slate-400/75 inline-block" />
@@ -638,7 +640,7 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
                     原本記載ミス（公開原本上の記載不整合）: {data.source_error_items.length.toLocaleString('ja-JP')} 件
                   </h2>
                   <p className="text-[11px] mt-0.5 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                    原本 PDF の目視確認により、システム側の読取誤りではなく公開原本自体に記載不整合・添付欠落が確認された報告書です。原本記載値をそのまま収録し、「データ調整中」から分離しています。
+                    原本 PDF の目視確認により、システム側の読取誤りではなく公開原本自体に記載不整合・添付欠落が確認された報告書です。原本記載値をそのまま収録し、「総括表不一致」から分離しています。
                   </p>
                 </div>
                 <table className="w-full min-w-[680px] border-collapse text-xs">
@@ -679,7 +681,7 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
               >
                 <h2 className="text-sm font-bold mb-1">収支別 不一致内訳</h2>
                 <p className="text-[11px] mb-4" style={{ color: 'var(--text-secondary)' }}>
-                  データ調整中 {data.summary.org_adjusting.toLocaleString('ja-JP')} 団体における差異の発生箇所
+                  総括表不一致 {data.summary.org_adjusting.toLocaleString('ja-JP')} 団体における差異の発生箇所
                 </p>
                 <div className="flex flex-col gap-3">
                   {[
@@ -713,7 +715,7 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
               >
                 <h2 className="text-sm font-bold mb-1">最大乖離額帯別</h2>
                 <p className="text-[11px] mb-4" style={{ color: 'var(--text-secondary)' }}>
-                  データ調整中団体の収入・支出における最大差額（絶対値）の分布
+                  総括表不一致団体の収入・支出における最大差額（絶対値）の分布
                 </p>
                 <div className="flex flex-col gap-3">
                   {data.by_diff_bucket.map((b) => (
@@ -765,15 +767,15 @@ export const DataQualityView: React.FC<DataQualityViewProps> = ({
             >
               <div className="flex items-center gap-2">
                 <Info className="w-4 h-4 text-blue-400 shrink-0" />
-                <h2 className="text-sm font-bold">「データ調整中」「対象外（0円）」の定義と改善アプローチ</h2>
+                <h2 className="text-sm font-bold">「総括表不一致」「対象外（0円）」の定義と改善アプローチ</h2>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                 <div>
                   <h3 className="font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>
-                    1. 収支整合の判定基準
+                    1. 総括表の整合判定基準
                   </h3>
                   <p>
-                    収支報告書「その2（収支の状況）」の<strong>本年の収入額</strong>と収入内訳9項目の合計、および<strong>支出総額</strong>と経常経費・政治活動費の合計を比較し、1円以上の差異がある場合に「データ調整中」と表示しています。ただし、原本 PDF 目視により公開原本自体の空欄・添付欠落等の記載不整合が確定した案件は「原本記載ミス」として分離表示しています。
+                    収支報告書「その2（収支の状況）」の<strong>本年の収入額</strong>と収入内訳9項目の合計、および「その13（支出の状況）」等の<strong>支出総額</strong>と経常経費・政治活動費の合計を比較し、1円以上の差異がある場合に「総括表不一致」と表示しています。なお、本指標は総括表とカテゴリ内訳合計の一致のみを判定しており、個別明細行（その5/7/14/15/16）や団体間突合の正確性を保証するものではありません。原本 PDF 目視により公開原本自体の空欄・添付欠落等の記載不整合が確定した案件は「原本記載ミス」として分離表示しています。
                   </p>
                 </div>
                 <div>

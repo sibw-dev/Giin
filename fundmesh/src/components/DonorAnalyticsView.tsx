@@ -500,8 +500,8 @@ export const DonorAnalyticsView: React.FC<DonorAnalyticsViewProps> = ({
           >
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             <span>
-              <strong className="font-semibold">データ調整中:</strong>{' '}
-              現在データの抽出・名寄せ・集計を調整中です。データの整合性状況は{' '}
+              <strong className="font-semibold">注意:</strong>{' '}
+              公開PDFからの自動抽出・名寄せによる集計のため、表示されている数値や関係性に誤り・欠落が含まれる場合があります。データの整合状況は{' '}
               <a
                 href="/quality"
                 onClick={(e) => {
@@ -513,7 +513,7 @@ export const DonorAnalyticsView: React.FC<DonorAnalyticsViewProps> = ({
               >
                 データ品質ページ
               </a>{' '}
-              でご確認いただけます。
+              で確認できます。
             </span>
           </div>
         </div>
