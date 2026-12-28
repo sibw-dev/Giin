@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 208 Part A）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 208 Part B）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 208 Part B** | 2026-12-28 | **`[DP]`/`[FM]` 残余 P5 破損 `1,367` 団体 / `1,147` 頁 Gemini `3.5-flash-lite` Batch API（50% OFF・実費 `\$0.554436` / `fail=0`）判読・高信頼 `1,188` 行反映＋`u4329` 小計修正＋新規顕在化 P5 カタログ `8` 団体（`90` 頁）データ化＆原本目視確定（`R7_verified.json=6,043`）** — **`matched 7,889 → 8,060 (+171, 初の 8,000 ペア突破 / +528 vs Drop 201)`・`ABS(diff) ¥21.60B → ¥20.70B (-¥907.3M / -¥2.91B vs Drop 201)`・`act 16,825 → 15,914 (-911)`・P5 未収載 `4,306 → 3,390 (-916)` / `¥2,620.6M → ¥1,827.0M (-¥793.6M / -68.6% vs Drop 201)`・`0円完全一致 19,650 / 22,732 (86.4%, +8)`・全 Hard Gate/二重 MECE 成立** |
 | **Drop 208 Part A** | 2026-12-28 | **`[DP]`/`[FM]` 残余高額 P5 目視確定（`>=¥5M` `12+4+1` 枚）・`u9691` 複数支部行分割・`u22432` 6 行融合分割・`第十ー→第十一` / `連合人→連合会` SSoT 恒久ルール・誤展開ガード・新規顕在化島根 P5 `2` 団体データ化（`u22775` / `u22776`）** — **`matched 7,869 → 7,889 (+20, +357 vs Drop 201)`・`ABS(diff) ¥21.98B → ¥21.60B (-¥380.2M, -¥2.00B vs Drop 201)`・P5 未収載 `4,382 → 4,306 (-76)` / `¥2,938.0M → ¥2,620.6M (-¥317.3M, -54.9% vs Drop 201)`・`0円完全一致 19,642 / 22,724 (86.4%, +2)`・全 Hard Gate/二重 MECE 成立・コスト `\$0.00`** |
 | **Drop 207** | 2026-12-28 | **`[DP]`/`[FM]` 多要素決定論的名寄せ（`±7日×同額` ラグ照合［和暦 `R7.M.D` 対応］＋一意正規化事務所住所アンカー＋共有ビル除外）** — **`lag_exp=54` / `lag_inc=31` / `addr=81`（計 `+166` 行、孤立統合 `103`）・`matched 7,837 → 7,869 (+32, +337 vs Drop 201)`・`ABS(diff) ¥22.08B → ¥21.98B (-¥98.7M、初の ¥22B 割れ)`・P5 未収載 `4,436 → 4,382 (-54)` / `¥2,979.6M → ¥2,938.0M (-49.4% vs Drop 201)`・全 Hard Gate/二重 MECE 成立・コスト `\$0.00`** |
 | **Drop 206** | 2026-12-28 | **`[DP]`/`[FM]` P5 ブーメラン根治（`form_*` 同期ヘルパー＋`D` 接頭辞引き戻し修正）＋単一 SSoT OCR 補正拡張（`applied_names=224`, 衝突 `0`）＋非政治団体 `114` 件 `unidentified_corp` 再分類（カタログ誤混入 `0`・旧 `D` `383` 件クリア）** — **Drop 204 目視確定分の再出現 `0/0` 根絶・P5 未収載 `4,466 → 4,436` / `¥3,073.0M → ¥2,979.6M (-¥93.4M、初の ¥30 億割れ・-48.7% vs Drop 201)`・`ABS(diff) ¥22.18B → ¥22.08B (-¥98.1M)`・全 Hard Gate/二重 MECE 成立・コスト `\$0.00`** |
@@ -223,6 +224,15 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 208 Part B】`[DP]`/`[FM]` 残余 P5 破損 `1,367` 団体 / `1,147` 頁 Gemini `3.5-flash-lite` Batch API（実費 `\$0.554436`）＋新規 P5 `8` 団体データ化（2026-12-28）
+- **主な変更対象**: `scripts/verify_p5_counterparties_batch.py`（新設）, `testing/dp/test_drop208_partb_batch.py`（新設）, `seijishikin_overrides/R7_verified.json`（`6,035 → 6,043`）, `data/quality_priority_matrix_history.json`, `seijishikin_summary.js`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（実費 **`\$0.554436`**・**本番 D1/デプロイ操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **Gemini `3.5-flash-lite` Batch API（50% OFF）全件実行**: 残余破損 `1,367` 団体 / `1,933` 行を重複排除 **`1,147` ユニーク頁（4 チャンク：`300+300+300+247`）** に集約し、`180dpi` 表クロップ JPEG ＋ `thinkingLevel="minimal"` ＋ `MEDIA_RESOLUTION_HIGH` で送信。**`1,147/1,147` 頁成功（`fail=0`）**、`prompt=2,022,387` / `candidates=200,862` / `thoughts=0`、**実費 `\$0.554436`**（見積り `\$0.6961` 以下）。
+  2. **厳密ガード付き反映（`applied_rows=1,188`）**: パイプ連結 `row_key` 展開による追加 `332` 件回収・主要政党本部エイリアス（`立憲民主党本部 → 立憲民主党` 等）・Tier B ノイズ除外（`政党助成金`/`交付金` 遮断）・`form_05`/`form_16` 非政治法人再分類禁止・`r7_org_catalog` 保護を実装し、**`tier_a_catalog=1,086` / `tier_b_clean=101` / `tier_c_corp=1`** を `entity_id=NULL` で `form_*` へ適用（`review=723` は `partb_review_queue.csv` へ退避）。さらに `u4329 f5 p4` の目視確認済み小計行 `35021`/`35034` を `page_subtotal` 化（`detail sum=15,363,694` 完全一致）。
+  3. **新規顕在化 P5 カタログ `8` 団体（`90` 頁：`総務省3 / 北海道2 / 千葉1 / 和歌山1 / 富山1`）データ化＆原本目視確定（`\$0`）**: `u22777〜u22784` をローカル OCR（`error=0`）し、全 `8` 冊の PDF 頁を高解像度目視確認して canonical `.pdf` キーで `R7_verified.json`（`6,035 → 6,043`, 6 恒等式全通過）へ反映（**8/8 全件 `0円完全一致`**）。
+  4. **定量改善**: 団体間突合 **`matched 7,889 → 8,060 (+171 / 初の 8,000 ペア突破 / Drop 201 比 +528)`**、非一致総 **`ABS(diff) ¥21.60B → ¥20.70B (-¥907.3M / Drop 201 比 -¥2.91B)`**、`act 16,825 → 15,914 (-911)`、`counterparty_report_missing 6,440 → 5,537 (-903)`、`0円完全一致 19,642 → 19,650 / 22,732 (86.4%, +8)`、`>=1,000万円 0` 維持、P5 カタログ外未収載 **`4,306 → 3,390 (-916)` / `¥2,620.6M → ¥1,827.0M (-¥793.6M / Drop 201 比 -¥3,983.8M, -68.6%)`**（`D: 2,397→1,554 / ¥955.5M→¥276.1M [-71.1%]`, `A2: 87→33 / ¥121.6M→¥9.4M [-92.3%]`, `A1: 56→32 / act 27→3`）。全 Hard Gate・全 8 行二重 MECE 成立。
+  5. **検証**: DP ABR `43/43 OK`（`test_drop208_partb_batch.py` `4/4` 含む・ABR `8013`）、オフライン CI 全スイート（`scope=all --skip-live-abr`）PASS（`52.08s`, `230` ファイル構文 OK）、FundMesh Python `66/66 OK`・Vitest `10/10 files / 55/55 PASS`・Build PASS・ローカル同期 `applied=4,666`（`nodes 263,169→262,346`, `static changed=70`）・`data_quality_R7.json` HTTP `200`。
 
 ### 【Drop 208 Part A】`[DP]`/`[FM]` 残余高額 P5 目視確定・複数支部/融合行分割・`第十ー/連合人` SSoT ルール・誤展開ガード・島根 P5 `2` 団体データ化（2026-12-28）
 - **主な変更対象**: `pipeline/cleansing/name.py`, `scripts/reocr_p5_unlisted_high_value.py`, `scripts/apply_drop208_verified_fixes.py`（新設）, `testing/dp/test_drop208_parta_guards.py`（新設）, `seijishikin_overrides/R7_verified.json`（`6,034 → 6,035`）, `data/quality_priority_matrix_history.json`, `seijishikin_summary.js`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（コスト `\$0.00`・**本番 D1/デプロイ操作ゼロ**）
