@@ -61,6 +61,37 @@ def select_target_entities(
     return out
 
 
+import re
+
+_NUMERAL_DASH_RE = re.compile(r"([一二三四五六七八九十百0-9])[ー－‐―─━](?=[選挙区総支部十百\d])")
+_COMPLETE_ORG_SUFFIX_RE = re.compile(r"(?:後援会|委員会|連合会|本部|総支部|連盟|の会|研究会|懇話会|協議会|協会|会|党)$")
+_AMBIGUOUS_DISTRICT_STEM_RE = re.compile(r"(?:衆議院|参議院|選挙区)$")
+_ALLOWED_TRUNC_SUFFIXES = frozenset({"部", "支部", "会", "委員会", "連合会", "本部"})
+
+
+def _is_safe_prefix_expansion(old_key: str, matched_name: str) -> bool:
+    """Allow prefix expansion only for genuine 1-3 char right-truncations, never sub-branch hijacking."""
+    matched_clean = repair_political_org_ocr_misreads(matched_name, collapse_spaces=True)
+    matched_keys = extract_political_org_reconcile_keys(matched_clean)
+    added_list = [mk[len(old_key):] for mk in matched_keys if mk.startswith(old_key)]
+    if not added_list:
+        return False
+    added = min(added_list, key=len)
+    if not added:
+        return True
+    if _AMBIGUOUS_DISTRICT_STEM_RE.search(old_key):
+        return False
+    # Allow explicit known truncations: 〇〇県支部 -> 〇〇県支部連合会, 〇〇政治連盟 -> 〇〇政治連盟支部
+    if old_key.endswith("支部") and added == "連合会":
+        return True
+    if old_key.endswith("政治連盟") and added == "支部":
+        return True
+    # Never expand an already-complete org name into a regional sub-branch / local HQ
+    if _COMPLETE_ORG_SUFFIX_RE.search(old_key):
+        return False
+    return added in _ALLOWED_TRUNC_SUFFIXES
+
+
 def match_unique_catalog_org(
     candidate_name: str,
     exact_map: Dict[str, Set[str]],
@@ -70,7 +101,9 @@ def match_unique_catalog_org(
     min_prefix_len: int = 9,
 ) -> Optional[str]:
     """Return canonical catalog/org name iff candidate unambiguously matches exactly one entry."""
-    repaired = repair_political_org_ocr_misreads(candidate_name, collapse_spaces=True)
+    # Preserve numeral-followed prolonged mark as '一' (e.g. 第十ー選挙区 -> 第十一選挙区, NEVER 第十選挙区)
+    norm_cand = _NUMERAL_DASH_RE.sub(r"\1一", str(candidate_name or ""))
+    repaired = repair_political_org_ocr_misreads(norm_cand, collapse_spaces=True)
     keys = extract_political_org_reconcile_keys(repaired)
     hits: Set[str] = set()
     for k in keys:
@@ -83,7 +116,7 @@ def match_unique_catalog_org(
     for k in sorted(keys, key=len, reverse=True):
         if len(k) >= min_prefix_len:
             uid = find_unique_prefix_match(k, prefix_cands, pref_code=pref_code, min_len=min_prefix_len)
-            if uid is not None:
+            if uid is not None and _is_safe_prefix_expansion(k, uid):
                 return uid
     return None
 

@@ -178,7 +178,7 @@ _OCR_REN_BARE_RE = re.compile(
 )
 _OCR_RENGO_TAIL_RE = re.compile(
     r"^((?:自由民主党|立憲民主党|国民民主党|公明党|日本維新の会|参政党|社会民主党)"
-    r"[^\s\u3000]+?(?:総)?支部連合)(?:[仝全公一]|[\s\u3000]*[△A][\s\u3000]*[五云]|会[→!])$"
+    r"[^\s\u3000]+?(?:総)?支部連合)(?:[仝全公一人]|[\s\u3000]*[△A][\s\u3000]*[五云]|会[→!])$"
 )
 _OCR_ORD_YON_HIKI_RE = re.compile(r"(第[一二三四五六七八九十百0-9]{1,4})匹(?=支部|総支部|選挙区)")
 _OCR_NIHON_KIKU_RE = re.compile(
@@ -488,6 +488,7 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = _OCR_ABBR_JIMIN_RE.sub("自由民主党", s)
     s = _OCR_ABBR_SHAMIN_RE.sub("社会民主党", s)
     s = re.sub(r"第[ー－‐―─━](?=[選挙区総支部十百\d])", "第一", s)
+    s = re.sub(r"(第[一二三四五六七八九十百]+)[ー－‐―─━](?=[選挙区総支部])", r"\1一", s)
     s = s.replace("熊木県", "熊本県").replace("烏取県", "鳥取県")
     for _pat, _rep in _OCR_YAMAGUCHI_CITY_TYPOS:
         s = _pat.sub(_rep, s)

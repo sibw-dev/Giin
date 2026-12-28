@@ -138575,5 +138575,27 @@
     "ordinary_expense_total": 65383,
     "political_expense_total": 2948078,
     "note": "Drop 205 visual verify (u22774_p2/p3/p4/p5.png)"
+  },
+  "2025_島根県_三浦靖後援会.pdf": {
+    "report_uid": 22776,
+    "carried_over_prev": 0,
+    "income_current_year": 11259471,
+    "income_total": 11259471,
+    "expenditure_total": 119974,
+    "carried_over_next": 11139497,
+    "dues_amount": 0,
+    "donation_individual": 0,
+    "donation_corp": 0,
+    "donation_political_org": 11259471,
+    "donation_anonymous": 0,
+    "donation_subtotal": 11259471,
+    "donation_total": 11259471,
+    "business_income_total": 0,
+    "loan_income_total": 0,
+    "grant_income_total": 0,
+    "other_income_total": 0,
+    "ordinary_expense_total": 49012,
+    "political_expense_total": 70962,
+    "note": "Drop 208 Part A visual verify (new_shimane_u22776.png)"
   }
 }
