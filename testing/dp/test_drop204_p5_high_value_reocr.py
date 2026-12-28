@@ -33,9 +33,14 @@ class TestDrop204HighValueReocr(unittest.TestCase):
             ("立憲民主党テスト県第一総支部", "13", "立憲民主党テスト県第一総支部"),
             ("立憲民主党テスト県第二総支部", "13", "立憲民主党テスト県第二総支部"),
         ]
+        # Genuine 1-char right-truncation matches unambiguously
         self.assertEqual(
-            d204.match_unique_catalog_org("自由民主党テスト県参議院選", exact_map, prefix_cands, pref_code="13"),
+            d204.match_unique_catalog_org("自由民主党テスト県参議院選挙区第一支", exact_map, prefix_cands, pref_code="13"),
             "自由民主党テスト県参議院選挙区第一支部",
+        )
+        # Drop 208 Part A guard: branch-numberless stem MUST NOT auto-expand
+        self.assertIsNone(
+            d204.match_unique_catalog_org("自由民主党テスト県参議院選", exact_map, prefix_cands, pref_code="13")
         )
         # Ambiguous prefix or exact homonym MUST return None (no guessing)
         self.assertIsNone(d204.match_unique_catalog_org("立憲民主党テスト県第", exact_map, prefix_cands, pref_code="13"))
