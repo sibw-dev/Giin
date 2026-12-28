@@ -3446,6 +3446,9 @@ def reconcile_inter_org_transfers_by_date_amount(
         "layer2b_lines_fixed": 0,
         "layer3_pairs_fixed": 0,
         "layer3_lines_fixed": 0,
+        "layer2a_lag_lines_fixed": 0,
+        "layer2b_lag_lines_fixed": 0,
+        "layer2c_addr_lines_fixed": 0,
         "orphan_entities_merged": 0,
         "cluster_income_names_unified": 0,
         "cluster_expense_names_unified": 0,
@@ -3488,7 +3491,8 @@ def reconcile_inter_org_transfers_by_date_amount(
         for r in conn.execute(
             """
             SELECT i.line_uid, i.report_uid, cr.org_entity_id AS recv_org_eid,
-                   i.form_no, i.donor_entity_id, i.donor_type, i.payer_name, i.amount, i.transaction_date
+                   i.form_no, i.donor_entity_id, i.donor_type, i.payer_name, i.amount, i.transaction_date,
+                   COALESCE(NULLIF(i.office_address, ''), i.payer_address, '') AS addr
               FROM core_income_lines i
               JOIN core_reports cr ON cr.report_uid = i.report_uid
              WHERE cr.fiscal_year = ?
@@ -3498,8 +3502,9 @@ def reconcile_inter_org_transfers_by_date_amount(
             """,
             (fy,),
         ).fetchall():
-            dt = pfdb.normalize_and_validate_date(r["transaction_date"])
-            if not dt:
+            dt = pfdb.normalize_and_validate_date(r["transaction_date"]) or ""
+            addr_val = str(r["addr"] or "")
+            if not dt and not addr_val:
                 continue
             recv_u = _ueid(r["recv_org_eid"])
             send_eid_raw = str(r["donor_entity_id"] or "").strip()
@@ -3517,6 +3522,7 @@ def reconcile_inter_org_transfers_by_date_amount(
                 "payer_name": str(r["payer_name"] or ""),
                 "amount": int(r["amount"]),
                 "dt": dt,
+                "addr": addr_val,
             })
 
         exp_rows: List[Dict[str, Any]] = []
@@ -3524,7 +3530,8 @@ def reconcile_inter_org_transfers_by_date_amount(
             """
             SELECT e.line_uid, e.report_uid, cr.org_entity_id AS send_org_eid,
                    e.form_no, e.recipient_org_entity_id, e.payee_entity_id, e.recipient_type,
-                   e.payee_name, e.amount, e.transaction_date
+                   e.payee_name, e.amount, e.transaction_date,
+                   COALESCE(NULLIF(e.office_address, ''), e.payee_address, '') AS addr
               FROM core_expense_lines e
               JOIN core_reports cr ON cr.report_uid = e.report_uid
              WHERE cr.fiscal_year = ?
@@ -3538,8 +3545,9 @@ def reconcile_inter_org_transfers_by_date_amount(
             """,
             (fy,),
         ).fetchall():
-            dt = pfdb.normalize_and_validate_date(r["transaction_date"])
-            if not dt:
+            dt = pfdb.normalize_and_validate_date(r["transaction_date"]) or ""
+            addr_val = str(r["addr"] or "")
+            if not dt and not addr_val:
                 continue
             send_u = _ueid(r["send_org_eid"])
             recv_eid_raw = str(r["recipient_org_entity_id"] or r["payee_entity_id"] or "").strip()
@@ -3557,16 +3565,17 @@ def reconcile_inter_org_transfers_by_date_amount(
                 "payee_name": str(r["payee_name"] or ""),
                 "amount": int(r["amount"]),
                 "dt": dt,
+                "addr": addr_val,
             })
 
         # Exclude already-matched (send_ueid, recv_ueid, dt, amount) 4-tuples
         inc_by_exact4: Dict[Tuple[str, str, str, int], List[Dict[str, Any]]] = defaultdict(list)
         for ir in inc_rows:
-            if ir["send_in_canon"]:
+            if ir["send_in_canon"] and ir["dt"]:
                 inc_by_exact4[(ir["send_u"], ir["recv_u"], ir["dt"], ir["amount"])].append(ir)
         exp_by_exact4: Dict[Tuple[str, str, str, int], List[Dict[str, Any]]] = defaultdict(list)
         for er in exp_rows:
-            if er["recv_in_canon"]:
+            if er["recv_in_canon"] and er["dt"]:
                 exp_by_exact4[(er["send_u"], er["recv_u"], er["dt"], er["amount"])].append(er)
 
         matched_inc_uids: Set[str] = set()
@@ -3583,6 +3592,7 @@ def reconcile_inter_org_transfers_by_date_amount(
         inc_updates: Dict[str, Tuple[str, str, str]] = {}  # line_uid -> (target_eid, target_org_name, target_ueid)
         exp_updates: Dict[str, Tuple[str, str, str]] = {}
         old_eid_targets: Dict[str, Set[str]] = defaultdict(set)
+        old_eid_reasons: Dict[str, str] = {}
         review_rows: List[Tuple[Any, ...]] = []
         used_exp_uids: Set[str] = set()
         used_inc_uids: Set[str] = set()
@@ -3590,11 +3600,11 @@ def reconcile_inter_org_transfers_by_date_amount(
         # Layer 2A: Receiver anchored -> fix Sender unresolved expense payee
         inc_anch: Dict[Tuple[str, str, int], List[Dict[str, Any]]] = defaultdict(list)
         for ir in rem_inc:
-            if ir["send_in_canon"] and ir["recv_u"] in org_by_ueid:
+            if ir["dt"] and ir["send_in_canon"] and ir["recv_u"] in org_by_ueid:
                 inc_anch[(ir["send_u"], ir["dt"], ir["amount"])].append(ir)
         exp_unr: Dict[Tuple[str, str, int], List[Dict[str, Any]]] = defaultdict(list)
         for er in rem_exp:
-            if not er["recv_in_canon"]:
+            if er["dt"] and not er["recv_in_canon"]:
                 exp_unr[(er["send_u"], er["dt"], er["amount"])].append(er)
 
         for k3, irl in inc_anch.items():
@@ -3627,11 +3637,11 @@ def reconcile_inter_org_transfers_by_date_amount(
         # Layer 2B: Sender anchored -> fix Receiver unresolved income payer
         exp_anch: Dict[Tuple[str, str, int], List[Dict[str, Any]]] = defaultdict(list)
         for er in rem_exp:
-            if er["recv_in_canon"] and er["send_u"] in org_by_ueid:
+            if er["dt"] and er["recv_in_canon"] and er["send_u"] in org_by_ueid:
                 exp_anch[(er["recv_u"], er["dt"], er["amount"])].append(er)
         inc_unr: Dict[Tuple[str, str, int], List[Dict[str, Any]]] = defaultdict(list)
         for ir in rem_inc:
-            if not ir["send_in_canon"]:
+            if ir["dt"] and not ir["send_in_canon"]:
                 inc_unr[(ir["recv_u"], ir["dt"], ir["amount"])].append(ir)
 
         for k3, erl in exp_anch.items():
@@ -3662,11 +3672,11 @@ def reconcile_inter_org_transfers_by_date_amount(
         # Layer 3: Both sides unresolved on (date, amount), unique mutual stem-passing pair
         exp0: Dict[Tuple[str, int], List[Dict[str, Any]]] = defaultdict(list)
         for er in rem_exp:
-            if not er["recv_in_canon"] and er["line_uid"] not in used_exp_uids:
+            if er["dt"] and not er["recv_in_canon"] and er["line_uid"] not in used_exp_uids:
                 exp0[(er["dt"], er["amount"])].append(er)
         inc0: Dict[Tuple[str, int], List[Dict[str, Any]]] = defaultdict(list)
         for ir in rem_inc:
-            if not ir["send_in_canon"] and ir["line_uid"] not in used_inc_uids:
+            if ir["dt"] and not ir["send_in_canon"] and ir["line_uid"] not in used_inc_uids:
                 inc0[(ir["dt"], ir["amount"])].append(ir)
 
         for k2, irl in inc0.items():
@@ -3700,14 +3710,204 @@ def reconcile_inter_org_transfers_by_date_amount(
                     stats["layer3_pairs_fixed"] += 1
                     for e_row in matched_es.values():
                         exp_updates[e_row["line_uid"]] = (t_recv["entity_id"], t_recv["org_name"], t_recv["ueid"])
+                        used_exp_uids.add(e_row["line_uid"])
                         if e_row["recv_eid_raw"]:
                             old_eid_targets[e_row["recv_eid_raw"]].add(t_recv["ueid"])
                         stats["layer3_lines_fixed"] += 1
                     for i_row in matched_is.values():
                         inc_updates[i_row["line_uid"]] = (t_send["entity_id"], t_send["org_name"], t_send["ueid"])
+                        used_inc_uids.add(i_row["line_uid"])
                         if i_row["send_eid_raw"]:
                             old_eid_targets[i_row["send_eid_raw"]].add(t_send["ueid"])
                         stats["layer3_lines_fixed"] += 1
+
+        # Drop 207 — Layer 2A/2B ±7-day lag pass (strictly unique candidate in window + all 7 guards)
+        from datetime import date as _date
+
+        def _parse_iso_dt(s: str) -> Optional[_date]:
+            st = str(s or "").strip()
+            if not st:
+                return None
+            m_r = re.fullmatch(r"([RHSrhs])(\d{1,2})[./\-](\d{1,2})[./\-](\d{1,2})", st)
+            if m_r:
+                era = m_r.group(1).upper()
+                base_y = 2018 if era == "R" else (1988 if era == "H" else 1925)
+                try:
+                    return _date(base_y + int(m_r.group(2)), int(m_r.group(3)), int(m_r.group(4)))
+                except ValueError:
+                    return None
+            m_y = re.fullmatch(r"(\d{4})[./\-](\d{1,2})[./\-](\d{1,2})", st)
+            if m_y:
+                try:
+                    return _date(int(m_y.group(1)), int(m_y.group(2)), int(m_y.group(3)))
+                except ValueError:
+                    return None
+            return None
+
+        inc_lag_anch: Dict[Tuple[str, int], List[Tuple[_date, Dict[str, Any]]]] = defaultdict(list)
+        for ir in rem_inc:
+            if ir["dt"] and ir["send_in_canon"] and ir["recv_u"] in org_by_ueid and ir["line_uid"] not in used_inc_uids:
+                d_i = _parse_iso_dt(ir["dt"])
+                if d_i is not None:
+                    inc_lag_anch[(ir["send_u"], ir["amount"])].append((d_i, ir))
+
+        for er in rem_exp:
+            if not er["dt"] or er["recv_in_canon"] or er["line_uid"] in used_exp_uids:
+                continue
+            d_e = _parse_iso_dt(er["dt"])
+            if d_e is None:
+                continue
+            cands_lag = [
+                (d_i, ir)
+                for d_i, ir in inc_lag_anch.get((er["send_u"], er["amount"]), ())
+                if ir["line_uid"] not in used_inc_uids and 1 <= abs((d_e - d_i).days) <= 7
+            ]
+            uniq_recv = {ir["recv_u"] for _di, ir in cands_lag}
+            if len(uniq_recv) != 1:
+                continue
+            cand_i_uids = {ir["line_uid"] for _di, ir in cands_lag}
+            if len(cand_i_uids) != 1:
+                continue
+            target_u = next(iter(uniq_recv))
+            if target_u == er["send_u"]:
+                continue
+            ti = org_by_ueid[target_u]
+            verdict, score = _evaluate_transfer_name_safety(er["payee_name"], False, ti, muni_full, strict_stem_match=True)
+            if verdict.startswith("PASS_"):
+                exp_updates[er["line_uid"]] = (ti["entity_id"], ti["org_name"], ti["ueid"])
+                used_exp_uids.add(er["line_uid"])
+                used_inc_uids.update(cand_i_uids)
+                if er["recv_eid_raw"]:
+                    old_eid_targets[er["recv_eid_raw"]].add(ti["ueid"])
+                    old_eid_reasons.setdefault(er["recv_eid_raw"], "inter_org_date_lag_reconcile")
+                stats["layer2a_lag_lines_fixed"] += 1
+            elif verdict.startswith("REVIEW_"):
+                review_rows.append(("2A_lag_expense", fy, er["line_uid"], er["dt"], er["amount"], er["payee_name"], ti["org_name"], verdict, score))
+            else:
+                stats["rejected_guard"] += 1
+
+        exp_lag_anch: Dict[Tuple[str, int], List[Tuple[_date, Dict[str, Any]]]] = defaultdict(list)
+        for er in rem_exp:
+            if er["dt"] and er["recv_in_canon"] and er["send_u"] in org_by_ueid and er["line_uid"] not in used_exp_uids:
+                d_e = _parse_iso_dt(er["dt"])
+                if d_e is not None:
+                    exp_lag_anch[(er["recv_u"], er["amount"])].append((d_e, er))
+
+        for ir in rem_inc:
+            if not ir["dt"] or ir["send_in_canon"] or ir["line_uid"] in used_inc_uids:
+                continue
+            d_i = _parse_iso_dt(ir["dt"])
+            if d_i is None:
+                continue
+            cands_lag = [
+                (d_e, er)
+                for d_e, er in exp_lag_anch.get((ir["recv_u"], ir["amount"]), ())
+                if er["line_uid"] not in used_exp_uids and 1 <= abs((d_i - d_e).days) <= 7
+            ]
+            uniq_send = {er["send_u"] for _de, er in cands_lag}
+            if len(uniq_send) != 1:
+                continue
+            cand_e_uids = {er["line_uid"] for _de, er in cands_lag}
+            cand_forms = {er["form_no"] for _de, er in cands_lag}
+            cand_reps = {er["report_uid"] for _de, er in cands_lag}
+            if not (len(cand_e_uids) == 1 or (len(cand_e_uids) == 2 and cand_forms == {15, 16} and len(cand_reps) == 1)):
+                continue
+            target_u = next(iter(uniq_send))
+            if target_u == ir["recv_u"]:
+                continue
+            ti = org_by_ueid[target_u]
+            verdict, score = _evaluate_transfer_name_safety(ir["payer_name"], False, ti, muni_full, strict_stem_match=True)
+            if verdict.startswith("PASS_"):
+                inc_updates[ir["line_uid"]] = (ti["entity_id"], ti["org_name"], ti["ueid"])
+                used_inc_uids.add(ir["line_uid"])
+                used_exp_uids.update(cand_e_uids)
+                if ir["send_eid_raw"]:
+                    old_eid_targets[ir["send_eid_raw"]].add(ti["ueid"])
+                    old_eid_reasons.setdefault(ir["send_eid_raw"], "inter_org_date_lag_reconcile")
+                stats["layer2b_lag_lines_fixed"] += 1
+            elif verdict.startswith("REVIEW_"):
+                review_rows.append(("2B_lag_income", fy, ir["line_uid"], ir["dt"], ir["amount"], ir["payer_name"], ti["org_name"], verdict, score))
+            else:
+                stats["rejected_guard"] += 1
+
+        # Drop 207 — Layer 2C: Unique normalized office-address anchor (excludes shared buildings & city-only addresses)
+        _ADDR_STRIP_RE = re.compile(r"[\s\u3000\-－ー―‐–—丁目番地番号の]+")
+
+        def _norm_anchor_addr(raw_addr: str) -> str:
+            na = _ADDR_STRIP_RE.sub("", unicodedata.normalize("NFKC", raw_addr or ""))
+            if len(na) < 9 or not any(ch.isdigit() for ch in na):
+                return ""
+            return na
+
+        has_f01 = bool(
+            conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='form_01_cover'").fetchone()
+        )
+        uniq_addr_to_ueid: Dict[str, str] = {}
+        if has_f01:
+            f01_cols = {str(c[1]) for c in conn.execute("PRAGMA table_info(form_01_cover)").fetchall()}
+            sel_c1 = "COALESCE(f.cleaned_office_address, '')" if "cleaned_office_address" in f01_cols else "''"
+            sel_c2 = "COALESCE(f.office_address_raw, '')" if "office_address_raw" in f01_cols else "''"
+            addr_owners: Dict[str, Set[str]] = defaultdict(set)
+            for org_eid_r, a1, a2 in conn.execute(
+                f"""
+                SELECT cr.org_entity_id, {sel_c1}, {sel_c2}
+                  FROM form_01_cover f
+                  JOIN core_reports cr ON cr.report_uid = f.report_uid
+                 WHERE cr.fiscal_year = ?
+                """,
+                (fy,),
+            ).fetchall():
+                ou = _ueid(org_eid_r)
+                if ou not in org_by_ueid:
+                    continue
+                for a_raw in (a1, a2):
+                    na = _norm_anchor_addr(str(a_raw or ""))
+                    if na:
+                        addr_owners[na].add(ou)
+            uniq_addr_to_ueid = {na: next(iter(oset)) for na, oset in addr_owners.items() if len(oset) == 1}
+
+        if uniq_addr_to_ueid:
+            for er in rem_exp:
+                if er["recv_in_canon"] or er["line_uid"] in used_exp_uids:
+                    continue
+                na = _norm_anchor_addr(er["addr"])
+                target_u = uniq_addr_to_ueid.get(na, "") if na else ""
+                if not target_u or target_u == er["send_u"] or target_u not in org_by_ueid:
+                    continue
+                ti = org_by_ueid[target_u]
+                verdict, score = _evaluate_transfer_name_safety(er["payee_name"], False, ti, muni_full, strict_stem_match=True)
+                if verdict.startswith("PASS_"):
+                    exp_updates[er["line_uid"]] = (ti["entity_id"], ti["org_name"], ti["ueid"])
+                    used_exp_uids.add(er["line_uid"])
+                    if er["recv_eid_raw"]:
+                        old_eid_targets[er["recv_eid_raw"]].add(ti["ueid"])
+                        old_eid_reasons.setdefault(er["recv_eid_raw"], "inter_org_address_anchor_reconcile")
+                    stats["layer2c_addr_lines_fixed"] += 1
+                elif verdict.startswith("REVIEW_"):
+                    review_rows.append(("2C_addr_expense", fy, er["line_uid"], er["dt"], er["amount"], er["payee_name"], ti["org_name"], verdict, score))
+                else:
+                    stats["rejected_guard"] += 1
+
+            for ir in rem_inc:
+                if ir["send_in_canon"] or ir["line_uid"] in used_inc_uids:
+                    continue
+                na = _norm_anchor_addr(ir["addr"])
+                target_u = uniq_addr_to_ueid.get(na, "") if na else ""
+                if not target_u or target_u == ir["recv_u"] or target_u not in org_by_ueid:
+                    continue
+                ti = org_by_ueid[target_u]
+                verdict, score = _evaluate_transfer_name_safety(ir["payer_name"], False, ti, muni_full, strict_stem_match=True)
+                if verdict.startswith("PASS_"):
+                    inc_updates[ir["line_uid"]] = (ti["entity_id"], ti["org_name"], ti["ueid"])
+                    used_inc_uids.add(ir["line_uid"])
+                    if ir["send_eid_raw"]:
+                        old_eid_targets[ir["send_eid_raw"]].add(ti["ueid"])
+                        old_eid_reasons.setdefault(ir["send_eid_raw"], "inter_org_address_anchor_reconcile")
+                    stats["layer2c_addr_lines_fixed"] += 1
+                elif verdict.startswith("REVIEW_"):
+                    review_rows.append(("2C_addr_income", fy, ir["line_uid"], ir["dt"], ir["amount"], ir["payer_name"], ti["org_name"], verdict, score))
+                else:
+                    stats["rejected_guard"] += 1
 
         # Apply line-level updates
         if inc_updates:
@@ -3762,25 +3962,25 @@ def reconcile_inter_org_transfers_by_date_amount(
                     ).fetchall():
                         still_used.add(str(r[0]))
                 now_ts = _utc_now()
-                orphan_merges: List[Tuple[str, str]] = []
+                orphan_merges: List[Tuple[str, str, str]] = []
                 for oe in candidate_old_eids:
                     if oe in still_used:
                         continue
                     dst_u = next(iter(old_eid_targets[oe]))
                     if dst_u and dst_u != oe:
-                        orphan_merges.append((oe, dst_u))
+                        orphan_merges.append((oe, dst_u, old_eid_reasons.get(oe, "inter_org_date_amount_reconcile")))
                 if orphan_merges:
                     conn.executemany(
                         "INSERT OR IGNORE INTO entity_clusters(entity_id, unique_entity_id, reason, updated_at) VALUES (?, ?, 'initial', ?)",
-                        [(dst, dst, now_ts) for _src, dst in orphan_merges],
+                        [(dst, dst, now_ts) for _src, dst, _rsn in orphan_merges],
                     )
                     conn.executemany(
                         "UPDATE entity_clusters SET unique_entity_id = ?, reason = ?, updated_at = ? WHERE entity_id = ?",
-                        [(dst, "inter_org_date_amount_reconcile", now_ts, src) for src, dst in orphan_merges],
+                        [(dst, rsn, now_ts, src) for src, dst, rsn in orphan_merges],
                     )
                     conn.executemany(
                         "INSERT OR REPLACE INTO unique_entity_redirects(old_unique_entity_id, new_unique_entity_id, reason, merged_at) VALUES (?, ?, ?, ?)",
-                        [(src, dst, "inter_org_date_amount_reconcile", now_ts) for src, dst in orphan_merges],
+                        [(src, dst, rsn, now_ts) for src, dst, rsn in orphan_merges],
                     )
                     _flatten_clusters_and_redirects(conn, now_ts)
                     stats["orphan_entities_merged"] = len(orphan_merges)
