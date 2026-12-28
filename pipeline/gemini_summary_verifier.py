@@ -794,6 +794,7 @@ def build_gemini_request_payload(
             "添付画像から E〜I（支出総額 H を含む）、J〜P、Q〜T を厳密に読み取ってください。"
             "ordinary_expense_total (U) と political_expense_total (V) は都団体用・県団体用で"
             "その2右列に記載がある場合のみ読み取り、なければ null を返してください（システム側で H=U+V を厳密検算します）。"
+            "その13が添付省略されていることだけを理由に status=\"needs_part2\" にせず、収入側ページが判読できていれば status=\"ok\" を返してください。"
         )
     elif side_mode == "exp_only":
         header_lines.append("")
@@ -1081,6 +1082,8 @@ def can_promote_crosschecked_magnitude(
 def evaluate_safety_guards(
     parsed_obj: Optional[Dict[str, Any]],
     db_context: Optional[Dict[str, Any]] = None,
+    *,
+    side_mode: str = "full",
 ) -> Dict[str, Any]:
     """Run deterministic 6-identity gate plus `all_zero_guard` and `order_of_magnitude_guard`."""
     if not parsed_obj:
@@ -1127,7 +1130,7 @@ def evaluate_safety_guards(
         guard_types_raw.append("all_zero")
 
     model_status = str(parsed_obj.get("status") or "").strip()
-    if model_status == "needs_part2":
+    if model_status == "needs_part2" and side_mode != "inc_only":
         guard_errors.append("model_status_guard:needs_part2")
         guard_types_raw.append("model_status_needs_part2")
     elif model_status == "unreadable":
@@ -1306,7 +1309,9 @@ def verify_single_report(
             }
         else:
             merged_obj = merge_side_specific_fields(parsed_obj, cur_known, side_mode=cur_side_mode)
-            verdict = evaluate_safety_guards(merged_obj, report_meta.get("db_context"))
+            verdict = evaluate_safety_guards(
+                merged_obj, report_meta.get("db_context"), side_mode=cur_side_mode
+            )
 
         total_cost += usage_cost["cost_usd"]
         attempts.append({
@@ -1705,7 +1710,9 @@ def evaluate_batch_output_rows(
                 }
             else:
                 merged_obj = merge_side_specific_fields(parsed_obj, db_known, side_mode=side_mode)
-                verdict = evaluate_safety_guards(merged_obj, report_meta.get("db_context"))
+                verdict = evaluate_safety_guards(
+                    merged_obj, report_meta.get("db_context"), side_mode=side_mode
+                )
 
         attempt = {
             "tier": tier_name,
