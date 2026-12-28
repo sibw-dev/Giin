@@ -367,6 +367,8 @@ CREATE TABLE IF NOT EXISTS quality_priority_matrix (
     reconcil_omission_suspect INTEGER NOT NULL DEFAULT 0,
     reconcil_undigitized INTEGER NOT NULL DEFAULT 0,
     reconcil_counterparty_missing INTEGER NOT NULL DEFAULT 0,
+    unlisted_actionable_orgs INTEGER,
+    unlisted_non_actionable_orgs INTEGER,
     phase_label TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (fiscal_year, priority_rank)
 );
@@ -386,6 +388,8 @@ def populate_public_quality_priority_matrix(
         _ensure_column(dst_conn, "quality_priority_matrix", "reconcil_account_asymmetry_pairs", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(dst_conn, "quality_priority_matrix", "reconcil_cross_entity_pairs", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(dst_conn, "quality_priority_matrix", "reconcil_undigitized", "INTEGER NOT NULL DEFAULT 0")
+        _ensure_column(dst_conn, "quality_priority_matrix", "unlisted_actionable_orgs", "INTEGER")
+        _ensure_column(dst_conn, "quality_priority_matrix", "unlisted_non_actionable_orgs", "INTEGER")
         dst_conn.execute("DELETE FROM quality_priority_matrix WHERE fiscal_year = ?", (fy,))
 
     src = sqlite3.connect(f"file:{os.path.abspath(core_db_path)}?mode=ro", uri=True, timeout=60.0)
@@ -672,7 +676,7 @@ def populate_public_quality_priority_matrix(
             insert_rows.append((
                 fy, rank, akey, label, 0,
                 total, zero_ex, undig, dig, matched, source_err, adjusting,
-                *rec, _phase_for_catalog(undig, adjusting, akey, source_err, rec[8]),
+                *rec, None, None, _phase_for_catalog(undig, adjusting, akey, source_err, rec[8]),
             ))
 
         # Priority 5: political orgs transacting directly with Priority 1-4 (excluding 1-4 themselves)
@@ -681,14 +685,31 @@ def populate_public_quality_priority_matrix(
         p5_adj = sum(1 for oid in p5_excl_dig if pub_orgs[oid][4])
         p5_se = sum(1 for oid in p5_excl_dig if pub_orgs[oid][5])
         p5_mat = p5_dig - p5_adj - p5_se
+        p5_direct_rows = [
+            row
+            for row in reconcil_rows
+            if (row[0] in p1_4_uids and row[1] in p5_excl_all)
+            or (row[1] in p1_4_uids and row[0] in p5_excl_all)
+        ]
+        _non_actionable_tc = ("below_50k_threshold", "account_asymmetry", "cross_entity_attribution")
+        p5_actionable_uids: Set[str] = set()
+        for s_uid, r_uid, ms, tc, _sn, _rn, _sr, _rr in p5_direct_rows:
+            if ms != "matched" and tc not in _non_actionable_tc:
+                p5_side = r_uid if s_uid in p1_4_uids else s_uid
+                if p5_side:
+                    p5_actionable_uids.add(p5_side)
         p5_zero_okeys: Set[str] = set()
         p5_undig_okeys: Set[str] = set()
-        p5_unlisted = 0
+        p5_unlisted_act = 0
+        p5_unlisted_non_act = 0
         for oid in p5_excl_all - p5_excl_dig:
             ent_nm, ent_pc = ent_info_by_uid.get(oid, ("", ""))
             hit = _match_catalog_org(ent_nm, ent_pc)
             if hit is None:
-                p5_unlisted += 1
+                if oid in p5_actionable_uids:
+                    p5_unlisted_act += 1
+                else:
+                    p5_unlisted_non_act += 1
             elif hit[1] == "zero_excluded":
                 p5_zero_okeys.add(hit[0])
             elif hit[1] == "undigitized":
@@ -696,23 +717,18 @@ def populate_public_quality_priority_matrix(
         p5_zero_ex = len(p5_zero_okeys)
         p5_undig = len(p5_undig_okeys - p5_zero_okeys)
         p5_total = p5_dig + p5_zero_ex + p5_undig
-        p5_direct_rows = [
-            row
-            for row in reconcil_rows
-            if (row[0] in p1_4_uids and row[1] in p5_excl_all)
-            or (row[1] in p1_4_uids and row[0] in p5_excl_all)
-        ]
         p5_rec = _calc_reconcil_rows(p5_direct_rows)
+        unlisted_suffix = f"（未収載: 要対応 {p5_unlisted_act:,} / 5万円以下等 {p5_unlisted_non_act:,}）"
         if p5_undig == 0 and p5_adj == 0:
-            p5_phase = f"公開カタログ分 100% 完了（カタログ外未収載 {p5_unlisted:,}）"
+            p5_phase = f"公開カタログ分 100% 完了{unlisted_suffix}"
         elif p5_undig == 0:
-            p5_phase = f"公開カタログ分 100% データ化済・総括表不一致 {p5_adj:,}（カタログ外未収載 {p5_unlisted:,}）"
+            p5_phase = f"公開カタログ分 100% データ化済・総括表不一致 {p5_adj:,}{unlisted_suffix}"
         else:
-            p5_phase = f"公開カタログ残 {p5_undig:,}・総括表不一致 {p5_adj:,}（カタログ外未収載 {p5_unlisted:,}）"
+            p5_phase = f"公開カタログ残 {p5_undig:,}・総括表不一致 {p5_adj:,}{unlisted_suffix}"
         insert_rows.append((
             fy, 5, "transacting_with_p1_4", "上記 1〜4 いずれかと資金授受のある政治団体 (1〜4除く)", 0,
             p5_total, p5_zero_ex, p5_undig, p5_dig, p5_mat, p5_se, p5_adj,
-            *p5_rec, p5_phase,
+            *p5_rec, p5_unlisted_act, p5_unlisted_non_act, p5_phase,
         ))
 
         insert_rows.sort(key=lambda x: x[1])
@@ -726,8 +742,9 @@ def populate_public_quality_priority_matrix(
                     reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs,
                     reconcil_below_50k_pairs, reconcil_account_asymmetry_pairs, reconcil_cross_entity_pairs,
                     reconcil_amount_mismatch, reconcil_omission_suspect,
-                    reconcil_undigitized, reconcil_counterparty_missing, phase_label
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    reconcil_undigitized, reconcil_counterparty_missing,
+                    unlisted_actionable_orgs, unlisted_non_actionable_orgs, phase_label
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 insert_rows,
             )
@@ -765,6 +782,8 @@ CREATE TABLE IF NOT EXISTS quality_priority_matrix_history (
     reconcil_omission_suspect INTEGER,
     reconcil_undigitized INTEGER,
     reconcil_counterparty_missing INTEGER,
+    unlisted_actionable_orgs INTEGER,
+    unlisted_non_actionable_orgs INTEGER,
     PRIMARY KEY (fiscal_year, snapshot_id, priority_rank)
 );
 """
@@ -953,6 +972,8 @@ _MATRIX_HISTORY_OPTIONAL_INT_COLS: Tuple[str, ...] = (
     "reconcil_omission_suspect",
     "reconcil_undigitized",
     "reconcil_counterparty_missing",
+    "unlisted_actionable_orgs",
+    "unlisted_non_actionable_orgs",
 )
 
 
@@ -984,6 +1005,8 @@ def _matrix_rows_fingerprint(rows: Sequence[Dict[str, Any]]) -> Tuple[Tuple[Any,
                 _opt_int(r.get("reconcil_omission_suspect")),
                 _opt_int(r.get("reconcil_undigitized")),
                 _opt_int(r.get("reconcil_counterparty_missing")),
+                _opt_int(r.get("unlisted_actionable_orgs")),
+                _opt_int(r.get("unlisted_non_actionable_orgs")),
             )
             for r in rows
         )
@@ -1196,8 +1219,9 @@ def populate_public_quality_priority_matrix_history(
                     reconcil_below_50k_pairs, reconcil_account_asymmetry_pairs,
                     reconcil_cross_entity_pairs, reconcil_amount_mismatch,
                     reconcil_omission_suspect, reconcil_undigitized,
-                    reconcil_counterparty_missing
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    reconcil_counterparty_missing,
+                    unlisted_actionable_orgs, unlisted_non_actionable_orgs
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 insert_rows,
             )

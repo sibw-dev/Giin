@@ -171,7 +171,7 @@ const PriorityMatrixTable: React.FC<{
             <strong>非一致内訳（4区分 MECE）</strong>: 金額不一致 ＋ 片側漏れ ＋ 未データ化［相手先がカタログ未データ化に一致］ ＋ 相手先欠落［未収載・名寄せ外・解散等］ ＝ 要解消（報告書単位の原本ミスは含めません）。
           </p>
           <p>
-            <strong>優先順位 5 の定義</strong>: 優先順位 1〜4 のいずれかと資金授受がある政治団体（1〜4 自身除く）について、<strong>公開カタログ（R7 定期公表＋取得済解散分）に実在する団体を母数</strong>（0円除外を含む）とし、カタログ外未収載（非公開解散・R8 初回・任意口座等）は「整備フェーズ」欄に件数併記の上、非一致内訳の「相手先欠落」へ計上しています。また、優先順位 5 行の団体間突合ペア列は <strong>1〜4 ↔ 5 の直接ペア限定</strong>（5↔5 および 2-hop の 5↔7/8 は対象外・推移グラフ上で定義変更前の 20,039 件から段差あり）です。
+            <strong>優先順位 5 の定義</strong>: 優先順位 1〜4 のいずれかと資金授受がある政治団体（1〜4 自身除く）について、<strong>公開カタログ（R7 定期公表＋取得済解散分）に実在する団体を母数</strong>（0円除外を含む）とし、カタログ外未収載（非公開解散・R8 初回・表記ゆれ等）は「整備フェーズ」欄に <strong>要対応</strong>（5万円超等の要解消ペアあり：非一致内訳の「相手先欠落」へ計上）と <strong>5万円以下等</strong>（法定基準差・科目差・名義差により現行突合ルール上で要解消ペア 0 件：任意記載や 5 万円ちょうどの支出等で相手先報告書に記載される場合あり）に分離して併記しています。また、優先順位 5 行の団体間突合ペア列は <strong>1〜4 ↔ 5 の直接ペア限定</strong>（5↔5 および 2-hop の 5↔7/8 は対象外・推移グラフ上で定義変更前の 20,039 件から段差あり）です。
           </p>
         </div>
       </div>
@@ -275,7 +275,43 @@ const PriorityMatrixTable: React.FC<{
                 </span>
               </td>
               <td className="py-2.5 pl-2 text-[11px] whitespace-nowrap" style={{ color: 'var(--text-secondary)' }}>
-                {row.phase_label}
+                {(() => {
+                  const hasUnlistedSplit =
+                    row.unlisted_actionable_orgs != null || row.unlisted_non_actionable_orgs != null;
+                  if (!hasUnlistedSplit) return row.phase_label;
+                  const basePhase = row.phase_label.replace(/（(?:カタログ外未収載|未収載)[^）]*）$/, '');
+                  const uAct = row.unlisted_actionable_orgs ?? 0;
+                  const uNonAct = row.unlisted_non_actionable_orgs ?? 0;
+                  return (
+                    <>
+                      <div>{basePhase}</div>
+                      {(uAct > 0 || uNonAct > 0) && (
+                        <div className="mt-0.5 text-[10px] leading-tight">
+                          <span>未収載: </span>
+                          <span
+                            className={`font-mono tabular-nums font-semibold ${
+                              uAct === 0 ? 'text-emerald-500' : 'text-amber-500'
+                            }`}
+                            title="要解消ペアあり（5万円超の相手先欠落等）"
+                          >
+                            要対応 {fmt(uAct)}
+                          </span>
+                          {uNonAct > 0 && (
+                            <>
+                              {' / '}
+                              <span
+                                className="font-mono tabular-nums opacity-75"
+                                title="法定基準差（5万円以下）・科目差・名義差により現行突合ルール上で要解消ペア 0 件の未収載取引先（任意記載や 5 万円ちょうどの支出等で相手先報告書に記載される場合あり）"
+                              >
+                                5万円以下等 {fmt(uNonAct)}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </td>
             </tr>
           ))}

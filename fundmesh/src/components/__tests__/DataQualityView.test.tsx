@@ -522,4 +522,112 @@ describe('DataQualityView smoke tests', () => {
     );
     expect(xLabels.filter((parts) => parts.length === 2 && parts[1] === '最新').length).toBe(1);
   });
+
+  it('renders P5 unlisted split cleanly in 2 lines without duplication and hides zeros', async () => {
+    const p5SplitPayload: DataQualityPayload = {
+      ...samplePayload,
+      priority_matrix: [
+        {
+          priority_rank: 5,
+          key: 'transacting_with_p1_4',
+          label: '上記 1〜4 いずれかと資金授受のある政治団体 (1〜4除く)',
+          is_known_only: false,
+          total_orgs: 3216,
+          zero_excluded_orgs: 27,
+          undigitized_orgs: 0,
+          coverage_rate: 100.0,
+          digitized_orgs: 3189,
+          matched_orgs: 2373,
+          source_error_orgs: 1,
+          adjusting_orgs: 815,
+          adjusting_rate: 25.6,
+          reconcil_total_pairs: 12462,
+          reconcil_matched_pairs: 2436,
+          reconcil_actionable_pairs: 5133,
+          reconcil_below_50k_pairs: 4683,
+          reconcil_account_asymmetry_pairs: 200,
+          reconcil_cross_entity_pairs: 10,
+          reconcil_amount_mismatch: 801,
+          reconcil_omission_suspect: 2383,
+          reconcil_undigitized: 0,
+          reconcil_counterparty_missing: 1949,
+          unlisted_actionable_orgs: 1643,
+          unlisted_non_actionable_orgs: 1899,
+          phase_label: '公開カタログ分 100% データ化済・総括表不一致 815（未収載: 要対応 1,643 / 5万円以下等 1,899）',
+        },
+      ],
+    };
+    vi.spyOn(api, 'fetchDataQuality').mockResolvedValue(p5SplitPayload);
+    const { unmount } = render(
+      <DataQualityView
+        years={[{ fiscal_year: 'R7', label: '令和7年', org_count: 100, node_count: 500, edge_count: 800, total_income: 1000, total_expense: 900 }]}
+        fiscalYear="R7"
+        theme="light"
+        onChangeFiscalYear={() => {}}
+        onToggleTheme={() => {}}
+        onNavigate={() => {}}
+      />
+    );
+    const matrixSection = (await screen.findByText('属性別・優先順位別 データ整備状況 Matrix')).closest('section')!;
+    expect(matrixSection.textContent).toContain('公開カタログ分 100% データ化済・総括表不一致 815');
+    expect(matrixSection.textContent).not.toContain('（未収載:');
+    const actSpan = screen.getByText('要対応 1,643');
+    expect(actSpan.className).toContain('text-amber-500');
+    expect(screen.getByText('5万円以下等 1,899')).toBeTruthy();
+    unmount();
+
+    // Case: actionable == 0, non-actionable > 0 -> emerald
+    vi.spyOn(api, 'fetchDataQuality').mockResolvedValue({
+      ...p5SplitPayload,
+      priority_matrix: [
+        {
+          ...p5SplitPayload.priority_matrix![0],
+          unlisted_actionable_orgs: 0,
+          unlisted_non_actionable_orgs: 10,
+          phase_label: '公開カタログ分 100% 完了（未収載: 要対応 0 / 5万円以下等 10）',
+        },
+      ],
+    });
+    const r2 = render(
+      <DataQualityView
+        years={[{ fiscal_year: 'R7', label: '令和7年', org_count: 100, node_count: 500, edge_count: 800, total_income: 1000, total_expense: 900 }]}
+        fiscalYear="R7"
+        theme="dark"
+        onChangeFiscalYear={() => {}}
+        onToggleTheme={() => {}}
+        onNavigate={() => {}}
+      />
+    );
+    const zeroActSpan = await screen.findByText('要対応 0');
+    expect(zeroActSpan.className).toContain('text-emerald-500');
+    expect(screen.getByText('5万円以下等 10')).toBeTruthy();
+    r2.unmount();
+
+    // Case: both == 0 -> omit 2nd line (BAN-02)
+    vi.spyOn(api, 'fetchDataQuality').mockResolvedValue({
+      ...p5SplitPayload,
+      priority_matrix: [
+        {
+          ...p5SplitPayload.priority_matrix![0],
+          unlisted_actionable_orgs: 0,
+          unlisted_non_actionable_orgs: 0,
+          phase_label: '公開カタログ分 100% 完了（未収載: 要対応 0 / 5万円以下等 0）',
+        },
+      ],
+    });
+    render(
+      <DataQualityView
+        years={[{ fiscal_year: 'R7', label: '令和7年', org_count: 100, node_count: 500, edge_count: 800, total_income: 1000, total_expense: 900 }]}
+        fiscalYear="R7"
+        theme="light"
+        onChangeFiscalYear={() => {}}
+        onToggleTheme={() => {}}
+        onNavigate={() => {}}
+      />
+    );
+    const phaseCell = (await screen.findByText('公開カタログ分 100% 完了')).closest('td')!;
+    expect(phaseCell.textContent).not.toContain('5万円以下等');
+    expect(phaseCell.textContent).not.toContain('要対応 0');
+    expect(phaseCell.textContent).not.toContain('未収載:');
+  });
 });

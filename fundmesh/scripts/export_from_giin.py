@@ -3313,6 +3313,8 @@ def build_data_quality_for_year(
             else '0 AS reconcil_cross_entity_pairs'
         )
         undig_pm_sql = 'reconcil_undigitized' if 'reconcil_undigitized' in pm_cols else '0 AS reconcil_undigitized'
+        ua_pm_sql = 'unlisted_actionable_orgs' if 'unlisted_actionable_orgs' in pm_cols else 'NULL AS unlisted_actionable_orgs'
+        una_pm_sql = 'unlisted_non_actionable_orgs' if 'unlisted_non_actionable_orgs' in pm_cols else 'NULL AS unlisted_non_actionable_orgs'
         pm_rows = conn.execute(
             f"""
             SELECT priority_rank, attr_key, attr_label, is_known_only,
@@ -3321,7 +3323,8 @@ def build_data_quality_for_year(
                    reconcil_total_pairs, reconcil_matched_pairs, reconcil_actionable_pairs,
                    reconcil_below_50k_pairs, {aa_pm_sql}, {ce_pm_sql},
                    reconcil_amount_mismatch, reconcil_omission_suspect,
-                   {undig_pm_sql}, reconcil_counterparty_missing, phase_label
+                   {undig_pm_sql}, reconcil_counterparty_missing,
+                   {ua_pm_sql}, {una_pm_sql}, phase_label
             FROM quality_priority_matrix
             WHERE fiscal_year = ?
             ORDER BY priority_rank
@@ -3362,6 +3365,8 @@ def build_data_quality_for_year(
                 'reconcil_omission_suspect': int(pr['reconcil_omission_suspect'] or 0),
                 'reconcil_undigitized': int(pr['reconcil_undigitized'] or 0),
                 'reconcil_counterparty_missing': int(pr['reconcil_counterparty_missing'] or 0),
+                'unlisted_actionable_orgs': int(pr['unlisted_actionable_orgs']) if pr['unlisted_actionable_orgs'] is not None else None,
+                'unlisted_non_actionable_orgs': int(pr['unlisted_non_actionable_orgs']) if pr['unlisted_non_actionable_orgs'] is not None else None,
                 'phase_label': str(pr['phase_label'] or ''),
             })
 
@@ -3377,6 +3382,8 @@ def build_data_quality_for_year(
             'reconcil_omission_suspect',
             'reconcil_undigitized',
             'reconcil_counterparty_missing',
+            'unlisted_actionable_orgs',
+            'unlisted_non_actionable_orgs',
         )
         opt_pmh_sql = ', '.join(
             col if col in pmh_cols else f'NULL AS {col}' for col in opt_pmh_cols

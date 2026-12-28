@@ -1629,7 +1629,9 @@
           "reconcil_amount_mismatch": 859,
           "reconcil_omission_suspect": 127,
           "reconcil_undigitized": 0,
-          "reconcil_counterparty_missing": 218
+          "reconcil_counterparty_missing": 218,
+          "unlisted_actionable_orgs": null,
+          "unlisted_non_actionable_orgs": null
         },
         {
           "priority_rank": 2,
@@ -1653,7 +1655,9 @@
           "reconcil_amount_mismatch": 4,
           "reconcil_omission_suspect": 12,
           "reconcil_undigitized": 0,
-          "reconcil_counterparty_missing": 2
+          "reconcil_counterparty_missing": 2,
+          "unlisted_actionable_orgs": null,
+          "unlisted_non_actionable_orgs": null
         },
         {
           "priority_rank": 3,
@@ -1677,7 +1681,9 @@
           "reconcil_amount_mismatch": 1511,
           "reconcil_omission_suspect": 2932,
           "reconcil_undigitized": 0,
-          "reconcil_counterparty_missing": 605
+          "reconcil_counterparty_missing": 605,
+          "unlisted_actionable_orgs": null,
+          "unlisted_non_actionable_orgs": null
         },
         {
           "priority_rank": 4,
@@ -1701,7 +1707,9 @@
           "reconcil_amount_mismatch": 3357,
           "reconcil_omission_suspect": 4224,
           "reconcil_undigitized": 0,
-          "reconcil_counterparty_missing": 1494
+          "reconcil_counterparty_missing": 1494,
+          "unlisted_actionable_orgs": null,
+          "unlisted_non_actionable_orgs": null
         },
         {
           "priority_rank": 5,
@@ -1725,7 +1733,9 @@
           "reconcil_amount_mismatch": 801,
           "reconcil_omission_suspect": 2383,
           "reconcil_undigitized": 0,
-          "reconcil_counterparty_missing": 1949
+          "reconcil_counterparty_missing": 1949,
+          "unlisted_actionable_orgs": 1643,
+          "unlisted_non_actionable_orgs": 1899
         },
         {
           "priority_rank": 6,
@@ -1749,7 +1759,9 @@
           "reconcil_amount_mismatch": 504,
           "reconcil_omission_suspect": 1435,
           "reconcil_undigitized": 204,
-          "reconcil_counterparty_missing": 343
+          "reconcil_counterparty_missing": 343,
+          "unlisted_actionable_orgs": null,
+          "unlisted_non_actionable_orgs": null
         },
         {
           "priority_rank": 7,
@@ -1773,7 +1785,9 @@
           "reconcil_amount_mismatch": 552,
           "reconcil_omission_suspect": 1648,
           "reconcil_undigitized": 875,
-          "reconcil_counterparty_missing": 592
+          "reconcil_counterparty_missing": 592,
+          "unlisted_actionable_orgs": null,
+          "unlisted_non_actionable_orgs": null
         },
         {
           "priority_rank": 8,
@@ -1797,7 +1811,9 @@
           "reconcil_amount_mismatch": 1382,
           "reconcil_omission_suspect": 3142,
           "reconcil_undigitized": 1040,
-          "reconcil_counterparty_missing": 1316
+          "reconcil_counterparty_missing": 1316,
+          "unlisted_actionable_orgs": null,
+          "unlisted_non_actionable_orgs": null
         }
       ],
       "mece_rows": [

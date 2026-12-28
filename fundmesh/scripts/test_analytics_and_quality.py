@@ -376,6 +376,100 @@ class TestDonorAnalyticsAndDataQuality(unittest.TestCase):
         )
         self.assertIsNone(pm[2]['zero_excluded_orgs'])
         self.assertTrue(pm[2]['is_known_only'])
+        self.assertIsNone(pm[2]['unlisted_actionable_orgs'])
+        self.assertIsNone(pm[2]['unlisted_non_actionable_orgs'])
+
+    def test_build_data_quality_reads_p5_unlisted_split_columns(self):
+        conn = self._build_fixture_db()
+        conn.executescript(
+            '''
+            CREATE TABLE quality_priority_matrix (
+                fiscal_year TEXT NOT NULL,
+                priority_rank INTEGER NOT NULL,
+                attr_key TEXT NOT NULL,
+                attr_label TEXT NOT NULL,
+                is_known_only INTEGER NOT NULL DEFAULT 0,
+                total_orgs INTEGER NOT NULL DEFAULT 0,
+                zero_excluded_orgs INTEGER,
+                undigitized_orgs INTEGER NOT NULL DEFAULT 0,
+                digitized_orgs INTEGER NOT NULL DEFAULT 0,
+                matched_orgs INTEGER NOT NULL DEFAULT 0,
+                source_error_orgs INTEGER NOT NULL DEFAULT 0,
+                adjusting_orgs INTEGER NOT NULL DEFAULT 0,
+                reconcil_total_pairs INTEGER NOT NULL DEFAULT 0,
+                reconcil_matched_pairs INTEGER NOT NULL DEFAULT 0,
+                reconcil_actionable_pairs INTEGER NOT NULL DEFAULT 0,
+                reconcil_below_50k_pairs INTEGER NOT NULL DEFAULT 0,
+                reconcil_account_asymmetry_pairs INTEGER NOT NULL DEFAULT 0,
+                reconcil_cross_entity_pairs INTEGER NOT NULL DEFAULT 0,
+                reconcil_amount_mismatch INTEGER NOT NULL DEFAULT 0,
+                reconcil_omission_suspect INTEGER NOT NULL DEFAULT 0,
+                reconcil_undigitized INTEGER NOT NULL DEFAULT 0,
+                reconcil_counterparty_missing INTEGER NOT NULL DEFAULT 0,
+                unlisted_actionable_orgs INTEGER,
+                unlisted_non_actionable_orgs INTEGER,
+                phase_label TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY (fiscal_year, priority_rank)
+            );
+            INSERT INTO quality_priority_matrix VALUES
+                ('R7', 4, 'party_branch', '政党の支部', 0, 8560, 227, 0, 8333, 8330, 3, 0, 20782, 6370, 9075, 5220, 103, 14, 3357, 4224, 0, 1494, NULL, NULL, '総括表一致済（原本ミス 3）・団体間突合残'),
+                ('R7', 5, 'transacting_with_p1_4', '上記 1〜4 いずれかと資金授受のある政治団体 (1〜4除く)', 0, 3216, 27, 0, 3189, 2373, 1, 815, 12462, 2436, 5133, 4683, 200, 10, 801, 2383, 0, 1949, 1643, 1899, '公開カタログ分 100% データ化済・総括表不一致 815（未収載: 要対応 1,643 / 5万円以下等 1,899）');
+
+            CREATE TABLE quality_priority_matrix_history (
+                fiscal_year TEXT NOT NULL,
+                snapshot_order INTEGER NOT NULL,
+                snapshot_id TEXT NOT NULL,
+                recorded_at TEXT NOT NULL,
+                snapshot_label TEXT NOT NULL,
+                priority_rank INTEGER NOT NULL,
+                attr_key TEXT NOT NULL,
+                attr_label TEXT NOT NULL,
+                total_orgs INTEGER NOT NULL,
+                zero_excluded_orgs INTEGER,
+                undigitized_orgs INTEGER NOT NULL,
+                coverage_rate REAL NOT NULL,
+                digitized_orgs INTEGER NOT NULL,
+                matched_orgs INTEGER NOT NULL,
+                source_error_orgs INTEGER NOT NULL DEFAULT 0,
+                adjusting_orgs INTEGER NOT NULL,
+                adjusting_rate REAL NOT NULL,
+                reconcil_total_pairs INTEGER NOT NULL,
+                reconcil_matched_pairs INTEGER NOT NULL,
+                reconcil_actionable_pairs INTEGER NOT NULL,
+                reconcil_below_50k_pairs INTEGER,
+                reconcil_account_asymmetry_pairs INTEGER,
+                reconcil_cross_entity_pairs INTEGER,
+                reconcil_amount_mismatch INTEGER,
+                reconcil_omission_suspect INTEGER,
+                reconcil_undigitized INTEGER,
+                reconcil_counterparty_missing INTEGER,
+                unlisted_actionable_orgs INTEGER,
+                unlisted_non_actionable_orgs INTEGER,
+                PRIMARY KEY (fiscal_year, snapshot_id, priority_rank)
+            );
+            INSERT INTO quality_priority_matrix_history VALUES
+                ('R7', 0, 's1', '2026-12-27', '12/27', 5, 'transacting_with_p1_4', '上記 1〜4 いずれかと資金授受のある政治団体 (1〜4除く)',
+                 3216, 27, 0, 100.0, 3189, 2373, 1, 815, 25.6, 12462, 2436, 5133,
+                 4683, 200, 10, 801, 2383, 0, 1949, NULL, NULL),
+                ('R7', 1, 's2', '2026-12-28', '12/28 (最新)', 5, 'transacting_with_p1_4', '上記 1〜4 いずれかと資金授受のある政治団体 (1〜4除く)',
+                 3216, 27, 0, 100.0, 3189, 2373, 1, 815, 25.6, 12462, 2436, 5133,
+                 4683, 200, 10, 801, 2383, 0, 1949, 1643, 1899);
+            '''
+        )
+        try:
+            dq = export_from_giin.build_data_quality_for_year(conn, 'R7')
+        finally:
+            conn.close()
+        pm = dq['priority_matrix']
+        self.assertIsNone(pm[0]['unlisted_actionable_orgs'])
+        self.assertIsNone(pm[0]['unlisted_non_actionable_orgs'])
+        self.assertEqual(pm[1]['unlisted_actionable_orgs'], 1643)
+        self.assertEqual(pm[1]['unlisted_non_actionable_orgs'], 1899)
+        hist = dq['priority_matrix_history']
+        self.assertIsNone(hist[0]['rows'][0]['unlisted_actionable_orgs'])
+        self.assertIsNone(hist[0]['rows'][0]['unlisted_non_actionable_orgs'])
+        self.assertEqual(hist[1]['rows'][0]['unlisted_actionable_orgs'], 1643)
+        self.assertEqual(hist[1]['rows'][0]['unlisted_non_actionable_orgs'], 1899)
 
     def test_build_data_quality_reads_priority_matrix_history(self):
         conn = self._build_fixture_db()

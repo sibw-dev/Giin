@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 208 Part B）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 209）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 209** | 2026-12-28 | **`[DP]`/`[FM]` Phase 3: P5 カタログ外未収載の「要対応（`1,643`） / 5万円以下等（`1,899`）」分離表示（案 A）・`quality_priority_matrix` ＆ `quality_priority_matrix_history` NULL 許容 2 列拡張（方針 2）・`audit_p5_unlisted_mece.py` SSoT 完全統一（`3,542` 件完全一致）** — **`base.db` 非変更・コスト `\$0.00`・過去スナップショット非改変（`NULL` 維持）・全自動テスト＆実ブラウザ検証済** |
 | **Drop 208 Part B** | 2026-12-28 | **`[DP]`/`[FM]` 残余 P5 破損 `1,367` 団体 / `1,147` 頁 Gemini `3.5-flash-lite` Batch API（50% OFF・実費 `\$0.554436` / `fail=0`）判読・高信頼 `1,188` 行反映＋`u4329` 小計修正＋新規顕在化 P5 カタログ `8` 団体（`90` 頁）データ化＆原本目視確定（`R7_verified.json=6,043`）** — **`matched 7,889 → 8,060 (+171, 初の 8,000 ペア突破 / +528 vs Drop 201)`・`ABS(diff) ¥21.60B → ¥20.70B (-¥907.3M / -¥2.91B vs Drop 201)`・`act 16,825 → 15,914 (-911)`・P5 未収載 `4,306 → 3,390 (-916)` / `¥2,620.6M → ¥1,827.0M (-¥793.6M / -68.6% vs Drop 201)`・`0円完全一致 19,650 / 22,732 (86.4%, +8)`・全 Hard Gate/二重 MECE 成立** |
 | **Drop 208 Part A** | 2026-12-28 | **`[DP]`/`[FM]` 残余高額 P5 目視確定（`>=¥5M` `12+4+1` 枚）・`u9691` 複数支部行分割・`u22432` 6 行融合分割・`第十ー→第十一` / `連合人→連合会` SSoT 恒久ルール・誤展開ガード・新規顕在化島根 P5 `2` 団体データ化（`u22775` / `u22776`）** — **`matched 7,869 → 7,889 (+20, +357 vs Drop 201)`・`ABS(diff) ¥21.98B → ¥21.60B (-¥380.2M, -¥2.00B vs Drop 201)`・P5 未収載 `4,382 → 4,306 (-76)` / `¥2,938.0M → ¥2,620.6M (-¥317.3M, -54.9% vs Drop 201)`・`0円完全一致 19,642 / 22,724 (86.4%, +2)`・全 Hard Gate/二重 MECE 成立・コスト `\$0.00`** |
 | **Drop 207** | 2026-12-28 | **`[DP]`/`[FM]` 多要素決定論的名寄せ（`±7日×同額` ラグ照合［和暦 `R7.M.D` 対応］＋一意正規化事務所住所アンカー＋共有ビル除外）** — **`lag_exp=54` / `lag_inc=31` / `addr=81`（計 `+166` 行、孤立統合 `103`）・`matched 7,837 → 7,869 (+32, +337 vs Drop 201)`・`ABS(diff) ¥22.08B → ¥21.98B (-¥98.7M、初の ¥22B 割れ)`・P5 未収載 `4,436 → 4,382 (-54)` / `¥2,979.6M → ¥2,938.0M (-49.4% vs Drop 201)`・全 Hard Gate/二重 MECE 成立・コスト `\$0.00`** |
@@ -224,6 +225,14 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 209】`[DP]`/`[FM]` Phase 3: P5 カタログ外未収載「要対応 / 5万円以下等」分離表示（案 A）＋履歴 2 列拡張（方針 2）＋`audit_p5_unlisted_mece.py` SSoT 統一（2026-12-28）
+- **主な変更対象**: `pipeline/exporters.py`, `scripts/audit_p5_unlisted_mece.py`, `data/quality_priority_matrix_history.json`, `fundmesh/scripts/export_from_giin.py`, `fundmesh/src/types/graph.ts`, `fundmesh/src/components/DataQualityView.tsx`, `testing/dp/test_p5_unlisted_split.py`（新設）, `fundmesh/scripts/test_analytics_and_quality.py`, `fundmesh/src/components/__tests__/DataQualityView.test.tsx`, `TRACKS.md`, `DROPS.md`（コスト `\$0.00`・**`base.db` 非変更・本番 D1/デプロイ操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **構造化 2 列拡張（方針 2）**: `quality_priority_matrix` および `quality_priority_matrix_history`（`data/quality_priority_matrix_history.json`）に NULL 許容 `unlisted_actionable_orgs` / `unlisted_non_actionable_orgs` を追加。P5 行で **`要対応 1,643` / `5万円以下等 1,899`（計 `3,542`）** を出力し、非 P5 行と過去 8 スナップショットは `NULL` 維持（`2026-12-28_auto` のみ上書き更新・過去データ改変ゼロ）。
+  2. **`audit_p5_unlisted_mece.py` SSoT 統一**: `exporters.py` と同一の正規代表順（`ORDER BY CASE WHEN e.entity_id = ec.unique_entity_id THEN 0 ELSE 1 END, e.entity_id ASC`）・都道府県別同姓同名ブロック・`match_status == 'matched'` 判定へ統一。混在クラスタ `170` 件・同姓同名 `22` 件の監査側ドロップを解消し、`orgs=3,542 (act>0=1,643 / ¥2,664.5M [98.5%], act==0=1,899 / ¥40.0M [1.5%])` で `political_funds_public.db` と **100% 一致**。なお副産物として `A2` 右端切れ支部等の混在クラスタが正しく可視化（`33 → 60`, `act>0=44`, `¥612.5M`、`base.db` 後退なし）。
+  3. **`/quality` コンパクト 2 行 UI（案 A）＆注記正確化**: Matrix P5 行「整備フェーズ」セルを 2 行構造（`公開カタログ分 100% データ化済・総括表不一致 815` / `未収載: 要対応 1,643 / 5万円以下等 1,899`）へ刷新（括弧重複除去・`0` 件緑/`BAN-02` 非表示対応・ツールチップ付与）。ユーザー指摘を踏まえ「5万円以下等」が任意記載や 5 万円ちょうどの支出等で相手先報告書に記載される場合がある旨（実測: 双方データ化済 `<=5万円` `9.0%`・`==5万円` `17.0%` 記載あり）を注記・ツールチップへ明記。
+  4. **検証**: Stage 4 Hard Gate 全 PASS（`P1〜P6 undig=0`・`P1〜P5 r_undig=0`・全 8 行二重 MECE `(True,True)`）、`test_p5_unlisted_split.py`・`test_public_db_contract.py`・`test_quality_priority_matrix_history.py` 全 OK、`scope=giin` PASS（`8.13s`）、FundMesh Python `67/67 OK`・Vitest `DataQualityView.test.tsx 6/6`（全 `56/56`）・`tsc -b && vite build` PASS・`sync_local_fast.py --force-build`（D1 差分 0・静的 JSON `changed=3 / skipped=168`）・`data_quality_R7.json` 検証済・実ブラウザ `http://127.0.0.1:8012/quality`（Light/Dark 両テーマ 2 行描画・ツールチップ・コンソールエラー `0`・HTTP>=400 `0`）確認済。
 
 ### 【Drop 208 Part B】`[DP]`/`[FM]` 残余 P5 破損 `1,367` 団体 / `1,147` 頁 Gemini `3.5-flash-lite` Batch API（実費 `\$0.554436`）＋新規 P5 `8` 団体データ化（2026-12-28）
 - **主な変更対象**: `scripts/verify_p5_counterparties_batch.py`（新設）, `testing/dp/test_drop208_partb_batch.py`（新設）, `seijishikin_overrides/R7_verified.json`（`6,035 → 6,043`）, `data/quality_priority_matrix_history.json`, `seijishikin_summary.js`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（実費 **`\$0.554436`**・**本番 D1/デプロイ操作ゼロ**）

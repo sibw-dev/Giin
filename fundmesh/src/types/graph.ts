@@ -337,6 +337,8 @@ export interface QualityPriorityMatrixRow {
   reconcil_omission_suspect: number;
   reconcil_undigitized?: number;
   reconcil_counterparty_missing: number;
+  unlisted_actionable_orgs?: number | null;
+  unlisted_non_actionable_orgs?: number | null;
   phase_label: string;
 }
 
@@ -363,6 +365,8 @@ export interface QualityPriorityMatrixHistoryRow {
   reconcil_omission_suspect?: number | null;
   reconcil_undigitized?: number | null;
   reconcil_counterparty_missing?: number | null;
+  unlisted_actionable_orgs?: number | null;
+  unlisted_non_actionable_orgs?: number | null;
 }
 
 export interface QualityPriorityMatrixHistorySnapshot {
