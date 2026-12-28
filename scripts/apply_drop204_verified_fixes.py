@@ -14,6 +14,7 @@ if str(REPO_ROOT) not in sys.path:
 from pipeline import paths as pf_paths
 from pipeline.cleansing import clean_name
 from pipeline.io_utils import configure_utf8_stdio
+from scripts.reclean_p5_entities_l1 import _get_existing_detail_tables, sync_form_rows_for_entity_update
 
 configure_utf8_stdio()
 
@@ -43,8 +44,9 @@ def apply_verified_renames(base_db: Path, execute: bool = False) -> dict[str, in
     conn = sqlite3.connect(str(base_db), timeout=30.0)
     conn.execute("PRAGMA busy_timeout = 30000")
     conn.execute("PRAGMA journal_mode = WAL")
-    stats = {"checked": 0, "updated": 0, "unchanged": 0, "missing": 0, "key_collisions": 0}
+    stats = {"checked": 0, "updated": 0, "unchanged": 0, "missing": 0, "key_collisions": 0, "form_rows_synced": 0}
     try:
+        detail_tables = _get_existing_detail_tables(conn)
         for i in range(0, len(VERIFIED_ENTITY_RENAMES), 50):
             batch = VERIFIED_ENTITY_RENAMES[i : i + 50]
             for eid, new_name, evidence in batch:
@@ -56,6 +58,12 @@ def apply_verified_renames(base_db: Path, execute: bool = False) -> dict[str, in
                     continue
                 old_name, old_key = str(row[0] or ""), str(row[1] or "")
                 cl = clean_name(new_name)
+                if execute:
+                    # Drop 206: ALWAYS propagate verified renames into form_* even if entities already matched!
+                    synced = sync_form_rows_for_entity_update(
+                        conn, eid, cl.cleaned_text, cl.entity_key, reclass_to_corp=False, detail_tables=detail_tables
+                    )
+                    stats["form_rows_synced"] += synced
                 if old_name == cl.cleaned_text and old_key == cl.entity_key:
                     stats["unchanged"] += 1
                     continue

@@ -281,7 +281,10 @@ def main() -> None:
             for m in auto_matches[:25]:
                 print(f"  [MATCH] ¥{m['amount']:>11,} | {m['old']} -> {m['new']}")
             if args.execute and auto_matches:
+                from scripts.reclean_p5_entities_l1 import _get_existing_detail_tables, sync_form_rows_for_entity_update
+                detail_tables = _get_existing_detail_tables(conn)
                 applied = 0
+                form_synced = 0
                 for i in range(0, len(auto_matches), 50):
                     for m in auto_matches[i : i + 50]:
                         cl = clean_name(m["new"])
@@ -295,9 +298,13 @@ def main() -> None:
                                 "UPDATE entities SET canonical_name = ? WHERE entity_id = ?",
                                 (cl.cleaned_text, m["entity_id"]),
                             )
+                        form_synced += sync_form_rows_for_entity_update(
+                            conn, m["entity_id"], cl.cleaned_text, cl.entity_key,
+                            reclass_to_corp=False, detail_tables=detail_tables,
+                        )
                         applied += 1
                     conn.commit()
-                print(f"[DROP204] applied auto-matches={applied}")
+                print(f"[DROP204] applied auto-matches={applied} form_rows_synced={form_synced}")
 
         sheets: List[str] = []
         if args.sheet_dir:

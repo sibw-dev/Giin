@@ -2529,6 +2529,15 @@ def build_core(
                     else:
                         is_other = 0
                         dtype = infer_donor_type(dtype_eff, eff_raw_eid, donor_name)
+                        # Drop 206: never classify explicit non-political corps/associations or U-reclassified entities as 政治団体
+                        eff_inc_meta = entity_idx.ent_meta.get(eff_raw_eid) if eff_raw_eid else None
+                        if form_no != 5 and dtype == "政治団体" and (
+                            (eff_inc_meta is not None and eff_inc_meta[0] in ("unidentified_corp", "corporation"))
+                            or _is_explicit_non_political_corp_name(donor_name)
+                        ):
+                            dtype = "法人その他の団体"
+                            if eff_raw_eid.startswith("D"):
+                                eff_raw_eid = ""
                         occ_raw_clean = occ_eff if dtype == "個人" else ""
                         occ_cat = pfdb.normalize_occupation(occ_raw_clean, dtype)
                         self_pol_eid = org_self_pol_map.get((org_eid, norm_person_key(donor_name))) if dtype == "個人" else None
@@ -2719,14 +2728,28 @@ def build_core(
                         tx_date = ""
                         payee_eid = ""
                     else:
-                        rec_type = "政治団体" if rec_org_eid else pfdb.infer_recipient_type(
-                            b_payee, is_other_aggregate=False, matched_org_id=None
+                        # Drop 206: prevent D-prefix pull-back of non-political corps / unidentified_corp entities
+                        eff_exp_meta = entity_idx.ent_meta.get(eff_raw_eid) if eff_raw_eid else None
+                        is_non_pol_exp = (
+                            not rec_org_eid
+                            and (
+                                (eff_exp_meta is not None and eff_exp_meta[0] in ("unidentified_corp", "corporation"))
+                                or _is_explicit_non_political_corp_name(b_payee)
+                            )
                         )
-                        if eff_raw_eid and rec_type in ("不明", "個人"):
+                        if is_non_pol_exp:
+                            rec_type = "法人その他の団体"
                             if eff_raw_eid.startswith("D"):
-                                rec_type = "政治団体"
-                            elif eff_raw_eid.startswith("U") or (len(eff_raw_eid) == 13 and eff_raw_eid.isdigit()):
-                                rec_type = "法人その他の団体"
+                                eff_raw_eid = ""
+                        else:
+                            rec_type = "政治団体" if rec_org_eid else pfdb.infer_recipient_type(
+                                b_payee, is_other_aggregate=False, matched_org_id=None
+                            )
+                            if eff_raw_eid and rec_type in ("不明", "個人"):
+                                if eff_raw_eid.startswith("D") and (eff_exp_meta is None or eff_exp_meta[0] == "political_org"):
+                                    rec_type = "政治団体"
+                                elif eff_raw_eid.startswith("U") or (len(eff_raw_eid) == 13 and eff_raw_eid.isdigit()):
+                                    rec_type = "法人その他の団体"
 
                         payee_name = (
                             dnn.normalize_org_or_corp_name(b_payee, rec_type) or b_payee

@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 205）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 206）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 206** | 2026-12-28 | **`[DP]`/`[FM]` P5 ブーメラン根治（`form_*` 同期ヘルパー＋`D` 接頭辞引き戻し修正）＋単一 SSoT OCR 補正拡張（`applied_names=224`, 衝突 `0`）＋非政治団体 `114` 件 `unidentified_corp` 再分類（カタログ誤混入 `0`・旧 `D` `383` 件クリア）** — **Drop 204 目視確定分の再出現 `0/0` 根絶・P5 未収載 `4,466 → 4,436` / `¥3,073.0M → ¥2,979.6M (-¥93.4M、初の ¥30 億割れ・-48.7% vs Drop 201)`・`ABS(diff) ¥22.18B → ¥22.08B (-¥98.1M)`・全 Hard Gate/二重 MECE 成立・コスト `\$0.00`** |
 | **Drop 205** | 2026-12-28 | **`[DP]`/`[FM]` `CR-P5-04`: 17 県 `200 OK` R7 解散支部回収（`106` PDF・`76` 報告書＋`zero_excluded=4`）・新規顕在化 P5 カタログ `2` 団体（`愛媛県農政同志会`・`四国税理士政治連盟香川県支部`）・全乖離 `22+2=24` 件原本目視確定（`R7_verified.json 6,010→6,034`）・最終 MECE 監査 CSV 出力** — **P5 未収載 `4,455 → 4,466` 件 / `¥3,216.8M → ¥3,073.0M (-¥143.8M, -47.1% vs Drop 201)`［`B1: ¥1,353.7M → ¥1,161.5M (-14.2%)`］・`matched 7,795 → 7,839 (+44, +307 vs Drop 201)`・`ABS(diff) ¥22.25B → ¥22.18B (-¥69.7M, -¥1.42B vs Drop 201)`・`0円完全一致 19,562 → 19,640 (+78)`・全 Hard Gate/二重 MECE 成立・コスト `\$0.00`** |
 | **Drop 204** | 2026-12-28 | **`[DP]`/`[FM]` `CR-P5-03`: P5 高額 `A2`/`D-2` 原本目視確定 `17` 件（`勝永会 ¥166.7M`・`自由民主党東京都参議院比例区第五十八支部 ¥15M`・`北神圭朗後援会 ¥12M` 等）・厳密一意オートマッチ `13` 件・支部連合会 OCR 恒久ルール（`applied_names=105`, `c2=12`）・`勝永会` ローカル OCR（初回 0 円一致）** — **P5 未収載 `4,522 → 4,455` / `¥3,705.8M → ¥3,216.8M (-¥489.0M, -44.6% vs Drop 201)`［`A2: -76.4%`, `D: -¥259.7M`］・`matched 7,794 → 7,795 (+1)`・`ABS(diff) ¥22.70B → ¥22.25B (-¥445.9M)`・`0円完全一致 19,561 → 19,562 (+1)`・全 Hard Gate/二重 MECE 成立・コスト `\$0.00`** |
 | **Drop 203** | 2026-12-27 | **`[DP]`/`[FM]` `CR-P5-02`: L1 単一 SSoT 誤読補正・照合キー拡張・`C1` 非届出分離・`C2` `unidentified_corp` 再分類＋新規マッチ P5 カタログ `31` 団体（幸福実現党県本部 `14`・東京税理士政治連盟 `12`・後援会 `5`）ローカル OCR データ化** — **P5 未収載 `4,914 → 4,522` 件 / `¥4,226.2M → ¥3,705.8M (-¥520.4M)`［`A4: 243→6`, `C1: 26→0`］・`matched 7,688 → 7,794 (+106)`・`ABS(diff) ¥23.27B → ¥22.70B (-¥573M)`・`0円完全一致 19,552 → 19,561 (+9)`・全 Hard Gate/二重 MECE 成立・コスト `\$0.00`** |
@@ -220,6 +221,14 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 206】`[DP]`/`[FM]` P5 ブーメラン根治・`form_*` Shift-Left 同期・非政治団体再分類（2026-12-28）
+- **主な変更対象**: `pipeline/cleansing/name.py`, `pipeline/donor_normalizer.py`, `pipeline/core_etl.py`, `scripts/reclean_p5_entities_l1.py`, `scripts/apply_drop204_verified_fixes.py`, `scripts/reocr_p5_unlisted_high_value.py`, `testing/dp/test_drop206_form_sync_and_cleansing.py`（新設）, `data/quality_priority_matrix_history.json`, `seijishikin_summary.js`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（コスト `\$0.00`・**本番 D1/デプロイ操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **ブーメラン根治＆`form_*` 層同期**: `sync_form_rows_for_entity_update()` を新設し、Drop 204 目視確定 `17` 件の `form_*` `63` 行を同期。さらに `core_etl.py` 収入/支出双方の `D` 接頭辞引き戻しバグを修正し、`unidentified_corp` 確定済みエンティティと非政治団体が `政治団体` に戻るのを遮断。確認対象 `8` パターン（`北押主相撲部会`・`全国産一業的調査`・`尾辻かよ子`・`神田潤―後援会` 等）の再出現 **`0/0`** を達成。
+  2. **単一 SSoT OCR 補正＆非政治団体再分類**: 政党名内句読点/空白崩れ、`立[森国寄]民主党`・`総政党`・`田民主党`、`後援会` ダッシュ `―→一`（カタカナ長音保護）、`寺部→支部`、末尾 ASCII ノイズ除去、3 回以上反復融合文字列の圧縮を追加。さらに `is_explicit_non_political_corp_name()` を拡張しつつ労組系政治活動委員会・医療法人連盟・`r7_org_catalog` 登録団体を完全保護（**`applied_names=224`, 衝突 `0`, `applied_c2=114`, カタログ誤混入 `0`, `form_rows_synced=101`, `stale_d_corps_cleared=383`**）。
+  3. **定量改善**: P5 カタログ外未収載 **`4,466 → 4,436` 件 / `¥3,073.0M → ¥2,979.6M (-¥93.4M、初の ¥30 億割れ・Drop 201 比 -48.7%)`**、非一致総 **`ABS(diff) ¥22.18B → ¥22.08B (-¥98.1M)`**、`below50k 10,467 → 10,408 (-59)`、`act 17,014 → 16,997 (-17)`、`0円完全一致 19,640 / 22,722 (86.4%)`・`>=1,000万円 0` 維持、全 8 行二重 MECE 成立。
+  4. **検証**: DP `64/64 OK`（ABR `8013`）、Giin `scope=giin` Gate 1〜4 PASS（`10.00s`）、FundMesh Python `66/66 OK`・Vitest `10/10 files / 55/55 PASS`・ローカル同期 `applied=2,113`・`data_quality_R7.json` HTTP `200`。
 
 ### 【Drop 205】`[DP]`/`[FM]` `CR-P5-04`: 17 県 R7 解散支部回収・新規 P5 `2` 団体データ化・原本目視確定・最終 MECE 監査 CSV 出力（2026-12-28）
 - **主な変更対象**: `scripts/collect_r7_dissolution_reports.py`, `testing/dp/test_drop205_dissolution_seeds.py`（新設）, `seijishikin_overrides/R7_verified.json`（`6,010 → 6,034`）, `data/quality_priority_matrix_history.json`, `seijishikin_summary.js`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（コスト `\$0.00`・**本番 D1/デプロイ操作ゼロ**）

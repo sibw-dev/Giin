@@ -94,8 +94,12 @@ _MULTIROW_ORG_MARKER_RE = re.compile(
     r"自由民主党|立憲民主党|公明党|日本共産党|国民民主党|参政党|れいわ新選組|日本維新の会|日本保守党)"
 )
 _POLITICAL_PROTECT_RE = re.compile(
-    r"(?:国民政治協会|政治連盟|政治団体|後援会|選挙区|総支部|政党|"
-    r"^(?:自由民主党|立憲民主党|公明党|日本共産党|国民民主党|日本維新の会|参政党|れいわ新選組|社会民主党|日本保守党|チームみらい))"
+    r"(?:国民政治協会|政治連盟|政治団体|後援会|選挙区|総支部|支部|政党|"
+    r"医療法人連盟|政治活動|政策活動|政策実現|政策推進|政治・社会連盟|"
+    r"推薦議員|をよくする会|を守る会|を応援する会|に政治を活かす会|くらし委員会|交通政策研究会|"
+    r"地区委員会|中央委員会|県委員会|府委員会|都委員会|道委員会|党本部|"
+    r"自由民主党|立憲民主党|公明党|日本共産党|国民民主党|日本維新の会|参政党|"
+    r"れいわ新選組|社会民主党|日本保守党|チームみらい|中道改革連合|幸福実現党)"
 )
 _LEAD_DATE_CHAIN_RE = re.compile(
     r"^(?:(?:R[67]/\d{1,2}/\d{1,2}|令和\d年\d{1,2}月\d{1,2}日)[\s\u3000]*)+(?=(?:[^\s\dR令]|\d{1,2}世紀))"
@@ -114,10 +118,13 @@ _NON_ENTITY_EXACT_GARBAGE = frozenset({"tat", "TOT", "SUM", "SUB", "N/A", "NA"})
 _EXPLICIT_NON_POLITICAL_CORP_RE = re.compile(
     r"(?:株式会社|有限会社|合同会社|合資会社|合名会社|"
     r"一般社団法人|公益社団法人|一般財団法人|公益財団法人|"
-    r"医療法人|学校法人|宗教法人|社会福祉法人|協同組合|商工会議所|労働組合|"
+    r"医療法人(?!連盟)|学校法人|宗教法人|社会福祉法人|協同組合|"
+    r"(?:農業協同組合|漁業協同組合|森林組合|生活協同組合|商店街振興組合)$|"
+    r"(?:商工会議所|商工会|労働組合|労組|青年会議所|ライオンズクラブ|ロータリークラブ)$|"
+    r"(?<![A-Za-z])PTA(?![A-Za-z])|(?:体育協会|スポーツ協会|宅建協会|建設業協会)(?:建築部会)?$|"
     r"自治会連合会|自治会|町内会|学部$|"
     r"(?:（株）|\(株\)|（有）|\(有\)|（同）|\(同\)|㈱|㈲)|"
-    r"(?:医師会|歯科医師会|薬剤師会|看護協会)$)"
+    r"(?:医師会|歯科医師会|薬剤師会|看護協会|弁護士会|税理士会|司法書士会|行政書士会|神社|寺院|寺|実行委員会)$)"
 )
 
 # Shared context-anchored political-org & party OCR misread repairs (single SSoT for L1 clean_name & org_matching)
@@ -127,7 +134,30 @@ _JP_OCR_SPACE_RE_2 = re.compile(r"(?<=第)[\s\u3000]+(?=\d)")
 _OCR_PARTY_KAKU_RE = re.compile(
     r"(自由民主|立憲民主|国民民主|日本共産|社会民主|公明|参政|幸福実現|日本保守|自民|社民|未来創造|[\u4e00-\u9fff]{2,4}創造)[覚尚学営堂]"
 )
-_OCR_PARTY_DOT_RE = re.compile(r"(自由|立憲|国民|社会)[\.・･,、]民主[党覚尚学営堂]")
+_OCR_PARTY_DOT_RE = re.compile(r"(自由|立憲|国民|社会|日本)[\.・･,、\s\u3000]+(民主[党覚尚学営堂]|共産[党覚尚学営堂]|維新の会)")
+_OCR_CDP_KANJI_TYPO_RE = re.compile(r"立[森国寄]民主党")
+_OCR_SANSEI_SOU_RE = re.compile(r"^総政党(?=.{1,12}(?:支部|総支部|本部|連))")
+_OCR_LDP_TA_RE = re.compile(r"^田民主党(?=.{1,12}(?:支部|連|本部))")
+_OCR_KOUENKAI_DASH_ICHI_RE = re.compile(r"(?<=[\u4e00-\u9fff\u3040-\u309f]{2})[―ー－\-](?=後援会)")
+_OCR_TERABE_SHIBU_RE = re.compile(
+    r"(研究会|政党|連盟|選挙区|比例区|支部|区|市|町|村|オホーツク)寺部$"
+)
+_OCR_TAIL_ASCII_GARBAGE_RE = re.compile(
+    r"(後援会|総支部連合会|支部連合会|選挙区支部|総支部|支部|政治連盟|連盟|委員会)"
+    r"[\s\u3000]+(?:[A-Za-z0-9]{1,8}[\s\u3000]+){2,}[A-Za-z0-9]{1,8}$"
+)
+_OCR_REPEATED_FUSION_RE = re.compile(r"([\u3040-\u30ff\u4e00-\u9fffA-Za-z0-9]{6,24})\1{2,}")
+
+# Public trigger regex for donor_normalizer (single SSoT)
+POLITICAL_ORG_OCR_TRIGGER_RE = re.compile(
+    r"[自目白日][由田山臼][民氏][主王生士]|立[憲森国寄][\.・･\s]*[民氏][主王生士]|"
+    r"国民[\.・･\s]*[民氏][主王生士]|社会[\.・･\s]*[民氏][主王生士]|"
+    r"公[明邦][党覚掌常兄兒堂]|参政[党覚掌常兄兒堂]|^総政党|^田民主党|"
+    r"国民政治協会|国民政治場会|同同政治協会|【署名】|\[署名\]|"
+    r"総文[部郡]|支部巡合会|笛[一二三四五六七八九十0-9]+(?:支部|寸部|寸)|"
+    r"[\u4e00-\u9fff\u3040-\u309f]{2}[―ー－\-]後援会|寺部$|"
+    r"(?:自由|立憲|国民|社会|日本)[\.・･,、\s]+"
+)
 _OCR_ABBR_JIMIN_RE = re.compile(r"^自民党(?=.+(?:支部|総支部|選挙区|比例区|本部|連合会|[都道府県]))")
 _OCR_ABBR_SHAMIN_RE = re.compile(r"^社民党(?=.+(?:支部|総支部|選挙区|比例区|本部|連合会|[都道府県]))")
 _OCR_REGIONAL_ISHIN_GARBAGE_RE = re.compile(
@@ -367,6 +397,12 @@ def is_explicit_non_political_corp_name(name: Optional[str]) -> bool:
     comp = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", name or ""))
     if not comp:
         return False
+    # Neighborhood associations (e.g. 立川市自治会連合会高松町支部) are non-political even with trailing 支部
+    if re.search(r"(?:自治会連合会|自治会|町内会)", comp) and not re.search(
+        r"(?:自由民主党|立憲民主党|公明党|日本共産党|国民民主党|日本維新の会|参政党|れいわ新選組|社会民主党|日本保守党|チームみらい|中道改革連合|幸福実現党)",
+        comp,
+    ):
+        return True
     if _POLITICAL_PROTECT_RE.search(comp):
         return False
     return bool(_EXPLICIT_NON_POLITICAL_CORP_RE.search(comp))
@@ -403,7 +439,13 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = s.replace("宮城道委員会", "宮城県委員会")
     s = s.replace("地区額会", "地区委員会").replace("地区員会", "地区委員会")
     s = re.sub(r"支[\-－ー]\s*部", "支部", s)
-    s = _OCR_PARTY_DOT_RE.sub(r"\1民主党", s)
+    s = _OCR_PARTY_DOT_RE.sub(
+        lambda m: m.group(1) + re.sub(r"[覚尚学営堂]$", "党", m.group(2)),
+        s,
+    )
+    s = _OCR_CDP_KANJI_TYPO_RE.sub("立憲民主党", s)
+    s = _OCR_SANSEI_SOU_RE.sub("参政党", s)
+    s = _OCR_LDP_TA_RE.sub("自由民主党", s)
     if s in ("挙政党", "労政党"):
         s = "参政党"
     s = s.replace("目田民主", "自由民主")
@@ -466,6 +508,13 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = _OCR_TITLE_TAIL_RE.sub(r"\1", s)
     s = _OCR_TRAILING_ROW_NUM_RE.sub(r"\1", s)
     s = _OCR_FU_TYPO_RE.sub(r"\1府", s)
+    s = _OCR_KOUENKAI_DASH_ICHI_RE.sub("一", s)
+    s = _OCR_TERABE_SHIBU_RE.sub(r"\1支部", s)
+    s = _OCR_TAIL_ASCII_GARBAGE_RE.sub(r"\1", s)
+    if len(s) > 35:
+        _rep_m = _OCR_REPEATED_FUSION_RE.search(s)
+        if _rep_m:
+            s = _rep_m.group(1).strip()
     if s == "小明堂":
         s = "公明党"
     return s
