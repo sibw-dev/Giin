@@ -9,7 +9,7 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-29T00:40:38+09:00",
+  "last_updated": "2026-12-29T08:31:33+09:00",
   "matched_member_count": 659,
   "matched_org_count": 2278,
   "by_member_id": {
@@ -11151,8 +11151,8 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "295": {
-      "total_income": 95957680,
-      "total_expenditure": 115096896,
+      "total_income": 96317710,
+      "total_expenditure": 115294746,
       "org_count": 5,
       "orgs": [
         {
@@ -11189,9 +11189,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "税理士とその関与先による中山泰秀後援会",
           "pref_code": "27",
           "org_category": "その他の政治団体",
-          "income": 11417,
-          "expenditure": 41618,
-          "verified": "partial",
+          "income": 371447,
+          "expenditure": 239468,
+          "verified": "manual_verified",
           "pdf_filename": "2025_大阪府_税理士とその関与先による中山泰秀後援会.pdf",
           "source_url": "https://www.pref.osaka.lg.jp/documents/141822/07se0224.pdf"
         },
@@ -14282,7 +14282,7 @@ window.SEIJISHIKIN_DATA = {
     },
     "373": {
       "total_income": 145380576,
-      "total_expenditure": 118253989,
+      "total_expenditure": 126509989,
       "org_count": 5,
       "orgs": [
         {
@@ -14300,8 +14300,8 @@ window.SEIJISHIKIN_DATA = {
           "pref_code": "45",
           "org_category": "その他の政治団体",
           "income": 8736827,
-          "expenditure": 18008,
-          "verified": "partial",
+          "expenditure": 8274008,
+          "verified": "manual_verified",
           "pdf_filename": "2025_宮崎県_古川禎久後援会.pdf",
           "source_url": "https://www.pref.miyazaki.lg.jp/senkyo/kense/senkyo/seijishikin/public/teiki/2025/sonota/documents/398.pdf"
         },
@@ -28015,7 +28015,7 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-29T00:40:38+09:00",
+      "last_updated": "2026-12-29T08:31:33+09:00",
       "matched_member_count": 659,
       "matched_org_count": 2278,
       "by_member_id": {
@@ -39157,8 +39157,8 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "295": {
-          "total_income": 95957680,
-          "total_expenditure": 115096896,
+          "total_income": 96317710,
+          "total_expenditure": 115294746,
           "org_count": 5,
           "orgs": [
             {
@@ -39195,9 +39195,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "税理士とその関与先による中山泰秀後援会",
               "pref_code": "27",
               "org_category": "その他の政治団体",
-              "income": 11417,
-              "expenditure": 41618,
-              "verified": "partial",
+              "income": 371447,
+              "expenditure": 239468,
+              "verified": "manual_verified",
               "pdf_filename": "2025_大阪府_税理士とその関与先による中山泰秀後援会.pdf",
               "source_url": "https://www.pref.osaka.lg.jp/documents/141822/07se0224.pdf"
             },
@@ -42288,7 +42288,7 @@ window.SEIJISHIKIN_DATA = {
         },
         "373": {
           "total_income": 145380576,
-          "total_expenditure": 118253989,
+          "total_expenditure": 126509989,
           "org_count": 5,
           "orgs": [
             {
@@ -42306,8 +42306,8 @@ window.SEIJISHIKIN_DATA = {
               "pref_code": "45",
               "org_category": "その他の政治団体",
               "income": 8736827,
-              "expenditure": 18008,
-              "verified": "partial",
+              "expenditure": 8274008,
+              "verified": "manual_verified",
               "pdf_filename": "2025_宮崎県_古川禎久後援会.pdf",
               "source_url": "https://www.pref.miyazaki.lg.jp/senkyo/kense/senkyo/seijishikin/public/teiki/2025/sonota/documents/398.pdf"
             },

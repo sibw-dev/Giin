@@ -1,6 +1,6 @@
 # Giin / FundMesh / 政治資金データ基盤 実装済 Drop アーカイブ (DROPS.md)
 
-> 最終更新: 2026-12-28  
+> 最終更新: 2026-12-29  
 > 運用規約は [GLOBAL_RULES.md](file:///C:/Users/m03k0/.gemini/antigravity/rules/GLOBAL_RULES.md) 第3章7項、および [AGENTS.md](file:///d:/dev/Giin/AGENTS.md) に準拠します。  
 > 完了した個別施策単位を **「Drop（ドロップ）」** としてアーカイブ管理します。未着手・進行中の将来構想テーマ（Track）およびロードマップは [TRACKS.md](file:///d:/dev/Giin/TRACKS.md) を参照してください。  
 > **運用ルール**: 実装完了した施策は本ファイルの 1. 実装済 Drop一覧（Drop ID・完了日・施策名 のみ）および 2. アーカイブ：実装済み一覧（詳細）（主な変更対象・到達成果・定量数値・補足事項）へ記録し、対応する完了済み Track / CR ID は [TRACKS.md](file:///d:/dev/Giin/TRACKS.md) から削除します。  
@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 210）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 211）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 211** | 2026-12-29 | **`[DP]`/`[FM]` 残余 P5 `総括表不一致 170 → 0 (0.0%)` 完全ゼロ化（`170/170` 原本 PDF 直接目視確定・有料 API `\$0.00`・`source_error=0` / `unreadable=0`）** — **`0円完全一致 20,295 → 20,465 / 22,732 (90.0%, +170 初の 90% 到達)`・`org_adjusting 2,432 → 2,262 (10.1%)`・P1〜P6 および既データ化 P7 すべて `総括表不一致 0.0%` 達成・`matched 8,088` / `ABS(diff) ¥20.01B` 完全維持・全 Hard Gate/二重 MECE 成立** |
 | **Drop 210** | 2026-12-28 | **`[DP]`/`[FM]` `A1/A2/A4` 混在クラスタ `49` 団体回収（`331/331` 行・`A2`/`A4` 要対応完全ゼロ化）＋ P5 `総括表不一致 815 → 170 (-645 / -79.1%)` 圧縮＋`inc_only` `needs_part2` 誤ブロック恒久修正（`203/203` `\$0` 救済）** — **`0円完全一致 19,650 → 20,295 / 22,732 (89.3%, +645 初の2万件突破)`・`org_adjusting 3,077 → 2,432 (10.8%)`・`matched 8,060 → 8,088 (+28)`・`ABS(diff) ¥20.70B → ¥20.01B (-¥691.3M)`・P5 未収載 `3,542 → 3,494`［要対応 `1,643 → 1,595 (-48)`・`¥2,704.4M → ¥2,082.8M (-¥621.6M)`］・総実費 `\$3.389314`・全 Hard Gate/二重 MECE 成立** |
 | **Drop 209** | 2026-12-28 | **`[DP]`/`[FM]` Phase 3: P5 カタログ外未収載の「要対応（`1,643`） / 5万円以下等（`1,899`）」分離表示（案 A）・`quality_priority_matrix` ＆ `quality_priority_matrix_history` NULL 許容 2 列拡張（方針 2）・`audit_p5_unlisted_mece.py` SSoT 完全統一（`3,542` 件完全一致）** — **`base.db` 非変更・コスト `\$0.00`・過去スナップショット非改変（`NULL` 維持）・全自動テスト＆実ブラウザ検証済** |
 | **Drop 208 Part B** | 2026-12-28 | **`[DP]`/`[FM]` 残余 P5 破損 `1,367` 団体 / `1,147` 頁 Gemini `3.5-flash-lite` Batch API（50% OFF・実費 `\$0.554436` / `fail=0`）判読・高信頼 `1,188` 行反映＋`u4329` 小計修正＋新規顕在化 P5 カタログ `8` 団体（`90` 頁）データ化＆原本目視確定（`R7_verified.json=6,043`）** — **`matched 7,889 → 8,060 (+171, 初の 8,000 ペア突破 / +528 vs Drop 201)`・`ABS(diff) ¥21.60B → ¥20.70B (-¥907.3M / -¥2.91B vs Drop 201)`・`act 16,825 → 15,914 (-911)`・P5 未収載 `4,306 → 3,390 (-916)` / `¥2,620.6M → ¥1,827.0M (-¥793.6M / -68.6% vs Drop 201)`・`0円完全一致 19,650 / 22,732 (86.4%, +8)`・全 Hard Gate/二重 MECE 成立** |
@@ -226,6 +227,17 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 211】`[DP]`/`[FM]` 残余 P5 `総括表不一致 170 → 0 (0.0%)` 完全ゼロ化（原本 PDF 直接目視確定・有料 API `\$0.00`）（2026-12-29）
+- **主な変更対象**: `scripts/apply_drop211_p5_verified.py`（新設）, `testing/dp/test_drop211_apply_verified.py`（新設）, `seijishikin_overrides/R7_verified.json`（`6,688 → 6,858`）, `seijishikin_summary.js`, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **170/170 報告書 原本 PDF 直接目視確定（`pypdfium2` + `PIL`・要約 `500` 頁レンダリング＋必要時全頁/240 DPI 拡大確認）**:
+     - Wave 1（Group A `69` 件：Gemini `guard_reject` 群）: 3 並列目視で **`69/69` `verified`**。候補に含まれていた 10x/100x 桁ズレ・手書き `¥` の `7` 誤読・破線誤読・訂正印（`u12791` 等）計 **`28` 件の実数修正**を検出。
+     - Wave 2（Group B `101` 件：`identity_fail` / `parse_fail` / `unreadable` 群）: 5 並列目視＋欠落/訂正頁全頁レンダリング（`u2756 p.8その13/p.15`・`u3080 R8.4.24訂正願/p.14その6`・`u12511 p.3その3`・`u16400 p.5その13` 等）により Gemini の誤 `source_error_corrected` / `unreadable` フラグを多数覆し **`100` `verified`＋`source_error` 候補 `1` 件（`u20024`）**。
+     - 親直接監査ゲート: `u20024`（川辺じゅんのすけ後援会）全 8 頁を確認した結果、「その2」交付金欄は非計上で `政治団体からの寄附 100,000円（備考: ※その5に内訳を記載）` が実体（提出者が「その7」代わりに「その5」へ自民党秋田市支部 `50,000×2` を誤添付した形式差異）と判明し、`grant_income_total=0` で `verified` 化。ほか抜取 `6` 件（`12984, 2945, 12426, 21705, 3080, 13837`）も原本と 1 桁の狂いなく一致を確認。最終 **`verified=170 / source_error=0 / unreadable=0`**。
+  2. **安全反映スクリプト & オフライン単体テスト**: `scripts/apply_drop211_p5_verified.py`（6 会計恒等式ゲート・`source_error` 必須注記検査・`safe_replace` アトミック更新）で `R7_verified.json` を `6,688 → 6,858 (+170)` へ更新（`rejected=[]`）。
+  3. **定量改善（Drop 210 → Drop 211）**: **`0円完全一致 20,295 → 20,465 / 22,732 (90.0%, +170 / 初の 90% 到達)`**、`org_adjusting 2,432 (10.8%) → 2,262 (10.1%, -170)`、**P5 `総括表不一致 170 (5.3%) → 0 (0.0%)`（P1〜P6・既データ化 P7 すべて `0.0%` 完全達成）**、P8 `2,432 (18.4%) → 2,262 (17.1%)`、`matched 8,088`・非一致総 `ABS(diff) ¥20,005,632,368`・`>=1,000万円 0`・全 8 行二重 MECE `(True, True)` 完全維持。FundMesh R7 ローカル規模: `19,073` 団体 / `262,559` ノード / `354,536` エッジ。
+  4. **検証**: Stage 4 Hard Gate 全 PASS・`sync_local_fast.py`（`mode=diff`, `total=357.37s`, `applied=1,300`, `changed=27/skipped=144`）・`data_quality_R7.json` 整合確認済・DP 単体 `14/14 OK`・`scope=giin` PASS（`7.18s`）・FundMesh Python `67/67 OK`。
 
 ### 【Drop 210】`[DP]`/`[FM]` `A1/A2/A4` 混在クラスタ回収（`A2`/`A4` 要対応ゼロ化）＋ P5 `総括表不一致 815 → 170` 圧縮＋`inc_only` `needs_part2` 誤ブロック修正（2026-12-28）
 - **主な変更対象**: `scripts/apply_drop210_verified_fixes.py`（新設）, `pipeline/gemini_summary_verifier.py`, `testing/dp/test_drop210_side_mode_guard.py`（新設）, `seijishikin_overrides/R7_verified.json`（`6,043 → 6,688`）, `data/quality_priority_matrix_history.json`, `TRACKS.md`, `DROPS.md`（**総実費 `\$3.389314`**・**本番 D1/デプロイ操作ゼロ**）
