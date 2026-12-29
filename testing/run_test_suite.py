@@ -202,7 +202,7 @@ def inspect_index_html(html):
         ('https://github.com/m03k0103', '制作者ポートフォリオリンク'),
         ('https://pmhub.sibw.dev/', '姉妹ツール PMHub リンク'),
         ('https://blocs.sibw.dev/', '姉妹ツール World Blocs リンク'),
-        ('https://mekuru.sibw.dev/', '姉妹ツール メクル (FundMesh) リンク'),
+        ('https://mekuru.sibw.dev/', '姉妹ツール メクル (Mekuru) リンク'),
     ]
     for href_prefix, label in required_links:
         if not any(h == href_prefix or h.startswith(href_prefix + '/') or h.startswith(href_prefix) for h in inspector.anchor_hrefs):

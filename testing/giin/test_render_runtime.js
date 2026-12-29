@@ -405,13 +405,13 @@ if (!getElement('sort-income').textContent.includes('R6収入額') || !tbody.chi
 }
 console.log('8. Multi-year selector, dynamic headers & modal year tab checks passed!');
 
-// 9. Modal Donor Link to FundMesh (/donors?member=...) (migrated from inline tab)
+// 9. Modal Donor Link to Mekuru (/donors?member=...) (migrated from inline tab)
 vm.runInContext("openMemberModal('001', '令和6年')", context);
 const modalDonorHtml = getElement('modal-member-body').innerHTML;
-if (!modalDonorHtml.includes('寄附者内訳') || !modalDonorHtml.includes('https://mekuru.sibw.dev/donors?member=001') || !modalDonorHtml.includes('FundMesh')) {
-    throw new Error('Modal must render FundMesh donor analytics link for member 001');
+if (!modalDonorHtml.includes('寄附者内訳') || !modalDonorHtml.includes('https://mekuru.sibw.dev/donors?member=001') || !modalDonorHtml.includes('Mekuru')) {
+    throw new Error('Modal must render Mekuru donor analytics link for member 001');
 }
-console.log('9. Modal FundMesh donor analytics link checks passed!');
+console.log('9. Modal Mekuru donor analytics link checks passed!');
 
 // 10. 2-Tab Switching (Summary / Members) + External Donor Analytics Link
 const summaryPanel = getElement('summary-tab-panel');
@@ -429,10 +429,10 @@ if (!headerMatch) {
 }
 const headerHtml = headerMatch[0];
 if (!headerHtml.includes('id="header-link-fundmesh"') || !headerHtml.includes('https://mekuru.sibw.dev/')) {
-    throw new Error('Header must include link to FundMesh (https://mekuru.sibw.dev/)');
+    throw new Error('Header must include link to Mekuru (https://mekuru.sibw.dev/)');
 }
 if (!headerHtml.includes('id="header-link-donor-analytics"') || !headerHtml.includes('https://mekuru.sibw.dev/donors')) {
-    throw new Error('Header must include link to FundMesh /donors');
+    throw new Error('Header must include link to Mekuru /donors');
 }
 if (headerHtml.includes('id="last-updated-text"')) {
     throw new Error('last-updated-text must be moved out of <header>');

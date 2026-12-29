@@ -569,6 +569,7 @@ def infer_org_classification(
     has_politician_link: bool = False,
     is_party_hq: bool = False,
     mic_registry: Optional[Dict[str, Any]] = None,
+    pref_code: str = "",
 ) -> Tuple[str, int, int, str]:
     """MECE 4区分 (`org_category`) と直交2属性 (`is_fund_management_org`, `is_diet_member_related_org`, `law_clause`) を判定する。
 
@@ -599,7 +600,18 @@ def infer_org_classification(
     reg_fm_orgs = mic_registry.get("fund_mgmt_orgs", frozenset()) if mic_registry else frozenset()
     reg_diet_orgs = mic_registry.get("diet_related_orgs", {}) if mic_registry else {}
 
-    mic_clause = str(reg_diet_orgs.get(norm_name, "") or "") if norm_name in reg_diet_orgs else ""
+    # Prefer jurisdiction-qualified lookup when pref_code is supplied and cache supports it
+    pc_norm = str(pref_code or "").strip().zfill(2) if str(pref_code or "").strip() else ""
+    pref_key = f"{pc_norm}|{norm_name}" if (pc_norm and norm_name) else ""
+    reg_fm_by_pref = mic_registry.get("fund_mgmt_orgs_by_pref") if mic_registry else None
+    reg_diet_by_pref = mic_registry.get("diet_related_orgs_by_pref") if mic_registry else None
+    use_pref_fm = bool(pref_key and reg_fm_by_pref is not None)
+    use_pref_diet = bool(pref_key and reg_diet_by_pref is not None)
+
+    if use_pref_diet:
+        mic_clause = str(reg_diet_by_pref.get(pref_key, "") or "") if pref_key in reg_diet_by_pref else ""
+    else:
+        mic_clause = str(reg_diet_orgs.get(norm_name, "") or "") if norm_name in reg_diet_orgs else ""
     law_clause = merge_clause_strings(mic_clause, "・".join(cover_clauses))
 
     # 2. MECE 4-way org_category (政党 / 政党の支部 / 政治資金団体 / その他の政治団体)
@@ -630,13 +642,18 @@ def infer_org_classification(
     if org_cat in ("政党", "政党の支部", "政治資金団体"):
         is_fm = 0
     else:
-        in_mic_fm = bool(
-            norm_name
-            and (
-                norm_name in reg_fm_orgs
-                or int((reg_other_orgs.get(norm_name) or {}).get("is_fund_mgmt", 0)) == 1
+        if use_pref_fm:
+            in_mic_fm = bool(pref_key in reg_fm_by_pref)
+            if not in_mic_fm and pc_norm == "00":
+                in_mic_fm = int((reg_other_orgs.get(norm_name) or {}).get("is_fund_mgmt", 0)) == 1
+        else:
+            in_mic_fm = bool(
+                norm_name
+                and (
+                    norm_name in reg_fm_orgs
+                    or int((reg_other_orgs.get(norm_name) or {}).get("is_fund_mgmt", 0)) == 1
+                )
             )
-        )
         has_valid_notifier = bool(
             cover_row
             and not is_noise_fund_mgmt_notifier_name(str(cover_row.get("fund_mgmt_notifier_name") or ""))
@@ -649,7 +666,8 @@ def infer_org_classification(
         return org_cat, is_fm, 0, ""
 
     has_cover_diet = bool(cover_clauses) or _has_valid_cover_diet_candidate(cover_row)
-    is_diet = 1 if (law_clause or (norm_name in reg_diet_orgs) or has_cover_diet) else 0
+    in_mic_diet = (pref_key in reg_diet_by_pref) if use_pref_diet else (norm_name in reg_diet_orgs)
+    is_diet = 1 if (law_clause or in_mic_diet or has_cover_diet) else 0
     return org_cat, is_fm, is_diet, law_clause
 
 
@@ -659,6 +677,7 @@ def infer_org_category_and_clause(
     has_politician_link: bool = False,
     is_party_hq: bool = False,
     mic_registry: Optional[Dict[str, Any]] = None,
+    pref_code: str = "",
 ) -> Tuple[str, Optional[str]]:
     """Backward-compatible wrapper returning (MECE org_category, law_clause or None)."""
     cat, _is_fm, _is_diet, law_clause = infer_org_classification(
@@ -667,6 +686,7 @@ def infer_org_category_and_clause(
         has_politician_link=has_politician_link,
         is_party_hq=is_party_hq,
         mic_registry=mic_registry,
+        pref_code=pref_code,
     )
     return cat, (law_clause or None)
 

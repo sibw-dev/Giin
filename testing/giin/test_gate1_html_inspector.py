@@ -63,7 +63,7 @@ class TestGate1HtmlInspector(unittest.TestCase):
         joined = "\n".join(errors)
         self.assertIn("og:title", joined)
         self.assertIn("canonical", joined)
-        self.assertIn("FundMesh", joined)
+        self.assertIn("Mekuru", joined)
 
 
 if __name__ == "__main__":
