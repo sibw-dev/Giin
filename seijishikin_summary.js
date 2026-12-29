@@ -9,7 +9,7 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-29T18:18:28+09:00",
+  "last_updated": "2026-12-30T07:16:25+09:00",
   "matched_member_count": 648,
   "matched_org_count": 2048,
   "by_member_id": {
@@ -3649,9 +3649,9 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "104": {
-      "total_income": 71846386,
-      "total_expenditure": 62240101,
-      "org_count": 5,
+      "total_income": 71874986,
+      "total_expenditure": 62268701,
+      "org_count": 6,
       "orgs": [
         {
           "org_name": "事の会",
@@ -3692,6 +3692,16 @@ window.SEIJISHIKIN_DATA = {
           "verified": "unverified",
           "pdf_filename": "2025_宮城県_自由民主党宮城県支部連合会.pdf",
           "source_url": "https://www.pref.miyagi.jp/documents/66906/070051.pdf"
+        },
+        {
+          "org_name": "自由民主党宮城県支部連合会",
+          "pref_code": "04",
+          "org_category": "政党の支部",
+          "income": 28600,
+          "expenditure": 28600,
+          "verified": "manual_verified",
+          "pdf_filename": "2025_宮城県_自由民主党宮城県支部連合会桜会支部.pdf",
+          "source_url": "https://www.pref.miyagi.jp/documents/66906/070052.pdf"
         },
         {
           "org_name": "自由民主党宮城県第五選挙区支部",
@@ -11013,7 +11023,7 @@ window.SEIJISHIKIN_DATA = {
           "income": 37035077,
           "expenditure": 33081574,
           "verified": "manual_verified",
-          "pdf_filename": "2025_宮城県_自由民主党宮城県第三選挙区支部.pdf",
+          "pdf_filename": "2025_宮城県_自由民主党宮城県第三選挙区支部（PDF：2,888KB）.pdf",
           "source_url": "https://www.pref.miyagi.jp/documents/67447/070054.pdf"
         },
         {
@@ -25058,7 +25068,7 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-29T18:18:28+09:00",
+      "last_updated": "2026-12-30T07:16:25+09:00",
       "matched_member_count": 648,
       "matched_org_count": 2048,
       "by_member_id": {
@@ -28698,9 +28708,9 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "104": {
-          "total_income": 71846386,
-          "total_expenditure": 62240101,
-          "org_count": 5,
+          "total_income": 71874986,
+          "total_expenditure": 62268701,
+          "org_count": 6,
           "orgs": [
             {
               "org_name": "事の会",
@@ -28741,6 +28751,16 @@ window.SEIJISHIKIN_DATA = {
               "verified": "unverified",
               "pdf_filename": "2025_宮城県_自由民主党宮城県支部連合会.pdf",
               "source_url": "https://www.pref.miyagi.jp/documents/66906/070051.pdf"
+            },
+            {
+              "org_name": "自由民主党宮城県支部連合会",
+              "pref_code": "04",
+              "org_category": "政党の支部",
+              "income": 28600,
+              "expenditure": 28600,
+              "verified": "manual_verified",
+              "pdf_filename": "2025_宮城県_自由民主党宮城県支部連合会桜会支部.pdf",
+              "source_url": "https://www.pref.miyagi.jp/documents/66906/070052.pdf"
             },
             {
               "org_name": "自由民主党宮城県第五選挙区支部",
@@ -36062,7 +36082,7 @@ window.SEIJISHIKIN_DATA = {
               "income": 37035077,
               "expenditure": 33081574,
               "verified": "manual_verified",
-              "pdf_filename": "2025_宮城県_自由民主党宮城県第三選挙区支部.pdf",
+              "pdf_filename": "2025_宮城県_自由民主党宮城県第三選挙区支部（PDF：2,888KB）.pdf",
               "source_url": "https://www.pref.miyagi.jp/documents/67447/070054.pdf"
             },
             {
