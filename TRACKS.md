@@ -1,10 +1,10 @@
-# Giin / FundMesh / 政治資金データ基盤 開発ロードマップ (TRACKS.md)
+# Giin / Mekuru / 政治資金データ基盤 開発ロードマップ (TRACKS.md)
 
 > 最終更新: 2026-12-29  
 > 運用規約は [GLOBAL_RULES.md](file:///C:/Users/m03k0/.gemini/antigravity/rules/GLOBAL_RULES.md) 第3章7項、および [AGENTS.md](file:///d:/dev/Giin/AGENTS.md) に準拠します。  
 > 完了した個別施策アーカイブ（**Drop 1 〜 Drop 214**）は [DROPS.md](file:///d:/dev/Giin/DROPS.md) を参照してください。  
 > **運用ルール**: 実装完了した Track および CR ID は本ファイル（1. 今後の改善・開発構想 と 2. 各Trackの詳細）から削除し、[DROPS.md](file:///d:/dev/Giin/DROPS.md) の 1. 実装済 Drop一覧（Drop ID・完了日・施策名 のみ）および 2. アーカイブ：実装済み一覧（詳細）（主な変更対象・到達成果・定量数値・補足事項）へ記録します。  
-> 本ドキュメントは、**[DP]（政治資金データ基盤）**・**[FM]（FundMesh：政治資金ネットワーク可視化）**・**[GI]（Giin：国会議員属性ダッシュボード）** の3領域を横断管理するロードマップ正本です。
+> 本ドキュメントは、**[DP]（政治資金データ基盤）**・**[FM]（Mekuru：政治資金ネットワーク可視化）**・**[GI]（Giin：国会議員属性ダッシュボード）** の3領域を横断管理するロードマップ正本です。
 
 > [!NOTE]
 > **現在の開発優先度・進行方針（2026-12-29 更新：Drop 214 最新 DB 実測 — 完了済履歴は [DROPS.md](file:///d:/dev/Giin/DROPS.md) 参照）**:
@@ -53,7 +53,7 @@
 |:---:|:---:|:---|:---|:---|:---:|
 | **H** | **Track [DP-Balance-Adjustment-Elimination]** | **`[DP]`/`[FM]` 属性優先順データ整備（「総括表不一致」・団体間アンマッチ解消 & 47都道府県全団体データ化）** | **属性優先順で以下の3軸を段階推進**<br>- 未データ化団体の段階データ化（`CR-DP-04`: P1〜P6 100% 完了 → Phase 5 強化済 L0 で P7 `1,658` → P8 `27,055`［計 `28,713` 団体］へ拡大）<br>- 本年収支 ≠ カテゴリ内訳計の解消（`CR-BA-03` 残: P8 非 P5 **`2,068`** 団体［`>=100万円 0`］）<br>- 送金側支出（`その15/16`）と受取側収入（`その5/7/11`）間の片側欠落・金額不一致の段階的解消（`CR-IU-02〜03`: P5 未収載 要対応 `1,595` 団体・P1〜P4 高額アンマッチ解消） | 政治資金透明化の中核となる国会議員・資金管理団体から全国 47 都道府県全団体まで、網羅性・収支一致率・団体間資金フロー整合性を段階的に引き上げる | **進行中（`>=100万円 0`・全体不一致率 `9.2%`）** |
 | **H** | **Track [DP-FM-Party-Consolidated-Finance]** | **`[DP]`/`[FM]` 政党本部・支部間 内部資金移動の相殺（連結収支化）& 政党全体収支可視化** | **本部↔支部・支部↔支部間の内部取引相殺と政党単位の純額収支可視化**<br>- 同一政党内の本部↔支部間・支部↔支部間の交付金・寄附（内部資金移動）を特定・相殺消去し、二重計上を排除した連結収支（グロス／内部相殺額／ネット純額）を算出<br>- 政党全体としての外部収入源・外部支出構成および内部フロー展開/相殺切替を可視化 | 政党内部の資金循環による二重計上を排除し、各政党の実際の資金調達規模・外部支出構造を客観的に把握可能にする | **構想（未着手）** |
-| **M** | **Track [DP-FM-MECE-Org-Category]** | **`[FM]`/`[GI]` 政治団体 4区分・2属性 検索・フィルタ UI 連携 & 本番反映** | **残タスク（`CR-OC-03`）: 検索・フィルタ UI 連携 & 本番反映**<br>- FundMesh/Giin 検索・フィルタ UI（4区分＋2属性トグル）・本番反映 | 重複・排他漏れのない統計集計、資金管理団体・国会議員関係政治団体の横断フィルタ分析の実現 | **進行中（残: `CR-OC-03`）** |
+| **M** | **Track [DP-FM-MECE-Org-Category]** | **`[FM]`/`[GI]` 政治団体 4区分・2属性 検索・フィルタ UI 連携 & 本番反映** | **残タスク（`CR-OC-03`）: 検索・フィルタ UI 連携 & 本番反映**<br>- Mekuru/Giin 検索・フィルタ UI（4区分＋2属性トグル）・本番反映 | 重複・排他漏れのない統計集計、資金管理団体・国会議員関係政治団体の横断フィルタ分析の実現 | **進行中（残: `CR-OC-03`）** |
 | **M** | **Track [Compliance-OSS-And-Privacy]** | **`[GI]`/`[DP]`/`[FM]` コンプライアンス・OSSライセンス・プライバシー保護是正** | **残タスク（中・低優先 `CR-CP-04〜06`）の是正**<br>- Wikipedia CC BY-SA 4.0・公共データ利用規約第1.0版の UI 表記、`wiki_client.py` `User-Agent` 修正、プライバシーポリシー整備、`.gitignore` 強化、ID/絶対パス外出し、OFL フォントでの `ogp.png` 再生成 | 公開Webアプリおよび公開リポジトリとしての法令・プライバシー保護・OSSライセンス・外部データ規約の完全遵守 | **進行中（残: 中・低優先3件）** |
 | **M** | **Track [DP-Source-URL-And-Correction-Sync]** | **`[DP]` 自治体公開 PDF リンク切れ検知・差し替え URL 再同期 & 訂正報告書差分再 OCR 基盤** | **公開後差し替えに伴うファイル名変更・404 化の自動定期検知と差分再取得・再 OCR 同期**<br>- 全国 47 都道府県＋総務省の定期一括リンク切れ検査<br>- 差し替え検知 PDF の自動再ダウンロード・ハッシュ比較・差分再 OCR・`base.db` 反映 | 一次出典 PDF リンク切れの迅速解消、訂正報告書・差し替え分のデータ鮮度維持と OCR 誤読の事後補完 | **構想（未着手）** |
 | **M** | **Track [Support-Funding-Links]** | **`[GI]`/`[FM]` プロジェクト支援リンク追加（GitHub Sponsors / Buy Me a Coffee）** | **継続開発・運用費支援のための外部スポンサーリンク整備**<br>- GitHub Sponsors: `https://github.com/sponsors/m03k0103`<br>- Buy Me a Coffee: `https://buymeacoffee.com/<BMC_USERNAME>` | 継続的なデータ収集・インフラ運用・機能改善の支援導線確保 | **未着手** |
@@ -69,7 +69,7 @@
 
 政治資金の透明性・注目度が高い属性の組み合わせから優先的に、以下の 3 軸を段階的に推進する：
 - **未データ化団体の段階データ化（全国拡充）**: `資金管理団体`・`国会議員関係政治団体` から残余 47都道府県全団体（約 5.2 万件 PDF）までの寄附・全支出抽出および名寄せ拡充（旧 `Track [DP-Expense-And-Prefecture]` を統合）
-- **本年収支 ≠ カテゴリ内訳計の解消**: FundMesh 上で「総括表不一致」（`本年の収入 ≠ 収入内訳計` または `本年の支出 ≠ 支出内訳計`）となる報告書の是正
+- **本年収支 ≠ カテゴリ内訳計の解消**: Mekuru 上で「総括表不一致」（`本年の収入 ≠ 収入内訳計` または `本年の支出 ≠ 支出内訳計`）となる報告書の是正
 - **団体間資金移動のアンマッチ解消**: 送金側支出（`その15/16`）と受取側収入（`その5/7/11`）間の突合（`core_inter_org_reconciliation`）で検知される片側欠落・金額不一致の是正（旧 `Track [DP-FM-Inter-Org-Flow-Unmatch]` を統合）
 
 | CR ID | 優先度 | 対象・内容 | 対象ファイル | 状態 |
@@ -77,7 +77,7 @@
 | **CR-DP-04** | 全国データ化（Phase 5 / P7→P8） | **属性優先順の未データ化団体データ化 & 47都道府県 全団体（約5.2万件 PDF）拡充**<br>P1〜P6 公開カタログ分は **100.0% 完了**（P5 `未データ化 0`・`reconcil_undigitized 0`）。強化済 L0 を適用し、残余 **P7（総務省 `1,658` 団体）→ P8（都道府県 `27,055` 団体）（計 `28,713` 団体）** をローカル OCR（`\$0`）で段階データ化する | `scripts/digitize_catalog_targets.py`<br>`pipeline/base_db/`<br>`pipeline/core_etl.py` | **P1〜P6 完了（次: P7→P8）** |
 | **CR-BA-03** | Priority 3 | **`資金管理=0 ／ 国会議員関係=0` の L2 横展開＋再 OCR 削減**<br>P1〜P6（`政党の支部` `原本記載ミス 3`・P5 `原本記載ミス 1` 含む）および既データ化 P7 はすべて **`0` 件 / `0.0%` 完了**。Drop 212 にて **`>=100万円` 全 `191` 件＋旧 `manual_verified` `3` 件** を `\$0.00` 目視確定し全国 `>=100万円` 乖離を完全ゼロ化。残は **`その他の政治団体（各都道府県・非 P5）` `2,068` 団体**（`10万〜100万円: 363` / `10万円未満: 1,705`） | `pipeline/base_db.py`<br>`scripts/reocr_100m_targets.py`<br>`scripts/apply_drop211_p5_verified.py` | **`>=100万円 0` 完了（残: 都道府県非 P5 `2,068`）** |
 | **CR-IU-02** | 団体間アンマッチ | **名寄せ漏れ・表記ゆれ・決定的 L2 パーサ起因アンマッチの一括解消**<br>Drop 201〜210 完了により **`matched 8,088`・`ABS(diff) ¥20.01B`・P5 未収載 `3,494`［要対応 `1,595` / 5万円以下等 `1,899`］**・**`A2`/`A4` 要対応完全ゼロ化**まで到達。残弾: `B1` 解散/未収載支部 `634` 団体（`¥1,266.7M`）・`D` 要対応 `482` 団体等の整理 | `pipeline/core_etl.py`<br>`pipeline/cleansing/name.py`<br>`pipeline/org_matching.py`<br>`seijishikin_overrides/R7_verified.json` | **進行中（Drop 210 `A2`/`A4` ゼロ化・残: 要対応 `1,595`）** |
-| **CR-IU-03** | 団体間アンマッチ | **高額アンマッチおよび主要政党・国会議員関係団体の段階的解消（再 OCR・原本確認）**<br>金額上位のアンマッチ案件に対する対象限定再 OCR・原本確認（Muse 連携含む）による確定値反映と、FundMesh 上での資金フロー整合性検証 | `scripts/sync_muse_sheet_overrides.py`<br>`seijishikin_overrides/R7_verified.json`<br>`fundmesh/` | **進行中（主要高額分は Drop 188〜208B で大幅解消・残余 P1〜P4 高額継続）** |
+| **CR-IU-03** | 団体間アンマッチ | **高額アンマッチおよび主要政党・国会議員関係団体の段階的解消（再 OCR・原本確認）**<br>金額上位のアンマッチ案件に対する対象限定再 OCR・原本確認（Muse 連携含む）による確定値反映と、Mekuru 上での資金フロー整合性検証 | `scripts/sync_muse_sheet_overrides.py`<br>`seijishikin_overrides/R7_verified.json`<br>`fundmesh/` | **進行中（主要高額分は Drop 188〜208B で大幅解消・残余 P1〜P4 高額継続）** |
 
 #### P5 カタログ外未収載（Drop 210 SSoT 統一実測: **`3,494` 団体［要対応 `1,595` / 5万円以下等 `1,899`］・`¥2,082.8M`［要対応 `¥2,042.8M (98.1%)` / 5万円以下等 `¥40.0M (1.9%)`］**）原因別 MECE（A1〜D）
 
@@ -178,7 +178,7 @@
 
 | CR ID | 分類 | 内容 | 対象ファイル | 状態 |
 |:---:|:---:|:---|:---|:---:|
-| **CR-OC-03** | UI・フィルタ連携 | **FundMesh / Giin 側での 4区分・2属性フィルタおよび表示対応**<br>- 済（ローカル）: `DetailPopup` バッジ表示（`資金管理団体`・`国会議員関係政治団体（号数）`）、D1/静的JSON連携<br>- 残: 検索・フィルタ UI の 4区分＋2属性トグル、本番反映 | `fundmesh/scripts/export_from_giin.py`<br>`fundmesh/src/components/DetailPopup.tsx`<br>`fundmesh/src/` | **進行中（バッジ済・フィルタ残）** |
+| **CR-OC-03** | UI・フィルタ連携 | **Mekuru / Giin 側での 4区分・2属性フィルタおよび表示対応**<br>- 済（ローカル）: `DetailPopup` バッジ表示（`資金管理団体`・`国会議員関係政治団体（号数）`）、D1/静的JSON連携<br>- 残: 検索・フィルタ UI の 4区分＋2属性トグル、本番反映 | `fundmesh/scripts/export_from_giin.py`<br>`fundmesh/src/components/DetailPopup.tsx`<br>`fundmesh/src/` | **進行中（バッジ済・フィルタ残）** |
 
 ---
 
@@ -226,7 +226,7 @@ GitHub Sponsors と Buy Me a Coffee の支援リンクを追加する。
 
 | CR ID | 分類 | 内容 | 対象ファイル | 状態 |
 |:---:|:---:|:---|:---|:---:|
-| **CR-SUP-01** | UI リンク追加 | **公開画面への支援リンク配置**<br>GitHub Sponsors および Buy Me a Coffee への外部リンク（`target="_blank" rel="noopener noreferrer"`）を控えめかつ分かりやすく配置 | `index.html`（Giin）<br>FundMesh UI（`src/App.tsx` / `src/components/HeaderBar.tsx` 等） | 未着手 |
+| **CR-SUP-01** | UI リンク追加 | **公開画面への支援リンク配置**<br>GitHub Sponsors および Buy Me a Coffee への外部リンク（`target="_blank" rel="noopener noreferrer"`）を控えめかつ分かりやすく配置 | `index.html`（Giin）<br>Mekuru UI（`src/App.tsx` / `src/components/HeaderBar.tsx` 等） | 未着手 |
 | **CR-SUP-02** | リポジトリ整備 | **`.github/FUNDING.yml` および `README.md` への支援リンク追記**<br>GitHub の Sponsor ボタンおよび README に両支援リンクを反映（`<BMC_USERNAME>` は確定値へ差し替え） | `.github/FUNDING.yml`<br>`README.md` | 未着手 |
 
 ---

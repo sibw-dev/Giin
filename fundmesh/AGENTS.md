@@ -1,4 +1,4 @@
-# FundMesh プロジェクト固有開発ルール (AGENTS.md)
+# Mekuru プロジェクト固有開発ルール (AGENTS.md)
 
 本ドキュメントは、`Giin` モノレポ内の政治資金フローネットワーク可視化アプリ（`fundmesh/`）において作業を行うすべての AI Agent に対する、**本サブプロジェクト固有の責務境界・外部連携契約および運用ルール**を定めたものです。
 
@@ -11,7 +11,7 @@
 ## 1. リポジトリの役割と親マスタードキュメント契約
 
 1. **ディレクトリ責務（`[FM]` 専用）**
-   - 本ディレクトリは **FundMesh**（React 19 + TypeScript + Sigma.js v3 + Cloudflare Workers / D1 による政治資金フロー可視化 Web アプリケーション）のみを管理します。
+   - 本ディレクトリは **Mekuru**（React 19 + TypeScript + Sigma.js v3 + Cloudflare Workers / D1 による政治資金フロー可視化 Web アプリケーション）のみを管理します。
    - 政治資金データ収集・OCR・名寄せパイプライン（`[DP]`）や国会議員属性ダッシュボード（`[GI]`）のコード・DB 生成ロジックは本ディレクトリに含めません。
 
 2. **親マスタードキュメント（`../TRACKS.md` / `../DROPS.md`）および全体設計書の参照**
@@ -23,12 +23,12 @@
 ## 2. Data Platform とのインターフェース契約（片方向 SSoT）
 
 1. **参照対象（1 ファイル限定）**
-   - `FundMesh` が Data Platform（モノレポルート `..` または `GIIN_DIR`）から直接参照するファイルは、以下の **1 ファイルのみ** に限定します（`Giin` ダッシュボード側の JS ファイル `party_colors.js` 等は参照しない）：
+   - `Mekuru` が Data Platform（モノレポルート `..` または `GIIN_DIR`）から直接参照するファイルは、以下の **1 ファイルのみ** に限定します（`Giin` ダッシュボード側の JS ファイル `party_colors.js` 等は参照しない）：
      1. `data/political_funds_public.db`（公開用 SQLite DB：詳細住所カラム物理除外済み、政党カラー定義 `parties.color_hex` を内包）
 
 2. **参照パスの解決（モノレポ親ディレクトリ / `GIIN_DIR` 環境変数）**
    - [`scripts/export_from_giin.py`](scripts/export_from_giin.py) および [`scripts/ensure_abr_server.py`](scripts/ensure_abr_server.py) は、引数 `--giin-dir` → 環境変数 `GIIN_DIR` → モノレポ親ディレクトリ（`../pipeline/` または `../scripts/start_abr_server.py` 存在時）→ 兄弟ディレクトリ `../Giin` の順でデータ基盤ディレクトリを解決します。
-   - 政党カラーを `FundMesh` 側に重複ハードコードしたり、`Giin` の `party_colors.js` を参照してはならず、常に公開 DB `parties.color_hex` から取得します。
+   - 政党カラーを `Mekuru` 側に重複ハードコードしたり、`Giin` の `party_colors.js` を参照してはならず、常に公開 DB `parties.color_hex` から取得します。
 
 3. **ローカル起動時の `AbrGeocoder` 同時起動と Fail-Fast 原則（`CR-OQ-08` / Drop 63）**
    - ローカル起動経路（[`start.bat`](file:///d:/dev/FundMesh/start.bat), `npm run dev`, `npm run preview`）は [`scripts/ensure_abr_server.py`](file:///d:/dev/FundMesh/scripts/ensure_abr_server.py) を通じてデータ基盤配下のデジタル庁 `AbrGeocoder` REST サーバー（Port `8013`）を同時起動・死活検証します。

@@ -1761,7 +1761,7 @@ function getPartyColor(party) {
 }
 
 /**
- * 議員詳細ポップアップモーダル内の寄附者分析リンクセクション（FundMesh /donors へ移行済み）
+ * 議員詳細ポップアップモーダル内の寄附者分析リンクセクション（Mekuru /donors へ移行済み）
  */
 function buildModalDonorSection(member, requestedYear = null) {
     const memberId = String((member && member.id) || '').trim();
@@ -1775,7 +1775,7 @@ function buildModalDonorSection(member, requestedYear = null) {
         <section class="modal-finance-section">
             <div class="modal-finance-header">
                 <span class="modal-finance-title">寄附者内訳（${escapeHtml(yearDisplay)}・その7）</span>
-                <span class="modal-finance-sub">FundMesh へ移行</span>
+                <span class="modal-finance-sub">Mekuru へ移行</span>
             </div>
             <div class="modal-donor-link-card">
                 <p class="modal-donor-link-desc">寄附者区分・職業・都道府県の集計分析は、メクル（Mekuru） — 政治資金フロー可視化で公開しています。</p>

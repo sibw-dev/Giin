@@ -1,4 +1,4 @@
-# FundMesh — 政治資金フロー ネットワーク可視化
+# Mekuru — 政治資金フロー ネットワーク可視化
 
 総務省公表の政治資金収支報告書データ（`../data/political_funds_public.db` 由来）をもとに、各政治団体の**収入（IN）と支出（OUT）の両方**を可視化するスタンドアロン Web アプリケーションです。
 
@@ -29,7 +29,7 @@ npm install
 npm run sync:giin:local    # ローカル用（個人実名含む）タイル・SQLバッチ生成
 npm run d1:seed:local      # ローカル D1 高速投入 (0001_init + 0002_local_feedback)
 npm run build              # フロントエンドビルド
-start.bat                  # AbrGeocoder (Port 8013) + FundMesh (Port 8012) 起動
+start.bat                  # AbrGeocoder (Port 8013) + Mekuru (Port 8012) 起動
 npm run feedback:export    # ローカル目視レビュー記録を JSON / CSV へ出力
 ```
 
