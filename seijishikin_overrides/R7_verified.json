@@ -209486,5 +209486,28 @@
     "ordinary_expense_total": 0,
     "political_expense_total": 0,
     "note": "Drop 219 Wave 4 (4D) 原本PDF直接目視確定・6会計恒等式完全一致"
+  },
+  "2025_石川県_からかみ会.pdf": {
+    "report_uid": 22789,
+    "name": "からかみ会",
+    "carried_over_prev": 13715,
+    "income_current_year": 60800,
+    "income_total": 74515,
+    "expenditure_total": 62000,
+    "carried_over_next": 12515,
+    "dues_amount": 60800,
+    "donation_individual": 0,
+    "donation_corp": 0,
+    "donation_political_org": 0,
+    "donation_anonymous": 0,
+    "donation_subtotal": 0,
+    "donation_total": 0,
+    "business_income_total": 0,
+    "loan_income_total": 0,
+    "grant_income_total": 0,
+    "other_income_total": 0,
+    "ordinary_expense_total": 0,
+    "political_expense_total": 62000,
+    "note": "Drop 223 原本PDF(その2/13/15)目視確定・1円完全一致 (2026-12-30)"
   }
 }

@@ -56,6 +56,18 @@ _LEAD_PARTY_INDEX_RE = re.compile(
 _TRAIL_KOFUKIN_RE = re.compile(r"(本部|総支部連合会|支部連合会|総支部|支部)交付金$")
 _TRAIL_SHIBUCHO_RE = re.compile(r"(支部)支部長[\u4e00-\u9fff\u3040-\u30ff]{2,8}$")
 _TRAIL_FILE_SUFFIX_RE = re.compile(r"(?:_(?:\d*teiki\d*(?:_\d+)?|unnamed)|\([0-9]{5,}\))$", re.IGNORECASE)
+_TRAIL_ATTACHED_AMOUNT_RE = re.compile(
+    r"(?<=[\u4e00-\u9fff\u3040-\u30ff\)）])[\s\u3000]*[$¥]?\d{1,3}(?:[,.]\d{2,4})+$"
+)
+_OCR_GRANT_HEADER_PREFIX_RE = re.compile(r"^交付金の供与を受けた本部又は支部の名称[\s\u3000]*")
+_OCR_LEAD_SHORT_ASCII_PARTY_RE = re.compile(
+    r"^(?:[A-Z]{2,5}[\s\u3000]+(?=自由民主党|立憲民主党|国民民主党|公明党|日本共産党|日本維新の会|参政党)"
+    r"|[a-z]{3,}[\s\u3000]+(?=[\u4e00-\u9fff]{2,})"
+    r"|0[\s\u3000]*\.[\s\u3000]*[A-Za-z]{1,3}[\s\u3000]+(?=[\u4e00-\u9fff]{2,}))"
+)
+_OCR_TRAIL_CHECKBOX_KOU_RE = re.compile(
+    r"(党本部|本部|支部連合会|総支部連合会|政治連盟|連盟|総支部|支部|後援会|委員会)[\s\u3000]*[口ロ!！]+$"
+)
 _BALANCED_BRACKET_PAIRS: Tuple[Tuple[str, str], ...] = (
     ("(", ")"),
     ("（", "）"),
@@ -450,12 +462,15 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     if not s:
         return ""
     s = _OCR_FORM_HEADER_LEAK_RE.sub("", s).strip()
+    s = _OCR_GRANT_HEADER_PREFIX_RE.sub("", s).strip()
     s = _OCR_SHOMEI_NOISE_RE.sub("", s).strip()
     s = _LEAD_DATE_CHAIN_RE.sub("", s).strip()
+    s = _OCR_LEAD_SHORT_ASCII_PARTY_RE.sub("", s).strip()
     s = strip_ocr_edge_symbols(s)
     if not s:
         return ""
     s = re.sub(r"^[A-Z]{8,}[\s\u3000]+(?=[\u4e00-\u9fff\u3040-\u30ff])", "", s).strip()
+    s = _OCR_TRAIL_CHECKBOX_KOU_RE.sub(r"\1", s)
     s = re.sub(r"(後援会|支部連合会|総支部連合会|総支部|支部|連盟|連合会|委員会|の会)[!！]+$", r"\1", s)
     s = re.sub(
         r"([カキクケコサシスセソタチツテトハヒフヘホ])[`｀]",
@@ -515,6 +530,18 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = _OCR_KOMEI_FULL_RE.sub("公明党", s)
     s = _OCR_SANSEI_FULL_RE.sub("参政党", s)
     s = _OCR_JCP_FULL_RE.sub("日本共産党", s)
+    s = re.sub(r"^[自旧左F口]本共産党", "日本共産党", s)
+    s = re.sub(r"^日本共産[受税費員](?=[\u4e00-\u9fff])", "日本共産党", s)
+    s = s.replace("官城県委員会", "宮城県委員会")
+    s = re.sub(r"県員会$", "県委員会", s)
+    s = re.sub(r"地区委員$", "地区委員会", s)
+    s = s.replace("爾部地区委員会", "南部地区委員会")
+    s = s.replace("日本維新の会衆議院兵I1県", "日本維新の会衆議院兵庫県")
+    s = re.sub(r"(衆議院|参議院)支四$", r"\1支部", s)
+    s = re.sub(r"連命会$", "連合会", s)
+    s = re.sub(r"及部2連合会$", "支部連合会", s)
+    s = re.sub(r"総市部$", "総支部", s)
+    s = re.sub(r"支部支部$", "支部", s)
     s = _OCR_ISHIN_PREFIX_RE.sub("日本維新の会", s)
     s = s.replace("日本博新の会", "日本維新の会")
     s = s.replace("選举", "選挙").replace("支邹", "支部").replace("宫城", "宮城").replace("宫崎", "宮崎")
@@ -681,6 +708,7 @@ def strip_wave1_name_noise(text: Optional[str]) -> str:
         s = _TRAIL_FILE_SUFFIX_RE.sub("", s).strip()
         s = _TRAIL_KOFUKIN_RE.sub(r"\1", s).strip()
         s = _TRAIL_SHIBUCHO_RE.sub(r"\1", s).strip()
+        s = _TRAIL_ATTACHED_AMOUNT_RE.sub("", s).strip()
         if s == prev:
             break
     return s
