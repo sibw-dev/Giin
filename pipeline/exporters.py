@@ -1373,6 +1373,7 @@ def export_summary_js(
              AND (opl.fiscal_year = r.fiscal_year OR opl.fiscal_year = '')
             JOIN {t_pol} p ON p.unique_entity_id = opl.politician_unique_entity_id
             WHERE COALESCE(p.diet_member_id, '') != ''
+              AND COALESCE(NULLIF(p.incumbency_status, ''), 'incumbent') = 'incumbent'
               AND o.org_category != '政党'
               AND NOT EXISTS (
                   SELECT 1

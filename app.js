@@ -670,13 +670,22 @@ function calculateAge(birthdateStr, refDate) {
  */
 function computeStats(members, filterFn) {
     const filtered = filterFn ? members.filter(filterFn) : members;
+    const shugiinCount = filtered.filter(m => m.house === '衆議院').length;
+    const sangiinCount = filtered.filter(m => m.house === '参議院').length;
     const ages = filtered
         .map(m => m.age)
         .filter(a => a !== null && a !== undefined)
         .sort((a, b) => a - b);
         
     if (ages.length === 0) {
-        return { mean: null, median: null, max: null, count: filtered.length };
+        return {
+            mean: null,
+            median: null,
+            max: null,
+            count: filtered.length,
+            shugiinCount: shugiinCount,
+            sangiinCount: sangiinCount
+        };
     }
     
     const sum = ages.reduce((acc, v) => acc + v, 0);
@@ -698,6 +707,8 @@ function computeStats(members, filterFn) {
         median: median,
         max: ages[ages.length - 1],
         count: filtered.length,
+        shugiinCount: shugiinCount,
+        sangiinCount: sangiinCount,
         femaleCount: femaleCount,
         femaleRatio: femaleRatio
     };
@@ -1207,13 +1218,17 @@ function renderPartyTable(parties) {
     const partyArray = Object.keys(parties).map(key => ({
         name: key,
         ...parties[key]
-    })).sort((a, b) => b.count - a.count);
+    })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ja'));
 
     partyArray.forEach(party => {
+        const shugiinCount = party.shugiinCount !== undefined && party.shugiinCount !== null ? party.shugiinCount : 0;
+        const sangiinCount = party.sangiinCount !== undefined && party.sangiinCount !== null ? party.sangiinCount : 0;
         const tr = document.createElement('tr');
         tr.innerHTML = `
-            <td>${party.name}</td>
+            <td>${escapeHtml(party.name)}</td>
             <td>${party.count}名</td>
+            <td>${shugiinCount}名</td>
+            <td>${sangiinCount}名</td>
             <td>${formatAge(party.mean)}</td>
             <td>${formatAge(party.median)}</td>
             <td>${formatAge(party.max)}</td>
@@ -1494,6 +1509,50 @@ function buildModalFinanceSection(member, requestedYear = null) {
     `;
 }
 
+function buildModalPartyHistorySection(member) {
+    const rawHistory = member && Array.isArray(member.party_history) ? member.party_history : [];
+    const hasChange = rawHistory.some(ev => ev && ev.type === 'change');
+    if (!hasChange) return '';
+
+    const items = [...rawHistory].reverse();
+    const rowsHtml = items.map(ev => {
+        const dateStr = escapeHtml(ev.date || '-');
+        const toParty = String(ev.party || '').trim();
+        const toColor = escapeHtml(getPartyColor(toParty));
+        const toBadge = `<span class="modal-history-party-badge"><span class="donor-party-color-dot" style="background-color: ${toColor};"></span>${escapeHtml(toParty || '-')}</span>`;
+
+        if (ev.type === 'change') {
+            const fromParty = String(ev.from_party || '').trim();
+            const fromColor = escapeHtml(getPartyColor(fromParty));
+            const fromBadge = `<span class="modal-history-party-badge"><span class="donor-party-color-dot" style="background-color: ${fromColor};"></span>${escapeHtml(fromParty || '-')}</span>`;
+            return `
+                <li class="modal-history-item is-change">
+                    <span class="modal-history-date">${dateStr}</span>
+                    <span class="modal-history-transition">${fromBadge}<span class="modal-history-arrow" aria-hidden="true">→</span>${toBadge}</span>
+                </li>
+            `;
+        }
+        return `
+            <li class="modal-history-item is-initial">
+                <span class="modal-history-date">${dateStr}</span>
+                <span class="modal-history-transition"><span class="modal-history-label">記録開始時点:</span>${toBadge}</span>
+            </li>
+        `;
+    }).join('');
+
+    return `
+        <section class="modal-history-section">
+            <div class="modal-history-header">
+                <span class="modal-history-title">会派の所属変更履歴</span>
+                <span class="modal-history-sub">出典: 衆参公式Web</span>
+            </div>
+            <ul class="modal-history-list">
+                ${rowsHtml}
+            </ul>
+        </section>
+    `;
+}
+
 function openMemberModal(memberId, modalYear = null) {
     if (typeof document === 'undefined') return;
     const modal = document.getElementById('member-detail-modal');
@@ -1558,6 +1617,7 @@ function openMemberModal(memberId, modalYear = null) {
                     <dd>${attrs.facultyDisplay}</dd>
                 </div>
             </dl>
+            ${buildModalPartyHistorySection(m)}
             ${buildModalFinanceSection(m, modalYear)}
             ${buildModalDonorSection(m, modalYear)}
         `;

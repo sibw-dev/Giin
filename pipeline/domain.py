@@ -273,6 +273,8 @@ PARTIES: List[Tuple[str, str, str]] = [
     ("保守", "日本保守党", _PARTY_COLOR_MAP.get("保守", "#64748B")),
     ("中道", "中道改革連合", _PARTY_COLOR_MAP.get("中道", "#64748B")),
     ("民主改革の会", "民主改革の会", _PARTY_COLOR_MAP.get("民主改革の会", "#64748B")),
+    ("自由", "自由党", _PARTY_COLOR_MAP.get("自由", "#2E7D32")),
+    ("志士", "志士の会", _PARTY_COLOR_MAP.get("志士", "#795548")),
     ("沖縄", "沖縄の風", _PARTY_COLOR_MAP.get("沖縄", "#0284C7")),
     ("無所属", "無所属", _PARTY_COLOR_MAP.get("無所属", "#64748B")),
 ]

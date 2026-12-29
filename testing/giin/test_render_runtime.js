@@ -460,7 +460,7 @@ const colorChecks = [
     ['公明', '#F48FB1'], ['立憲', '#1565C0'], ['参政', '#EF6C00'],
     ['民主改革の会', '#5C6BC0'], ['みらい', '#00BFA5'], ['共産', '#8E24AA'],
     ['いのち', '#D81B60'], ['社民', '#29B6F6'], ['保守', '#1A237E'],
-    ['中道', '#607D8B']
+    ['中道', '#607D8B'], ['自由', '#2E7D32'], ['志士', '#795548']
 ];
 colorChecks.forEach(([p, hex]) => {
     const got = vm.runInContext(`getPartyColor('${p}')`, context);
@@ -469,6 +469,64 @@ colorChecks.forEach(([p, hex]) => {
     }
 });
 console.log('11. Party color palette checks passed!');
+
+// 11.5 Party table 7-column Shugiin/Sangiin counts & modal caucus change history checks
+const partyHeaderRow = indexHtmlContent.match(/<table id="party-table"[\s\S]*?<thead>([\s\S]*?)<\/thead>/);
+if (!partyHeaderRow || !partyHeaderRow[1].includes('衆議院') || !partyHeaderRow[1].includes('参議院')) {
+    throw new Error('#party-table thead must include 衆議院 and 参議院 columns');
+}
+if (partyTbody.children.length === 0) {
+    throw new Error('#party-table tbody should render party rows');
+}
+let sumTotal = 0;
+let sumShu = 0;
+let sumSan = 0;
+let sawZeroHouseCell = false;
+partyTbody.children.forEach(tr => {
+    const cells = tr.innerHTML.match(/<td[^>]*>([\s\S]*?)<\/td>/g) || [];
+    if (cells.length !== 7) {
+        throw new Error(`Expected 7 columns in #party-table row, got ${cells.length}: ${tr.innerHTML}`);
+    }
+    const numOf = (html) => {
+        const m = String(html).match(/>(\d+)名</);
+        return m ? parseInt(m[1], 10) : NaN;
+    };
+    const tot = numOf(cells[1]);
+    const shu = numOf(cells[2]);
+    const san = numOf(cells[3]);
+    if (Number.isNaN(tot) || Number.isNaN(shu) || Number.isNaN(san) || tot !== shu + san) {
+        throw new Error(`Invalid house breakdown in #party-table row: ${tr.innerHTML}`);
+    }
+    if (shu === 0 || san === 0) sawZeroHouseCell = true;
+    sumTotal += tot;
+    sumShu += shu;
+    sumSan += san;
+});
+const expectedShuCount = vm.runInContext("window.DIET_DATA.members.filter(m => m.house === '衆議院').length", context);
+const expectedSanCount = vm.runInContext("window.DIET_DATA.members.filter(m => m.house === '参議院').length", context);
+if (sumTotal !== expectedMemberCount || sumShu !== expectedShuCount || sumSan !== expectedSanCount) {
+    throw new Error(`#party-table sums mismatch: got total=${sumTotal}/shu=${sumShu}/san=${sumSan}, expected ${expectedMemberCount}/${expectedShuCount}/${expectedSanCount}`);
+}
+if (!sawZeroHouseCell) {
+    throw new Error('Expected at least one single-house caucus row displaying 0名');
+}
+vm.runInContext("openMemberModal('001')", context);
+if (getElement('modal-member-body').innerHTML.includes('modal-history-section')) {
+    throw new Error('Member without party_history changes (001) must NOT display modal-history-section');
+}
+const changedMemberId = vm.runInContext(
+    "(window.DIET_DATA.members.find(m => Array.isArray(m.party_history) && m.party_history.some(e => e.type === 'change')) || {}).id || ''",
+    context
+);
+if (changedMemberId) {
+    vm.runInContext(`openMemberModal('${changedMemberId}')`, context);
+    const histBody = getElement('modal-member-body').innerHTML;
+    if (!histBody.includes('modal-history-section') || !histBody.includes('会派の所属変更履歴') || !histBody.includes('→')) {
+        throw new Error(`Changed member (${changedMemberId}) must display modal-history-section with transition arrow`);
+    }
+}
+vm.runInContext("closeMemberModal()", context);
+console.log(`11.5 Party table 7-col breakdown (${sumShu}+${sumSan}=${sumTotal}) & modal caucus history checks passed! (changedMember=${changedMemberId || 'none'})`);
 
 // 12. URL parameter restore, real-time URL sync, share copy & toast checks (Drop 52)
 vm.runInContext("restoreStateFromUrl('?member=001');", context);

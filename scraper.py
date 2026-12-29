@@ -66,6 +66,82 @@ def _open_or_bootstrap_diet_db(base_db_path):
         conn.close()
 
 
+def _normalize_member_name_key(name):
+    """比較用に氏名内の半角・全角スペースを除去して正規化する。"""
+    return re.sub(r'[\s\u3000]+', '', str(name or ''))
+
+
+def _parse_wareki_date_iso(text, fallback=None):
+    """HTMLテキスト内の「令和X年Y月Z日」または西暦日付を YYYY-MM-DD へ変換する。"""
+    if text:
+        norm = unicodedata.normalize('NFKC', str(text))
+        m_reiwa = re.search(r'令和\s*(\d+|元)\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日', norm)
+        if m_reiwa:
+            yr_tok = m_reiwa.group(1)
+            year = 2019 if yr_tok == '元' else 2018 + int(yr_tok)
+            month = int(m_reiwa.group(2))
+            day = int(m_reiwa.group(3))
+            return f"{year:04d}-{month:02d}-{day:02d}"
+        m_iso = re.search(r'(20\d{2})\s*[/年-]\s*(\d{1,2})\s*[/月-]\s*(\d{1,2})', norm)
+        if m_iso:
+            return f"{int(m_iso.group(1)):04d}-{int(m_iso.group(2)):02d}-{int(m_iso.group(3)):02d}"
+    if fallback:
+        return str(fallback)[:10]
+    return datetime.now().strftime('%Y-%m-%d')
+
+
+def _collect_reserved_numeric_member_ids(base_db_path, existing_members):
+    """既存議員・別名・会派履歴で使われた数値IDの最大値を求め、退任IDの再利用を防止する。"""
+    max_num = 0
+    for em in existing_members or []:
+        mid = str(em.get('id') or '').strip()
+        if mid.isdigit():
+            max_num = max(max_num, int(mid))
+    if base_db_path and os.path.exists(base_db_path):
+        conn = connect_base_db(base_db_path)
+        try:
+            for tbl in ('base_diet_members', 'base_diet_member_aliases', 'base_diet_member_party_history'):
+                exists = conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (tbl,)
+                ).fetchone()
+                if not exists:
+                    continue
+                for (raw_id,) in conn.execute(f"SELECT DISTINCT diet_member_id FROM {tbl}").fetchall():
+                    s_id = str(raw_id or '').strip()
+                    if s_id.isdigit():
+                        max_num = max(max_num, int(s_id))
+        finally:
+            conn.close()
+    return max_num
+
+
+def _build_existing_member_lookups(existing_members):
+    """profile_url および (house, 正規化氏名) による既存議員参照マップを作成する。"""
+    by_url = {}
+    by_house_name = {}
+    for em in existing_members or []:
+        purl = str(em.get('profile_url') or em.get('source_url') or '').strip()
+        if purl:
+            by_url[purl] = em
+        house = str(em.get('house') or '').strip()
+        nkey = _normalize_member_name_key(em.get('name'))
+        if house and nkey:
+            by_house_name[(house, nkey)] = em
+    return by_url, by_house_name
+
+
+def _match_existing_member(member, by_url, by_house_name):
+    """新規取得レコードに対応する既存議員を profile_url -> (house, 正規化氏名) の順で照合する。"""
+    purl = str(member.get('profile_url') or member.get('source_url') or '').strip()
+    if purl and purl in by_url:
+        return by_url[purl]
+    house = str(member.get('house') or '').strip()
+    nkey = _normalize_member_name_key(member.get('name'))
+    if house and nkey and (house, nkey) in by_house_name:
+        return by_house_name[(house, nkey)]
+    return None
+
+
 def _persist_and_export_diet_members(
     base_db_path,
     output_data,
@@ -74,6 +150,7 @@ def _persist_and_export_diet_members(
     export_outputs=True,
     data_js_out=DEFAULT_DATA_JS,
     member_db_out=DEFAULT_MEMBER_NAME_DB_JSON,
+    recorded_date=None,
 ):
     """国会議員マスタを base.db に格納し、必要に応じて data.js / member_name_db.json をエクスポートする。"""
     conn = connect_base_db(base_db_path)
@@ -84,6 +161,7 @@ def _persist_and_export_diet_members(
             sources=output_data.get('sources'),
             last_updated=output_data.get('last_updated'),
             replace_all=replace_all,
+            recorded_date=recorded_date,
         )
     finally:
         conn.close()
@@ -93,53 +171,365 @@ def _persist_and_export_diet_members(
         if member_db_out:
             export_member_name_db_json(base_db_path, member_db_out)
 
-def get_shugiin_total_count(headers):
+def get_shugiin_total_count(headers, return_date=False):
     """
-    衆議院の会派別所属議員数一覧表から欠員を除いた現員数を取得
+    衆議院の会派別所属議員数一覧表から欠員を除いた現員数（および公式現在日）を取得
     情報源: https://www.shugiin.go.jp/internet/itdb_annai.nsf/html/statics/shiryo/kaiha_m.htm
     """
+    count = 465
+    as_of_date = None
     try:
         url = 'https://www.shugiin.go.jp/internet/itdb_annai.nsf/html/statics/shiryo/kaiha_m.htm'
-        r = requests.get(url, headers=headers, timeout=10)
+        r = requests.get(url, headers=headers, timeout=15)
         r.encoding = 'cp932'
         soup = BeautifulSoup(r.text, 'html.parser')
+        as_of_date = _parse_wareki_date_iso(soup.get_text(" ", strip=True), fallback=None)
+        total_with_vacancies = None
+        vacancies = 0
         for tr in soup.find_all('tr'):
             tds = [td.get_text(strip=True) for td in tr.find_all(['th', 'td'])]
-            if any('計' in td for td in tds):
+            row_text = ' '.join(tds)
+            if total_with_vacancies is None and any(td == '計' or '計' in td for td in tds):
                 for td in tds:
                     m = re.search(r'(\d+)', td)
-                    if m and int(m.group(1)) > 100:
-                        return int(m.group(1))
+                    if m and int(m.group(1)) > 400:
+                        total_with_vacancies = int(m.group(1))
+                        break
+            if '欠員' in row_text:
+                m_vac = re.search(r'欠員\D*(\d+)', row_text)
+                if m_vac:
+                    vacancies = int(m_vac.group(1))
+                else:
+                    for td in tds:
+                        if td.isdigit():
+                            vacancies = int(td)
+                            break
+        if total_with_vacancies is not None:
+            count = total_with_vacancies - vacancies if vacancies > 0 else total_with_vacancies
     except Exception as e:
         print(f"[警告] 衆議院現員数の取得に失敗しました (デフォルト465を使用): {e}", file=sys.stderr)
-    return 465
+    return (count, as_of_date) if return_date else count
 
-def get_sangiin_total_count(headers):
+
+def get_sangiin_total_count(headers, return_date=False):
     """
-    参議院の会派別所属議員数一覧から欠員を除いた現員数を取得
+    参議院の会派別所属議員数一覧から欠員を除いた現員数（および公式現在日）を取得
     情報源: https://www.sangiin.go.jp/japanese/joho1/kousei/giin/current/giinsu.htm
     """
+    count = 248
+    as_of_date = None
     try:
         url = 'https://www.sangiin.go.jp/japanese/joho1/kousei/giin/current/giinsu.htm'
-        r = requests.get(url, headers=headers, timeout=10)
+        r = requests.get(url, headers=headers, timeout=15)
         actual_url = r.url
         if 'location.replace' in r.text:
             m = re.search(r'location\.replace\("([^"]+)"\)', r.text)
             if m:
                 actual_url = urllib.parse.urljoin(url, m.group(1))
-                r = requests.get(actual_url, headers=headers, timeout=10)
+                r = requests.get(actual_url, headers=headers, timeout=15)
         r.encoding = 'utf-8'
         soup = BeautifulSoup(r.text, 'html.parser')
+        as_of_date = _parse_wareki_date_iso(soup.get_text(" ", strip=True), fallback=None)
         for tr in soup.find_all('tr'):
             tds = [td.get_text(strip=True) for td in tr.find_all(['th', 'td'])]
             if any('合計' in td for td in tds):
                 for td in tds:
                     m = re.search(r'(\d+)', td)
                     if m and int(m.group(1)) > 100:
-                        return int(m.group(1))
+                        count = int(m.group(1))
+                        break
+                if count != 248:
+                    break
     except Exception as e:
         print(f"[警告] 参議院現員数の取得に失敗しました (デフォルト248を使用): {e}", file=sys.stderr)
-    return 248
+    return (count, as_of_date) if return_date else count
+
+
+def scrape_shugiin_list_only(headers, sleep_sec=0.3):
+    """衆議院公式の一覧ページ（1giin〜10giin）のみを高速取得する（会派・現員同期用）。"""
+    list_urls = [f"https://www.shugiin.go.jp/internet/itdb_annai.nsf/html/statics/syu/{i}giin.htm" for i in range(1, 11)]
+    members = []
+    seen_urls = set()
+    for list_url in list_urls:
+        time.sleep(sleep_sec)
+        res = requests.get(list_url, headers=headers, timeout=15)
+        res.raise_for_status()
+        res.encoding = 'cp932'
+        soup = BeautifulSoup(res.text, 'html.parser')
+        for tr in soup.find_all('tr'):
+            tds = tr.find_all('td')
+            if len(tds) < 5:
+                continue
+            name_cell = tds[0]
+            a_tag = name_cell.find('a')
+            if not a_tag or not a_tag.get('href'):
+                continue
+            prof_url = urllib.parse.urljoin(list_url, a_tag.get('href'))
+            if prof_url in seen_urls:
+                continue
+            seen_urls.add(prof_url)
+            raw_name = name_cell.get_text(strip=True).replace('君', '').replace('\u3000', ' ').strip()
+            raw_furigana = tds[1].get_text(separator=' ', strip=True).replace('\u3000', ' ').strip()
+            party = normalize_party(tds[2].get_text(strip=True), house="衆議院")
+            elections = extract_elections(tds[4].get_text(strip=True))
+            members.append({
+                "name": raw_name,
+                "furigana": raw_furigana,
+                "house": "衆議院",
+                "party": party,
+                "elections": elections,
+                "source_url": prof_url,
+            })
+    return members
+
+
+def scrape_sangiin_list_only(headers, sleep_sec=0.3):
+    """参議院公式の一覧ページ（current/giin.htm）のみを高速取得する（会派・現員同期用）。"""
+    top_url = "https://www.sangiin.go.jp/japanese/joho1/kousei/giin/current/giin.htm"
+    time.sleep(sleep_sec)
+    res = requests.get(top_url, headers=headers, timeout=15)
+    res.raise_for_status()
+    actual_url = res.url
+    if "location.replace" in res.text:
+        m = re.search(r'location\.replace\("([^"]+)"\)', res.text)
+        if m:
+            actual_url = urllib.parse.urljoin(top_url, m.group(1))
+            time.sleep(sleep_sec)
+            res = requests.get(actual_url, headers=headers, timeout=15)
+            res.raise_for_status()
+    res.encoding = 'utf-8'
+    soup = BeautifulSoup(res.text, 'html.parser')
+    members = []
+    seen_urls = set()
+    for tr in soup.find_all('tr'):
+        tds = tr.find_all(['td', 'th'])
+        if len(tds) < 4:
+            continue
+        a_tag = None
+        name_idx = None
+        for i, td in enumerate(tds):
+            a = td.find('a')
+            if a and a.get('href') and ('profile' in a.get('href') or 'giin' in a.get('href')):
+                a_tag = a
+                name_idx = i
+                break
+        if not a_tag or name_idx is None:
+            continue
+        prof_url = urllib.parse.urljoin(actual_url, a_tag.get('href'))
+        if prof_url in seen_urls:
+            continue
+        seen_urls.add(prof_url)
+        raw_name = tds[name_idx].get_text(strip=True).replace('\u3000', ' ')
+        raw_name = re.sub(r'\[.*?\]', '', raw_name).strip()
+        raw_furigana = tds[name_idx + 1].get_text(separator=' ', strip=True).replace('\u3000', ' ').strip()
+        party = normalize_party(tds[name_idx + 2].get_text(strip=True), house="参議院")
+        members.append({
+            "name": raw_name,
+            "furigana": raw_furigana,
+            "house": "参議院",
+            "party": party,
+            "source_url": prof_url,
+        })
+    return members
+
+
+def _fetch_single_member_profile(member_stub, headers):
+    """新規議員など未登録議員の公式プロフィール詳細を1件だけ取得する。"""
+    prof_url = member_stub['source_url']
+    house = member_stub['house']
+    time.sleep(0.5)
+    p_res = requests.get(prof_url, headers=headers, timeout=15)
+    p_res.raise_for_status()
+    if house == '衆議院':
+        p_res.encoding = 'cp932'
+        p_soup = BeautifulSoup(p_res.text, 'html.parser')
+        p_div = p_soup.find('div', id='contents')
+        bio_text = p_div.get_text() if p_div else p_soup.get_text()
+        elections = member_stub.get('elections') or extract_elections(bio_text)
+    else:
+        p_res.encoding = 'utf-8'
+        p_soup = BeautifulSoup(p_res.text, 'html.parser')
+        p_div = p_soup.find('div', id='contents') or p_soup.find('div', id='profile-data')
+        bio_text = p_div.get_text() if p_div else p_soup.get_text()
+        elections = extract_elections(bio_text)
+    birth_str = parse_japanese_birthdate(bio_text)
+    birthplace = extract_birthplace(bio_text)
+    school, faculty = extract_school_and_faculty(bio_text)
+    return {
+        **member_stub,
+        "elections": elections,
+        "birthdate": birth_str if birth_str else "不明",
+        "birthplace": birthplace,
+        "school": school,
+        "faculty": faculty,
+    }
+
+
+def sync_diet_roster(
+    headers=None,
+    *,
+    base_db_path=DEFAULT_BASE_DB_PATH,
+    export_outputs=True,
+):
+    """衆参公式一覧ページのみから現員・会派・欠員を差分同期し、既存IDを維持しつつ会派履歴を記録する。"""
+    if headers is None:
+        headers = DEFAULT_HEADERS
+    start_time = datetime.now()
+    print(f"=== 国会議員 会派・現員 高速差分同期 (--sync-roster / SSoT: {base_db_path}) ===")
+    existing_data = _open_or_bootstrap_diet_db(base_db_path)
+    existing_members = existing_data.get('members') or []
+    by_url, by_house_name = _build_existing_member_lookups(existing_members)
+    next_id_num = _collect_reserved_numeric_member_ids(base_db_path, existing_members) + 1
+
+    shu_total, shu_date = get_shugiin_total_count(headers, return_date=True)
+    san_total, san_date = get_sangiin_total_count(headers, return_date=True)
+    official_dates = [d for d in (shu_date, san_date) if d]
+    recorded_date = max(official_dates) if official_dates else start_time.strftime('%Y-%m-%d')
+    print(f"衆議院 公表日: {shu_date or '不明'} / 現員数: {shu_total}名")
+    print(f"参議院 公表日: {san_date or '不明'} / 現員数: {san_total}名")
+    print(f"履歴記録日 (recorded_date): {recorded_date}")
+
+    shu_list = scrape_shugiin_list_only(headers)
+    san_list = scrape_sangiin_list_only(headers)
+    if len(shu_list) < 400 or len(san_list) < 200:
+        raise RuntimeError(
+            f"[FAIL-FAST] 取得件数が異常に少ないため同期を中断します: 衆議院={len(shu_list)}, 参議院={len(san_list)}"
+        )
+    if len(shu_list) != shu_total or len(san_list) != san_total:
+        print(
+            f"[警告] 一覧件数と現員数が一致しません: 衆議院={len(shu_list)}/{shu_total}, 参議院={len(san_list)}/{san_total}",
+            file=sys.stderr,
+        )
+
+    all_stubs = shu_list + san_list
+    processed_members = []
+    retained_ids = set()
+    party_changes = []
+    added_members = []
+
+    for stub in all_stubs:
+        prev_m = _match_existing_member(stub, by_url, by_house_name)
+        clean_furi = re.sub(r'\s+', ' ', unicodedata.normalize('NFKC', stub.get('furigana', ''))).strip()
+
+        if prev_m:
+            member_id = str(prev_m['id'])
+            old_party = str(prev_m.get('party') or '').strip()
+            new_party = str(stub.get('party') or '').strip()
+            if old_party != new_party:
+                party_changes.append((member_id, stub['house'], stub['name'], old_party, new_party))
+            record = {
+                "id": member_id,
+                "name": stub['name'],
+                "furigana": clean_furi or prev_m.get('furigana', ''),
+                "house": stub['house'],
+                "party": new_party,
+                "gender": prev_m.get('gender') or '男性',
+                "elections": stub.get('elections') if stub.get('elections') is not None else prev_m.get('elections'),
+                "birthdate": prev_m.get('birthdate', '不明'),
+                "birthplace": prev_m.get('birthplace', '不明'),
+                "school": prev_m.get('school', '不明'),
+                "faculty": prev_m.get('faculty', '不明'),
+                "profile_url": stub['source_url'],
+            }
+            if prev_m.get('secondary_source'):
+                record['secondary_source'] = prev_m['secondary_source']
+            if prev_m.get('secondary_fields'):
+                record['secondary_fields'] = list(prev_m['secondary_fields'])
+        else:
+            member_id = f"{next_id_num:03d}"
+            next_id_num += 1
+            detail = _fetch_single_member_profile(stub, headers)
+            sec_fields = ['gender']
+            sec_source = 'wikipedia'
+            final_gender = '男性'
+            if (not detail.get('birthdate') or detail['birthdate'] == '不明'
+                    or detail.get('birthplace') == '不明'
+                    or detail.get('school') == '不明'):
+                try:
+                    wdata = wiki_client.get_secondary_member_data(
+                        detail['name'],
+                        house=detail['house'],
+                        extract_birthplace_fn=extract_birthplace,
+                        extract_school_fn=extract_school_and_faculty,
+                    )
+                    if wdata:
+                        if (not detail.get('birthdate') or detail['birthdate'] == '不明') and wdata.get('birthdate'):
+                            detail['birthdate'] = wdata['birthdate']
+                            sec_fields.append('birthdate')
+                        if detail.get('birthplace') == '不明' and wdata.get('birthplace') and wdata['birthplace'] != '不明':
+                            detail['birthplace'] = wdata['birthplace']
+                            sec_fields.append('birthplace')
+                        if detail.get('school') == '不明' and wdata.get('school') and wdata['school'] != '不明':
+                            detail['school'] = wdata['school']
+                            detail['faculty'] = wdata.get('faculty', 'N/A')
+                            sec_fields.append('school')
+                        sec_source = wdata.get('source', 'wikipedia')
+                except Exception:
+                    pass
+            record = {
+                "id": member_id,
+                "name": detail['name'],
+                "furigana": clean_furi,
+                "house": detail['house'],
+                "party": detail['party'],
+                "gender": final_gender,
+                "elections": detail.get('elections'),
+                "birthdate": detail.get('birthdate', '不明'),
+                "birthplace": detail.get('birthplace', '不明'),
+                "school": detail.get('school', '不明'),
+                "faculty": detail.get('faculty', '不明'),
+                "profile_url": detail['source_url'],
+                "secondary_source": sec_source,
+                "secondary_fields": sec_fields,
+            }
+            added_members.append((member_id, record['house'], record['name'], record['party']))
+
+        retained_ids.add(member_id)
+        processed_members.append(record)
+
+    processed_members.sort(key=lambda m: (int(m['id']) if str(m['id']).isdigit() else 999999, str(m['id'])))
+    removed_members = [
+        (str(em['id']), em.get('house'), em.get('name'), em.get('party'))
+        for em in existing_members
+        if str(em.get('id')) not in retained_ids
+    ]
+
+    end_time = datetime.now()
+    output_data = {
+        "last_updated": end_time.isoformat(),
+        "sources": list(existing_data.get('sources') or [
+            "衆議院公式ウェブサイト (https://www.shugiin.go.jp/)",
+            "参議院公式ウェブサイト (https://www.sangiin.go.jp/)",
+        ]),
+        "members": processed_members,
+    }
+    _persist_and_export_diet_members(
+        base_db_path,
+        output_data,
+        replace_all=True,
+        export_outputs=export_outputs,
+        recorded_date=recorded_date,
+    )
+    print(f"\n[同期完了] 衆議院: {len(shu_list)}名 / 参議院: {len(san_list)}名 / 合計: {len(processed_members)}名")
+    print(f"会派変更: {len(party_changes)}名")
+    for mid, house, name, old_p, new_p in party_changes:
+        print(f"  - [{mid}] {house} {name}: {old_p} -> {new_p}")
+    print(f"新規追加: {len(added_members)}名")
+    for mid, house, name, p in added_members:
+        print(f"  + [{mid}] {house} {name} ({p})")
+    print(f"退任・欠員除外: {len(removed_members)}名")
+    for mid, house, name, p in removed_members:
+        print(f"  x [{mid}] {house} {name} ({p})")
+    print(f"処理時間: {(end_time - start_time).total_seconds():.2f}秒")
+    return {
+        "shugiin": len(shu_list),
+        "sangiin": len(san_list),
+        "total": len(processed_members),
+        "recorded_date": recorded_date,
+        "party_changes": party_changes,
+        "added_members": added_members,
+        "removed_members": removed_members,
+    }
 
 
 
@@ -642,6 +1032,7 @@ def main():
     parser.add_argument("--wiki-enrich", action="store_true", help="base.db (base_diet_members) 内で出身地や出身校が「不明」の議員に対し、Wikipedia/Wikidata から補完・更新を実行します")
     parser.add_argument("--enrich-gender", action="store_true", help="全議員に対し、Wikidata/Wikipedia から性別（男性/女性）を取得・補完します")
     parser.add_argument("--use-wiki", action="store_true", help="個別更新(-i)や欠損時に Wikipedia/Wikidata を優先・併用して補完します")
+    parser.add_argument("--sync-roster", action="store_true", help="衆参公式一覧ページのみから会派・現員・欠員を高速差分同期します（既存ID維持・会派履歴自動記録）")
     parser.add_argument("--base-db", default=DEFAULT_BASE_DB_PATH, help="格納先基本DB (base.db) のパス")
     parser.add_argument("--no-export", action="store_true", help="base.db への格納のみ行い、data.js / member_name_db.json の自動エクスポートを省略します")
     args = parser.parse_args()
@@ -666,6 +1057,10 @@ def main():
 
     headers = DEFAULT_HEADERS
 
+    if args.sync_roster:
+        sync_diet_roster(headers, base_db_path=args.base_db, export_outputs=export_outputs)
+        return
+
     if args.id:
         update_members_by_id(args.id, headers, base_db_path=args.base_db, export_outputs=export_outputs)
         return
@@ -678,22 +1073,21 @@ def main():
     print(f"開始日時: {start_time.strftime('%Y-%m-%d %H:%M:%S')}")
     print("情報源: 衆議院公式ウェブサイト (https://www.shugiin.go.jp/) および 参議院公式ウェブサイト (https://www.sangiin.go.jp/)")
 
-    # 既存データのロード（二次ソース補完属性のインテリジェントマージ用）
+    # 既存データのロード（ID固定維持・二次ソース補完属性のインテリジェントマージ用）
     existing_data = _open_or_bootstrap_diet_db(args.base_db)
-    existing_map = {}
-    for em in existing_data.get('members', []):
-        if em.get('id'):
-            existing_map[em.get('id')] = em
-        if em.get('house') and em.get('name'):
-            existing_map[(em.get('house'), em.get('name'))] = em
+    existing_members = existing_data.get('members', [])
+    by_url, by_house_name = _build_existing_member_lookups(existing_members)
+    next_id_num = _collect_reserved_numeric_member_ids(args.base_db, existing_members) + 1
 
     # テスト実行時、既存の全件データが存在する場合は退避
     if limit:
         backup_existing_full_data()
 
     print("\n--- 欠員を除いた所属議員数（現員数）の確認中 ---")
-    shugiin_total = get_shugiin_total_count(headers)
-    sangiin_total = get_sangiin_total_count(headers)
+    shugiin_total, shu_date = get_shugiin_total_count(headers, return_date=True)
+    sangiin_total, san_date = get_sangiin_total_count(headers, return_date=True)
+    official_dates = [d for d in (shu_date, san_date) if d]
+    recorded_date = max(official_dates) if official_dates else start_time.strftime('%Y-%m-%d')
     print(f"衆議院 現員数: {shugiin_total}名 (欠員を除く)")
     print(f"参議院 現員数: {sangiin_total}名 (欠員を除く)")
     
@@ -722,8 +1116,7 @@ def main():
     processed_members = []
     error_logs = []
     
-    for idx, m in enumerate(all_raw_members, start=1):
-        member_id = f"{idx:03d}"
+    for m in all_raw_members:
         if not m['birthdate'] or m['birthdate'] == "不明":
             error_msg = f"[生年月日未取得] {m['house']} {m['name']} (URL: {m['source_url']})"
             print(error_msg, file=sys.stderr)
@@ -732,9 +1125,13 @@ def main():
         clean_furi = unicodedata.normalize('NFKC', m['furigana'])
         clean_furi = re.sub(r'\s+', ' ', clean_furi).strip()
             
-        # 既存データとのインテリジェントマージ（二次ソース補完属性の安全継承）
-        key = (m['house'], m['name'])
-        prev_m = existing_map.get(member_id) or existing_map.get(key)
+        # 既存データとの照合（profile_url -> (house, 正規化氏名)。連番IDでは照合しない）
+        prev_m = _match_existing_member(m, by_url, by_house_name)
+        if prev_m and prev_m.get('id'):
+            member_id = str(prev_m['id'])
+        else:
+            member_id = f"{next_id_num:03d}"
+            next_id_num += 1
         
         final_elections = m['elections']
         final_birthdate = m['birthdate']
@@ -829,6 +1226,7 @@ def main():
             output_data,
             replace_all=True,
             export_outputs=export_outputs,
+            recorded_date=recorded_date,
         )
         if export_outputs:
             atomic_save_diet_data('data_full.js', output_data)

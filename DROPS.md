@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 215）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 216）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 216** | 2026-12-29 | **`[GI]`/`[DP]` 衆参公式サイト（`2026-12-28` 現在）会派変更・欠員同期（`712 → 710` 名・会派変更 `26` 名・退任/欠員 `2` 名）、`base_diet_member_party_history` 履歴永続化＆議員ポップアップ履歴表示、会派別年齢テーブル7列化（衆・参人数追加）、新会派 `自由`/`志士` カラー SSoT 定義** — **`scraper.py --sync-roster`（`7.77s`・既存 `diet_member_id` 固定維持）・`core_politicians` 退任 `former` 分離＆`export_summary_js` 現職整合** |
 | **Drop 215** | 2026-12-29 | **`[DP]`/`[FM]` P8 Wave 2（`10万〜100万円未満` `363` 件）＋Drop 214 顕在化 P5 残余 `5` 件＝`368/368` 原本 PDF 直接目視確定（有料 API `\$0.00`）＋残 `ocr_feedback #157` 解消（`4010001089945` `entities` 登録＋`U000000003071` 統合リダイレクト・`ocr_feedback 73/73` 全解消）** — **`10万円以上` 乖離全国完全ゼロ化（`10万〜100万円未満: 363 → 0`）・`0円完全一致 20,395 → 20,762 / 22,465 (92.4%, +367)`・`org_adjusting 2,064 → 1,697 (7.6%, -367)`・P1〜P7 すべて `総括表不一致 0.0%` 完全復帰（P5 `6 → 0`）・`matched 8,138 → 8,140 (+2)`・`R7_verified.json 7,050 → 7,418`・全 8 行二重 MECE 成立** |
 | **Drop 214** | 2026-12-29 | **`[DP]`/`[GI]`/`[FM]` 政治団体重複表示の5大根本原因を Shift-Left 根治（`entity_clusters` 所管跨ぎ/独立報告書分離・`mic_registry` `pref_code` キー化＆表紙矛盾ガード・山梨 `R2/R3/R5/R6`／大阪・福岡 `R8` 解散の非破壊移管・分冊 `(1_2)`/`(その2)` 統合 `2,440` 明細復旧・重複監査ゲート追加）** — **`seijishikin_summary.js` 重複議員 `74 → 7`（`-90.5%`、残存はすべて別県/別地域別団体）・余剰重複行 `122 → 7`（`-94.3%`）・誤統合クラスタ `24 → 0`・`public.db` 重複 `(org, FY)` `161 → 12`・`matched 8,090 → 8,138 (+48)`・`>=100万円` 乖離 `0` 維持** |
 | **Drop 213** | 2026-12-29 | **`[DP]`/`[FM]` PDF リンク欠損補完（`u22752`＋`r7_org_catalog` 由来 `429` 行 / `389` UID・`missing_source_url 521 → 256`）＋Shift-Left クレンジング強化＋目視レビュー記録 `ocr_feedback` `72/73` 解消（有料 API `\$0.00`・P8 Wave 2〜4 計画表を `TRACKS.md` へ登録）** — **`0円完全一致 20,658 → 20,659 / 22,732 (90.9%, +1)`・`org_adjusting 2,068 → 2,067 (9.2%)`・`matched 8,088 → 8,090 (+2)`・要解消 `ABS(diff) ¥20,005,632,368 → ¥20,003,735,583 (-¥1.9M)`・P5 未収載 `3,494 → 3,485`（要対応 `1,595 → 1,589`）・全 8 行二重 MECE 成立** |
@@ -231,6 +232,16 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 216】`[GI]`/`[DP]` 衆参公式会派更新（`2026-12-28`）・会派所属変更履歴・会派別衆参人数内訳（2026-12-29）
+- **主な変更対象**: `pipeline/cleansing/dictionaries/party_colors.json`, `party_colors.js`, `pipeline/domain.py`, `pipeline/diet_members_db.py`, `pipeline/core_etl.py`, `pipeline/exporters.py`, `scraper.py`, `index.html`, `app.js`, `style.css`, `data.js`, `data/giin/member_name_db.json`, `seijishikin_summary.js`, `testing/dp/test_diet_party_history.py`（新設）, `testing/giin/test_member_name_db.py`, `testing/giin/test_parsers.py`, `testing/giin/test_render_runtime.js`, `TRACKS.md`, `DROPS.md`（**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **衆参公式一覧からの高速差分同期 & ID 固定維持（`scraper.py --sync-roster`）**: 従来の連番再採番による `diet_member_id` ズレを解消し、`profile_url → (house, 正規化氏名)` 照合で既存 ID を固定維持。退任・欠員 ID の再利用も `base_diet_members` / `base_diet_member_aliases` / `base_diet_member_party_history` 参照で防止。`kaiha_m.htm` の `欠員` 行減算にも対応（`464, '2026-12-28'`）。
+  2. **2026-12-28 時点の反映結果**: 現職 **`712 → 710` 名**（衆議院 **`464` 名**［欠員 1: `460` 渡辺孝一］・参議院 **`246` 名**［欠員増 1: `691` 山崎正昭］）、会派変更 **`26` 名**（衆院 `15` 名: `中道 → 立憲` 11・`中道 → 志士` 1・`無所属 → 志士` 1・`中道 → 無所属` 2 ／ 参院 `11` 名: `立憲 → 自由` 5・`いのち → 自由` 1・`立憲 → 無所属` 1・`いのち → 無所属` 4）。
+  3. **会派所属変更履歴（`base_diet_member_party_history`）**: `2026-10-21` 時点を起点（`initial`）に `2026-12-28` 以降の変更（`change`）を一次情報のみで自動記録。`data.js` には変更が 1 回以上ある議員（今回 `26` 名）のみ `party_history` を出力し、ポップアップモーダル（基本プロフィール直下）に新着順タイムラインで表示（変更なし議員は非表示）。
+  4. **新会派カラー SSoT 定義 & `core_parties` / `core_politicians` 連携**: `party_colors.json` に `自由`/`自由党`（`#2E7D32`）および `志士`/`志士の会`（`#795548`）を追加し、`pipeline/domain.py:PARTIES`・`party_colors.js`・`core_parties`（`17` 行）へ統一反映。`_sync_core_politicians()` は退任議員（`460`/`691`）を `incumbency_status = 'former'` として履歴保持し、`export_summary_js()` は現職（`incumbent` / 空）に絞り `data.js` と 1:1 整合（`matched_member_count: 648`, `matched_org_count: 2,048`）。
+  5. **会派別 年齢データ 7 列化**: `#party-table` を `会派名 | 所属人数 | 衆議院 | 参議院 | 平均年齢 | 中央値 | 最高年齢`（片院 `0名` 表記・合計人数降順）へ拡張。
+- **検証**: `testing/run_test_suite.py --scope giin`（Gate 1〜4 全合格）、`testing/dp/test_diet_party_history.py` + `testing/dp/test_core_ssot.py`、`build_pages_dist.py`（全 8 ファイル `< 25 MiB`）、`audit_ssot_and_public_db()`（`multi_filed_org_cluster_violations: 0`, `reports: 22,465`, `exact_zero: 20,762`）、ローカル Mekuru 同期（`mode=diff`, `orgs=19,032`, `nodes=261,164`, `edges=352,102`, `applied=22,363`, `total=228.08s`）。
 
 ### 【Drop 215】`[DP]`/`[FM]` P8 Wave 2（`10万〜100万円未満` `363` 件＋P5 残余 `5` 件）原本 PDF 直接目視確定 & 残 `ocr_feedback #157` 解消（2026-12-29）
 - **主な変更対象**: `scripts/apply_drop215_entity_157.py`（新設）, `testing/dp/test_drop215_entity_and_wave2.py`（新設）, `seijishikin_overrides/R7_verified.json`（`7,050 → 7,418`［`+368`］）, `seijishikin_summary.js`, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（事前スナップショット `20261229_133110` 取得済・**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）

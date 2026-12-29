@@ -103,6 +103,8 @@ class TestNormalizeParty(unittest.TestCase):
         self.assertEqual(normalize_party('無'), '無所属')
         self.assertEqual(normalize_party('自民'), '自民')
         self.assertEqual(normalize_party('公明'), '公明')
+        self.assertEqual(normalize_party('志士'), '志士')
+        self.assertEqual(normalize_party('自由'), '自由')
 
 
 class TestSchoolAndFaculty(unittest.TestCase):

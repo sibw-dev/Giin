@@ -1,5 +1,5 @@
 window.DIET_DATA = {
-  "last_updated": "2026-10-21T21:39:01.105581",
+  "last_updated": "2026-12-29T14:13:15.971575",
   "sources": [
     "衆議院公式ウェブサイト (https://www.shugiin.go.jp/)",
     "参議院公式ウェブサイト (https://www.sangiin.go.jp/)",
@@ -360,7 +360,7 @@ window.DIET_DATA = {
       "name": "有田  芳生",
       "furigana": "ありた よしふ",
       "house": "衆議院",
-      "party": "中道",
+      "party": "立憲",
       "elections": 2,
       "birthdate": "1952年2月20日",
       "birthplace": "京都府",
@@ -372,7 +372,20 @@ window.DIET_DATA = {
         "birthdate_month_day",
         "gender"
       ],
-      "gender": "男性"
+      "gender": "男性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "中道",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "立憲",
+          "type": "change",
+          "from_party": "中道"
+        }
+      ]
     },
     {
       "id": "021",
@@ -673,7 +686,7 @@ window.DIET_DATA = {
       "name": "泉   健太",
       "furigana": "いずみ けんた",
       "house": "衆議院",
-      "party": "中道",
+      "party": "志士",
       "elections": 10,
       "birthdate": "1974年7月29日",
       "birthplace": "北海道",
@@ -685,7 +698,20 @@ window.DIET_DATA = {
         "birthdate_day",
         "gender"
       ],
-      "gender": "男性"
+      "gender": "男性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "中道",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "志士",
+          "type": "change",
+          "from_party": "中道"
+        }
+      ]
     },
     {
       "id": "038",
@@ -1555,7 +1581,7 @@ window.DIET_DATA = {
       "name": "大島   敦",
       "furigana": "おおしま あつし",
       "house": "衆議院",
-      "party": "中道",
+      "party": "無所属",
       "elections": 10,
       "birthdate": "1956年12月21日",
       "birthplace": "埼玉県",
@@ -1567,7 +1593,20 @@ window.DIET_DATA = {
         "birthdate",
         "gender"
       ],
-      "gender": "男性"
+      "gender": "男性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "中道",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "無所属",
+          "type": "change",
+          "from_party": "中道"
+        }
+      ]
     },
     {
       "id": "086",
@@ -1720,7 +1759,7 @@ window.DIET_DATA = {
       "name": "緒方 林太郎",
       "furigana": "おがた りんたろう",
       "house": "衆議院",
-      "party": "無所属",
+      "party": "志士",
       "elections": 5,
       "birthdate": "1973年1月8日",
       "birthplace": "福岡県",
@@ -1732,7 +1771,20 @@ window.DIET_DATA = {
         "birthdate_day",
         "gender"
       ],
-      "gender": "男性"
+      "gender": "男性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "無所属",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "志士",
+          "type": "change",
+          "from_party": "無所属"
+        }
+      ]
     },
     {
       "id": "095",
@@ -1868,7 +1920,7 @@ window.DIET_DATA = {
       "name": "落合  貴之",
       "furigana": "おちあい たかゆき",
       "house": "衆議院",
-      "party": "中道",
+      "party": "立憲",
       "elections": 5,
       "birthdate": "1979年8月17日",
       "birthplace": "東京都",
@@ -1880,7 +1932,20 @@ window.DIET_DATA = {
         "birthdate_month_day",
         "gender"
       ],
-      "gender": "男性"
+      "gender": "男性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "中道",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "立憲",
+          "type": "change",
+          "from_party": "中道"
+        }
+      ]
     },
     {
       "id": "103",
@@ -2237,7 +2302,7 @@ window.DIET_DATA = {
       "name": "金子  恵美",
       "furigana": "かねこ えみ",
       "house": "衆議院",
-      "party": "中道",
+      "party": "立憲",
       "elections": 5,
       "birthdate": "1965年7月7日",
       "birthplace": "福島県",
@@ -2249,7 +2314,20 @@ window.DIET_DATA = {
         "birthdate_day",
         "gender"
       ],
-      "gender": "女性"
+      "gender": "女性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "中道",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "立憲",
+          "type": "change",
+          "from_party": "中道"
+        }
+      ]
     },
     {
       "id": "123",
@@ -2330,7 +2408,7 @@ window.DIET_DATA = {
       "name": "神谷   裕",
       "furigana": "かみや ひろし",
       "house": "衆議院",
-      "party": "中道",
+      "party": "立憲",
       "elections": 4,
       "birthdate": "1968年8月10日",
       "birthplace": "東京都",
@@ -2340,7 +2418,20 @@ window.DIET_DATA = {
       "secondary_fields": [
         "gender"
       ],
-      "gender": "男性"
+      "gender": "男性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "中道",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "立憲",
+          "type": "change",
+          "from_party": "中道"
+        }
+      ]
     },
     {
       "id": "128",
@@ -2571,7 +2662,7 @@ window.DIET_DATA = {
       "name": "菊田 真紀子",
       "furigana": "きくた まきこ",
       "house": "衆議院",
-      "party": "中道",
+      "party": "立憲",
       "elections": 9,
       "birthdate": "1969年10月24日",
       "birthplace": "新潟県",
@@ -2581,7 +2672,20 @@ window.DIET_DATA = {
       "secondary_fields": [
         "gender"
       ],
-      "gender": "女性"
+      "gender": "女性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "中道",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "立憲",
+          "type": "change",
+          "from_party": "中道"
+        }
+      ]
     },
     {
       "id": "141",
@@ -3677,7 +3781,7 @@ window.DIET_DATA = {
       "name": "階    猛",
       "furigana": "しな たけし",
       "house": "衆議院",
-      "party": "中道",
+      "party": "無所属",
       "elections": 8,
       "birthdate": "1966年10月7日",
       "birthplace": "岩手県",
@@ -3689,7 +3793,20 @@ window.DIET_DATA = {
         "birthdate_day",
         "gender"
       ],
-      "gender": "男性"
+      "gender": "男性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "中道",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "無所属",
+          "type": "change",
+          "from_party": "中道"
+        }
+      ]
     },
     {
       "id": "201",
@@ -4487,7 +4604,7 @@ window.DIET_DATA = {
       "name": "田嶋   要",
       "furigana": "たじま かなめ",
       "house": "衆議院",
-      "party": "中道",
+      "party": "立憲",
       "elections": 9,
       "birthdate": "1961年9月22日",
       "birthplace": "愛知県",
@@ -4499,7 +4616,20 @@ window.DIET_DATA = {
         "birthdate_day",
         "gender"
       ],
-      "gender": "男性"
+      "gender": "男性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "中道",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "立憲",
+          "type": "change",
+          "from_party": "中道"
+        }
+      ]
     },
     {
       "id": "245",
@@ -5538,7 +5668,7 @@ window.DIET_DATA = {
       "name": "長妻   昭",
       "furigana": "ながつま あきら",
       "house": "衆議院",
-      "party": "中道",
+      "party": "立憲",
       "elections": 10,
       "birthdate": "1960年6月14日",
       "birthplace": "東京都",
@@ -5550,7 +5680,20 @@ window.DIET_DATA = {
         "birthdate_day",
         "gender"
       ],
-      "gender": "男性"
+      "gender": "男性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "中道",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "立憲",
+          "type": "change",
+          "from_party": "中道"
+        }
+      ]
     },
     {
       "id": "302",
@@ -5760,7 +5903,7 @@ window.DIET_DATA = {
       "name": "西村 智奈美",
       "furigana": "にしむら ちなみ",
       "house": "衆議院",
-      "party": "中道",
+      "party": "立憲",
       "elections": 8,
       "birthdate": "1967年1月13日",
       "birthplace": "新潟県",
@@ -5770,7 +5913,20 @@ window.DIET_DATA = {
       "secondary_fields": [
         "gender"
       ],
-      "gender": "女性"
+      "gender": "女性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "中道",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "立憲",
+          "type": "change",
+          "from_party": "中道"
+        }
+      ]
     },
     {
       "id": "314",
@@ -5997,7 +6153,7 @@ window.DIET_DATA = {
       "name": "野間   健",
       "furigana": "のま たけし",
       "house": "衆議院",
-      "party": "中道",
+      "party": "立憲",
       "elections": 5,
       "birthdate": "1958年10月8日",
       "birthplace": "鹿児島県",
@@ -6007,7 +6163,20 @@ window.DIET_DATA = {
       "secondary_fields": [
         "gender"
       ],
-      "gender": "男性"
+      "gender": "男性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "中道",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "立憲",
+          "type": "change",
+          "from_party": "中道"
+        }
+      ]
     },
     {
       "id": "327",
@@ -8412,7 +8581,7 @@ window.DIET_DATA = {
       "name": "早稲田 ゆき",
       "furigana": "わせだ ゆき",
       "house": "衆議院",
-      "party": "中道",
+      "party": "立憲",
       "elections": 4,
       "birthdate": "1958年12月",
       "birthplace": "東京都",
@@ -8422,7 +8591,20 @@ window.DIET_DATA = {
       "secondary_fields": [
         "gender"
       ],
-      "gender": "女性"
+      "gender": "女性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "中道",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "立憲",
+          "type": "change",
+          "from_party": "中道"
+        }
+      ]
     },
     {
       "id": "458",
@@ -8463,23 +8645,6 @@ window.DIET_DATA = {
       "gender": "男性"
     },
     {
-      "id": "460",
-      "name": "渡辺  孝一",
-      "furigana": "わたなべ こういち",
-      "house": "衆議院",
-      "party": "自民",
-      "elections": 5,
-      "birthdate": "1957年11月25日",
-      "birthplace": "東京都",
-      "school": "東日本学園大学",
-      "faculty": "歯学部",
-      "profile_url": "https://www.shugiin.go.jp/internet/itdb_giinprof.nsf/html/profile/462.html",
-      "secondary_fields": [
-        "gender"
-      ],
-      "gender": "男性"
-    },
-    {
       "id": "461",
       "name": "渡辺 真太朗",
       "furigana": "わたなべ しんたろう",
@@ -8503,7 +8668,7 @@ window.DIET_DATA = {
       "name": "渡辺   創",
       "furigana": "わたなべ そう",
       "house": "衆議院",
-      "party": "中道",
+      "party": "立憲",
       "elections": 3,
       "birthdate": "1977年10月3日",
       "birthplace": "宮崎県",
@@ -8515,7 +8680,20 @@ window.DIET_DATA = {
         "birthdate_day",
         "gender"
       ],
-      "gender": "男性"
+      "gender": "男性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "中道",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "立憲",
+          "type": "change",
+          "from_party": "中道"
+        }
+      ]
     },
     {
       "id": "463",
@@ -8577,7 +8755,7 @@ window.DIET_DATA = {
       "name": "青木   愛",
       "furigana": "あおき あい",
       "house": "参議院",
-      "party": "立憲",
+      "party": "自由",
       "elections": 3,
       "birthdate": "1965年8月18日",
       "birthplace": "東京都",
@@ -8587,7 +8765,20 @@ window.DIET_DATA = {
       "secondary_fields": [
         "gender"
       ],
-      "gender": "女性"
+      "gender": "女性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "立憲",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "自由",
+          "type": "change",
+          "from_party": "立憲"
+        }
+      ]
     },
     {
       "id": "467",
@@ -8978,7 +9169,7 @@ window.DIET_DATA = {
       "name": "泉   房穂",
       "furigana": "いずみ ふさほ",
       "house": "参議院",
-      "party": "立憲",
+      "party": "無所属",
       "elections": 1,
       "birthdate": "1963年8月19日",
       "birthplace": "兵庫県",
@@ -8988,14 +9179,27 @@ window.DIET_DATA = {
       "secondary_fields": [
         "gender"
       ],
-      "gender": "男性"
+      "gender": "男性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "立憲",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "無所属",
+          "type": "change",
+          "from_party": "立憲"
+        }
+      ]
     },
     {
       "id": "490",
       "name": "伊勢崎 賢治",
       "furigana": "いせざき けんじ",
       "house": "参議院",
-      "party": "いのち",
+      "party": "無所属",
       "elections": 1,
       "birthdate": "1957年7月6日",
       "birthplace": "東京都",
@@ -9005,7 +9209,20 @@ window.DIET_DATA = {
       "secondary_fields": [
         "gender"
       ],
-      "gender": "男性"
+      "gender": "男性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "いのち",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "無所属",
+          "type": "change",
+          "from_party": "いのち"
+        }
+      ]
     },
     {
       "id": "491",
@@ -9445,7 +9662,7 @@ window.DIET_DATA = {
       "name": "大島 九州男",
       "furigana": "おおしま くすお",
       "house": "参議院",
-      "party": "いのち",
+      "party": "自由",
       "elections": 3,
       "birthdate": "1961年6月11日",
       "birthplace": "福岡県",
@@ -9455,7 +9672,20 @@ window.DIET_DATA = {
       "secondary_fields": [
         "gender"
       ],
-      "gender": "男性"
+      "gender": "男性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "いのち",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "自由",
+          "type": "change",
+          "from_party": "いのち"
+        }
+      ]
     },
     {
       "id": "517",
@@ -9530,7 +9760,7 @@ window.DIET_DATA = {
       "name": "奥田 ふみよ",
       "furigana": "おくだ ふみよ",
       "house": "参議院",
-      "party": "いのち",
+      "party": "無所属",
       "elections": 1,
       "birthdate": "1977年6月11日",
       "birthplace": "福岡県",
@@ -9540,7 +9770,20 @@ window.DIET_DATA = {
       "secondary_fields": [
         "gender"
       ],
-      "gender": "女性"
+      "gender": "女性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "いのち",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "無所属",
+          "type": "change",
+          "from_party": "いのち"
+        }
+      ]
     },
     {
       "id": "522",
@@ -9940,7 +10183,7 @@ window.DIET_DATA = {
       "name": "木戸口 英司",
       "furigana": "きどぐち えいじ",
       "house": "参議院",
-      "party": "立憲",
+      "party": "自由",
       "elections": 2,
       "birthdate": "1963年8月21日",
       "birthplace": "岩手県",
@@ -9950,14 +10193,27 @@ window.DIET_DATA = {
       "secondary_fields": [
         "gender"
       ],
-      "gender": "男性"
+      "gender": "男性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "立憲",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "自由",
+          "type": "change",
+          "from_party": "立憲"
+        }
+      ]
     },
     {
       "id": "546",
       "name": "木村  英子",
       "furigana": "きむら えいこ",
       "house": "参議院",
-      "party": "いのち",
+      "party": "無所属",
       "elections": 2,
       "birthdate": "1965年5月11日",
       "birthplace": "神奈川県",
@@ -9967,7 +10223,20 @@ window.DIET_DATA = {
       "secondary_fields": [
         "gender"
       ],
-      "gender": "女性"
+      "gender": "女性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "いのち",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "無所属",
+          "type": "change",
+          "from_party": "いのち"
+        }
+      ]
     },
     {
       "id": "547",
@@ -11126,7 +11395,7 @@ window.DIET_DATA = {
       "name": "天畠  大輔",
       "furigana": "てんばた だいすけ",
       "house": "参議院",
-      "party": "いのち",
+      "party": "無所属",
       "elections": 1,
       "birthdate": "1981年12月29日",
       "birthplace": "広島県",
@@ -11136,7 +11405,20 @@ window.DIET_DATA = {
       "secondary_fields": [
         "gender"
       ],
-      "gender": "男性"
+      "gender": "男性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "いのち",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "無所属",
+          "type": "change",
+          "from_party": "いのち"
+        }
+      ]
     },
     {
       "id": "615",
@@ -11553,7 +11835,7 @@ window.DIET_DATA = {
       "name": "羽田  次郎",
       "furigana": "はた じろう",
       "house": "参議院",
-      "party": "立憲",
+      "party": "自由",
       "elections": 2,
       "birthdate": "1969年9月7日",
       "birthplace": "東京都",
@@ -11563,7 +11845,20 @@ window.DIET_DATA = {
       "secondary_fields": [
         "gender"
       ],
-      "gender": "男性"
+      "gender": "男性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "立憲",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "自由",
+          "type": "change",
+          "from_party": "立憲"
+        }
+      ]
     },
     {
       "id": "640",
@@ -12403,7 +12698,7 @@ window.DIET_DATA = {
       "name": "森  ゆうこ",
       "furigana": "もり ゆうこ",
       "house": "参議院",
-      "party": "立憲",
+      "party": "自由",
       "elections": 4,
       "birthdate": "1956年4月20日",
       "birthplace": "新潟県",
@@ -12415,7 +12710,20 @@ window.DIET_DATA = {
         "birthplace",
         "gender"
       ],
-      "gender": "女性"
+      "gender": "女性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "立憲",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "自由",
+          "type": "change",
+          "from_party": "立憲"
+        }
+      ]
     },
     {
       "id": "689",
@@ -12450,23 +12758,6 @@ window.DIET_DATA = {
         "gender"
       ],
       "gender": "女性"
-    },
-    {
-      "id": "691",
-      "name": "山崎  正昭",
-      "furigana": "やまざき まさあき",
-      "house": "参議院",
-      "party": "自民",
-      "elections": 6,
-      "birthdate": "1942年5月24日",
-      "birthplace": "福井県",
-      "school": "日本大学",
-      "faculty": "法学部",
-      "profile_url": "https://www.sangiin.go.jp/japanese/joho1/kousei/giin/profile/5992051.htm",
-      "secondary_fields": [
-        "gender"
-      ],
-      "gender": "男性"
     },
     {
       "id": "692",
@@ -12645,7 +12936,7 @@ window.DIET_DATA = {
       "name": "横沢  高徳",
       "furigana": "よこさわ たかのり",
       "house": "参議院",
-      "party": "立憲",
+      "party": "自由",
       "elections": 2,
       "birthdate": "1972年3月6日",
       "birthplace": "岩手県",
@@ -12655,7 +12946,20 @@ window.DIET_DATA = {
       "secondary_fields": [
         "gender"
       ],
-      "gender": "男性"
+      "gender": "男性",
+      "party_history": [
+        {
+          "date": "2026-10-21",
+          "party": "立憲",
+          "type": "initial"
+        },
+        {
+          "date": "2026-12-28",
+          "party": "自由",
+          "type": "change",
+          "from_party": "立憲"
+        }
+      ]
     },
     {
       "id": "703",

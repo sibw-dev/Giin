@@ -1009,6 +1009,91 @@ select:focus {
     border-top: 1px solid var(--border-color);
 }
 
+.modal-history-section {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-color);
+}
+
+.modal-history-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.modal-history-title {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.modal-history-sub {
+    font-size: 0.74rem;
+    color: var(--text-secondary);
+}
+
+.modal-history-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.modal-history-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 7px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-secondary);
+    font-size: 0.84rem;
+}
+
+.modal-history-date {
+    font-weight: 600;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.modal-history-transition {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-primary);
+}
+
+.modal-history-label {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+}
+
+.modal-history-party-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.modal-history-party-badge .donor-party-color-dot {
+    margin-right: 0;
+}
+
+.modal-history-arrow {
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
 .modal-finance-header {
     display: flex;
     align-items: baseline;

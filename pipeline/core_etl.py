@@ -1381,6 +1381,22 @@ def _sync_core_politicians(conn: sqlite3.Connection, data_js_path: Optional[str]
             """,
             rows_to_upsert,
         )
+    active_dmids = [
+        str(mem.get("id") or "").strip()
+        for mem in members
+        if str(mem.get("id") or "").strip() and str(mem.get("name") or "").strip()
+    ]
+    if active_dmids:
+        placeholders = ",".join("?" for _ in active_dmids)
+        conn.execute(
+            f"""
+            UPDATE core_politicians
+            SET incumbency_status = 'former'
+            WHERE COALESCE(diet_member_id, '') != ''
+              AND diet_member_id NOT IN ({placeholders})
+            """,
+            active_dmids,
+        )
     return len(rows_to_upsert)
 
 
