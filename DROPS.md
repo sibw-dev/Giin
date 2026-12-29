@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 214）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 215）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 215** | 2026-12-29 | **`[DP]`/`[FM]` P8 Wave 2（`10万〜100万円未満` `363` 件）＋Drop 214 顕在化 P5 残余 `5` 件＝`368/368` 原本 PDF 直接目視確定（有料 API `\$0.00`）＋残 `ocr_feedback #157` 解消（`4010001089945` `entities` 登録＋`U000000003071` 統合リダイレクト・`ocr_feedback 73/73` 全解消）** — **`10万円以上` 乖離全国完全ゼロ化（`10万〜100万円未満: 363 → 0`）・`0円完全一致 20,395 → 20,762 / 22,465 (92.4%, +367)`・`org_adjusting 2,064 → 1,697 (7.6%, -367)`・P1〜P7 すべて `総括表不一致 0.0%` 完全復帰（P5 `6 → 0`）・`matched 8,138 → 8,140 (+2)`・`R7_verified.json 7,050 → 7,418`・全 8 行二重 MECE 成立** |
 | **Drop 214** | 2026-12-29 | **`[DP]`/`[GI]`/`[FM]` 政治団体重複表示の5大根本原因を Shift-Left 根治（`entity_clusters` 所管跨ぎ/独立報告書分離・`mic_registry` `pref_code` キー化＆表紙矛盾ガード・山梨 `R2/R3/R5/R6`／大阪・福岡 `R8` 解散の非破壊移管・分冊 `(1_2)`/`(その2)` 統合 `2,440` 明細復旧・重複監査ゲート追加）** — **`seijishikin_summary.js` 重複議員 `74 → 7`（`-90.5%`、残存はすべて別県/別地域別団体）・余剰重複行 `122 → 7`（`-94.3%`）・誤統合クラスタ `24 → 0`・`public.db` 重複 `(org, FY)` `161 → 12`・`matched 8,090 → 8,138 (+48)`・`>=100万円` 乖離 `0` 維持** |
 | **Drop 213** | 2026-12-29 | **`[DP]`/`[FM]` PDF リンク欠損補完（`u22752`＋`r7_org_catalog` 由来 `429` 行 / `389` UID・`missing_source_url 521 → 256`）＋Shift-Left クレンジング強化＋目視レビュー記録 `ocr_feedback` `72/73` 解消（有料 API `\$0.00`・P8 Wave 2〜4 計画表を `TRACKS.md` へ登録）** — **`0円完全一致 20,658 → 20,659 / 22,732 (90.9%, +1)`・`org_adjusting 2,068 → 2,067 (9.2%)`・`matched 8,088 → 8,090 (+2)`・要解消 `ABS(diff) ¥20,005,632,368 → ¥20,003,735,583 (-¥1.9M)`・P5 未収載 `3,494 → 3,485`（要対応 `1,595 → 1,589`）・全 8 行二重 MECE 成立** |
 | **Drop 212** | 2026-12-29 | **`[DP]`/`[FM]` P8 Wave 1: `100万〜1,000万円` 乖離全 `191` 件＋旧 `manual_verified` `3` 件＝`194/194` 原本 PDF 直接目視確定（有料 API `\$0.00`・`source_error=1 [u15033: 1円差]` / `unreadable=0`）** — **`100万円以上` 乖離全国完全ゼロ化（`191 → 0`, `>=1,000万円: 0` 維持）・`0円完全一致 20,465 → 20,658 / 22,732 (90.9%, +193)`・`org_adjusting 2,262 [10.1%] → 2,068 [9.2%]`（初の 10% 割れ）・`R7_verified.json 6,858 → 7,049`（初の 7,000 件突破）・`matched 8,088` / `ABS(diff) ¥20.01B` 完全維持・全 Hard Gate/二重 MECE 成立** |
@@ -230,6 +231,17 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 215】`[DP]`/`[FM]` P8 Wave 2（`10万〜100万円未満` `363` 件＋P5 残余 `5` 件）原本 PDF 直接目視確定 & 残 `ocr_feedback #157` 解消（2026-12-29）
+- **主な変更対象**: `scripts/apply_drop215_entity_157.py`（新設）, `testing/dp/test_drop215_entity_and_wave2.py`（新設）, `seijishikin_overrides/R7_verified.json`（`7,050 → 7,418`［`+368`］）, `seijishikin_summary.js`, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（事前スナップショット `20261229_133110` 取得済・**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **残 `ocr_feedback #157` 解消（`73/73` 全解消・`open: 0`）**: `nta_corp_index.db` から `4010001089945`（`株式会社アイ・ティ・スカイ`・千葉県流山市西初石4丁目1411番地の5・`pref_code='12'`）を Fail-Fast 照合のうえ `base.db:entities` へ登録し、`U000000003071` を `status='merged'` / `entity_clusters: sync_merged` / `unique_entity_redirects: corporate_number_resolved` で 1-hop 統合。6 明細テーブル横断 dangling 監査（`dangling_after: {}`）を追加し、Stage 4 後の `public.db`（`u1334` 12 行が `donor_unique_entity_id='4010001089945'`、`U000000003071` 残参照 `0`）およびローカル D1（`entity_search[4010001089945]=1`, `redirects=1`）を確認後に `ocr_feedback #157` を `resolved` へ更新。
+  2. **P8 Wave 2（`363` 件）＋Drop 214 顕在化 P5 残余 `5` 件（`u16535, u17186, u9278, u17181, u17469`）＝`368/368` 原本 PDF 直接目視確定（`1,391` PNG・16 スライス・`issues=0`）**:
+     - 最終確定内訳: `verified=366 / source_error=2 / unreadable=0`（`rejected=[]`）。
+     - 親直接 240 DPI 監査ゲート: 例外候補 3 件（`u2915` 大阪精神科病院協会政治連盟［p5 その13 政治活動費小計欄の誤記だが内訳/p6 明細で 6 恒等式成立 → Muse SOP 第 14 条準拠で `verified`］、`u13927` 遠藤桂一後援会［全 7 頁確認・p2 支出総額 `1,518,763` vs p4 その13 合計 `1,285,582` 差額 `¥233,181` 真正 `source_error`］、`u3178` 新時代の交野を創る会［p1/p2/p4 確認・翌年繰越が前年繰越 5 万円除外で `480,000` と誤記の真正 `source_error`］）およびリスクベース抜取 `16` 件（P5 残余 `u16535`/`u17469`・表紙名差異 `u18868`・東京都 2 段組・訂正印・桁マス目復元）を原本ピクセルで全件確認。
+  3. **定量改善（Drop 214 → Drop 215）**: **`10万〜100万円未満: 363 → 0`（全国 `>=10万円` 乖離完全ゼロ化・`>=100万円: 0` 維持）**、`0円完全一致 20,395 → 20,762 / 22,465 (92.4%, +367)`、`org_adjusting 2,064 (9.2%) → 1,697 (7.6%, -367)`、**P1〜P7 すべて `総括表不一致 0.0%` 完全復帰（P5 `6 → 0`）**、`source_error: 5 → 6`（`u3178` は繰越誤差のみのため `exporters.py` 集計外、`reports.verified_status='source_error'` 記録済）、`matched 8,138 → 8,140 (+2)`、非一致総 `ABS(diff) ¥20,223,786,050`、全 8 行二重 MECE `(True, True)` 成立。残余 P8 乖離: Wave 3 `363` / Wave 4 `1,334`（`1k-10k: 338`, `<1k: 996`）。
+  4. **次期確認メモ（計画外改変なし）**: `u18868`（ファイル名 `港北みらい共創の会` vs 原本表紙 `菅原あきひと後援会`）、令和 6 年分表紙 7 冊（`u13984, u20053, u1152, u14923, u15221, u20045, u13927`）。
+- **検証**: Stage 4 Hard Gate 全 PASS（`676.93s`, `overrides_applied=7,443`, `missing_source_url=245`）、`sync_local_fast.py` 同期済（`mode=diff`, `orgs=19,032`, `nodes=261,484`, `edges=352,772`, `applied=1,738`, `redirects=1`, `changed=42 / skipped=130`, `total=551.88s`）、`data_quality_R7.json` 整合確認済、DP 単体 `46/46 OK`（`7.648s`）・`scope=giin` PASS（`4.18s`）・`build_pages_dist.py`（`8 files, 2.62 MiB < 25 MiB`）・Mekuru Python `67/67 OK`（`1.693s`）。
 
 ### 【Drop 214】`[DP]`/`[GI]`/`[FM]` 政治団体重複表示の5大根本原因の Shift-Left 根治（2026-12-29）
 - **主な変更対象**: `pipeline/core_etl.py`, `pipeline/mic_registry.py`, `pipeline/cleansing/dictionaries/mic_org_registry_20251231.json`, `pipeline/org_matching.py`, `pipeline/base_db/metadata.py`, `pipeline/exporters.py`, `scripts/audit_and_fix_duplicate_reports.py`（新設）, `scripts/drop214_verified_duplicate_fixes.json`（新設）, `testing/dp/test_duplicate_org_prevention.py`（新設）, `seijishikin_summary.js`, `TRACKS.md`, `DROPS.md`（**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）
