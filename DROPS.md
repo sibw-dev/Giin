@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 218）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 219）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 219** | 2026-12-29 | **`[DP]`/`[FM]` P8 Wave 4（`1万円未満` 全 `1,334/1,334` 報告書 4 ラウンド×16 並列 原本 PDF 直接目視確定・有料 API `\$0.00`）＋ `CR-BA-03` 完全完了** — **全優先順位 P1〜P8 の団体ベース `総括表不一致 0 / 22,456 (0.0%)` 完全ゼロ化達成（初期 Drop 95 `6,067 / 13,433 [45.2%]` → `0 / 22,456 [0.0%]`）・`0円完全一致 21,127 → 22,457 / 22,469 (99.95%, +1,330)`（残 `12` 件はすべて `source_error`）・`source_error 9 → 15` 団体（`se_nonzero 12`＋`se_zero 3`）・`R7_verified.json 7,782 → 9,116`・`inf_count=0`・全 8 行二重 MECE 成立** |
 | **Drop 218** | 2026-12-29 | **`[DP]`/`[FM]` 国政政党 2 党 `form_15` 別紙注釈ページ除去（`u9468`: `869` 行 / `u9404`: `161` 行＝計 `1,030` 行・孤立 `6` エンティティ削除・`p56` 幻の `¥74.60B` 解消）＋ P8 Wave 3（`1万〜10万円未満` 全 `363/363` 報告書 原本 PDF 直接目視確定・有料 API `\$0.00`）** — **`1万円以上` 乖離全国完全ゼロ化（`1万〜10万円未満: 363 → 0`）・`0円完全一致 20,765 → 21,127 / 22,469 (94.0%, +362)`・`org_adjusting 1,697 [7.6%] → 1,334 / 22,456 [5.9%, -363]`・`source_error 7 → 9`（`u2607`/`u4073` 新規分離）・`R7_verified.json 7,419 → 7,782`・P1〜P7 `0.0%`・全 8 行二重 MECE 成立** |
 | **Drop 217** | 2026-12-29 | **`[DP]`/`[FM]` P5 公開カタログ未データ化 `4 → 0`（`reconcil_undigitized 3 → 0`）＋ Local D1 `ocr_feedback #163〜#169` 全 7 件解消＋国政政党 3 党 `form_16` 別紙注釈一覧除去（`707` 行）・維新訂正報告 `38` 行・大阪府医師政治連盟 p25 全 `14` 支部是正＋L0.5/L1 再発防止（有料 API `\$0.00`）** — **P1〜P6 未データ化 `0 (100.0%)`・P1〜P7 `総括表不一致 0.0%`・`0円完全一致 20,765 / 22,469 (92.4%)`・`matched 8,140 → 8,145 (+5)`・`ABS(diff) ¥20.22B → ¥20.20B (-¥23.7M)`・P5 未収載 `3,481 → 3,458`［要対応 `1,586 → 1,581`］・`ocr_feedback 80/80 resolved (open 0)`** |
 | **Drop 216** | 2026-12-29 | **`[GI]`/`[DP]` 衆参公式サイト（`2026-12-28` 現在）会派変更・欠員同期（`712 → 710` 名・会派変更 `26` 名・退任/欠員 `2` 名）、`base_diet_member_party_history` 履歴永続化＆議員ポップアップ履歴表示、会派別年齢テーブル7列化（衆・参人数追加）、新会派 `自由`/`志士` カラー SSoT 定義** — **`scraper.py --sync-roster`（`7.77s`・既存 `diet_member_id` 固定維持）・`core_politicians` 退任 `former` 分離＆`export_summary_js` 現職整合** |
@@ -234,6 +235,29 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 219】`[DP]`/`[FM]` P8 Wave 4（`1万円未満` 全 `1,334/1,334` 報告書 原本目視確定）・`CR-BA-03` 完了・全優先順位 P1〜P8 `総括表不一致 0.0%` 達成（2026-12-29）
+- **主な変更対象**: `seijishikin_overrides/R7_verified.json`（`7,782 → 9,116`）, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `seijishikin_summary.js`, `TRACKS.md`, `DROPS.md`（**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **Wave 4 全 `1,334/1,334` 報告書（`5,292` PNG・`errors=0`）を 4 ラウンド × 16 並列（計 64 スライス）で原本 PDF 直接目視確定**:
+     - Round 4A（`1,000〜9,999円`）: `338/338`（`verified=335`, `source_error=3 [u14762, u18547, u20840]`）
+     - Round 4B（`100〜999円`）: `316/316`（`verified=314`, `source_error=2 [u15838, u18548]`）
+     - Round 4C（`10〜99円`）: `414/414`（`verified=413`, `source_error=1 [u16300]`）
+     - Round 4D（`1〜9円`）: `266/266`（`verified=266`, `source_error=0`）
+     - 統合検証: `missing_slices=[]`, `missing_uids_count=0`, `unreadable_uids=[]`, `issues_count=0`（`verified=1,328`, `source_error=6`）。
+  2. **親エージェントによる 240 DPI 直接目視監査（`source_error` 全 `6` 件＋`verified` リスク標本 `14` 件＝計 `20` 件すべて一致）**:
+     - 新規 `source_error` `6` 件（いずれも真の原本記載誤り・添付欠落を確認）:
+       - `u14762` 北川やすとし政策研究会（兵庫）: 繰越・収入総額欄に「不明とせざるをえません」記載（平成23年資料押収・未返還、`se_zero`）
+       - `u15838` 潮田幸子後援会（埼玉）: `その13` 政治活動費小計に合計額 `64,161` を誤転記（`exp_diff=+¥741`）
+       - `u16300` 杉本のぶひろ後援会（奈良）: `その2` 寄附合計欄に手書きで `6` と誤記（内訳すべて `0`、`se_zero`）
+       - `u18547` うら秀一後援会（石川）: `その3〜その6` 未添付（`inc_diff=-¥3,093`）
+       - `u18548` かほく市民の会後援会（石川）: `その13` 政治活動費小計に `6,331` を誤記（`exp_diff=+¥6,331`）
+       - `u20840` 今井力夫後援会（鹿児島）: `その13` 事務所費 `1,056` の記載があるのに小計①に `0` と誤記（`exp_diff=-¥1,056`）
+  3. **定量改善（Drop 218 → Drop 219）＆ `CR-BA-03` 完了**:
+     - **全優先順位 P1〜P8 の団体ベース `総括表不一致` 完全ゼロ化**: **`1,334 [5.9%] → 0 / 22,456 (0.0%)`**（初期 Drop 95 `6,067 / 13,433 [45.2%]` 比 `-45.2pt`）。
+     - **報告書ベース `0円完全一致`**: **`21,127 [94.0%] → 22,457 / 22,469 (99.95%, +1,330)`**（残 `12` 件はすべて `source_error`・`se_zero 3` 含め計 **`15` 団体**・`overrides_applied: 7,807 → 9,141`・`inf_count: max=0 / inc=0 / exp=0`・`10倍以上` 乖離すべて `0`）。
+     - **Priority Matrix / 突合**: **P1〜P8 全 8 行 `adjusting_orgs=0 (0.0%)`**・**P1〜P6 未データ化 `0`**・**P1〜P5 `reconcil_undigitized 0`**・全 8 行二重 MECE `(True, True)`。`matched 8,145` / `actionable 15,789` / `ABS(diff) ¥20,200,070,127` / P5 未収載 `3,458`［要対応 `1,581` / 5万円以下等 `1,877`・`¥2,087.3M`］維持。
+- **検証**: `apply_drop211_p5_verified.py --apply`（`7,782 → 9,116`, `rejected=[]`）、Stage 4 Hard Gate PASS（`2,354.63s`）、`sync_local_fast.py` 同期済（`mode=diff`, `route=direct-sqlite`, `orgs=18,407`, `nodes=260,154`, `edges=352,040`, `applied=3,426`, `total=387.98s`）、DP 単体 **`35/35 OK`**、`scope=giin` PASS（`15.04s`）、`build_pages_dist.py` OK（`8 files, 2.61 MiB`）、Mekuru Python **`67/67 OK`**。
 
 ### 【Drop 218】`[DP]`/`[FM]` `u9468`/`u9404` `form_15` 別紙注釈ページ除去（`1,030` 行）＋ P8 Wave 3（`1万〜10万円未満` 全 `363/363` 原本目視確定）（2026-12-29）
 - **主な変更対象**: `scripts/apply_drop218_f15_annotations.py`（新設）, `testing/dp/test_drop218_f15_annotations.py`（新設）, `seijishikin_overrides/R7_verified.json`（`7,419 → 7,782`）, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `seijishikin_summary.js`, `TRACKS.md`, `DROPS.md`（事前スナップショット `20261229_162900` 取得済・**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）
