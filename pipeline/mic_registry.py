@@ -11,6 +11,8 @@ import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 import unicodedata
 
+from .domain import PREF_NAME_TO_CODE
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_LIST_DIR = REPO_ROOT / "Reports" / "List" / "20251231"
 DEFAULT_CACHE_PATH = REPO_ROOT / "pipeline" / "cleansing" / "dictionaries" / "mic_org_registry_20251231.json"
@@ -59,6 +61,21 @@ def normalize_registry_name(name: str) -> str:
     s = _PARENS_RE.sub("", s)
     s = re.sub(r"[\s\u3000]+", "", s)
     return s.strip()
+
+
+def _resolve_pref_code(raw_pref: str) -> str:
+    """Resolve prefectural election commission label (e.g. '岡山県', '東京都') to 2-digit pref_code."""
+    s = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", raw_pref or ""))
+    if not s:
+        return ""
+    if s in ("総務省", "総務大臣", "全国"):
+        return "00"
+    if s in PREF_NAME_TO_CODE:
+        return PREF_NAME_TO_CODE[s]
+    for pname, pcode in PREF_NAME_TO_CODE.items():
+        if pname and pname in s:
+            return pcode
+    return ""
 
 
 def normalize_clause_token(raw_clause: str) -> str:
@@ -148,6 +165,12 @@ def parse_mic_registry_dir(list_dir: Path = DEFAULT_LIST_DIR) -> Dict[str, Any]:
     diet_related_orgs: Dict[str, str] = {}
     org_person_map: Dict[str, Dict[str, str]] = {}
 
+    # Jurisdiction-qualified maps (pref_code = '00' for MIC, '01'..'47' for prefectures)
+    fund_mgmt_orgs_by_pref: Set[str] = set()
+    diet_fund_mgmt_orgs_by_pref: Set[str] = set()
+    diet_related_orgs_by_pref: Dict[str, str] = {}
+    org_person_by_pref_map: Dict[str, List[Dict[str, str]]] = {}
+
     _CID_KANJI_MAP = {
         "(cid:22184)": "辻",
         "(cid:22191)": "逢",
@@ -168,18 +191,55 @@ def parse_mic_registry_dir(list_dir: Path = DEFAULT_LIST_DIR) -> Dict[str, Any]:
             return "参議院議員"
         return h
 
-    def _record_org_person(org_key: str, person_name: str, office_str: str, source_tag: str, *, prefer_override: bool = False) -> None:
+    def _record_org_person(
+        org_key: str,
+        person_name: str,
+        office_str: str,
+        source_tag: str,
+        *,
+        pref_code: str = "",
+        constituency: str = "",
+        prefer_override: bool = False,
+    ) -> None:
         if not org_key or not person_name:
             return
         cur = org_person_map.get(org_key)
         if cur is None:
             org_person_map[org_key] = {"name": person_name, "office": office_str, "source": source_tag}
-            return
-        if prefer_override:
+        elif prefer_override:
             eff_office = office_str or cur.get("office", "")
             org_person_map[org_key] = {"name": person_name, "office": eff_office, "source": source_tag}
         elif not cur.get("office") and office_str:
             cur["office"] = office_str
+
+        if pref_code:
+            pkey = f"{pref_code}|{org_key}"
+            entries = org_person_by_pref_map.setdefault(pkey, [])
+            person_compact = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", person_name))
+            matched_entry = next(
+                (
+                    e
+                    for e in entries
+                    if re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", e.get("name", ""))) == person_compact
+                ),
+                None,
+            )
+            if matched_entry is None:
+                entries.append(
+                    {
+                        "name": person_name,
+                        "office": office_str,
+                        "constituency": constituency,
+                        "source": source_tag,
+                    }
+                )
+            else:
+                if not matched_entry.get("office") and office_str:
+                    matched_entry["office"] = office_str
+                if not matched_entry.get("constituency") and constituency:
+                    matched_entry["constituency"] = constituency
+                if prefer_override:
+                    matched_entry["source"] = source_tag
 
     raw_counts: Dict[str, int] = {}
 
@@ -247,10 +307,11 @@ def parse_mic_registry_dir(list_dir: Path = DEFAULT_LIST_DIR) -> Dict[str, Any]:
             other_orgs[nm] = {"is_fund_mgmt": 1 if (prev_fm or is_fm) else 0}
             if is_fm:
                 fund_mgmt_orgs.add(nm)
+                fund_mgmt_orgs_by_pref.add(f"00|{nm}")
             cnt += 1
         raw_counts["その他の政治団体"] = cnt
 
-    # 5. 資金管理団体.pdf
+    # 5. 資金管理団体.pdf (総務大臣届出 = pref_code '00')
     p_fm = list_dir / "資金管理団体.pdf"
     if p_fm.exists():
         cnt = 0
@@ -272,7 +333,8 @@ def parse_mic_registry_dir(list_dir: Path = DEFAULT_LIST_DIR) -> Dict[str, Any]:
             nm = normalize_registry_name(row[2])
             if nm:
                 fund_mgmt_orgs.add(nm)
-                _record_org_person(nm, last_nm, last_off, "資金管理団体.pdf", prefer_override=False)
+                fund_mgmt_orgs_by_pref.add(f"00|{nm}")
+                _record_org_person(nm, last_nm, last_off, "資金管理団体.pdf", pref_code="00", prefer_override=False)
                 cnt += 1
         raw_counts["資金管理団体"] = cnt
 
@@ -283,32 +345,53 @@ def parse_mic_registry_dir(list_dir: Path = DEFAULT_LIST_DIR) -> Dict[str, Any]:
     raw_counts["dup_skipped_国会議員関係_政治資金団体"] = 1 if skip_dup else 0
     if p_diet_fm.exists():
         cnt = 0
-        last_nm, last_off = "", ""
+        last_nm, last_off, last_const = "", "", ""
         for row in _iter_pdf_table_rows(p_diet_fm):
             if len(row) < 6:
                 continue
             c0 = normalize_registry_name(row[0])
             if _SECTION_HDR_RE.match(c0):
-                last_nm, last_off = "", ""
+                last_nm, last_off, last_const = "", "", ""
                 continue
             if c0 == "氏名" or (not c0 and normalize_registry_name(row[3]) == "団体名"):
                 continue
             if row[0].strip():
                 last_nm = _norm_person_display(row[0])
                 last_off = ""
+                last_const = ""
             if row[1].strip():
                 last_off = _house_to_office(row[1])
-            # Column 3 = 総務大臣届出 団体名, Column 5 = 都道府県選管届出 団体名
-            for org_raw in (row[3], row[5]):
-                nm = normalize_registry_name(org_raw)
-                if nm and nm not in ("団体名",):
-                    fund_mgmt_orgs.add(nm)
-                    diet_fund_mgmt_orgs.add(nm)
-                    _record_org_person(nm, last_nm, last_off, "国会議員関係_資金管理団体.pdf", prefer_override=True)
-                    cnt += 1
+            if row[2].strip():
+                last_const = _norm_person_display(row[2])
+            # Column 3 = 総務大臣届出 団体名 (pref_code='00')
+            nm_mic = normalize_registry_name(row[3])
+            if nm_mic and nm_mic not in ("団体名",):
+                fund_mgmt_orgs.add(nm_mic)
+                diet_fund_mgmt_orgs.add(nm_mic)
+                fund_mgmt_orgs_by_pref.add(f"00|{nm_mic}")
+                diet_fund_mgmt_orgs_by_pref.add(f"00|{nm_mic}")
+                _record_org_person(
+                    nm_mic, last_nm, last_off, "国会議員関係_資金管理団体.pdf",
+                    pref_code="00", constituency=last_const, prefer_override=True,
+                )
+                cnt += 1
+            # Column 4 = 届出先選管, Column 5 = 都道府県選管届出 団体名
+            nm_pref = normalize_registry_name(row[5])
+            if nm_pref and nm_pref not in ("団体名",):
+                pc_pref = _resolve_pref_code(row[4])
+                fund_mgmt_orgs.add(nm_pref)
+                diet_fund_mgmt_orgs.add(nm_pref)
+                if pc_pref:
+                    fund_mgmt_orgs_by_pref.add(f"{pc_pref}|{nm_pref}")
+                    diet_fund_mgmt_orgs_by_pref.add(f"{pc_pref}|{nm_pref}")
+                _record_org_person(
+                    nm_pref, last_nm, last_off, "国会議員関係_資金管理団体.pdf",
+                    pref_code=pc_pref, constituency=last_const, prefer_override=True,
+                )
+                cnt += 1
         raw_counts["国会議員関係_資金管理団体"] = cnt
 
-    # 7. 国会議員関係_政治団体（総務省）.pdf (fallback to legacy name 国会議員関係_政治団体.pdf)
+    # 7. 国会議員関係_政治団体（総務省）.pdf (fallback to legacy name 国会議員関係_政治団体.pdf; pref_code='00')
     p_diet_org = list_dir / "国会議員関係_政治団体（総務省）.pdf"
     if not p_diet_org.exists():
         p_diet_org = list_dir / "国会議員関係_政治団体.pdf"
@@ -333,7 +416,9 @@ def parse_mic_registry_dir(list_dir: Path = DEFAULT_LIST_DIR) -> Dict[str, Any]:
             cl = normalize_clause_token(row[3])
             existing = diet_related_orgs.get(c2, "")
             diet_related_orgs[c2] = merge_clause_strings(existing, cl)
-            _record_org_person(c2, last_nm, last_off, "国会議員関係_政治団体（総務省）.pdf", prefer_override=True)
+            pkey_mic = f"00|{c2}"
+            diet_related_orgs_by_pref[pkey_mic] = merge_clause_strings(diet_related_orgs_by_pref.get(pkey_mic, ""), cl)
+            _record_org_person(c2, last_nm, last_off, "国会議員関係_政治団体（総務省）.pdf", pref_code="00", prefer_override=True)
             cnt += 1
         raw_counts["国会議員関係_政治団体（総務省）"] = cnt
 
@@ -342,34 +427,49 @@ def parse_mic_registry_dir(list_dir: Path = DEFAULT_LIST_DIR) -> Dict[str, Any]:
     if p_diet_pref.exists():
         cnt_mic = 0
         cnt_pref = 0
-        last_nm, last_off = "", ""
+        last_nm, last_off, last_const = "", "", ""
         for row in _iter_pdf_table_rows(p_diet_pref):
             if len(row) < 8:
                 continue
             c0 = normalize_registry_name(row[0])
             c3 = normalize_registry_name(row[3])
             if _SECTION_HDR_RE.match(c0):
-                last_nm, last_off = "", ""
+                last_nm, last_off, last_const = "", "", ""
                 continue
             if c0 == "氏名" or c3 == "団体名":
                 continue
             if row[0].strip():
                 last_nm = _norm_person_display(row[0])
                 last_off = ""
+                last_const = ""
             if row[1].strip():
                 last_off = _house_to_office(row[1])
-            # MIC column pair (row[3], row[4])
+            if row[2].strip():
+                last_const = _norm_person_display(row[2])
+            # MIC column pair (row[3], row[4]) -> pref_code='00'
             if c3 and c3 != "団体名":
                 cl_mic = normalize_clause_token(row[4])
                 diet_related_orgs[c3] = merge_clause_strings(diet_related_orgs.get(c3, ""), cl_mic)
-                _record_org_person(c3, last_nm, last_off, "国会議員関係_政治団体（都道府県）.pdf", prefer_override=True)
+                pkey_mic = f"00|{c3}"
+                diet_related_orgs_by_pref[pkey_mic] = merge_clause_strings(diet_related_orgs_by_pref.get(pkey_mic, ""), cl_mic)
+                _record_org_person(
+                    c3, last_nm, last_off, "国会議員関係_政治団体（都道府県）.pdf",
+                    pref_code="00", constituency=last_const, prefer_override=True,
+                )
                 cnt_mic += 1
-            # Prefectural column pair (row[6], row[7])
+            # Prefectural column pair (row[5]=届出先選管, row[6]=団体名, row[7]=区分)
             c6 = normalize_registry_name(row[6])
             if c6 and c6 != "団体名":
+                pc_pref = _resolve_pref_code(row[5])
                 cl_pref = normalize_clause_token(row[7])
                 diet_related_orgs[c6] = merge_clause_strings(diet_related_orgs.get(c6, ""), cl_pref)
-                _record_org_person(c6, last_nm, last_off, "国会議員関係_政治団体（都道府県）.pdf", prefer_override=True)
+                if pc_pref:
+                    pkey_pref = f"{pc_pref}|{c6}"
+                    diet_related_orgs_by_pref[pkey_pref] = merge_clause_strings(diet_related_orgs_by_pref.get(pkey_pref, ""), cl_pref)
+                _record_org_person(
+                    c6, last_nm, last_off, "国会議員関係_政治団体（都道府県）.pdf",
+                    pref_code=pc_pref, constituency=last_const, prefer_override=True,
+                )
                 cnt_pref += 1
         raw_counts["国会議員関係_政治団体（都道府県）_総務"] = cnt_mic
         raw_counts["国会議員関係_政治団体（都道府県）_都道府県"] = cnt_pref
@@ -378,6 +478,9 @@ def parse_mic_registry_dir(list_dir: Path = DEFAULT_LIST_DIR) -> Dict[str, Any]:
     for nm in diet_fund_mgmt_orgs:
         if nm not in diet_related_orgs:
             diet_related_orgs[nm] = ""
+    for pkey in diet_fund_mgmt_orgs_by_pref:
+        if pkey not in diet_related_orgs_by_pref:
+            diet_related_orgs_by_pref[pkey] = ""
 
     return {
         "source_dir": str(list_dir),
@@ -390,6 +493,10 @@ def parse_mic_registry_dir(list_dir: Path = DEFAULT_LIST_DIR) -> Dict[str, Any]:
         "diet_fund_mgmt_orgs": sorted(diet_fund_mgmt_orgs),
         "diet_related_orgs": dict(sorted(diet_related_orgs.items())),
         "org_person_map": dict(sorted(org_person_map.items())),
+        "fund_mgmt_orgs_by_pref": sorted(fund_mgmt_orgs_by_pref),
+        "diet_fund_mgmt_orgs_by_pref": sorted(diet_fund_mgmt_orgs_by_pref),
+        "diet_related_orgs_by_pref": dict(sorted(diet_related_orgs_by_pref.items())),
+        "org_person_by_pref_map": dict(sorted(org_person_by_pref_map.items())),
     }
 
 
@@ -430,6 +537,10 @@ def load_mic_registry(cache_path: Optional[str] = None) -> Dict[str, Any]:
         "diet_fund_mgmt_orgs": frozenset(raw.get("diet_fund_mgmt_orgs", ())),
         "diet_related_orgs": dict(raw.get("diet_related_orgs", {})),
         "org_person_map": dict(raw.get("org_person_map", {})),
+        "fund_mgmt_orgs_by_pref": frozenset(raw.get("fund_mgmt_orgs_by_pref", ())),
+        "diet_fund_mgmt_orgs_by_pref": frozenset(raw.get("diet_fund_mgmt_orgs_by_pref", ())),
+        "diet_related_orgs_by_pref": dict(raw.get("diet_related_orgs_by_pref", {})),
+        "org_person_by_pref_map": dict(raw.get("org_person_by_pref_map", {})),
     }
 
 

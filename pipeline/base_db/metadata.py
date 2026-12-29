@@ -173,6 +173,28 @@ def lookup_download_list_url(file_name: str, reports_dir: Optional[Path] = None)
     return ""
 
 
+def infer_fiscal_year_from_url(url: str) -> Optional[str]:
+    """Infer explicit fiscal_year code from unambiguous prefectural PDF URL tokens."""
+    u = str(url or "").strip().lower()
+    if not u:
+        return None
+    # Yamanashi: .../<id>teiki02.pdf -> R2, teiki03/teili03 -> R3, ..., teiki07 -> R7, r6kaisan -> R6
+    m_ym = re.search(r"tei[kl]i0?([2-9])(?:\.pdf|_|\b)", u)
+    if m_ym and "yamanashi.jp" in u:
+        return f"R{int(m_ym.group(1))}"
+    if "yamanashi.jp" in u:
+        m_ym_k = re.search(r"r0?([2-9])kaisan", u)
+        if m_ym_k:
+            return f"R{int(m_ym_k.group(1))}"
+    # Osaka R8 dissolution bucket: .../documents/141859/08*.pdf
+    if "pref.osaka.lg.jp/documents/141859/08" in u:
+        return "R8"
+    # Fukuoka R8 dissolution bucket: .../6-r81127-1r8*.pdf
+    if "pref.fukuoka.lg.jp/" in u and "1r8seitou" in u:
+        return "R8"
+    return None
+
+
 def _parse_pdf_metadata(
     file_name: str,
     sibling_stems: Optional[Sequence[str]] = None,
@@ -228,17 +250,39 @@ def _parse_pdf_metadata(
 
     # Clean part annotations & PDF size suffixes while preserving original non-ASCII variants where present
     org_part_clean = strip_pdf_noise(re.sub(r"【[^】]*訂正[^】]*】", "", re.sub(r"〔.*?〕", "", org_part)).strip())
+    filing_type = "regular"
+    if re.search(r"訂正", unicodedata.normalize("NFKC", raw_stem)):
+        filing_type = "amendment"
+    elif re.match(r"^解散[_\s]", unicodedata.normalize("NFKC", org_part_clean)):
+        filing_type = "dissolution"
+
+    url_fy = infer_fiscal_year_from_url(str(extra_meta.get("source_url") or ""))
+    if url_fy and soumu_entry is None:
+        fiscal_year = url_fy
+
     part_no = 1
     total_parts = 1
     part_label: Optional[str] = None
 
-    m_slash = None if is_soumu_numeric else re.search(r"[（(]\s*([0-9０-９]{1,2})\s*[/／]\s*([0-9０-９]{1,2})\s*[）)]", org_part_clean)
-    m_sono_part = None if is_soumu_numeric else re.search(r"[（(]\s*(?:その|分冊|分割|第)\s*([0-9０-９]{1,2})\s*(?:分冊)?\s*[）)]", org_part_clean)
+    # Handle both slash and underscore-sanitized split markers: (1/2), （１／２）, (1_2), (2_3)
+    m_slash = (
+        None
+        if is_soumu_numeric
+        else re.search(r"[（(]\s*([0-9０-９]{1,2})\s*[/／_]\s*([0-9０-９]{1,2})\s*[）)]", org_part_clean)
+    )
+    m_sono_part = (
+        None
+        if is_soumu_numeric
+        else re.search(r"[（(]\s*(?:その|分冊|分割|第)\s*([0-9０-９]{1,2})\s*(?:分冊)?\s*[）)]", org_part_clean)
+    )
     if m_slash:
-        part_no = int(unicodedata.normalize("NFKC", m_slash.group(1)))
-        total_parts = int(unicodedata.normalize("NFKC", m_slash.group(2)))
-        part_label = f"{part_no}/{total_parts}"
-        org_part_clean = (org_part_clean[: m_slash.start()] + org_part_clean[m_slash.end() :]).strip()
+        cand_p = int(unicodedata.normalize("NFKC", m_slash.group(1)))
+        cand_t = int(unicodedata.normalize("NFKC", m_slash.group(2)))
+        if 1 <= cand_p <= cand_t <= 20:
+            part_no = cand_p
+            total_parts = cand_t
+            part_label = f"{part_no}/{total_parts}"
+            org_part_clean = (org_part_clean[: m_slash.start()] + org_part_clean[m_slash.end() :]).strip()
     elif m_sono_part:
         part_no = int(unicodedata.normalize("NFKC", m_sono_part.group(1)))
         part_label = f"part{part_no}"
@@ -270,6 +314,7 @@ def _parse_pdf_metadata(
         "fiscal_year": fiscal_year,
         "pref_code": pref_code,
         "jurisdiction_type": jurisdiction_type,
+        "filing_type": filing_type,
         "org_name_listed": org_clean or raw_stem,
         "has_org_in_filename": has_org_in_filename,
         "report_group_key": group_key,

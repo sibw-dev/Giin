@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 213）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 214）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 214** | 2026-12-29 | **`[DP]`/`[GI]`/`[FM]` 政治団体重複表示の5大根本原因を Shift-Left 根治（`entity_clusters` 所管跨ぎ/独立報告書分離・`mic_registry` `pref_code` キー化＆表紙矛盾ガード・山梨 `R2/R3/R5/R6`／大阪・福岡 `R8` 解散の非破壊移管・分冊 `(1_2)`/`(その2)` 統合 `2,440` 明細復旧・重複監査ゲート追加）** — **`seijishikin_summary.js` 重複議員 `74 → 7`（`-90.5%`、残存はすべて別県/別地域別団体）・余剰重複行 `122 → 7`（`-94.3%`）・誤統合クラスタ `24 → 0`・`public.db` 重複 `(org, FY)` `161 → 12`・`matched 8,090 → 8,138 (+48)`・`>=100万円` 乖離 `0` 維持** |
 | **Drop 213** | 2026-12-29 | **`[DP]`/`[FM]` PDF リンク欠損補完（`u22752`＋`r7_org_catalog` 由来 `429` 行 / `389` UID・`missing_source_url 521 → 256`）＋Shift-Left クレンジング強化＋目視レビュー記録 `ocr_feedback` `72/73` 解消（有料 API `\$0.00`・P8 Wave 2〜4 計画表を `TRACKS.md` へ登録）** — **`0円完全一致 20,658 → 20,659 / 22,732 (90.9%, +1)`・`org_adjusting 2,068 → 2,067 (9.2%)`・`matched 8,088 → 8,090 (+2)`・要解消 `ABS(diff) ¥20,005,632,368 → ¥20,003,735,583 (-¥1.9M)`・P5 未収載 `3,494 → 3,485`（要対応 `1,595 → 1,589`）・全 8 行二重 MECE 成立** |
 | **Drop 212** | 2026-12-29 | **`[DP]`/`[FM]` P8 Wave 1: `100万〜1,000万円` 乖離全 `191` 件＋旧 `manual_verified` `3` 件＝`194/194` 原本 PDF 直接目視確定（有料 API `\$0.00`・`source_error=1 [u15033: 1円差]` / `unreadable=0`）** — **`100万円以上` 乖離全国完全ゼロ化（`191 → 0`, `>=1,000万円: 0` 維持）・`0円完全一致 20,465 → 20,658 / 22,732 (90.9%, +193)`・`org_adjusting 2,262 [10.1%] → 2,068 [9.2%]`（初の 10% 割れ）・`R7_verified.json 6,858 → 7,049`（初の 7,000 件突破）・`matched 8,088` / `ABS(diff) ¥20.01B` 完全維持・全 Hard Gate/二重 MECE 成立** |
 | **Drop 211** | 2026-12-29 | **`[DP]`/`[FM]` 残余 P5 `総括表不一致 170 → 0 (0.0%)` 完全ゼロ化（`170/170` 原本 PDF 直接目視確定・有料 API `\$0.00`・`source_error=0` / `unreadable=0`）** — **`0円完全一致 20,295 → 20,465 / 22,732 (90.0%, +170 初の 90% 到達)`・`org_adjusting 2,432 → 2,262 (10.1%)`・P1〜P6 および既データ化 P7 すべて `総括表不一致 0.0%` 達成・`matched 8,088` / `ABS(diff) ¥20.01B` 完全維持・全 Hard Gate/二重 MECE 成立** |
@@ -229,6 +230,16 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 214】`[DP]`/`[GI]`/`[FM]` 政治団体重複表示の5大根本原因の Shift-Left 根治（2026-12-29）
+- **主な変更対象**: `pipeline/core_etl.py`, `pipeline/mic_registry.py`, `pipeline/cleansing/dictionaries/mic_org_registry_20251231.json`, `pipeline/org_matching.py`, `pipeline/base_db/metadata.py`, `pipeline/exporters.py`, `scripts/audit_and_fix_duplicate_reports.py`（新設）, `scripts/drop214_verified_duplicate_fixes.json`（新設）, `testing/dp/test_duplicate_org_prevention.py`（新設）, `seijishikin_summary.js`, `TRACKS.md`, `DROPS.md`（**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）
+- **到達成果・定量数値**:
+  - **原因 1（`entity_clusters` 誤統合 24 → 0）**: `cross_pref_homonym_guard` の `pref_code='00'` ワイルドカード抜け穴を塞ぎ、`distinct_filed_org_guard`（同一年度に独立報告書を持つ複数 `org_entity_id` の統合禁止、政党本部/国民政治協会除く）を追加。青山繁晴（総務省 `u9668`・`D000000023673`）と兵庫県議・黒川治支部（`u590`・`D000000025382`）を含む全 `24` 誤統合クラスタを分離、`audit_ssot_and_public_db()` に Hard Assert を追加。
+  - **原因 2（`mic_registry` 所管キー化）**: 総務省公式名簿 PDF の「届出先選管」列（欠損 `0` 件）を抽出し `org_person_by_pref_map`（`2,067` 件）・`fund_mgmt_orgs_by_pref`（`824` 件）・`diet_related_orgs_by_pref`（`1,990` 件）を再生成。`core_etl.py` での紐付けを `f"{pref_code}|{org_key}"` 一致必須＋表紙矛盾ガード付きへ変更（`infer_org_classification` も `pref_code` 対応）。足立康史 `新風会`（9都府県→1件）・高市早苗 `新時代政策研究会` 等の他県同名誤紐付けを解消。
+  - **原因 3〜5（非 R7 年度・分冊・重複解散クリーンアップ）**: `_parse_pdf_metadata()` を `_` 区切り分冊 `(1_2)/(2_2)`・`filing_type='amendment'`・`infer_fiscal_year_from_url()` 対応へ拡張。全非山梨重複 PDF `60` 冊の表紙をコンタクトシート目視確認し、`audit_and_fix_duplicate_reports.py --apply`（事前スナップショット `20261229_104446` 取得済）にて `R2:102` / `R3:103` / `R5:1` / `R6:32` / `R8:18` へ非破壊移管（`r7_org_catalog` の R7 兄弟再紐付 `223` 件 / 非 R7 `33` 件）、重複/0円解散 `2` 件非アクティブ化、分冊子 `9` 件統合（明細 **`2,440` 行復旧**）。堀内詔子は `8 → 3` 団体（R7 のみ）へ是正。
+  - **全体定量**: `seijishikin_summary.js` 重複議員 **`74 → 7`**（`-90.5%`、残存 `7` 名は別県/別地域の別実体）、余剰行 **`122 → 7`**（`-94.3%`）。`public.db` 重複 `(org_unique_entity_id, fiscal_year)` **`161 → 12`**（`いのちの党`＋目視確定別実体のみ）。`core_reports R7`: `22,732 → 22,465`、`0円完全一致`: `20,395 / 22,465 (90.8%)`、**`>=100万円` 乖離 `0` 維持**、`missing_source_url: 256 → 245 (-11)`、**`matched: 8,090 → 8,138 (+48)`**。
+  - **備考（次ステップ可視化）**: 誤統合分離と所管限定化により、P5 に実在する未データ化カタログ **`4`** 件・調整中 **`6`** 件が顕在化（P1〜P4/P6/P7 は引き続き `総括表不一致 0.0%` 維持、P8 は `2,067 → 2,064 (-3)`）。
+- **検証**: `test_mece_org_category.py` + `test_duplicate_org_prevention.py` + `test_core_ssot.py`（`42/42 OK`）、`testing/run_test_suite.py --scope giin`（Gate 1〜4 全合格）、`build_pages_dist.py`（`8 files, 2.62 MiB < 25 MiB`）。
 
 ### 【Drop 213】`[DP]`/`[FM]` PDF リンク欠損補完（`missing_source_url 521 → 256`）＋Shift-Left クレンジング強化＋目視レビュー記録 `ocr_feedback` `72/73` 解消（2026-12-29）
 - **主な変更対象**: `pipeline/core_etl.py`, `scripts/ocr_and_register_dissolution_r7.py`, `pipeline/cleansing/name.py`, `scripts/apply_drop213_feedback_and_urls.py`（新設）, `testing/dp/test_drop213_feedback_and_urls.py`（新設）, `seijishikin_overrides/R7_verified.json`（`7,049 → 7,050`）, `TRACKS.md`（P8 Wave 2〜4 計画表登録）, `DROPS.md`（**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）

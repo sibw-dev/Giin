@@ -1604,7 +1604,43 @@ def audit_ssot_and_public_db(
             if lost:
                 raise AssertionError(f"[AUDIT-FAIL] {len(lost)} pre-existing entity_ids were lost/reallocated!")
 
-        # 8. Party HQ diagnostics
+        # 8. Multi-filed-org cluster invariant: no two distinct org_entity_ids with reports in the same FY
+        #    may share the same unique_entity_id (excluding party HQ / 国民政治協会).
+        multi_filed_violations = core.execute(
+            """
+            SELECT ec.unique_entity_id, r.fiscal_year,
+                   COUNT(DISTINCT r.org_entity_id) AS eid_cnt,
+                   GROUP_CONCAT(DISTINCT o.org_name) AS org_names
+              FROM core_reports r
+              JOIN entity_clusters ec ON ec.entity_id = r.org_entity_id
+              JOIN core_organizations o ON o.entity_id = r.org_entity_id
+             WHERE o.org_category != '政党'
+               AND o.org_name != '一般財団法人国民政治協会'
+               AND NOT EXISTS (
+                   SELECT 1 FROM core_org_party_links pl
+                    WHERE pl.org_entity_id = o.entity_id AND pl.is_headquarters = 1
+               )
+             GROUP BY ec.unique_entity_id, r.fiscal_year
+            HAVING eid_cnt > 1
+            """
+        ).fetchall()
+        if multi_filed_violations:
+            sample = "; ".join(f"{r[0]}({r[1]}):{r[3]}" for r in multi_filed_violations[:5])
+            raise AssertionError(
+                f"[AUDIT-FAIL] {len(multi_filed_violations)} unique_entity_id cluster(s) merge distinct filed orgs in same FY: {sample}"
+            )
+
+        dup_org_rep_rows = pub.execute(
+            """
+            SELECT r.org_unique_entity_id, r.fiscal_year, COUNT(*) AS cnt, o.org_name
+              FROM reports r
+              JOIN organizations o ON o.unique_entity_id = r.org_unique_entity_id
+             GROUP BY r.org_unique_entity_id, r.fiscal_year
+            HAVING cnt > 1
+            """
+        ).fetchall()
+
+        # 9. Party HQ diagnostics
         hq_rows = core.execute(
             """
             SELECT p.party_name, o.org_name, o.org_category, r.report_uid,
@@ -1636,6 +1672,8 @@ def audit_ssot_and_public_db(
             "public_income_lines": int(pub.execute("SELECT COUNT(*) FROM income_lines").fetchone()[0]),
             "public_expense_lines": int(pub.execute("SELECT COUNT(*) FROM expense_lines").fetchone()[0]),
             "summary_discrepancy": summary_discrepancy,
+            "multi_filed_org_cluster_violations": 0,
+            "duplicate_org_reports_in_fy": len(dup_org_rep_rows),
             "hq_links_count": len(hq_rows),
             "hq_summary": [
                 {

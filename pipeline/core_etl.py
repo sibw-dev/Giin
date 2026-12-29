@@ -713,7 +713,12 @@ def reconcile_political_org_clusters(
         if (c_del or 0) == 0 and (c_r or 0) == 0 and (c_ec or 0) == 0:
             break
 
-    # Cross-prefecture homonym guard: split non-national core_organizations sharing a unique_entity_id
+    # Cross-jurisdiction homonym guard & distinct-filed-org invariant:
+    # 1) Never merge MIC ('00') and prefectural ('01'..'47') core_organizations (except party HQ / 国民政治協会).
+    # 2) Never merge two distinct org_entity_ids that each hold an independent report in the same fiscal_year.
+    def _is_exempt_national_org(org_nm: str) -> bool:
+        return org_nm in _HQ_ORG_TO_PARTY or org_nm == "一般財団法人国民政治協会"
+
     org_by_uid: Dict[str, List[Tuple[str, str, str]]] = defaultdict(list)
     for r in conn.execute(
         """
@@ -723,24 +728,47 @@ def reconcile_political_org_clusters(
         """
     ).fetchall():
         org_by_uid[str(r[3])].append((str(r[0]), str(r[1] or ""), str(r[2] or "00").zfill(2)))
+
+    fys_by_org_eid: Dict[str, Set[str]] = defaultdict(set)
+    for r_eid, r_fy in conn.execute(
+        "SELECT DISTINCT org_entity_id, fiscal_year FROM core_reports"
+    ).fetchall():
+        if r_eid and r_fy:
+            fys_by_org_eid[str(r_eid)].add(str(r_fy))
+
     split_count = 0
+    distinct_filed_split_count = 0
     for ueid, members in org_by_uid.items():
         if len(members) < 2:
-            continue
-        non_zero_prefs = {pc for _eid, _nm, pc in members if pc not in ("00", "")}
-        if len(non_zero_prefs) < 2:
             continue
         root_row = next((m for m in members if m[0] == ueid), members[0])
         root_name = root_row[1]
         root_pref = root_row[2]
-        if root_name in _HQ_ORG_TO_PARTY or root_name == "一般財団法人国民政治協会":
+        if _is_exempt_national_org(root_name):
             continue
+
+        # Invariant 2: split distinct org_entity_ids that each hold a report in the same fiscal_year
+        seen_fys_in_cluster: Set[str] = set(fys_by_org_eid.get(root_row[0], ()))
         for meid, mname, mpref in members:
-            if meid == ueid:
+            if meid == root_row[0]:
                 continue
-            if mname in _HQ_ORG_TO_PARTY or mname == "一般財団法人国民政治協会":
+            if _is_exempt_national_org(mname):
                 continue
-            if mpref not in ("00", "") and root_pref not in ("00", "") and mpref != root_pref:
+            m_fys = fys_by_org_eid.get(meid, set())
+            if m_fys and (m_fys & seen_fys_in_cluster):
+                conn.execute(
+                    "UPDATE entity_clusters SET unique_entity_id = ?, reason = 'distinct_filed_org_guard', updated_at = ? WHERE entity_id = ?",
+                    (meid, now, meid),
+                )
+                conn.execute(
+                    "DELETE FROM unique_entity_redirects WHERE old_unique_entity_id = ?",
+                    (meid,),
+                )
+                distinct_filed_split_count += 1
+                split_count += 1
+                continue
+            # Invariant 1: split any jurisdiction mismatch (including '00' vs '01'..'47')
+            if mpref != root_pref and mpref != "" and root_pref != "":
                 conn.execute(
                     "UPDATE entity_clusters SET unique_entity_id = ?, reason = 'cross_pref_homonym_guard', updated_at = ? WHERE entity_id = ?",
                     (meid, now, meid),
@@ -750,6 +778,8 @@ def reconcile_political_org_clusters(
                     (meid,),
                 )
                 split_count += 1
+                continue
+            seen_fys_in_cluster.update(m_fys)
 
     return {
         "org_dedup_merged": dedup_count,
@@ -759,6 +789,7 @@ def reconcile_political_org_clusters(
         "corp_to_counterparty_pol_org_merged": corp_to_cp_count,
         "total_merged": dedup_count + exact_count + fuzzy_count,
         "cross_pref_homonym_split": split_count,
+        "distinct_filed_org_split": distinct_filed_split_count,
         "spaces_cleaned": len(space_clean_updates),
     }
 
@@ -1648,6 +1679,7 @@ def build_core(
         from .mic_registry import load_mic_registry, normalize_registry_name
 
         mic_registry = load_mic_registry()
+        mic_person_by_pref_map = mic_registry.get("org_person_by_pref_map") or {}
         mic_person_map = mic_registry.get("org_person_map") or {}
         party_name_by_eid_init: Dict[str, str] = {}
         seijishikin_overrides_map = load_seijishikin_overrides_map(overrides_dir)
@@ -1996,15 +2028,7 @@ def build_core(
                 tier1_non_inc: Optional[Tuple[str, str, str]] = None
                 pol_matches: List[Tuple[int, str, str]] = []
                 if not hq_party:
-                    reg_p = mic_person_map.get(normalize_registry_name(org_name))
-                    if reg_p and reg_p.get("name"):
-                        inc_pid = _match_incumbent_strict(str(reg_p["name"]), str(reg_p.get("office") or ""))
-                        if inc_pid is not None:
-                            pol_matches = [(inc_pid, "mic_registry_incumbent", str(reg_p["name"]))]
-                        else:
-                            tier1_non_inc = (str(reg_p["name"]).strip(), str(reg_p.get("office") or "").strip(), "mic_registry_official")
-                if not pol_matches:
-                    pol_matches = match_member_candidates_from_cover(
+                    cover_matches = match_member_candidates_from_cover(
                         cov,
                         org_name,
                         member_db,
@@ -2019,12 +2043,101 @@ def build_core(
                         norm_to_pid=norm_to_pid,
                         kanji_keys_norm=kanji_keys_norm,
                     )
+                    # Prefer explicit jurisdiction-qualified MIC registry lookup; forbid cross-pref matches
+                    reg_key_pref = f"{pref_code}|{normalize_registry_name(org_name)}"
+                    if mic_person_by_pref_map:
+                        reg_cands = list(mic_person_by_pref_map.get(reg_key_pref) or ())
+                    else:
+                        legacy_p = mic_person_map.get(normalize_registry_name(org_name))
+                        reg_cands = [legacy_p] if legacy_p else []
+
+                    cover_pids = {pid for pid, _st, _nm in cover_matches}
+                    has_index_meta_exact = any(st == "index_meta_exact" for _pid, st, _nm in cover_matches)
+
+                    # Extract explicit cover person text (diet candidate / representative) to reject contradictory MIC matches
+                    cover_explicit_norm: Set[str] = set()
+                    if cov:
+                        for cov_col in ("diet_candidate_name", "fund_mgmt_notifier_name"):
+                            cv = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", str(cov.get(cov_col) or "")))
+                            if len(cv) >= 2:
+                                cover_explicit_norm.add(cv)
+                        if cov.get("diet_candidates_json"):
+                            try:
+                                for item in json.loads(cov["diet_candidates_json"]) or []:
+                                    if isinstance(item, dict) and item.get("name"):
+                                        cv = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", str(item["name"])))
+                                        if len(cv) >= 2:
+                                            cover_explicit_norm.add(cv)
+                            except Exception:
+                                pass
+
+                    if has_index_meta_exact:
+                        pol_matches = cover_matches
+                    elif reg_cands:
+                        resolved_reg: List[Tuple[Optional[int], Dict[str, str]]] = []
+                        for rp in reg_cands:
+                            if not rp or not rp.get("name"):
+                                continue
+                            inc_pid = _match_incumbent_strict(str(rp["name"]), str(rp.get("office") or ""))
+                            resolved_reg.append((inc_pid, rp))
+
+                        # Filter by cover consistency when cover identifies specific incumbent(s)
+                        distinct_inc_map: Dict[int, Dict[str, str]] = {}
+                        non_inc_resolved: List[Dict[str, str]] = []
+                        for pid, rp in resolved_reg:
+                            if pid is not None:
+                                distinct_inc_map.setdefault(pid, rp)
+                            else:
+                                non_inc_resolved.append(rp)
+
+                        if cover_pids:
+                            matching_inc = [(pid, rp) for pid, rp in distinct_inc_map.items() if pid in cover_pids]
+                            if len(matching_inc) == 1:
+                                pol_matches = [(matching_inc[0][0], "mic_registry_incumbent", str(matching_inc[0][1]["name"]))]
+                            else:
+                                pol_matches = cover_matches
+                        elif len(distinct_inc_map) == 1 and not non_inc_resolved:
+                            only_pid, only_rp = next(iter(distinct_inc_map.items()))
+                            all_alias_norms = set()
+                            for _, rp_i in resolved_reg:
+                                raw_n = str(rp_i.get("name") or "")
+                                for part in [re.sub(r"[（(][^）)]*[）)]", "", raw_n)] + re.findall(r"[（(]([^）)]+)[）)]", raw_n):
+                                    pn = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", part))
+                                    if len(pn) >= 2:
+                                        all_alias_norms.add(pn)
+                            contradicts_cover = bool(
+                                cover_explicit_norm
+                                and all_alias_norms
+                                and not any((an in cv or cv in an) for an in all_alias_norms for cv in cover_explicit_norm)
+                            )
+                            if not contradicts_cover:
+                                pol_matches = [(only_pid, "mic_registry_incumbent", str(only_rp["name"]))]
+                        elif not distinct_inc_map and len(non_inc_resolved) == 1:
+                            only_rp = non_inc_resolved[0]
+                            rp_norm = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", re.sub(r"[（(][^）)]*[）)]", "", str(only_rp["name"]))))
+                            contradicts_cover = bool(
+                                cover_explicit_norm
+                                and rp_norm
+                                and not any((rp_norm in cv or cv in rp_norm) for cv in cover_explicit_norm)
+                            )
+                            if not contradicts_cover:
+                                tier1_non_inc = (
+                                    str(only_rp["name"]).strip(),
+                                    str(only_rp.get("office") or "").strip(),
+                                    "mic_registry_official",
+                                )
+                        else:
+                            # Ambiguous same-prefecture homonym in MIC registry: do not guess first entry
+                            pol_matches = cover_matches
+                    else:
+                        pol_matches = cover_matches
                 org_cat, is_fm_org, is_diet_org, law_clause = infer_org_classification(
                     cov,
                     org_name=org_name,
                     has_politician_link=bool(pol_matches),
                     is_party_hq=bool(hq_party),
                     mic_registry=mic_registry,
+                    pref_code=pref_code,
                 )
                 if not hq_party:
                     _cat_override = catalog_cls_by_ruid.get(uid)
