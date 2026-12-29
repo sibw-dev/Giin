@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 217）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 218）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 218** | 2026-12-29 | **`[DP]`/`[FM]` 国政政党 2 党 `form_15` 別紙注釈ページ除去（`u9468`: `869` 行 / `u9404`: `161` 行＝計 `1,030` 行・孤立 `6` エンティティ削除・`p56` 幻の `¥74.60B` 解消）＋ P8 Wave 3（`1万〜10万円未満` 全 `363/363` 報告書 原本 PDF 直接目視確定・有料 API `\$0.00`）** — **`1万円以上` 乖離全国完全ゼロ化（`1万〜10万円未満: 363 → 0`）・`0円完全一致 20,765 → 21,127 / 22,469 (94.0%, +362)`・`org_adjusting 1,697 [7.6%] → 1,334 / 22,456 [5.9%, -363]`・`source_error 7 → 9`（`u2607`/`u4073` 新規分離）・`R7_verified.json 7,419 → 7,782`・P1〜P7 `0.0%`・全 8 行二重 MECE 成立** |
 | **Drop 217** | 2026-12-29 | **`[DP]`/`[FM]` P5 公開カタログ未データ化 `4 → 0`（`reconcil_undigitized 3 → 0`）＋ Local D1 `ocr_feedback #163〜#169` 全 7 件解消＋国政政党 3 党 `form_16` 別紙注釈一覧除去（`707` 行）・維新訂正報告 `38` 行・大阪府医師政治連盟 p25 全 `14` 支部是正＋L0.5/L1 再発防止（有料 API `\$0.00`）** — **P1〜P6 未データ化 `0 (100.0%)`・P1〜P7 `総括表不一致 0.0%`・`0円完全一致 20,765 / 22,469 (92.4%)`・`matched 8,140 → 8,145 (+5)`・`ABS(diff) ¥20.22B → ¥20.20B (-¥23.7M)`・P5 未収載 `3,481 → 3,458`［要対応 `1,586 → 1,581`］・`ocr_feedback 80/80 resolved (open 0)`** |
 | **Drop 216** | 2026-12-29 | **`[GI]`/`[DP]` 衆参公式サイト（`2026-12-28` 現在）会派変更・欠員同期（`712 → 710` 名・会派変更 `26` 名・退任/欠員 `2` 名）、`base_diet_member_party_history` 履歴永続化＆議員ポップアップ履歴表示、会派別年齢テーブル7列化（衆・参人数追加）、新会派 `自由`/`志士` カラー SSoT 定義** — **`scraper.py --sync-roster`（`7.77s`・既存 `diet_member_id` 固定維持）・`core_politicians` 退任 `former` 分離＆`export_summary_js` 現職整合** |
 | **Drop 215** | 2026-12-29 | **`[DP]`/`[FM]` P8 Wave 2（`10万〜100万円未満` `363` 件）＋Drop 214 顕在化 P5 残余 `5` 件＝`368/368` 原本 PDF 直接目視確定（有料 API `\$0.00`）＋残 `ocr_feedback #157` 解消（`4010001089945` `entities` 登録＋`U000000003071` 統合リダイレクト・`ocr_feedback 73/73` 全解消）** — **`10万円以上` 乖離全国完全ゼロ化（`10万〜100万円未満: 363 → 0`）・`0円完全一致 20,395 → 20,762 / 22,465 (92.4%, +367)`・`org_adjusting 2,064 → 1,697 (7.6%, -367)`・P1〜P7 すべて `総括表不一致 0.0%` 完全復帰（P5 `6 → 0`）・`matched 8,138 → 8,140 (+2)`・`R7_verified.json 7,050 → 7,418`・全 8 行二重 MECE 成立** |
@@ -233,6 +234,19 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 218】`[DP]`/`[FM]` `u9468`/`u9404` `form_15` 別紙注釈ページ除去（`1,030` 行）＋ P8 Wave 3（`1万〜10万円未満` 全 `363/363` 原本目視確定）（2026-12-29）
+- **主な変更対象**: `scripts/apply_drop218_f15_annotations.py`（新設）, `testing/dp/test_drop218_f15_annotations.py`（新設）, `seijishikin_overrides/R7_verified.json`（`7,419 → 7,782`）, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `seijishikin_summary.js`, `TRACKS.md`, `DROPS.md`（事前スナップショット `20261229_162900` 取得済・**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **Part A: 国政政党 2 党 `form_15_political_expenses` 別紙注釈ページ除去（`1,030` 行・冪等確認済）**: 原本 PDF 境界目視確認（`$0.00`）のうえ、`u9468`（参政党 `file_id=9517` p47–111: **`869` 行**、p56 幻の `¥74.60B`［`66,112,121,200`］を含む）および `u9404`（れいわ新選組 `file_id=9429` p139–148: **`161` 行**）を削除。厳密参照 0 件の純ゴミ孤立エンティティ **`6` 件**（`P000000087289`, `P000000087290`, `P000000087292`〜`P000000087295`）を `entity_clusters` → `entities` 順で削除（`dangling_before={}` / `dangling_after={}`、再実行時 `rows_deleted=0`）。Stage 4 後の `public.db` にて `u9468` の `amount=66112121200` および `>=10B` が **`0` 件** となったことを確認（別ファイル `file_id=9516` の `is_other_aggregate=1`・`amount=1,101,001,000`［`ARERE TORESTARE 100,`］は本件外のため後続調査候補として分離記録）。
+  2. **Part B: P8 Wave 3（`1万〜10万円未満` 全 `363/363` 報告書 原本 PDF 直接目視確定・有料 API `\$0.00`）**: `1,381` 枚の PNG（`errors=0`）を並列 16 スライス（`S01`〜`S16`）で全件目視レビューし、親 240 DPI 直接監査（`source_error` 2 件＋リスク標本 8 件）を経て `R7_verified.json` へアトミック反映（`7,419 → 7,782`, `verified=361`, `source_error=2`, `unreadable=0`, `rejected=[]`）。
+     - 新規 `source_error` 2 件（いずれも大阪府下の薬剤師連盟支部で党費・会費が本年の収入額の外枠記載）: **`u2607` 和泉市薬剤師連盟**（`inc_diff=+¥80,250`）および **`u4073` 道修町薬剤師連盟**（`inc_diff=+¥286,200`）。
+  3. **定量改善（Drop 217 → Drop 218）**:
+     - **`1万円以上` 乖離全国完全ゼロ化**: `>=1M: 0`, `100k–1M: 0`, **`10k–100k: 363 → 0`**（残余は Wave 4 `1,334` 件：`1,000〜1万円未満: 338` / `1,000円未満: 996` のみ）。
+     - **`0円完全一致`**: **`20,765 → 21,127 / 22,469 (94.0%, +362)`**（`overrides_applied: 7,444 → 7,807`）。
+     - **団体ベース `総括表不一致`**: **`1,697 [7.6%] → 1,334 / 22,456 (5.9%, -363 / -1.7pt)`**、`source_error` **`7 → 9` 団体**（`se_nonzero=8`・`se_zero=1`［`u3178`］）。
+     - **優先順位 Matrix / 突合**: **P1〜P7 すべて `0.0%`**・**P1〜P6 未データ化 `0`**・**P1〜P5 `reconcil_undigitized 0`**・全 8 行二重 MECE `(True, True)` 維持。`matched 8,145` / `actionable 15,789` / `ABS(diff) ¥20,200,070,127` / P5 未収載 `3,458`［要対応 `1,581` / 5万円以下等 `1,877`・`¥2,087.3M`］維持。
+- **検証**: Stage 4 Hard Gate PASS（`567.48s`）、`sync_local_fast.py` 同期済（`mode=diff`, `route=direct-sqlite`, `orgs=18,998`, `nodes=261,430`, `edges=352,753`, `applied=1,223`, `total=354.57s`）、DP 単体（`test_drop218_f15_annotations` + `test_core_ssot` + `test_abr_and_nta_api`）**`36/36 OK`**、`scope=giin` PASS（`10.02s`）、`build_pages_dist.py` OK（`8 files, 2.61 MiB`）、Mekuru Python **`67/67 OK`**。
 
 ### 【Drop 217】`[DP]`/`[FM]` P5 公開カタログ未データ化 `4 → 0`・`ocr_feedback #163〜#169` 全解消・国政政党 3 党 `form_16` 注釈一覧除去・L0.5/L1 再発防止（2026-12-29）
 - **主な変更対象**: `pipeline/forms/details.py`, `pipeline/cleansing/name.py`, `scripts/apply_drop217_feedback_and_annotations.py`（新設）, `testing/dp/test_drop217_feedback_and_annotations.py`（新設）, `seijishikin_overrides/R7_verified.json`（`7,418 → 7,419`）, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `seijishikin_summary.js`, `TRACKS.md`, `DROPS.md`（事前スナップショット `20261229_152258` 取得済・**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）

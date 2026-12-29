@@ -9,7 +9,7 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-29T16:02:21+09:00",
+  "last_updated": "2026-12-29T16:57:50+09:00",
   "matched_member_count": 648,
   "matched_org_count": 2048,
   "by_member_id": {
@@ -923,7 +923,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "その他の政治団体",
           "income": 32600,
           "expenditure": 323700,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_茨城県_税理士による石川昭政後援会.pdf",
           "source_url": "https://www.pref.ibaraki.jp/somu/shichoson/senkyo/seijishikin_syushi_kohyo/r7_11release/documents/r7-618.pdf"
         },
@@ -1377,7 +1377,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "その他の政治団体",
           "income": 167615,
           "expenditure": 134477,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_宮城県_伊藤信太郎大和町西部地区後援会.pdf",
           "source_url": "https://www.pref.miyagi.jp/documents/67450/070299.pdf"
         },
@@ -5156,7 +5156,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "その他の政治団体",
           "income": 32290,
           "expenditure": 113190,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_青森県_税理士による木村次郎後援会.pdf",
           "source_url": "https://www.pref.aomori.lg.jp/soshiki/senkan/files2/R7_sonota_zeirisi_ni_yoru_kimurajirou.pdf"
         },
@@ -5345,8 +5345,8 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "155": {
-      "total_income": 18873584,
-      "total_expenditure": 15213578,
+      "total_income": 19032184,
+      "total_expenditure": 15293578,
       "org_count": 3,
       "orgs": [
         {
@@ -5373,9 +5373,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "税理士による国光あやの後援会",
           "pref_code": "08",
           "org_category": "その他の政治団体",
-          "income": 17659,
-          "expenditure": 8526,
-          "verified": "partial",
+          "income": 176259,
+          "expenditure": 88526,
+          "verified": "manual_verified",
           "pdf_filename": "2025_茨城県_税理士による国光あやの後援会.pdf",
           "source_url": "https://www.pref.ibaraki.jp/somu/shichoson/senkyo/seijishikin_syushi_kohyo/r7_11release/documents/r7-622.pdf"
         }
@@ -6845,7 +6845,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "その他の政治団体",
           "income": 592000,
           "expenditure": 416950,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_愛知県_税理士による重徳和彦後援会.pdf",
           "source_url": "https://www.pref.aichi.jp/senkyo/081127/z/c07z1068.pdf"
         },
@@ -9590,7 +9590,7 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "271": {
-      "total_income": 69105234,
+      "total_income": 69196308,
       "total_expenditure": 73753711,
       "org_count": 5,
       "orgs": [
@@ -9628,9 +9628,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "税理士による寺田稔後援会",
           "pref_code": "34",
           "org_category": "その他の政治団体",
-          "income": 268690,
+          "income": 359764,
           "expenditure": 268690,
-          "verified": "partial",
+          "verified": "manual_verified",
           "pdf_filename": "2025_広島県_税理士による寺田稔後援会.pdf",
           "source_url": "https://www.pref.hiroshima.lg.jp/uploaded/attachment/686962.pdf"
         },
@@ -11204,7 +11204,7 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "319": {
-      "total_income": 52280984,
+      "total_income": 52513454,
       "total_expenditure": 32453865,
       "org_count": 2,
       "orgs": [
@@ -11222,9 +11222,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "税理士による額賀福志郎後援会",
           "pref_code": "08",
           "org_category": "その他の政治団体",
-          "income": 25948,
+          "income": 258418,
           "expenditure": 247750,
-          "verified": "partial",
+          "verified": "manual_verified",
           "pdf_filename": "2025_茨城県_税理士による額賀福志郎後援会.pdf",
           "source_url": "https://www.pref.ibaraki.jp/somu/shichoson/senkyo/seijishikin_syushi_kohyo/r7_11release/documents/r7-627.pdf"
         }
@@ -11352,7 +11352,7 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "323": {
-      "total_income": 62082290,
+      "total_income": 62082171,
       "total_expenditure": 78514030,
       "org_count": 27,
       "orgs": [
@@ -11530,9 +11530,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "野田聖子後援会連合会木田支部",
           "pref_code": "21",
           "org_category": "その他の政治団体",
-          "income": 119,
+          "income": 0,
           "expenditure": 0,
-          "verified": "partial",
+          "verified": "manual_verified",
           "pdf_filename": "2025_岐阜県_野田聖子後援会連合会木田支部.pdf",
           "source_url": "https://www.pref.gifu.lg.jp/uploaded/attachment/523351.pdf"
         },
@@ -12453,7 +12453,7 @@ window.SEIJISHIKIN_DATA = {
     },
     "347": {
       "total_income": 46331591,
-      "total_expenditure": 64553416,
+      "total_expenditure": 64609396,
       "org_count": 7,
       "orgs": [
         {
@@ -12501,8 +12501,8 @@ window.SEIJISHIKIN_DATA = {
           "pref_code": "13",
           "org_category": "その他の政治団体",
           "income": 54205,
-          "expenditure": 31978,
-          "verified": "partial",
+          "expenditure": 87958,
+          "verified": "manual_verified",
           "pdf_filename": "2025_東京都_税理士による平沢勝栄後援会.pdf",
           "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/07teiki-se_038"
         },
@@ -13601,7 +13601,7 @@ window.SEIJISHIKIN_DATA = {
     },
     "383": {
       "total_income": 38712097,
-      "total_expenditure": 54356517,
+      "total_expenditure": 54370159,
       "org_count": 6,
       "orgs": [
         {
@@ -13619,8 +13619,8 @@ window.SEIJISHIKIN_DATA = {
           "pref_code": "14",
           "org_category": "その他の政治団体",
           "income": 34000,
-          "expenditure": 404,
-          "verified": "partial",
+          "expenditure": 14046,
+          "verified": "manual_verified",
           "pdf_filename": "2025_神奈川県_牧島かれんと社会保険労務士を囲む後援会.pdf",
           "source_url": "https://www.pref.kanagawa.jp/osirase/9400/r81126/0331sonota_ma/05_9494.pdf"
         },
@@ -14240,7 +14240,7 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "405": {
-      "total_income": 122159913,
+      "total_income": 122320913,
       "total_expenditure": 125770962,
       "org_count": 9,
       "orgs": [
@@ -14278,9 +14278,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "一友会(宮下一郎を応援する若者の会)",
           "pref_code": "20",
           "org_category": "その他の政治団体",
-          "income": 1000,
+          "income": 162000,
           "expenditure": 128300,
-          "verified": "partial",
+          "verified": "manual_verified",
           "pdf_filename": "2025_長野県_一友会（宮下一郎を応援する若者の会）.pdf",
           "source_url": "https://www.pref.nagano.lg.jp/senkan/syuushihoukoku/r07/sonota/documents/074740.pdf"
         },
@@ -14562,17 +14562,17 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "412": {
-      "total_income": 657856,
-      "total_expenditure": 446600,
+      "total_income": 815356,
+      "total_expenditure": 604100,
       "org_count": 2,
       "orgs": [
         {
           "org_name": "村井英樹を囲む公認会計士の会",
           "pref_code": "11",
           "org_category": "その他の政治団体",
-          "income": 17500,
-          "expenditure": 17500,
-          "verified": "partial",
+          "income": 175000,
+          "expenditure": 175000,
+          "verified": "manual_verified",
           "pdf_filename": "2025_埼玉県_村井英樹を囲む公認会計士の会.pdf",
           "source_url": "https://www.pref.saitama.lg.jp/documents/289736/07_312470.pdf"
         },
@@ -16452,7 +16452,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "その他の政治団体",
           "income": 34071,
           "expenditure": 43235,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_神奈川県_社労士による浅尾慶一郎を囲む会.pdf",
           "source_url": "https://www.pref.kanagawa.jp/osirase/9400/r81126/0312sonota_si/34_8622.pdf"
         },
@@ -18214,8 +18214,8 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "530": {
-      "total_income": 115188953,
-      "total_expenditure": 77953079,
+      "total_income": 115188952,
+      "total_expenditure": 77953078,
       "org_count": 7,
       "orgs": [
         {
@@ -18272,9 +18272,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "行政書士による片山さつき大阪後援会",
           "pref_code": "27",
           "org_category": "その他の政治団体",
-          "income": 1,
-          "expenditure": 1,
-          "verified": "partial",
+          "income": 0,
+          "expenditure": 0,
+          "verified": "manual_verified",
           "pdf_filename": "2025_大阪府_行政書士による片山さつき大阪後援会.pdf",
           "source_url": "https://www.pref.osaka.lg.jp/documents/141822/07kb0279.pdf"
         },
@@ -19125,7 +19125,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "その他の政治団体",
           "income": 177318,
           "expenditure": 156490,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_茨城県_税理士による上月良祐後援会.pdf",
           "source_url": "https://www.pref.ibaraki.jp/somu/shichoson/senkyo/seijishikin_syushi_kohyo/r7_11release/documents/r7-623.pdf"
         }
@@ -19482,7 +19482,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "その他の政治団体",
           "income": 929062,
           "expenditure": 882039,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_滋賀県_税理士によるこやり隆史後援会.pdf",
           "source_url": "https://www.pref.shiga.lg.jp/documents/33280/20260930114658.pdf"
         },
@@ -21341,7 +21341,7 @@ window.SEIJISHIKIN_DATA = {
     },
     "615": {
       "total_income": 74409360,
-      "total_expenditure": 68249285,
+      "total_expenditure": 68259285,
       "org_count": 4,
       "orgs": [
         {
@@ -21369,8 +21369,8 @@ window.SEIJISHIKIN_DATA = {
           "pref_code": "32",
           "org_category": "その他の政治団体",
           "income": 295010,
-          "expenditure": 316266,
-          "verified": "partial",
+          "expenditure": 326266,
+          "verified": "manual_verified",
           "pdf_filename": "2025_島根県_出川桃子後援会.pdf",
           "source_url": "https://www.pref.shimane.lg.jp/admin/commission/senkyo/shimane_senkyo/sikin/R7teiki/sonota_ta_r07.data/248_d.m_r07.pdf"
         },
@@ -22903,7 +22903,7 @@ window.SEIJISHIKIN_DATA = {
           "org_category": "その他の政治団体",
           "income": 631021,
           "expenditure": 716980,
-          "verified": "exact",
+          "verified": "manual_verified",
           "pdf_filename": "2025_愛知県_税理士による藤川政人後援会.pdf",
           "source_url": "https://www.pref.aichi.jp/senkyo/081127/z/c07z1072.pdf"
         },
@@ -25058,7 +25058,7 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-29T16:02:21+09:00",
+      "last_updated": "2026-12-29T16:57:50+09:00",
       "matched_member_count": 648,
       "matched_org_count": 2048,
       "by_member_id": {
@@ -25972,7 +25972,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "その他の政治団体",
               "income": 32600,
               "expenditure": 323700,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_茨城県_税理士による石川昭政後援会.pdf",
               "source_url": "https://www.pref.ibaraki.jp/somu/shichoson/senkyo/seijishikin_syushi_kohyo/r7_11release/documents/r7-618.pdf"
             },
@@ -26426,7 +26426,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "その他の政治団体",
               "income": 167615,
               "expenditure": 134477,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_宮城県_伊藤信太郎大和町西部地区後援会.pdf",
               "source_url": "https://www.pref.miyagi.jp/documents/67450/070299.pdf"
             },
@@ -30205,7 +30205,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "その他の政治団体",
               "income": 32290,
               "expenditure": 113190,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_青森県_税理士による木村次郎後援会.pdf",
               "source_url": "https://www.pref.aomori.lg.jp/soshiki/senkan/files2/R7_sonota_zeirisi_ni_yoru_kimurajirou.pdf"
             },
@@ -30394,8 +30394,8 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "155": {
-          "total_income": 18873584,
-          "total_expenditure": 15213578,
+          "total_income": 19032184,
+          "total_expenditure": 15293578,
           "org_count": 3,
           "orgs": [
             {
@@ -30422,9 +30422,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "税理士による国光あやの後援会",
               "pref_code": "08",
               "org_category": "その他の政治団体",
-              "income": 17659,
-              "expenditure": 8526,
-              "verified": "partial",
+              "income": 176259,
+              "expenditure": 88526,
+              "verified": "manual_verified",
               "pdf_filename": "2025_茨城県_税理士による国光あやの後援会.pdf",
               "source_url": "https://www.pref.ibaraki.jp/somu/shichoson/senkyo/seijishikin_syushi_kohyo/r7_11release/documents/r7-622.pdf"
             }
@@ -31894,7 +31894,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "その他の政治団体",
               "income": 592000,
               "expenditure": 416950,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_愛知県_税理士による重徳和彦後援会.pdf",
               "source_url": "https://www.pref.aichi.jp/senkyo/081127/z/c07z1068.pdf"
             },
@@ -34639,7 +34639,7 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "271": {
-          "total_income": 69105234,
+          "total_income": 69196308,
           "total_expenditure": 73753711,
           "org_count": 5,
           "orgs": [
@@ -34677,9 +34677,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "税理士による寺田稔後援会",
               "pref_code": "34",
               "org_category": "その他の政治団体",
-              "income": 268690,
+              "income": 359764,
               "expenditure": 268690,
-              "verified": "partial",
+              "verified": "manual_verified",
               "pdf_filename": "2025_広島県_税理士による寺田稔後援会.pdf",
               "source_url": "https://www.pref.hiroshima.lg.jp/uploaded/attachment/686962.pdf"
             },
@@ -36253,7 +36253,7 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "319": {
-          "total_income": 52280984,
+          "total_income": 52513454,
           "total_expenditure": 32453865,
           "org_count": 2,
           "orgs": [
@@ -36271,9 +36271,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "税理士による額賀福志郎後援会",
               "pref_code": "08",
               "org_category": "その他の政治団体",
-              "income": 25948,
+              "income": 258418,
               "expenditure": 247750,
-              "verified": "partial",
+              "verified": "manual_verified",
               "pdf_filename": "2025_茨城県_税理士による額賀福志郎後援会.pdf",
               "source_url": "https://www.pref.ibaraki.jp/somu/shichoson/senkyo/seijishikin_syushi_kohyo/r7_11release/documents/r7-627.pdf"
             }
@@ -36401,7 +36401,7 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "323": {
-          "total_income": 62082290,
+          "total_income": 62082171,
           "total_expenditure": 78514030,
           "org_count": 27,
           "orgs": [
@@ -36579,9 +36579,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "野田聖子後援会連合会木田支部",
               "pref_code": "21",
               "org_category": "その他の政治団体",
-              "income": 119,
+              "income": 0,
               "expenditure": 0,
-              "verified": "partial",
+              "verified": "manual_verified",
               "pdf_filename": "2025_岐阜県_野田聖子後援会連合会木田支部.pdf",
               "source_url": "https://www.pref.gifu.lg.jp/uploaded/attachment/523351.pdf"
             },
@@ -37502,7 +37502,7 @@ window.SEIJISHIKIN_DATA = {
         },
         "347": {
           "total_income": 46331591,
-          "total_expenditure": 64553416,
+          "total_expenditure": 64609396,
           "org_count": 7,
           "orgs": [
             {
@@ -37550,8 +37550,8 @@ window.SEIJISHIKIN_DATA = {
               "pref_code": "13",
               "org_category": "その他の政治団体",
               "income": 54205,
-              "expenditure": 31978,
-              "verified": "partial",
+              "expenditure": 87958,
+              "verified": "manual_verified",
               "pdf_filename": "2025_東京都_税理士による平沢勝栄後援会.pdf",
               "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/07teiki-se_038"
             },
@@ -38650,7 +38650,7 @@ window.SEIJISHIKIN_DATA = {
         },
         "383": {
           "total_income": 38712097,
-          "total_expenditure": 54356517,
+          "total_expenditure": 54370159,
           "org_count": 6,
           "orgs": [
             {
@@ -38668,8 +38668,8 @@ window.SEIJISHIKIN_DATA = {
               "pref_code": "14",
               "org_category": "その他の政治団体",
               "income": 34000,
-              "expenditure": 404,
-              "verified": "partial",
+              "expenditure": 14046,
+              "verified": "manual_verified",
               "pdf_filename": "2025_神奈川県_牧島かれんと社会保険労務士を囲む後援会.pdf",
               "source_url": "https://www.pref.kanagawa.jp/osirase/9400/r81126/0331sonota_ma/05_9494.pdf"
             },
@@ -39289,7 +39289,7 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "405": {
-          "total_income": 122159913,
+          "total_income": 122320913,
           "total_expenditure": 125770962,
           "org_count": 9,
           "orgs": [
@@ -39327,9 +39327,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "一友会(宮下一郎を応援する若者の会)",
               "pref_code": "20",
               "org_category": "その他の政治団体",
-              "income": 1000,
+              "income": 162000,
               "expenditure": 128300,
-              "verified": "partial",
+              "verified": "manual_verified",
               "pdf_filename": "2025_長野県_一友会（宮下一郎を応援する若者の会）.pdf",
               "source_url": "https://www.pref.nagano.lg.jp/senkan/syuushihoukoku/r07/sonota/documents/074740.pdf"
             },
@@ -39611,17 +39611,17 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "412": {
-          "total_income": 657856,
-          "total_expenditure": 446600,
+          "total_income": 815356,
+          "total_expenditure": 604100,
           "org_count": 2,
           "orgs": [
             {
               "org_name": "村井英樹を囲む公認会計士の会",
               "pref_code": "11",
               "org_category": "その他の政治団体",
-              "income": 17500,
-              "expenditure": 17500,
-              "verified": "partial",
+              "income": 175000,
+              "expenditure": 175000,
+              "verified": "manual_verified",
               "pdf_filename": "2025_埼玉県_村井英樹を囲む公認会計士の会.pdf",
               "source_url": "https://www.pref.saitama.lg.jp/documents/289736/07_312470.pdf"
             },
@@ -41501,7 +41501,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "その他の政治団体",
               "income": 34071,
               "expenditure": 43235,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_神奈川県_社労士による浅尾慶一郎を囲む会.pdf",
               "source_url": "https://www.pref.kanagawa.jp/osirase/9400/r81126/0312sonota_si/34_8622.pdf"
             },
@@ -43263,8 +43263,8 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "530": {
-          "total_income": 115188953,
-          "total_expenditure": 77953079,
+          "total_income": 115188952,
+          "total_expenditure": 77953078,
           "org_count": 7,
           "orgs": [
             {
@@ -43321,9 +43321,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "行政書士による片山さつき大阪後援会",
               "pref_code": "27",
               "org_category": "その他の政治団体",
-              "income": 1,
-              "expenditure": 1,
-              "verified": "partial",
+              "income": 0,
+              "expenditure": 0,
+              "verified": "manual_verified",
               "pdf_filename": "2025_大阪府_行政書士による片山さつき大阪後援会.pdf",
               "source_url": "https://www.pref.osaka.lg.jp/documents/141822/07kb0279.pdf"
             },
@@ -44174,7 +44174,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "その他の政治団体",
               "income": 177318,
               "expenditure": 156490,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_茨城県_税理士による上月良祐後援会.pdf",
               "source_url": "https://www.pref.ibaraki.jp/somu/shichoson/senkyo/seijishikin_syushi_kohyo/r7_11release/documents/r7-623.pdf"
             }
@@ -44531,7 +44531,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "その他の政治団体",
               "income": 929062,
               "expenditure": 882039,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_滋賀県_税理士によるこやり隆史後援会.pdf",
               "source_url": "https://www.pref.shiga.lg.jp/documents/33280/20260930114658.pdf"
             },
@@ -46390,7 +46390,7 @@ window.SEIJISHIKIN_DATA = {
         },
         "615": {
           "total_income": 74409360,
-          "total_expenditure": 68249285,
+          "total_expenditure": 68259285,
           "org_count": 4,
           "orgs": [
             {
@@ -46418,8 +46418,8 @@ window.SEIJISHIKIN_DATA = {
               "pref_code": "32",
               "org_category": "その他の政治団体",
               "income": 295010,
-              "expenditure": 316266,
-              "verified": "partial",
+              "expenditure": 326266,
+              "verified": "manual_verified",
               "pdf_filename": "2025_島根県_出川桃子後援会.pdf",
               "source_url": "https://www.pref.shimane.lg.jp/admin/commission/senkyo/shimane_senkyo/sikin/R7teiki/sonota_ta_r07.data/248_d.m_r07.pdf"
             },
@@ -47952,7 +47952,7 @@ window.SEIJISHIKIN_DATA = {
               "org_category": "その他の政治団体",
               "income": 631021,
               "expenditure": 716980,
-              "verified": "exact",
+              "verified": "manual_verified",
               "pdf_filename": "2025_愛知県_税理士による藤川政人後援会.pdf",
               "source_url": "https://www.pref.aichi.jp/senkyo/081127/z/c07z1072.pdf"
             },
