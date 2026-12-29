@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 211）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 212）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 212** | 2026-12-29 | **`[DP]`/`[FM]` P8 Wave 1: `100万〜1,000万円` 乖離全 `191` 件＋旧 `manual_verified` `3` 件＝`194/194` 原本 PDF 直接目視確定（有料 API `\$0.00`・`source_error=1 [u15033: 1円差]` / `unreadable=0`）** — **`100万円以上` 乖離全国完全ゼロ化（`191 → 0`, `>=1,000万円: 0` 維持）・`0円完全一致 20,465 → 20,658 / 22,732 (90.9%, +193)`・`org_adjusting 2,262 [10.1%] → 2,068 [9.2%]`（初の 10% 割れ）・`R7_verified.json 6,858 → 7,049`（初の 7,000 件突破）・`matched 8,088` / `ABS(diff) ¥20.01B` 完全維持・全 Hard Gate/二重 MECE 成立** |
 | **Drop 211** | 2026-12-29 | **`[DP]`/`[FM]` 残余 P5 `総括表不一致 170 → 0 (0.0%)` 完全ゼロ化（`170/170` 原本 PDF 直接目視確定・有料 API `\$0.00`・`source_error=0` / `unreadable=0`）** — **`0円完全一致 20,295 → 20,465 / 22,732 (90.0%, +170 初の 90% 到達)`・`org_adjusting 2,432 → 2,262 (10.1%)`・P1〜P6 および既データ化 P7 すべて `総括表不一致 0.0%` 達成・`matched 8,088` / `ABS(diff) ¥20.01B` 完全維持・全 Hard Gate/二重 MECE 成立** |
 | **Drop 210** | 2026-12-28 | **`[DP]`/`[FM]` `A1/A2/A4` 混在クラスタ `49` 団体回収（`331/331` 行・`A2`/`A4` 要対応完全ゼロ化）＋ P5 `総括表不一致 815 → 170 (-645 / -79.1%)` 圧縮＋`inc_only` `needs_part2` 誤ブロック恒久修正（`203/203` `\$0` 救済）** — **`0円完全一致 19,650 → 20,295 / 22,732 (89.3%, +645 初の2万件突破)`・`org_adjusting 3,077 → 2,432 (10.8%)`・`matched 8,060 → 8,088 (+28)`・`ABS(diff) ¥20.70B → ¥20.01B (-¥691.3M)`・P5 未収載 `3,542 → 3,494`［要対応 `1,643 → 1,595 (-48)`・`¥2,704.4M → ¥2,082.8M (-¥621.6M)`］・総実費 `\$3.389314`・全 Hard Gate/二重 MECE 成立** |
 | **Drop 209** | 2026-12-28 | **`[DP]`/`[FM]` Phase 3: P5 カタログ外未収載の「要対応（`1,643`） / 5万円以下等（`1,899`）」分離表示（案 A）・`quality_priority_matrix` ＆ `quality_priority_matrix_history` NULL 許容 2 列拡張（方針 2）・`audit_p5_unlisted_mece.py` SSoT 完全統一（`3,542` 件完全一致）** — **`base.db` 非変更・コスト `\$0.00`・過去スナップショット非改変（`NULL` 維持）・全自動テスト＆実ブラウザ検証済** |
@@ -227,6 +228,17 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 212】`[DP]`/`[FM]` P8 Wave 1: `>=100万円` 乖離完全ゼロ化（`191+3=194/194` 原本 PDF 直接目視確定・有料 API `\$0.00`）（2026-12-29）
+- **主な変更対象**: `seijishikin_overrides/R7_verified.json`（`6,858 → 7,049`［新規 `191`＋旧不完全 `manual_verified` `3` 件更新］）, `seijishikin_summary.js`, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（既存 [apply_drop211_p5_verified.py](file:///d:/dev/Giin/scripts/apply_drop211_p5_verified.py) 再利用・**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **対象選定理由**: 既存 L2（`run_l2_repairs.py`）改善 `0` 件、代表 `16` 件 `PPOCRV6` ベンチマーク `1/16` 一致（手書き・破線・都団体用 2 段組起因）を踏まえ、`>=100万円` 全 `191` 件＋旧不完全 `manual_verified` `3` 件（`u2763`/`u2809`/`u12128`）を先行 Wave 1 として `pypdfium2` レンダリング（要約 `520` 頁 `errors=0`＋必要時全頁/240 DPI 拡大）で全件目視確定。
+  2. **目視確定内訳（`194/194`：`verified=193 / source_error=1 / unreadable=0`）**:
+     - Wave 1A（Slices 1〜4：`98` 件）: `98/98 verified`（`u18618` 訂正行ズレ・`u20192` 押印訂正・丸数字誤吸収・東京 2 段組等）。
+     - Wave 1B（Slices 5〜8：`96` 件）: `95 verified`＋`source_error=1`（`u15033`）。旧 `manual_verified` 3 件（`u2763`/`u2809`/`u12128`）に欠落していた `その5`/`その6` を完全補完し、`u3005` `R8.3.4 訂正願`・`u15583` `p.9 その3` 等も回収。
+     - 親直接目視監査: `u15033`（かつや忠と輝かしい北海道を創る会）全 10 頁（p.2/p.3 240 DPI）を確認し、本年収入 `1,200,001円` vs 個人寄附 `1,200,000円`（`その6` 斜線空欄＝1 円記載漏れ）の真正 `source_error` と確定。抜取 `7` 件（`2763, 2809, 12128, 18618, 20192, 3005, 21561`）も原本と完全一致。
+  3. **定量改善（Drop 211 → Drop 212）**: **`100万〜1,000万円未満: 191 → 0`（`>=100万円` 全国完全ゼロ化）**、**`0円完全一致 20,465 → 20,658 / 22,732 (90.9%, +193)`**、**`org_adjusting 2,262 (10.1%) → 2,068 (9.2%, -194 / 初の 10% 割れ)`**、P8 `総括表不一致 2,262 (17.1%) → 2,068 (15.7%)`、`source_error 4 → 5`、`matched 8,088`・要解消 `ABS(diff) ¥20,005,632,368`・全 8 行二重 MECE `(True, True)` 完全維持。FundMesh R7 ローカル規模: `19,063` 団体 / `262,586` ノード / `354,572` エッジ。
+  4. **検証**: Stage 4 Hard Gate 全 PASS・`sync_local_fast.py`（`mode=diff`, `total=331.98s`, `applied=952`, `changed=13/skipped=158`）・`data_quality_R7.json` 整合確認済（`100万〜1,000万円=0`・`10万〜100万円=363`・`10万円未満=1,705`）・DP 単体 `14/14 OK`・`scope=giin` PASS（`4.66s`）・FundMesh Python `67/67 OK`。
 
 ### 【Drop 211】`[DP]`/`[FM]` 残余 P5 `総括表不一致 170 → 0 (0.0%)` 完全ゼロ化（原本 PDF 直接目視確定・有料 API `\$0.00`）（2026-12-29）
 - **主な変更対象**: `scripts/apply_drop211_p5_verified.py`（新設）, `testing/dp/test_drop211_apply_verified.py`（新設）, `seijishikin_overrides/R7_verified.json`（`6,688 → 6,858`）, `seijishikin_summary.js`, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）

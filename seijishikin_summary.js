@@ -9,7 +9,7 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-29T08:31:33+09:00",
+  "last_updated": "2026-12-29T09:23:34+09:00",
   "matched_member_count": 659,
   "matched_org_count": 2278,
   "by_member_id": {
@@ -5325,8 +5325,8 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "142": {
-      "total_income": 246921892,
-      "total_expenditure": 197848943,
+      "total_income": 247921892,
+      "total_expenditure": 198848943,
       "org_count": 6,
       "orgs": [
         {
@@ -5343,9 +5343,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "岸田文雄福井後援会",
           "pref_code": "18",
           "org_category": "その他の政治団体",
-          "income": 306031,
-          "expenditure": 330436,
-          "verified": "partial",
+          "income": 1306031,
+          "expenditure": 1330436,
+          "verified": "manual_verified",
           "pdf_filename": "2025_福井県_岸田文雄福井後援会（ＰＤＦ形式 783キロバイト）.pdf",
           "source_url": "https://www.pref.fukui.lg.jp/doc/senkan/r7shuushi/sonota-ki_d/fil/145.pdf"
         },
@@ -11974,7 +11974,7 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "315": {
-      "total_income": 36165686,
+      "total_income": 38135575,
       "total_expenditure": 43897841,
       "org_count": 3,
       "orgs": [
@@ -11992,9 +11992,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "476西銘恒三郎後援会",
           "pref_code": "47",
           "org_category": "その他の政治団体",
-          "income": 111,
+          "income": 1970000,
           "expenditure": 3166245,
-          "verified": "partial",
+          "verified": "manual_verified",
           "pdf_filename": "2025_沖縄県_476西銘恒三郎後援会.pdf",
           "source_url": "https://www.pref.okinawa.jp/_res/projects/default_project/_page_/001/042/147/476-r7nishimekosaburokoenkai.pdf"
         },
@@ -21529,8 +21529,8 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "562": {
-      "total_income": 33239942,
-      "total_expenditure": 36526693,
+      "total_income": 32239942,
+      "total_expenditure": 36826168,
       "org_count": 4,
       "orgs": [
         {
@@ -21557,9 +21557,9 @@ window.SEIJISHIKIN_DATA = {
           "org_name": "税理士による小林一大後援会",
           "pref_code": "15",
           "org_category": "その他の政治団体",
-          "income": 1504000,
-          "expenditure": 33275,
-          "verified": "partial",
+          "income": 504000,
+          "expenditure": 332750,
+          "verified": "manual_verified",
           "pdf_filename": "2025_新潟県_税理士による小林一大後援会.pdf",
           "source_url": "https://www.pref.niigata.lg.jp/uploaded/attachment/516433.pdf"
         },
@@ -22596,7 +22596,7 @@ window.SEIJISHIKIN_DATA = {
     },
     "592": {
       "total_income": 58884576,
-      "total_expenditure": 35499079,
+      "total_expenditure": 45499079,
       "org_count": 34,
       "orgs": [
         {
@@ -22674,8 +22674,8 @@ window.SEIJISHIKIN_DATA = {
           "pref_code": "01",
           "org_category": "その他の政治団体",
           "income": 9800000,
-          "expenditure": 937223,
-          "verified": "partial",
+          "expenditure": 10937223,
+          "verified": "manual_verified",
           "pdf_filename": "2025_北海道_4166_鈴木宗男十勝連合後援会 (PDF 217KB).pdf",
           "source_url": ""
         },
@@ -28015,7 +28015,7 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-29T08:31:33+09:00",
+      "last_updated": "2026-12-29T09:23:34+09:00",
       "matched_member_count": 659,
       "matched_org_count": 2278,
       "by_member_id": {
@@ -33331,8 +33331,8 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "142": {
-          "total_income": 246921892,
-          "total_expenditure": 197848943,
+          "total_income": 247921892,
+          "total_expenditure": 198848943,
           "org_count": 6,
           "orgs": [
             {
@@ -33349,9 +33349,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "岸田文雄福井後援会",
               "pref_code": "18",
               "org_category": "その他の政治団体",
-              "income": 306031,
-              "expenditure": 330436,
-              "verified": "partial",
+              "income": 1306031,
+              "expenditure": 1330436,
+              "verified": "manual_verified",
               "pdf_filename": "2025_福井県_岸田文雄福井後援会（ＰＤＦ形式 783キロバイト）.pdf",
               "source_url": "https://www.pref.fukui.lg.jp/doc/senkan/r7shuushi/sonota-ki_d/fil/145.pdf"
             },
@@ -39980,7 +39980,7 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "315": {
-          "total_income": 36165686,
+          "total_income": 38135575,
           "total_expenditure": 43897841,
           "org_count": 3,
           "orgs": [
@@ -39998,9 +39998,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "476西銘恒三郎後援会",
               "pref_code": "47",
               "org_category": "その他の政治団体",
-              "income": 111,
+              "income": 1970000,
               "expenditure": 3166245,
-              "verified": "partial",
+              "verified": "manual_verified",
               "pdf_filename": "2025_沖縄県_476西銘恒三郎後援会.pdf",
               "source_url": "https://www.pref.okinawa.jp/_res/projects/default_project/_page_/001/042/147/476-r7nishimekosaburokoenkai.pdf"
             },
@@ -49535,8 +49535,8 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "562": {
-          "total_income": 33239942,
-          "total_expenditure": 36526693,
+          "total_income": 32239942,
+          "total_expenditure": 36826168,
           "org_count": 4,
           "orgs": [
             {
@@ -49563,9 +49563,9 @@ window.SEIJISHIKIN_DATA = {
               "org_name": "税理士による小林一大後援会",
               "pref_code": "15",
               "org_category": "その他の政治団体",
-              "income": 1504000,
-              "expenditure": 33275,
-              "verified": "partial",
+              "income": 504000,
+              "expenditure": 332750,
+              "verified": "manual_verified",
               "pdf_filename": "2025_新潟県_税理士による小林一大後援会.pdf",
               "source_url": "https://www.pref.niigata.lg.jp/uploaded/attachment/516433.pdf"
             },
@@ -50602,7 +50602,7 @@ window.SEIJISHIKIN_DATA = {
         },
         "592": {
           "total_income": 58884576,
-          "total_expenditure": 35499079,
+          "total_expenditure": 45499079,
           "org_count": 34,
           "orgs": [
             {
@@ -50680,8 +50680,8 @@ window.SEIJISHIKIN_DATA = {
               "pref_code": "01",
               "org_category": "その他の政治団体",
               "income": 9800000,
-              "expenditure": 937223,
-              "verified": "partial",
+              "expenditure": 10937223,
+              "verified": "manual_verified",
               "pdf_filename": "2025_北海道_4166_鈴木宗男十勝連合後援会 (PDF 217KB).pdf",
               "source_url": ""
             },
