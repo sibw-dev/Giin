@@ -334,7 +334,7 @@ def is_subtotal_leak_name(name: Optional[str]) -> bool:
             "(本年の収入額)", "本年の収入額", "支出総額", "(前年からの繰越額)", "翌年への繰越額",
         )
         or re.fullmatch(r"(?:\(計\)|（計）|小計|合計|総計){1,3}", stripped_ditto)
-        or comp.startswith(("この頁の", "この頁小", "の頁の小", "この項の小", "本頁上記", "上記の小", "政党支部交付金"))
+        or comp.startswith(("この頁の", "この頁小", "の頁の小", "この項の小", "本頁上記", "上記の小", "政党支部交付金", "小の貝の小", "この貝の小", "その他の奇"))
         or re.fullmatch(r"そ(?:の)?他.*(?:寄|害)附.*", comp)
         or (_GARBLED_SONOTA_KIFU_RE.fullmatch(comp) and ("寄" in comp or "附" in comp or "害" in comp))
         or re.fullmatch(r"この\([A-Za-z0-9]+\)", comp)
@@ -455,8 +455,26 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = strip_ocr_edge_symbols(s)
     if not s:
         return ""
+    s = re.sub(r"^[A-Z]{8,}[\s\u3000]+(?=[\u4e00-\u9fff\u3040-\u30ff])", "", s).strip()
+    s = re.sub(r"(後援会|支部連合会|総支部連合会|総支部|支部|連盟|連合会|委員会|の会)[!！]+$", r"\1", s)
+    s = re.sub(
+        r"([カキクケコサシスセソタチツテトハヒフヘホ])[`｀]",
+        lambda m: {
+            "カ": "ガ", "キ": "ギ", "ク": "グ", "ケ": "ゲ", "コ": "ゴ",
+            "サ": "ザ", "シ": "ジ", "ス": "ズ", "セ": "ゼ", "ソ": "ゾ",
+            "タ": "ダ", "チ": "ヂ", "ツ": "ヅ", "テ": "デ", "ト": "ド",
+            "ハ": "バ", "ヒ": "ビ", "フ": "ブ", "ヘ": "ベ", "ホ": "ボ",
+        }[m.group(1)],
+        s,
+    )
     s = s.replace("自臼民主党", "自由民主党")
     s = s.replace("自日民主党", "自由民主党")
+    s = s.replace("自日党", "自民党")
+    s = s.replace("南国民主党", "自由民主党")
+    s = s.replace("日本総新の会", "日本維新の会")
+    s = s.replace("日小維新の会", "日本維新の会")
+    s = s.replace("大分野、支部連合会", "大分県支部連合会")
+    s = s.replace("大分野支部連合会", "大分県支部連合会")
     s = s.replace("自由民三党", "自由民主党")
     s = s.replace("自民民主党", "自由民主党")
     s = s.replace("自主民主党", "自由民主党")
