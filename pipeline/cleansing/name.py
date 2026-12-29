@@ -24,6 +24,21 @@ _TRAIL_STRAY_SYMBOL_RE = re.compile(
     r"""[\s\u3000"'`´‘’“”,、。・:;?/\\|_~〜‐\-–—―+\*=<>＜＞\[\]{}〈〉《》■□●○▲△▼▽◆◇★☆※†‡§¶\(\[（【「『〔]+$"""
 )
 _TRAIL_DOT_NON_ASCII_RE = re.compile(r"(?<![A-Za-z])\.+$")
+_TRAIL_SPACED_CHECKMARK_RE = re.compile(r"[\s\u3000]+[!ノ]+$")
+_GARBLED_SONOTA_KIFU_RE = re.compile(r"^(?:そ(?:の)?他|そ他)[その他の寄寄付害附跡作地市吉は]{2,}$")
+_BOILERPLATE_INSTRUCTION_RE = re.compile(
+    r"(?:"
+    r"その他の支出.*(?:一括|まとめて|欄に)"
+    r"|別葉にしてください"
+    r"|右上の(?:項|別区分)"
+    r"|対価の支払をした者の区分"
+    r"|本部又は支[部都]から供与された交付金に係る収入"
+    r"|のいすれかを"
+    r"|5万円以下の[寄奇][附所]は"
+    r"|^\(?[ア-オ]\)(?:個人|法人その他の団体|政治団体)からの寄附$"
+    r"|議員関係.*1万円超"
+    r")"
+)
 _ORG_TRAIL_LINE_NOISE_RE = re.compile(
     r"(株式会社|合同会社|有限会社|合資会社|合名会社|本部|総支部連合会|支部連合会|総支部|支部|"
     r"委員会|協議会|事務所|後援会|連盟|組合|協会|学会|研究会|銀行|金庫|病院|大学|学校|"
@@ -310,11 +325,13 @@ def is_subtotal_leak_name(name: Optional[str]) -> bool:
         return False
     return bool(
         comp in (
-            "小言十", "合合計", "計合計", "このいな", "小計", "合計", "総計", "計",
+            "小言十", "合合計", "計合計", "このいな", "このの計", "小計", "合計", "総計", "計",
             "(計)", "この小計", "この頁の小計", "本頁上記の小計", "本頁上記小計", "上記の小計", "内訳", "(内訳)", "政党交付金",
+            "(本年の収入額)", "本年の収入額", "支出総額", "(前年からの繰越額)", "翌年への繰越額",
         )
         or comp.startswith(("この頁の", "この頁小", "の頁の小", "この項の小", "本頁上記", "上記の小", "政党支部交付金"))
         or re.fullmatch(r"そ(?:の)?他.*(?:寄|害)附.*", comp)
+        or (_GARBLED_SONOTA_KIFU_RE.fullmatch(comp) and ("寄" in comp or "附" in comp or "害" in comp))
         or re.fullmatch(r"この\([A-Za-z0-9]+\)", comp)
         or re.fullmatch(r"1?[丁行]番[号方].*", comp)
         or re.fullmatch(r"\(\d+\)\(\d+\)", comp)
@@ -328,6 +345,8 @@ def is_non_entity_reference_name(name: Optional[str]) -> bool:
     if not comp:
         return True
     if comp in ("別紙明細書", "別紙明細", "別紙", "明細別紙") or comp.startswith("別紙"):
+        return True
+    if _BOILERPLATE_INSTRUCTION_RE.search(comp):
         return True
     if comp.lower() in _NON_ENTITY_EXACT_GARBAGE or comp in _NON_ENTITY_EXACT_GARBAGE:
         return True
@@ -558,6 +577,7 @@ def strip_ocr_edge_symbols(text: Optional[str]) -> str:
         prev = s
         s = _LEAD_STRAY_SYMBOL_RE.sub("", s).strip()
         s = _TRAIL_STRAY_SYMBOL_RE.sub("", s).strip()
+        s = _TRAIL_SPACED_CHECKMARK_RE.sub("", s).strip()
         s = _TRAIL_DOT_NON_ASCII_RE.sub("", s).strip()
         s = _ORG_TRAIL_LINE_NOISE_RE.sub(r"\1", s).strip()
         for op, cl in _BALANCED_BRACKET_PAIRS:

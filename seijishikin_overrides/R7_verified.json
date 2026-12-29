@@ -161925,5 +161925,28 @@
     "ordinary_expense_total": 1887725,
     "political_expense_total": 2459550,
     "note": "Drop 212 原本PDF(p.2,5)直接目視確定・6会計恒等式完全一致（最上位桁欠落および党費会費1,776,000・個人寄附1,643,000・訂正押印済寄附合計2,883,000 を修復）"
+  },
+  "2025_大阪府_谷上 昇 後援会.pdf": {
+    "report_uid": 4032,
+    "name": "谷上 昇 後援会",
+    "carried_over_prev": 612833,
+    "income_current_year": 0,
+    "income_total": 612833,
+    "expenditure_total": 97900,
+    "carried_over_next": 514933,
+    "dues_amount": 0,
+    "donation_individual": 0,
+    "donation_corp": 0,
+    "donation_political_org": 0,
+    "donation_subtotal": 0,
+    "donation_anonymous": 0,
+    "donation_total": 0,
+    "business_income_total": 0,
+    "loan_income_total": 0,
+    "grant_income_total": 0,
+    "other_income_total": 0,
+    "ordinary_expense_total": 97900,
+    "political_expense_total": 0,
+    "note": "Drop 213 原本PDF(p.1-6)目視確定・6会計恒等式完全一致（繰越612,833・収入0・支出は経常経費 備品消耗品費97,900のみ・翌年繰越514,933）"
   }
 }

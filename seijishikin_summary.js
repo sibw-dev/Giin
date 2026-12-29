@@ -9,7 +9,7 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-29T09:23:34+09:00",
+  "last_updated": "2026-12-29T10:28:57+09:00",
   "matched_member_count": 659,
   "matched_org_count": 2278,
   "by_member_id": {
@@ -894,7 +894,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 12575034,
           "verified": "manual_verified",
           "pdf_filename": "2025_大阪府_解散_公明党衆議院小選挙区大阪第6総支部.pdf",
-          "source_url": ""
+          "source_url": "https://www.pref.osaka.lg.jp/documents/141859/08pc0019.pdf"
         }
       ]
     },
@@ -1469,7 +1469,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 7258232,
           "verified": "exact",
           "pdf_filename": "2025_宮城県_解散_自由民主党宮城県第四選挙区支部.pdf",
-          "source_url": ""
+          "source_url": "https://www.pref.miyagi.jp/documents/64292/r7jimindaiyon.pdf"
         },
         {
           "org_name": "伊藤信太郎を支援する会",
@@ -2005,7 +2005,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 1500000,
           "verified": "exact",
           "pdf_filename": "2025_愛知県_解散_中道改革連合衆議院比例区東海第3総支部.pdf",
-          "source_url": ""
+          "source_url": "https://www.pref.aichi.jp/senkyo/08112702/x/e08x0005.pdf"
         },
         {
           "org_name": "犬かい明佳後援会",
@@ -2724,7 +2724,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 1201793,
           "verified": "exact",
           "pdf_filename": "2025_神奈川県_解散_自由民主党神奈川県川崎市多摩区第六支部.pdf",
-          "source_url": ""
+          "source_url": "https://www.pref.kanagawa.jp/documents/132828/04_9647.pdf"
         },
         {
           "org_name": "自由民主党神奈川県第九選挙区支部",
@@ -2842,7 +2842,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 351070,
           "verified": "exact",
           "pdf_filename": "2025_大阪府_解散_梅村さとし薬剤師後援会.pdf",
-          "source_url": ""
+          "source_url": "https://www.pref.osaka.lg.jp/documents/141859/07ac0125.pdf"
         },
         {
           "org_name": "梅村聡医療後援会",
@@ -2852,7 +2852,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 391024,
           "verified": "manual_verified",
           "pdf_filename": "2025_大阪府_解散_梅村聡医療後援会.pdf",
-          "source_url": ""
+          "source_url": "https://www.pref.osaka.lg.jp/documents/141859/07ac0105.pdf"
         },
         {
           "org_name": "梅村聡後援会",
@@ -3188,7 +3188,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 6237869,
           "verified": "manual_verified",
           "pdf_filename": "2025_山形県_解散_自由民主党山形県上山市第一支部(令和8年1月20日解散).pdf",
-          "source_url": ""
+          "source_url": "https://www.pref.yamagata.jp/documents/53539/r8_01_jiyuminshu_y_kaminoyamashu1.pdf"
         },
         {
           "org_name": "遠藤ひろあき後援会",
@@ -3366,7 +3366,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 0,
           "verified": "unverified",
           "pdf_filename": "2025_東京都_解散_自由民主党東京都第十五選挙区支部.pdf",
-          "source_url": ""
+          "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/06-kaisan-jimin_04"
         },
         {
           "org_name": "自由民主党江東総支部",
@@ -3847,7 +3847,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 33440,
           "verified": "exact",
           "pdf_filename": "2025_東京都_解散_小田原きよし連合後援会.pdf",
-          "source_url": ""
+          "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/07kaisan-o_01"
         },
         {
           "org_name": "税理士による小田原潔後援会",
@@ -5784,7 +5784,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 13392962,
           "verified": "manual_verified",
           "pdf_filename": "2025_大阪府_解散_公明党衆議院小選挙区大阪第5総支部.pdf",
-          "source_url": ""
+          "source_url": "https://www.pref.osaka.lg.jp/documents/141859/08pc0018.pdf"
         },
         {
           "org_name": "友光会",
@@ -6033,7 +6033,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 2871643,
           "verified": "manual_verified",
           "pdf_filename": "2025_神奈川県_解散_小泉進次郎同志会.pdf",
-          "source_url": ""
+          "source_url": "https://www.pref.kanagawa.jp/documents/138705/3_7902.pdf"
         },
         {
           "org_name": "税理士による小泉進次郎後援会",
@@ -7058,7 +7058,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 19400000,
           "verified": "manual_verified",
           "pdf_filename": "2025_総務省_解散_SD20261113_07_自由民主党東京都参議院比例区第九十二支部.pdf",
-          "source_url": ""
+          "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SD20261113/07.pdf"
         },
         {
           "org_name": "斉藤りえ後援会",
@@ -10118,7 +10118,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 10824249,
           "verified": "exact",
           "pdf_filename": "2025_愛知県_解散_自由民主党愛知県第二選挙区支部.pdf",
-          "source_url": ""
+          "source_url": "https://www.pref.aichi.jp/senkyo/07112802/x/e07x0001.pdf"
         },
         {
           "org_name": "辻秀樹政経懇話会",
@@ -11388,7 +11388,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 426264,
           "verified": "manual_verified",
           "pdf_filename": "2025_神奈川県_解散_自由民主党神奈川県鎌倉市第四支部.pdf",
-          "source_url": ""
+          "source_url": "https://www.pref.kanagawa.jp/documents/132828/02_9707.pdf"
         }
       ]
     },
@@ -13987,7 +13987,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 38013178,
           "verified": "manual_verified",
           "pdf_filename": "2025_総務省_解散_SD20260930_07_自由民主党東京都参議院比例区第九十五支部.pdf",
-          "source_url": ""
+          "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SD20260930/07.pdf"
         },
         {
           "org_name": "藤田誠後援会",
@@ -16013,7 +16013,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 12881839,
           "verified": "exact",
           "pdf_filename": "2025_総務省_解散_茂木敏充後援会総連合会.pdf",
-          "source_url": ""
+          "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SD20261113/23.pdf"
         },
         {
           "org_name": "茂木敏充政策研究会",
@@ -17006,7 +17006,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 229390908,
           "verified": "exact",
           "pdf_filename": "2025_総務省_解散_SD20260731_13_自由民主党愛知県衆議院比例区第一支部.pdf",
-          "source_url": ""
+          "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SD20260731/13.pdf"
         }
       ]
     },
@@ -17873,7 +17873,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 56969486,
           "verified": "manual_verified",
           "pdf_filename": "2025_総務省_解散_SD20261113_03_自由民主党宮城県参議院比例区第十七支部.pdf",
-          "source_url": ""
+          "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SD20261113/03.pdf"
         }
       ]
     },
@@ -18948,7 +18948,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 2200000,
           "verified": "exact",
           "pdf_filename": "2025_総務省_解散_SD20260227_08_れいわ新選組参議院第一総支部.pdf",
-          "source_url": ""
+          "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SD20260227/08.pdf"
         },
         {
           "org_name": "れいわ新選組参議院第一総支部(伊勢﨑 賢治)",
@@ -19728,7 +19728,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 3631786,
           "verified": "exact",
           "pdf_filename": "2025_大阪府_解散_日本維新の会参議院大阪府選挙区第4支部.pdf",
-          "source_url": ""
+          "source_url": "https://www.pref.osaka.lg.jp/documents/118561/07py0080.pdf"
         },
         {
           "org_name": "梅村みずほ後援会",
@@ -23660,7 +23660,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 652575,
           "verified": "exact",
           "pdf_filename": "2025_秋田県_解散_一麦会.pdf",
-          "source_url": ""
+          "source_url": "https://www.pref.akita.lg.jp/uploads/public/archive_0000096793_00/R8kaisan(8.7.31)/08kai7.pdf"
         }
       ]
     },
@@ -24040,7 +24040,7 @@ window.SEIJISHIKIN_DATA = {
           "expenditure": 826613,
           "verified": "exact",
           "pdf_filename": "2025_千葉県_解散_TKC長浜博行後援会.pdf",
-          "source_url": ""
+          "source_url": "https://www.pref.chiba.lg.jp/senkan/seijidantai/seijisikin/documents/383860-2025.pdf"
         },
         {
           "org_name": "税理士による長浜博行後援会",
@@ -28015,7 +28015,7 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-29T09:23:34+09:00",
+      "last_updated": "2026-12-29T10:28:57+09:00",
       "matched_member_count": 659,
       "matched_org_count": 2278,
       "by_member_id": {
@@ -28900,7 +28900,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 12575034,
               "verified": "manual_verified",
               "pdf_filename": "2025_大阪府_解散_公明党衆議院小選挙区大阪第6総支部.pdf",
-              "source_url": ""
+              "source_url": "https://www.pref.osaka.lg.jp/documents/141859/08pc0019.pdf"
             }
           ]
         },
@@ -29475,7 +29475,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 7258232,
               "verified": "exact",
               "pdf_filename": "2025_宮城県_解散_自由民主党宮城県第四選挙区支部.pdf",
-              "source_url": ""
+              "source_url": "https://www.pref.miyagi.jp/documents/64292/r7jimindaiyon.pdf"
             },
             {
               "org_name": "伊藤信太郎を支援する会",
@@ -30011,7 +30011,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 1500000,
               "verified": "exact",
               "pdf_filename": "2025_愛知県_解散_中道改革連合衆議院比例区東海第3総支部.pdf",
-              "source_url": ""
+              "source_url": "https://www.pref.aichi.jp/senkyo/08112702/x/e08x0005.pdf"
             },
             {
               "org_name": "犬かい明佳後援会",
@@ -30730,7 +30730,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 1201793,
               "verified": "exact",
               "pdf_filename": "2025_神奈川県_解散_自由民主党神奈川県川崎市多摩区第六支部.pdf",
-              "source_url": ""
+              "source_url": "https://www.pref.kanagawa.jp/documents/132828/04_9647.pdf"
             },
             {
               "org_name": "自由民主党神奈川県第九選挙区支部",
@@ -30848,7 +30848,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 351070,
               "verified": "exact",
               "pdf_filename": "2025_大阪府_解散_梅村さとし薬剤師後援会.pdf",
-              "source_url": ""
+              "source_url": "https://www.pref.osaka.lg.jp/documents/141859/07ac0125.pdf"
             },
             {
               "org_name": "梅村聡医療後援会",
@@ -30858,7 +30858,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 391024,
               "verified": "manual_verified",
               "pdf_filename": "2025_大阪府_解散_梅村聡医療後援会.pdf",
-              "source_url": ""
+              "source_url": "https://www.pref.osaka.lg.jp/documents/141859/07ac0105.pdf"
             },
             {
               "org_name": "梅村聡後援会",
@@ -31194,7 +31194,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 6237869,
               "verified": "manual_verified",
               "pdf_filename": "2025_山形県_解散_自由民主党山形県上山市第一支部(令和8年1月20日解散).pdf",
-              "source_url": ""
+              "source_url": "https://www.pref.yamagata.jp/documents/53539/r8_01_jiyuminshu_y_kaminoyamashu1.pdf"
             },
             {
               "org_name": "遠藤ひろあき後援会",
@@ -31372,7 +31372,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 0,
               "verified": "unverified",
               "pdf_filename": "2025_東京都_解散_自由民主党東京都第十五選挙区支部.pdf",
-              "source_url": ""
+              "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/06-kaisan-jimin_04"
             },
             {
               "org_name": "自由民主党江東総支部",
@@ -31853,7 +31853,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 33440,
               "verified": "exact",
               "pdf_filename": "2025_東京都_解散_小田原きよし連合後援会.pdf",
-              "source_url": ""
+              "source_url": "https://www.senkyo.metro.tokyo.lg.jp/documents/d/senkyo/07kaisan-o_01"
             },
             {
               "org_name": "税理士による小田原潔後援会",
@@ -33790,7 +33790,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 13392962,
               "verified": "manual_verified",
               "pdf_filename": "2025_大阪府_解散_公明党衆議院小選挙区大阪第5総支部.pdf",
-              "source_url": ""
+              "source_url": "https://www.pref.osaka.lg.jp/documents/141859/08pc0018.pdf"
             },
             {
               "org_name": "友光会",
@@ -34039,7 +34039,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 2871643,
               "verified": "manual_verified",
               "pdf_filename": "2025_神奈川県_解散_小泉進次郎同志会.pdf",
-              "source_url": ""
+              "source_url": "https://www.pref.kanagawa.jp/documents/138705/3_7902.pdf"
             },
             {
               "org_name": "税理士による小泉進次郎後援会",
@@ -35064,7 +35064,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 19400000,
               "verified": "manual_verified",
               "pdf_filename": "2025_総務省_解散_SD20261113_07_自由民主党東京都参議院比例区第九十二支部.pdf",
-              "source_url": ""
+              "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SD20261113/07.pdf"
             },
             {
               "org_name": "斉藤りえ後援会",
@@ -38124,7 +38124,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 10824249,
               "verified": "exact",
               "pdf_filename": "2025_愛知県_解散_自由民主党愛知県第二選挙区支部.pdf",
-              "source_url": ""
+              "source_url": "https://www.pref.aichi.jp/senkyo/07112802/x/e07x0001.pdf"
             },
             {
               "org_name": "辻秀樹政経懇話会",
@@ -39394,7 +39394,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 426264,
               "verified": "manual_verified",
               "pdf_filename": "2025_神奈川県_解散_自由民主党神奈川県鎌倉市第四支部.pdf",
-              "source_url": ""
+              "source_url": "https://www.pref.kanagawa.jp/documents/132828/02_9707.pdf"
             }
           ]
         },
@@ -41993,7 +41993,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 38013178,
               "verified": "manual_verified",
               "pdf_filename": "2025_総務省_解散_SD20260930_07_自由民主党東京都参議院比例区第九十五支部.pdf",
-              "source_url": ""
+              "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SD20260930/07.pdf"
             },
             {
               "org_name": "藤田誠後援会",
@@ -44019,7 +44019,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 12881839,
               "verified": "exact",
               "pdf_filename": "2025_総務省_解散_茂木敏充後援会総連合会.pdf",
-              "source_url": ""
+              "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SD20261113/23.pdf"
             },
             {
               "org_name": "茂木敏充政策研究会",
@@ -45012,7 +45012,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 229390908,
               "verified": "exact",
               "pdf_filename": "2025_総務省_解散_SD20260731_13_自由民主党愛知県衆議院比例区第一支部.pdf",
-              "source_url": ""
+              "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SD20260731/13.pdf"
             }
           ]
         },
@@ -45879,7 +45879,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 56969486,
               "verified": "manual_verified",
               "pdf_filename": "2025_総務省_解散_SD20261113_03_自由民主党宮城県参議院比例区第十七支部.pdf",
-              "source_url": ""
+              "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SD20261113/03.pdf"
             }
           ]
         },
@@ -46954,7 +46954,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 2200000,
               "verified": "exact",
               "pdf_filename": "2025_総務省_解散_SD20260227_08_れいわ新選組参議院第一総支部.pdf",
-              "source_url": ""
+              "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SD20260227/08.pdf"
             },
             {
               "org_name": "れいわ新選組参議院第一総支部(伊勢﨑 賢治)",
@@ -47734,7 +47734,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 3631786,
               "verified": "exact",
               "pdf_filename": "2025_大阪府_解散_日本維新の会参議院大阪府選挙区第4支部.pdf",
-              "source_url": ""
+              "source_url": "https://www.pref.osaka.lg.jp/documents/118561/07py0080.pdf"
             },
             {
               "org_name": "梅村みずほ後援会",
@@ -51666,7 +51666,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 652575,
               "verified": "exact",
               "pdf_filename": "2025_秋田県_解散_一麦会.pdf",
-              "source_url": ""
+              "source_url": "https://www.pref.akita.lg.jp/uploads/public/archive_0000096793_00/R8kaisan(8.7.31)/08kai7.pdf"
             }
           ]
         },
@@ -52046,7 +52046,7 @@ window.SEIJISHIKIN_DATA = {
               "expenditure": 826613,
               "verified": "exact",
               "pdf_filename": "2025_千葉県_解散_TKC長浜博行後援会.pdf",
-              "source_url": ""
+              "source_url": "https://www.pref.chiba.lg.jp/senkan/seijidantai/seijisikin/documents/383860-2025.pdf"
             },
             {
               "org_name": "税理士による長浜博行後援会",

@@ -1768,16 +1768,17 @@ def build_core(
             # Excludes category_source='base_db' so already-verified classifications remain untouched.
             catalog_cls_by_ruid: Dict[int, Tuple[str, int, int]] = {}
             catalog_cls_by_pdf: Dict[str, Tuple[str, int, int]] = {}
+            catalog_pdf_url_by_ruid: Dict[int, str] = {}
             if conn.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='r7_org_catalog'"
             ).fetchone():
                 _rc_cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(r7_org_catalog)").fetchall()}
+                _fy_list = sorted(norm_fys)
+                _fy_ph = ",".join("?" for _ in _fy_list)
                 if {"fiscal_year", "category_source", "org_category", "report_uid"}.issubset(_rc_cols):
                     _sfn_expr = "sample_pdf_name" if "sample_pdf_name" in _rc_cols else "''"
                     _fm_expr = "COALESCE(is_fund_management_org, 0)" if "is_fund_management_org" in _rc_cols else "0"
                     _dm_expr = "COALESCE(is_diet_member_related_org, 0)" if "is_diet_member_related_org" in _rc_cols else "0"
-                    _fy_list = sorted(norm_fys)
-                    _fy_ph = ",".join("?" for _ in _fy_list)
                     for _ruid, _sfn, _ocat, _fm, _dm in conn.execute(
                         f"""
                         SELECT report_uid, {_sfn_expr}, org_category, {_fm_expr}, {_dm_expr}
@@ -1793,6 +1794,20 @@ def build_core(
                             catalog_cls_by_ruid[int(_ruid)] = _cls
                         if _sfn:
                             catalog_cls_by_pdf[os.path.basename(str(_sfn))] = _cls
+                if {"fiscal_year", "report_uid", "sample_pdf_url"}.issubset(_rc_cols):
+                    for _ruid, _spu in conn.execute(
+                        f"""
+                        SELECT report_uid, sample_pdf_url
+                        FROM r7_org_catalog
+                        WHERE fiscal_year IN ({_fy_ph})
+                          AND report_uid IS NOT NULL
+                          AND sample_pdf_url LIKE 'http%'
+                        """,
+                        tuple(_fy_list),
+                    ).fetchall():
+                        _spu_s = str(_spu or "").strip()
+                        if _spu_s.startswith(("http://", "https://")) and int(_ruid) not in catalog_pdf_url_by_ruid:
+                            catalog_pdf_url_by_ruid[int(_ruid)] = _spu_s
             eligible_items: List[Tuple[int, Dict[str, Any], str, str, str, str, str, str, str]] = []
             non_incumbent_pols: Dict[Tuple[Any, ...], Dict[str, Any]] = {}
             non_incumbent_pending_links: List[Tuple[Tuple[Any, ...], str, str, str, str, str, str, str]] = []
@@ -1961,6 +1976,8 @@ def build_core(
                             pdf_url = lookup_download_list_url(cp)
                             if pdf_url:
                                 break
+                if not pdf_url:
+                    pdf_url = catalog_pdf_url_by_ruid.get(uid, "")
                 if not pdf_url:
                     stats["missing_source_url"] += 1
 

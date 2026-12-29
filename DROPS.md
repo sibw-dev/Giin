@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 212）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 213）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 213** | 2026-12-29 | **`[DP]`/`[FM]` PDF リンク欠損補完（`u22752`＋`r7_org_catalog` 由来 `429` 行 / `389` UID・`missing_source_url 521 → 256`）＋Shift-Left クレンジング強化＋目視レビュー記録 `ocr_feedback` `72/73` 解消（有料 API `\$0.00`・P8 Wave 2〜4 計画表を `TRACKS.md` へ登録）** — **`0円完全一致 20,658 → 20,659 / 22,732 (90.9%, +1)`・`org_adjusting 2,068 → 2,067 (9.2%)`・`matched 8,088 → 8,090 (+2)`・要解消 `ABS(diff) ¥20,005,632,368 → ¥20,003,735,583 (-¥1.9M)`・P5 未収載 `3,494 → 3,485`（要対応 `1,595 → 1,589`）・全 8 行二重 MECE 成立** |
 | **Drop 212** | 2026-12-29 | **`[DP]`/`[FM]` P8 Wave 1: `100万〜1,000万円` 乖離全 `191` 件＋旧 `manual_verified` `3` 件＝`194/194` 原本 PDF 直接目視確定（有料 API `\$0.00`・`source_error=1 [u15033: 1円差]` / `unreadable=0`）** — **`100万円以上` 乖離全国完全ゼロ化（`191 → 0`, `>=1,000万円: 0` 維持）・`0円完全一致 20,465 → 20,658 / 22,732 (90.9%, +193)`・`org_adjusting 2,262 [10.1%] → 2,068 [9.2%]`（初の 10% 割れ）・`R7_verified.json 6,858 → 7,049`（初の 7,000 件突破）・`matched 8,088` / `ABS(diff) ¥20.01B` 完全維持・全 Hard Gate/二重 MECE 成立** |
 | **Drop 211** | 2026-12-29 | **`[DP]`/`[FM]` 残余 P5 `総括表不一致 170 → 0 (0.0%)` 完全ゼロ化（`170/170` 原本 PDF 直接目視確定・有料 API `\$0.00`・`source_error=0` / `unreadable=0`）** — **`0円完全一致 20,295 → 20,465 / 22,732 (90.0%, +170 初の 90% 到達)`・`org_adjusting 2,432 → 2,262 (10.1%)`・P1〜P6 および既データ化 P7 すべて `総括表不一致 0.0%` 達成・`matched 8,088` / `ABS(diff) ¥20.01B` 完全維持・全 Hard Gate/二重 MECE 成立** |
 | **Drop 210** | 2026-12-28 | **`[DP]`/`[FM]` `A1/A2/A4` 混在クラスタ `49` 団体回収（`331/331` 行・`A2`/`A4` 要対応完全ゼロ化）＋ P5 `総括表不一致 815 → 170 (-645 / -79.1%)` 圧縮＋`inc_only` `needs_part2` 誤ブロック恒久修正（`203/203` `\$0` 救済）** — **`0円完全一致 19,650 → 20,295 / 22,732 (89.3%, +645 初の2万件突破)`・`org_adjusting 3,077 → 2,432 (10.8%)`・`matched 8,060 → 8,088 (+28)`・`ABS(diff) ¥20.70B → ¥20.01B (-¥691.3M)`・P5 未収載 `3,542 → 3,494`［要対応 `1,643 → 1,595 (-48)`・`¥2,704.4M → ¥2,082.8M (-¥621.6M)`］・総実費 `\$3.389314`・全 Hard Gate/二重 MECE 成立** |
@@ -228,6 +229,17 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 213】`[DP]`/`[FM]` PDF リンク欠損補完（`missing_source_url 521 → 256`）＋Shift-Left クレンジング強化＋目視レビュー記録 `ocr_feedback` `72/73` 解消（2026-12-29）
+- **主な変更対象**: `pipeline/core_etl.py`, `scripts/ocr_and_register_dissolution_r7.py`, `pipeline/cleansing/name.py`, `scripts/apply_drop213_feedback_and_urls.py`（新設）, `testing/dp/test_drop213_feedback_and_urls.py`（新設）, `seijishikin_overrides/R7_verified.json`（`7,049 → 7,050`）, `TRACKS.md`（P8 Wave 2〜4 計画表登録）, `DROPS.md`（**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **PDF リンク欠損根本解消**: `u22752`（`2025_神奈川県_解散_立憲民主党神奈川県参議院選挙区第4総支部.pdf`）を含む解散分等の `pdf_files.source_pdf_url` 欠損 **`429` 行 / `389` UID** を `r7_org_catalog.sample_pdf_url` から補完（`u22752 → https://www.pref.kanagawa.jp/documents/132828/01_10127.pdf`）。再発防止として `core_etl.py` に `catalog_pdf_url_by_ruid` フォールバック、`ocr_and_register_dissolution_r7.py` に `source_pdf_url` 永続化を追加。結果 **`missing_source_url: 521 → 256 (-265)`**。
+  2. **Shift-Left クレンジング強化（`pipeline/cleansing/name.py` 単一 SSoT）**: 文字化け「その他の寄附」揺らぎ（`そ他害附` 等 `516` 行 → `other_aggregate 512` / `page_subtotal 4`）、定型注意書き・見出し・総括表漏れ（`52` 行 → `page_subtotal`）、末尾空白付きチェックマーク（`!` / `ノ`）除去を恒久追加。
+  3. **ローカル目視レビュー記録 `ocr_feedback`（`#88..#162` 全 `73` 件）直接 PDF 目視・NTA PK 照合・解消（`72 resolved / 1 open`）**:
+     - 主な修正: `u4032`（`#91` `谷上 昇 後援会` 全 6 頁確認・`R7_verified.json` 追加）、法人番号 PK 確定（`8010001013240` ニュー・オータニ / `1011001032872` GMOインターネット / `1010001169130` イチニ株式会社［`#118` 広島同名誤リンク解消］ / `4010001041427` 共同ピーアール）、`u8492 p.31`（`#154` 金額 `3.3M` 維持・ヘッダ除外・`サン・オフィス` 修正）、`u2460 p.250/251`・`u11527 p.11`・`u13654 p.3`・`u10284 p.5`・`u8984 p.13/27`・`u5744 p.24` 融合行復元、`u8545 p.45/48/55/58`（`首藤天信`/`高田修平`/`越久田記子`/`田中優希` 各 `12` 行 `272,000`）、`u3198 p.79`（`日本共産党大阪府委員会` `6,351,693` 二重計上防止）、`u14438 p.5`（`立憲民主党神奈川県参議院選挙区第4総支部` `D000000053015` 紐付）、`u8271 p.23`（`しゃぶ玄 65,280`）、`u11685 p.4`（`竹詰仁 9,139,707`）、`u14290`（`26` 行末尾 `ノ`＋`巴高志`/`鈴木遼`）。
+     - **残 `open` `1` 件**: `#157`（`u1334` `株式会社アイ・ティ・スカイ`：`base.db` 行は `4010001089945` へ更新済だが、`base.db:entities` に `4010001089945` 未登録のため Stage 4 で `U000000003071` へ再集約。次回 `entities` 登録＋リダイレクト追加で解消予定）。
+  4. **定量結果（Drop 212 → Drop 213）**: `0円完全一致 20,658 → 20,659 / 22,732 (90.9%, +1)`、`org_adjusting 2,068 → 2,067 (9.2%)`、`matched 8,088 → 8,090 (+2)`、要解消 `ABS(diff) ¥20,005,632,368 → ¥20,003,735,583 (-¥1.9M)`、P5 未収載 `3,494 → 3,485`（要対応 `1,595 → 1,589` / 5万円以下等 `1,899 → 1,896`）、全 8 行二重 MECE `(True, True)` 完全成立。
+  5. **検証**: Stage 4 Hard Gate 全 PASS・DP 単体 `50/50 OK`（`test_drop213_feedback_and_urls.py` 含む）・`scope=giin` PASS（`7.24s`）・FundMesh Python `67/67 OK`・`sync_local_fast.py` 同期済（`mode=diff`, `total=457.39s`, `orgs=19,061 / nodes=262,449 / edges=354,441`, `applied=7,343`, `changed=149 / skipped=22`）・`ocr_feedback` `72` 件 `resolved` / `1` 件 `open`（`#157`）。
 
 ### 【Drop 212】`[DP]`/`[FM]` P8 Wave 1: `>=100万円` 乖離完全ゼロ化（`191+3=194/194` 原本 PDF 直接目視確定・有料 API `\$0.00`）（2026-12-29）
 - **主な変更対象**: `seijishikin_overrides/R7_verified.json`（`6,858 → 7,049`［新規 `191`＋旧不完全 `manual_verified` `3` 件更新］）, `seijishikin_summary.js`, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（既存 [apply_drop211_p5_verified.py](file:///d:/dev/Giin/scripts/apply_drop211_p5_verified.py) 再利用・**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）

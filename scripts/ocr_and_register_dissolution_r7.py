@@ -207,9 +207,11 @@ def _sync_and_register(
         }
         base_by_fn: Dict[str, Tuple[int, str, str, str, int, int, str]] = {}
         name_fixes: List[Tuple[str, int]] = []
-        for ruid, fy_val, pc, nm, fp, is_fund_c, is_diet_c, cat_c in cbase.execute(
+        url_fixes: List[Tuple[str, int]] = []
+        for ruid, fy_val, pc, nm, fid_pf, fp, spu, is_fund_c, is_diet_c, cat_c in cbase.execute(
             """
-            SELECT br.report_uid, br.fiscal_year, br.pref_code, br.org_name_listed, pf.file_path,
+            SELECT br.report_uid, br.fiscal_year, br.pref_code, br.org_name_listed,
+                   pf.file_id, pf.file_path, COALESCE(pf.source_pdf_url, ''),
                    COALESCE(co.is_fund_management_org, 0),
                    COALESCE(co.is_diet_member_related_org, 0),
                    COALESCE(co.org_category, '')
@@ -226,6 +228,9 @@ def _sync_and_register(
             nm_clean = clean_listed_org_name(nm_s) or nm_s
             if nm_s.startswith("解散_") and nm_clean and nm_clean != nm_s:
                 name_fixes.append((nm_clean, int(ruid)))
+            meta_url = str((meta_by_fn.get(bn) or {}).get("pdf_url") or "").strip()
+            if not str(spu or "").strip().startswith(("http://", "https://")) and meta_url.startswith(("http://", "https://")):
+                url_fixes.append((meta_url, int(fid_pf)))
             base_by_fn[bn] = (int(ruid), str(fy_val or ""), str(pc or "00").zfill(2), nm_clean, int(is_fund_c or 0), int(is_diet_c or 0), str(cat_c or ""))
 
         if name_fixes:
@@ -236,6 +241,13 @@ def _sync_and_register(
                         name_fixes[i : i + 50],
                     )
                 cleaned_names += len(name_fixes[i : i + 50])
+        if url_fixes:
+            for i in range(0, len(url_fixes), 50):
+                with cbase:
+                    cbase.executemany(
+                        "UPDATE pdf_files SET source_pdf_url = ? WHERE file_id = ?",
+                        url_fixes[i : i + 50],
+                    )
 
         rows_to_insert: List[Dict[str, Any]] = []
         for p in pdf_paths:
