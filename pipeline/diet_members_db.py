@@ -50,6 +50,21 @@ CREATE TABLE IF NOT EXISTS base_diet_meta (
     meta_value TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS base_diet_member_party_history (
+    history_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    diet_member_id TEXT NOT NULL,
+    recorded_date TEXT NOT NULL,
+    from_party TEXT NOT NULL DEFAULT '',
+    to_party TEXT NOT NULL,
+    event_type TEXT NOT NULL DEFAULT 'change',
+    source TEXT NOT NULL DEFAULT 'official_diet',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(diet_member_id, recorded_date, from_party, to_party, event_type)
+);
+
+CREATE INDEX IF NOT EXISTS idx_diet_party_history_member
+    ON base_diet_member_party_history(diet_member_id, recorded_date, history_id);
 """
 
 
@@ -97,10 +112,117 @@ def _parse_secondary_fields(raw_json: Optional[str]) -> List[str]:
         return []
 
 
+def _has_party_history_table(conn: sqlite3.Connection) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='base_diet_member_party_history'"
+    ).fetchone()
+    return row is not None
+
+
+def _extract_iso_date(raw: Optional[str], fallback: Optional[str] = None) -> str:
+    txt = str(raw or "").strip()
+    m = re.match(r"(\d{4}-\d{2}-\d{2})", txt)
+    if m:
+        return m.group(1)
+    if fallback:
+        m_fb = re.match(r"(\d{4}-\d{2}-\d{2})", str(fallback).strip())
+        if m_fb:
+            return m_fb.group(1)
+    return _utc_now()[:10]
+
+
+def load_diet_member_party_history(
+    conn: sqlite3.Connection,
+) -> Dict[str, List[Dict[str, str]]]:
+    """Load chronological caucus/party history keyed by diet_member_id."""
+    if not _has_party_history_table(conn):
+        return {}
+    rows = conn.execute(
+        """
+        SELECT diet_member_id, recorded_date, from_party, to_party, event_type, source
+        FROM base_diet_member_party_history
+        ORDER BY
+            diet_member_id ASC,
+            recorded_date ASC,
+            CASE WHEN event_type = 'initial' THEN 0 ELSE 1 END,
+            history_id ASC
+        """
+    ).fetchall()
+    out: Dict[str, List[Dict[str, str]]] = {}
+    for r in rows:
+        mid = str(r[0] or "").strip()
+        if not mid:
+            continue
+        ev_type = str(r[4] or "change").strip() or "change"
+        from_party = str(r[2] or "").strip()
+        to_party = str(r[3] or "").strip()
+        entry: Dict[str, str] = {
+            "date": str(r[1] or "").strip(),
+            "party": to_party,
+            "type": ev_type,
+        }
+        if ev_type == "change" or from_party:
+            entry["from_party"] = from_party
+        out.setdefault(mid, []).append(entry)
+    return out
+
+
+def seed_initial_party_history_if_missing(
+    conn: sqlite3.Connection,
+    *,
+    fallback_date: Optional[str] = None,
+) -> int:
+    """Idempotently seed 'initial' caucus history rows for members without history."""
+    init_diet_members_schema(conn)
+    if not _has_diet_members_table(conn):
+        return 0
+    meta_date = fallback_date
+    if not meta_date:
+        has_meta = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='base_diet_meta'"
+        ).fetchone()
+        if has_meta:
+            row = conn.execute(
+                "SELECT meta_value FROM base_diet_meta WHERE meta_key = 'last_updated'"
+            ).fetchone()
+            if row and row[0]:
+                meta_date = str(row[0])
+    eff_date = _extract_iso_date(meta_date)
+
+    existing_history_ids = {
+        str(r[0])
+        for r in conn.execute(
+            "SELECT DISTINCT diet_member_id FROM base_diet_member_party_history"
+        ).fetchall()
+    }
+    member_rows = conn.execute(
+        "SELECT diet_member_id, party FROM base_diet_members WHERE COALESCE(party, '') != ''"
+    ).fetchall()
+    to_insert = [
+        (str(mid), eff_date, "", str(party).strip(), "initial", "official_diet")
+        for mid, party in member_rows
+        if str(mid) not in existing_history_ids and str(party or "").strip()
+    ]
+    if not to_insert:
+        return 0
+    with conn:
+        cur = conn.executemany(
+            """
+            INSERT OR IGNORE INTO base_diet_member_party_history(
+                diet_member_id, recorded_date, from_party, to_party, event_type, source
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            to_insert,
+        )
+    return int(cur.rowcount or 0)
+
+
 def load_diet_members_from_db(conn: sqlite3.Connection) -> Dict[str, Any]:
     """Load window.DIET_DATA compatible payload from base.db (base_diet_members + base_diet_meta)."""
     if not _has_diet_members_table(conn):
         return {"last_updated": "", "sources": list(DEFAULT_DIET_SOURCES), "members": []}
+
+    party_history_by_id = load_diet_member_party_history(conn)
 
     meta_map: Dict[str, str] = {}
     has_meta = conn.execute(
@@ -154,6 +276,9 @@ def load_diet_members_from_db(conn: sqlite3.Connection) -> Dict[str, Any]:
         if sec_fields:
             rec["secondary_fields"] = sec_fields
         rec["gender"] = str(r[5] or "")
+        hist = party_history_by_id.get(str(r[0]))
+        if hist and any(ev.get("type") == "change" for ev in hist):
+            rec["party_history"] = hist
         members.append(rec)
 
     return {
@@ -170,11 +295,22 @@ def upsert_diet_members(
     sources: Optional[Sequence[str]] = None,
     last_updated: Optional[str] = None,
     replace_all: bool = False,
+    recorded_date: Optional[str] = None,
 ) -> int:
-    """Atomically upsert scraped Diet members and metadata into base.db."""
+    """Atomically upsert scraped Diet members, caucus history transitions, and metadata into base.db."""
     init_diet_members_schema(conn)
     now_iso = last_updated or _utc_now()
+    eff_date = _extract_iso_date(recorded_date, fallback=now_iso)
+
+    # Seed baseline 'initial' history for existing DB rows before overwriting party values.
+    seed_initial_party_history_if_missing(conn)
+    prev_party_by_id: Dict[str, str] = {
+        str(r[0]): str(r[1] or "").strip()
+        for r in conn.execute("SELECT diet_member_id, party FROM base_diet_members").fetchall()
+    }
+
     rows_to_upsert: List[Tuple[Any, ...]] = []
+    history_rows: List[Tuple[str, str, str, str, str, str]] = []
     retained_ids: List[str] = []
 
     for mem in members:
@@ -183,6 +319,17 @@ def upsert_diet_members(
         if not member_id or not name:
             continue
         retained_ids.append(member_id)
+        new_party = str(mem.get("party") or "").strip()
+        if member_id in prev_party_by_id:
+            prev_party = prev_party_by_id[member_id]
+            if prev_party != new_party and new_party:
+                history_rows.append(
+                    (member_id, eff_date, prev_party, new_party, "change", "official_diet")
+                )
+        elif new_party:
+            history_rows.append(
+                (member_id, eff_date, "", new_party, "initial", "official_diet")
+            )
         sec_fields = [str(x) for x in (mem.get("secondary_fields") or []) if str(x).strip()]
         sec_src = str(mem.get("secondary_source") or "").strip()
         elec_raw = mem.get("elections")
@@ -193,7 +340,7 @@ def upsert_diet_members(
                 name,
                 str(mem.get("furigana") or ""),
                 str(mem.get("house") or ""),
-                str(mem.get("party") or ""),
+                new_party,
                 str(mem.get("gender") or ""),
                 elections,
                 str(mem.get("birthdate") or ""),
@@ -208,6 +355,15 @@ def upsert_diet_members(
         )
 
     with conn:
+        if history_rows:
+            conn.executemany(
+                """
+                INSERT OR IGNORE INTO base_diet_member_party_history(
+                    diet_member_id, recorded_date, from_party, to_party, event_type, source
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                history_rows,
+            )
         if replace_all and retained_ids:
             placeholders = ",".join("?" for _ in retained_ids)
             conn.execute(

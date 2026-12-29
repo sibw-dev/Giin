@@ -1,8 +1,8 @@
 {
   "version": "1.0",
-  "last_updated": "2026-12-29T11:07:45+09:00",
+  "last_updated": "2026-12-29T14:26:47+09:00",
   "source": "base.db:base_diet_members",
-  "total_members": 712,
+  "total_members": 710,
   "members": [
     {
       "id": "001",
@@ -5115,19 +5115,6 @@
       "aliases": []
     },
     {
-      "id": "460",
-      "house": "衆議院",
-      "official_name": "渡辺  孝一",
-      "furigana": "わたなべ こういち",
-      "normalized_name": "渡辺孝一",
-      "normalized_furigana": "わたなべこういち",
-      "variant_names": [
-        "渡邉孝一",
-        "渡邊孝一"
-      ],
-      "aliases": []
-    },
-    {
       "id": "461",
       "house": "衆議院",
       "official_name": "渡辺 真太朗",
@@ -7721,18 +7708,6 @@
       "normalized_name": "山内佳菜子",
       "normalized_furigana": "やまうちかなこ",
       "variant_names": [],
-      "aliases": []
-    },
-    {
-      "id": "691",
-      "house": "参議院",
-      "official_name": "山崎  正昭",
-      "furigana": "やまざき まさあき",
-      "normalized_name": "山崎正昭",
-      "normalized_furigana": "やまざきまさあき",
-      "variant_names": [
-        "山﨑正昭"
-      ],
       "aliases": []
     },
     {
@@ -22825,54 +22800,6 @@
       "official_name": "渡辺  勝幸",
       "match_type": "furigana"
     },
-    "渡辺孝一": {
-      "id": "460",
-      "house": "衆議院",
-      "official_name": "渡辺  孝一",
-      "match_type": "official_name"
-    },
-    "渡辺孝一|衆議院": {
-      "id": "460",
-      "house": "衆議院",
-      "official_name": "渡辺  孝一",
-      "match_type": "official_name"
-    },
-    "渡邉孝一": {
-      "id": "460",
-      "house": "衆議院",
-      "official_name": "渡辺  孝一",
-      "match_type": "variant_name"
-    },
-    "渡邉孝一|衆議院": {
-      "id": "460",
-      "house": "衆議院",
-      "official_name": "渡辺  孝一",
-      "match_type": "variant_name"
-    },
-    "渡邊孝一": {
-      "id": "460",
-      "house": "衆議院",
-      "official_name": "渡辺  孝一",
-      "match_type": "variant_name"
-    },
-    "渡邊孝一|衆議院": {
-      "id": "460",
-      "house": "衆議院",
-      "official_name": "渡辺  孝一",
-      "match_type": "variant_name"
-    },
-    "わたなべこういち": {
-      "id": "460",
-      "house": "衆議院",
-      "official_name": "渡辺  孝一",
-      "match_type": "furigana"
-    },
-    "わたなべこういち|衆議院": {
-      "id": "460",
-      "house": "衆議院",
-      "official_name": "渡辺  孝一",
-      "match_type": "furigana"
-    },
     "渡辺真太朗": {
       "id": "461",
       "house": "衆議院",
@@ -30543,42 +30470,6 @@
       "id": "690",
       "house": "参議院",
       "official_name": "山内 佳菜子",
-      "match_type": "furigana"
-    },
-    "山崎正昭": {
-      "id": "691",
-      "house": "参議院",
-      "official_name": "山崎  正昭",
-      "match_type": "official_name"
-    },
-    "山崎正昭|参議院": {
-      "id": "691",
-      "house": "参議院",
-      "official_name": "山崎  正昭",
-      "match_type": "official_name"
-    },
-    "山﨑正昭": {
-      "id": "691",
-      "house": "参議院",
-      "official_name": "山崎  正昭",
-      "match_type": "variant_name"
-    },
-    "山﨑正昭|参議院": {
-      "id": "691",
-      "house": "参議院",
-      "official_name": "山崎  正昭",
-      "match_type": "variant_name"
-    },
-    "やまざきまさあき": {
-      "id": "691",
-      "house": "参議院",
-      "official_name": "山崎  正昭",
-      "match_type": "furigana"
-    },
-    "やまざきまさあき|参議院": {
-      "id": "691",
-      "house": "参議院",
-      "official_name": "山崎  正昭",
       "match_type": "furigana"
     },
     "山下雄平": {

@@ -69,8 +69,14 @@ class TestMemberNameDb(unittest.TestCase):
         db_path = os.path.join(ROOT_DIR, 'data', 'giin', 'member_name_db.json')
         self.assertTrue(os.path.exists(db_path), 'data/giin/member_name_db.json が存在しません')
         db = member_name_db.load_member_name_db(db_path)
-        self.assertEqual(db['total_members'], 712)
-        self.assertEqual(len(db['members']), 712)
+        diet_data_path = os.path.join(ROOT_DIR, 'data.js')
+        with open(diet_data_path, 'r', encoding='utf-8') as f:
+            raw_js = f.read()
+        diet_json = member_name_db.json.loads(raw_js[raw_js.index('{'):raw_js.rindex('}') + 1])
+        expected_total = len(diet_json['members'])
+        self.assertGreaterEqual(expected_total, 700)
+        self.assertEqual(db['total_members'], expected_total)
+        self.assertEqual(len(db['members']), expected_total)
 
         # 同姓同名（鬼木 誠）の議院解決
         hit_sh = member_name_db.lookup_member('鬼木 誠', house='衆議院', db=db)
