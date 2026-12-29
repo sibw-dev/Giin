@@ -167,7 +167,7 @@ _OCR_REPEATED_FUSION_RE = re.compile(r"([\u3040-\u30ff\u4e00-\u9fffA-Za-z0-9]{6,
 POLITICAL_ORG_OCR_TRIGGER_RE = re.compile(
     r"[自目白日][由田山臼][民氏][主王生士]|立[憲森国寄][\.・･\s]*[民氏][主王生士]|"
     r"国民[\.・･\s]*[民氏][主王生士]|社会[\.・･\s]*[民氏][主王生士]|"
-    r"公[明邦][党覚掌常兄兒堂]|参政[党覚掌常兄兒堂]|^総政党|^田民主党|"
+    r"公[明邦][党覚掌常兄兒堂]|参政[党覚掌常兄兒堂]|^総政党|^田民主党|日本博新の会|"
     r"国民政治協会|国民政治場会|同同政治協会|【署名】|\[署名\]|"
     r"総文[部郡]|支部巡合会|笛[一二三四五六七八九十0-9]+(?:支部|寸部|寸)|"
     r"[\u4e00-\u9fff\u3040-\u309f]{2}[―ー－\-]後援会|寺部$|"
@@ -176,9 +176,12 @@ POLITICAL_ORG_OCR_TRIGGER_RE = re.compile(
 _OCR_ABBR_JIMIN_RE = re.compile(r"^自民党(?=.+(?:支部|総支部|選挙区|比例区|本部|連合会|[都道府県]))")
 _OCR_ABBR_SHAMIN_RE = re.compile(r"^社民党(?=.+(?:支部|総支部|選挙区|比例区|本部|連合会|[都道府県]))")
 _OCR_REGIONAL_ISHIN_GARBAGE_RE = re.compile(
-    r"^((?:大阪|兵庫|京都|東京|神奈川|宮城|福岡|広島|徳島|沖縄|おきなわ|おおいた)維新の会)"
+    r"^((?:北海道|青森|岩手|宮城|秋田|山形|福島|茨城|栃木|群馬|埼玉|千葉|東京|神奈川|"
+    r"新潟|富山|石川|福井|山梨|長野|岐阜|静岡|愛知|三重|滋賀|京都|大阪|兵庫|奈良|和歌山|"
+    r"鳥取|島根|岡山|広島|山口|徳島|香川|愛媛|高知|福岡|佐賀|長崎|熊本|大分|宮崎|鹿児島|"
+    r"沖縄|おきなわ|おおいた)維新の会)"
     r"(?!$|議員団|国会議員団|総支部|支部|本部|青年|女性|学生|常任|選挙対策|選対|事務局|政策|後援会|連絡|会計)"
-    r"(?:[ロコ世口紙][\u30a1-\u30f6\u30fc\u4e00-\u9fffA-Za-z0-9\-ー]+|.+血球.+)$"
+    r"[\s\u3000]*(?:[ロコ世口紙「○].+|.+血球.+|.+泌タル.+|.+非ナル.+|.+トルズ.+)$"
 )
 _OCR_SUITOU_SEKININSHA_RE = re.compile(r"(選挙事務所)[」』\s\u3000]*出納責任者[\u4e00-\u9fff\u3040-\u30ff]{2,8}$")
 _OCR_TITLE_TAIL_RE = re.compile(
@@ -261,7 +264,7 @@ _OCR_COMPLETE_PARTY_BRANCH_TAIL_RE = re.compile(
     r"[\s\u3000]+(?!青年|女性|学生|常任|選挙対策|選対|事務局|本部|政策)(.+)$"
 )
 _OCR_SHIBU_TAIL_GARBAGE_RE = re.compile(
-    r"(選挙区支部|総支部|国会議員団)(?:口上砿.*|製造館町.*|以上線式.*|ロナル.*|口纸新.*|口上泌.*|\{+\s*)$"
+    r"(選挙区支部|総支部|国会議員団)(?:口上砿.*|口上総.*|口上船.*|製造館町.*|以上線式.*|ロナル.*|コナル.*|コナ姫.*|口纸新.*|口上泌.*|「上級.*|\{+\s*)$"
 )
 _OCR_ORD_BUNBU_TAIL_RE = re.compile(r"(?<=(?:選挙区|比例区))(第[一二三四五六七八九十百0-9]+)文部$")
 _OCR_FU_TYPO_RE = re.compile(r"(京都|大阪)付")
@@ -364,7 +367,7 @@ def is_non_entity_reference_name(name: Optional[str]) -> bool:
         vowels = sum(1 for ch in comp if ch in "AEIOU")
         if vowels / len(comp) < 0.25:
             return True
-    if comp in ("その14", "の14", "その15", "の15", "その16", "の16") or (
+    if re.fullmatch(r"そ?の[\.\-ー_]?[1-9]\d?|そのう", comp) or (
         comp.startswith(("その15", "その16")) and len(comp) <= 16
     ):
         return True
@@ -485,6 +488,7 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = _OCR_SANSEI_FULL_RE.sub("参政党", s)
     s = _OCR_JCP_FULL_RE.sub("日本共産党", s)
     s = _OCR_ISHIN_PREFIX_RE.sub("日本維新の会", s)
+    s = s.replace("日本博新の会", "日本維新の会")
     s = s.replace("選举", "選挙").replace("支邹", "支部").replace("宫城", "宮城").replace("宫崎", "宮崎")
     s = s.replace("覚注創造覚", "未来創造党")
     s = _OCR_PARTY_KAKU_RE.sub(r"\1党", s)
@@ -739,6 +743,7 @@ def clean_name(raw_text: Optional[str]) -> CleansedField:
     s = strip_wave1_name_noise(s)
     if re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", s):
         s = _OCR_ISHIN_PREFIX_RE.sub("日本維新の会", s)
+        s = s.replace("日本博新の会", "日本維新の会")
         s = _strip_complete_party_branch_trailing_garbage(s)
     s = collapse_japanese_internal_spaces(s)
     s = collapse_stuttered_name(s)

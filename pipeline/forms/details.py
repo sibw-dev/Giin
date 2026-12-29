@@ -458,6 +458,54 @@ def classify_detail_page_category(form_no: int, text: str) -> Optional[str]:
     return None
 
 
+_ANNOTATION_FORM_CELL_RE = re.compile(
+    r"^(?:そ?の[\.\-ー_\s]*(?:[1-9]\d?|う|E)|0\.6)(?:[\.,'’\"」\s>]|$)"
+)
+_ANNOTATION_HEADER_RE = re.compile(
+    r"(?:様式|式様).{0,12}(?:注釈番号|註釈番号|釈番号|見切れ文字)|(?:注釈番号|註釈番号|見切れ文字列)"
+)
+_ANNOTATION_DATE_CELL_RE = re.compile(r"(?:R[5-7]|令和[5-7])[/\.年]\s*\d{1,2}[/\.月]\s*\d{1,2}")
+
+
+def _is_annotation_appendix_grid(
+    form_no: int,
+    grid: List[List[Tuple[str, float]]],
+) -> bool:
+    """Return True when a detail grid is a Soumu annotation appendix ('（別紙） 様式 | 注釈番号 | 見切れ文字列')."""
+    if form_no not in (15, 16) or not grid:
+        return False
+    non_empty_rows: List[List[str]] = []
+    for row in grid:
+        vals = [re.sub(r"[\s\|｜\u3000]+", "", unicodedata.normalize("NFKC", normalize_text(c[0]) or "")) for c in row]
+        vals = [v for v in vals if v]
+        if vals:
+            non_empty_rows.append(vals)
+    if not non_empty_rows:
+        return False
+
+    # Condition A: explicit annotation appendix header in top rows
+    for vals in non_empty_rows[:4]:
+        joined = "".join(vals)
+        if _ANNOTATION_HEADER_RE.search(joined):
+            return True
+
+    # Condition B: continuation annotation page lacking header & real dates
+    if any(_ANNOTATION_DATE_CELL_RE.search("".join(vals)) for vals in non_empty_rows):
+        return False
+    multi_rows = [vals for vals in non_empty_rows if len(vals) >= 2]
+    if len(multi_rows) < 3:
+        return False
+    matched = 0
+    for vals in multi_rows:
+        first_raw = unicodedata.normalize("NFKC", vals[0])
+        second = vals[1].lstrip("*'’\"")
+        if _ANNOTATION_FORM_CELL_RE.match(first_raw) and (
+            re.fullmatch(r"\d{1,4}", second) or re.match(r"^\*?\d{1,4}$", vals[1])
+        ):
+            matched += 1
+    return matched >= 3 and matched * 2 >= len(multi_rows)
+
+
 def parse_form_detail_grid(
     form_no: int,
     recognized_grid: List[List[Tuple[str, float]]],
@@ -466,6 +514,8 @@ def parse_form_detail_grid(
     spec = FORM_SPECS.get(form_no, {"title": f"その{form_no}", "role": "detail", "left": "item_name", "after_date": ["remarks"]})
     section = spec["title"]
     if spec.get("role") == "oath":
+        return [], None
+    if _is_annotation_appendix_grid(form_no, recognized_grid):
         return [], None
     if form_no == 13:
         return parse_son13_expense_summary(recognized_grid)
