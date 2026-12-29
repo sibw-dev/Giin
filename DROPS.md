@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 216）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 217）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 217** | 2026-12-29 | **`[DP]`/`[FM]` P5 公開カタログ未データ化 `4 → 0`（`reconcil_undigitized 3 → 0`）＋ Local D1 `ocr_feedback #163〜#169` 全 7 件解消＋国政政党 3 党 `form_16` 別紙注釈一覧除去（`707` 行）・維新訂正報告 `38` 行・大阪府医師政治連盟 p25 全 `14` 支部是正＋L0.5/L1 再発防止（有料 API `\$0.00`）** — **P1〜P6 未データ化 `0 (100.0%)`・P1〜P7 `総括表不一致 0.0%`・`0円完全一致 20,765 / 22,469 (92.4%)`・`matched 8,140 → 8,145 (+5)`・`ABS(diff) ¥20.22B → ¥20.20B (-¥23.7M)`・P5 未収載 `3,481 → 3,458`［要対応 `1,586 → 1,581`］・`ocr_feedback 80/80 resolved (open 0)`** |
 | **Drop 216** | 2026-12-29 | **`[GI]`/`[DP]` 衆参公式サイト（`2026-12-28` 現在）会派変更・欠員同期（`712 → 710` 名・会派変更 `26` 名・退任/欠員 `2` 名）、`base_diet_member_party_history` 履歴永続化＆議員ポップアップ履歴表示、会派別年齢テーブル7列化（衆・参人数追加）、新会派 `自由`/`志士` カラー SSoT 定義** — **`scraper.py --sync-roster`（`7.77s`・既存 `diet_member_id` 固定維持）・`core_politicians` 退任 `former` 分離＆`export_summary_js` 現職整合** |
 | **Drop 215** | 2026-12-29 | **`[DP]`/`[FM]` P8 Wave 2（`10万〜100万円未満` `363` 件）＋Drop 214 顕在化 P5 残余 `5` 件＝`368/368` 原本 PDF 直接目視確定（有料 API `\$0.00`）＋残 `ocr_feedback #157` 解消（`4010001089945` `entities` 登録＋`U000000003071` 統合リダイレクト・`ocr_feedback 73/73` 全解消）** — **`10万円以上` 乖離全国完全ゼロ化（`10万〜100万円未満: 363 → 0`）・`0円完全一致 20,395 → 20,762 / 22,465 (92.4%, +367)`・`org_adjusting 2,064 → 1,697 (7.6%, -367)`・P1〜P7 すべて `総括表不一致 0.0%` 完全復帰（P5 `6 → 0`）・`matched 8,138 → 8,140 (+2)`・`R7_verified.json 7,050 → 7,418`・全 8 行二重 MECE 成立** |
 | **Drop 214** | 2026-12-29 | **`[DP]`/`[GI]`/`[FM]` 政治団体重複表示の5大根本原因を Shift-Left 根治（`entity_clusters` 所管跨ぎ/独立報告書分離・`mic_registry` `pref_code` キー化＆表紙矛盾ガード・山梨 `R2/R3/R5/R6`／大阪・福岡 `R8` 解散の非破壊移管・分冊 `(1_2)`/`(その2)` 統合 `2,440` 明細復旧・重複監査ゲート追加）** — **`seijishikin_summary.js` 重複議員 `74 → 7`（`-90.5%`、残存はすべて別県/別地域別団体）・余剰重複行 `122 → 7`（`-94.3%`）・誤統合クラスタ `24 → 0`・`public.db` 重複 `(org, FY)` `161 → 12`・`matched 8,090 → 8,138 (+48)`・`>=100万円` 乖離 `0` 維持** |
@@ -233,6 +234,21 @@
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
 
+### 【Drop 217】`[DP]`/`[FM]` P5 公開カタログ未データ化 `4 → 0`・`ocr_feedback #163〜#169` 全解消・国政政党 3 党 `form_16` 注釈一覧除去・L0.5/L1 再発防止（2026-12-29）
+- **主な変更対象**: `pipeline/forms/details.py`, `pipeline/cleansing/name.py`, `scripts/apply_drop217_feedback_and_annotations.py`（新設）, `testing/dp/test_drop217_feedback_and_annotations.py`（新設）, `seijishikin_overrides/R7_verified.json`（`7,418 → 7,419`）, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `seijishikin_summary.js`, `TRACKS.md`, `DROPS.md`（事前スナップショット `20261229_152258` 取得済・**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **P5 公開カタログ未データ化 `4 → 0`・`reconcil_undigitized 3 → 0`（ローカル OCR `34` 頁・`error=0`）**: 北海道 3 件（`u22785` 大石正行後援会 / `u22786` かさい龍司後援会事務所 / `u22787` そね興三後援会）＋山口 1 件（`u22788` 山口県精神科病院政治連盟）を `scripts/digitize_catalog_targets.py --priority5-only --execute --update-catalog` で取り込み（`catalog_update: {'digitized': 4}`）。`u22785`/`u22786`/`u22788` は初回 6 会計恒等式完全一致、`u22787` は原本 PDF（p2〜p5・訂正印あり）を直接目視し 6 恒等式完全一致で `R7_verified.json` へ反映。P1〜P6 すべて未データ化 `0 (100.0%)`・P1〜P5 すべて `reconcil_undigitized 0` を達成。
+  2. **国政政党 3 党 `form_16_grants_detail` 別紙注釈一覧（`様式 | 注釈番号 | 見切れ文字列`）除去（`707` 行）**: 原本 PDF 目視確認のうえ、`u9539`（日本維新の会 `file_id=9620` p156–184: `536` 行・`#163`〜`#165`）・`u9468`（参政党 `file_id=9517` p112–118: `120` 行）・`u9404`（れいわ新選組 `file_id=9429` p149–151: `51` 行）を除去。
+  3. **`ocr_feedback #166〜#169` および維新訂正報告 `38` 行・大阪府医師政治連盟 p25 全 `14` 支部の原本目視是正**:
+     - `#166`（`u3254 p10`）: `日本博新の会` 誤読・金額誤読を `日本維新の会衆議院大阪府第2選挙区支部` / `¥693,000`（`D000000052250`）に修正、OCR ゴミ 2 行（`260421`/`260422`）削除。
+     - `#167`（`u9539 p145`）`兵庫維新の会` `¥8,000 → ¥8,000,000`（`D000000025260`）、`#168`（`u9539 p134`）`石川維新の会` `¥500,000`（`D000000022806`）、`id=59926` `福井維新の会` `¥500,000`（`D000000023161`）、`p144` `宮城維新の会` `¥12.7M → ¥2.7M`（頁小計 `¥31.75M` 完全一致）、`群馬維新の会` `¥1,500 → ¥1.5M`、`p126` `東京25` `¥1,500 → ¥1.5M`、`p125` `香川` `¥1,500 → ¥1.5M`、`p145` 石川/福井/岐阜/愛知 名称取り違えを含む計 `38` 行を正規アクティブ `entity_id` へ統合。
+     - `#169`（`u2759 p25`）: 複数行セル連結の 14 支部すべてを原本確定（合計 `¥3,503,150` 完全一致・既存 14 正規 `entity_id` 紐付）。
+     - 1-hop フラット化（`flattened_cluster_hops=4`, `flattened_redirect_hops=4`）、旧ゴミ `16` 件 `merged`、厳密参照 0 件の純ゴミ `24` 件を `entity_clusters` → `entities` 順削除、`dangling_after={}`。Local D1 `ocr_feedback #163〜#169` を `resolved` 更新（**`80/80 resolved, open: 0`**）。
+  4. **Shift-Left 再発防止（L0.5 + L1）**: `pipeline/forms/details.py` に `_is_annotation_appendix_grid`（`form_no in (15, 16)` 対象）を追加、`pipeline/cleansing/name.py` に `日本博新の会 → 日本維新の会`・47 都道府県対応 `_OCR_REGIONAL_ISHIN_GARBAGE_RE`・`_OCR_SHIBU_TAIL_GARBAGE_RE`・様式参照トークン（`その5`, `の.5` 等）除外を追加。
+  5. **定量改善（Drop 215/216 → Drop 217）**: `0円完全一致 20,762 → 20,765 / 22,469 (92.4%)`、`org_adjusting 1,697 / 22,456 (7.6%)`、**P1〜P7 すべて `0.0%`・`>=10万円 0`**、`matched 8,140 → 8,145 (+5)`、`ABS(diff) ¥20,223,786,050 → ¥20,200,070,127 (-¥23.7M)`、P5 未収載 `3,481 → 3,458`［要対応 `1,586 → 1,581` / 5万円以下等 `1,895 → 1,877`・`A1: 32 → 23`・`D: 1,636 → 1,622`］、全 8 行二重 MECE `(True, True)`。
+  6. **後続 Drop 課題（新規発見・スコープ分離）**: `u9468`（参政党 `file_id=9517` p47–111）および `u9404`（れいわ新選組 `file_id=9429` p145–148）の `form_15_political_expenses` 側別紙注釈ページは未削除（L0.5 ガードは `form_15`/`form_16` 両対応済）。
+- **検証**: Stage 4 Hard Gate PASS（`1,024.85s`）、`sync_local_fast.py` 同期済（`mode=diff`, `orgs=19,036`, `nodes=261,461`, `edges=352,747`, `applied=20,637`, `total=481.47s`）、DP 単体（`test_drop217` + `test_core_ssot` + `test_abr_and_nta_api`）**`42/42 OK`**・L0.5/L1 回帰 **`49/49 OK`**・`scope=giin` PASS・`build_pages_dist.py` OK・Mekuru Python **`67/67 OK`**。
+
 ### 【Drop 216】`[GI]`/`[DP]` 衆参公式会派更新（`2026-12-28`）・会派所属変更履歴・会派別衆参人数内訳（2026-12-29）
 - **主な変更対象**: `pipeline/cleansing/dictionaries/party_colors.json`, `party_colors.js`, `pipeline/domain.py`, `pipeline/diet_members_db.py`, `pipeline/core_etl.py`, `pipeline/exporters.py`, `scraper.py`, `index.html`, `app.js`, `style.css`, `data.js`, `data/giin/member_name_db.json`, `seijishikin_summary.js`, `testing/dp/test_diet_party_history.py`（新設）, `testing/giin/test_member_name_db.py`, `testing/giin/test_parsers.py`, `testing/giin/test_render_runtime.js`, `TRACKS.md`, `DROPS.md`（**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）
 - **到達成果・定量数値**:
@@ -241,7 +257,7 @@
   3. **会派所属変更履歴（`base_diet_member_party_history`）**: `2026-10-21` 時点を起点（`initial`）に `2026-12-28` 以降の変更（`change`）を一次情報のみで自動記録。`data.js` には変更が 1 回以上ある議員（今回 `26` 名）のみ `party_history` を出力し、ポップアップモーダル（基本プロフィール直下）に新着順タイムラインで表示（変更なし議員は非表示）。
   4. **新会派カラー SSoT 定義 & `core_parties` / `core_politicians` 連携**: `party_colors.json` に `自由`/`自由党`（`#2E7D32`）および `志士`/`志士の会`（`#795548`）を追加し、`pipeline/domain.py:PARTIES`・`party_colors.js`・`core_parties`（`17` 行）へ統一反映。`_sync_core_politicians()` は退任議員（`460`/`691`）を `incumbency_status = 'former'` として履歴保持し、`export_summary_js()` は現職（`incumbent` / 空）に絞り `data.js` と 1:1 整合（`matched_member_count: 648`, `matched_org_count: 2,048`）。
   5. **会派別 年齢データ 7 列化**: `#party-table` を `会派名 | 所属人数 | 衆議院 | 参議院 | 平均年齢 | 中央値 | 最高年齢`（片院 `0名` 表記・合計人数降順）へ拡張。
-- **検証**: `testing/run_test_suite.py --scope giin`（Gate 1〜4 全合格）、`testing/dp/test_diet_party_history.py` + `testing/dp/test_core_ssot.py`、`build_pages_dist.py`（全 8 ファイル `< 25 MiB`）、`audit_ssot_and_public_db()`（`multi_filed_org_cluster_violations: 0`, `reports: 22,465`, `exact_zero: 20,762`）、ローカル Mekuru 同期（`mode=diff`, `orgs=19,032`, `nodes=261,164`, `edges=352,102`, `applied=22,363`, `total=228.08s`）。
+- **検証**: `testing/run_test_suite.py --scope giin`（Gate 1〜4 全合格）、`testing/dp/test_diet_party_history.py` + `testing/dp/test_core_ssot.py`、`build_pages_dist.py`（全 8 ファイル `< 25 MiB`）、`audit_ssot_and_public_db()`（`multi_filed_org_cluster_violations: 0`, `reports: 22,465`, `exact_zero: 20,762`）、ローカル Mekuru 同期（`mode=diff`, `orgs=19,032`, `nodes=261,164`, `edges=352,102`, `applied=22,363`, `total=228.08s`）、`data_quality_R7.json` 非後退確認済（`org_total=22,452 / org_adjusting=1,697 [7.6%] / report_exact_match=20,762 [92.4%]`・`fundmesh/src/data/meta_summary.json` の `nodes=261,164 / edges=352,102` と整合）。
 
 ### 【Drop 215】`[DP]`/`[FM]` P8 Wave 2（`10万〜100万円未満` `363` 件＋P5 残余 `5` 件）原本 PDF 直接目視確定 & 残 `ocr_feedback #157` 解消（2026-12-29）
 - **主な変更対象**: `scripts/apply_drop215_entity_157.py`（新設）, `testing/dp/test_drop215_entity_and_wave2.py`（新設）, `seijishikin_overrides/R7_verified.json`（`7,050 → 7,418`［`+368`］）, `seijishikin_summary.js`, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（事前スナップショット `20261229_133110` 取得済・**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）
@@ -1687,7 +1703,7 @@
 - **到達成果・定量数値**:
   1. **`CR-OC-01`（スキーマ再設計）**: `org_category` を MECE 4 区分（`政党` ／ `政党の支部` ／ `政治資金団体` ／ `その他の政治団体`）へ再編し、直交 2 属性フラグ（`is_fund_management_org`・`is_diet_member_related_org`）および `law_clause`（1号/2号/3号/みなし1号）へ分離・拡張。
   2. **`CR-OC-02`（総務省 `2025/12/31` 公式名簿 8 PDF 突合）**: `Reports/List/20251231` 全 8 種（`政党=14`, `政治資金団体=3`, `政党の支部=157`, `その他の政治団体=2,925`, `資金管理団体=522`, `国会議員関係_資金管理団体=597`, `国会議員関係_政治団体（総務省）=816`, `国会議員関係_政治団体（都道府県）=総務539＋都道府県1,370`）を 100% 抽出し `mic_org_registry_20251231.json` へキャッシュ化。括弧付き別団体の誤マッチガード込みで `政党=13`, `政治資金団体=3`, `政党の支部=7,869`, `その他の政治団体=5,548`、`law_clause` 付与 `2,060 / 2,915` 団体（`1号=1,005`, `1号・2号=722`, `2号=263`, `3号=50` 等）。
-  3. 残工程 `CR-OC-03`（検索・フィルタ UI の 4区分＋2属性トグル・本番反映）は `Track [DP-FM-MECE-Org-Category]` にて継続管理。
+  3. **`CR-OC-03` ローカル先行完了分（`TRACKS.md` から移管）**: `DetailPopup` バッジ表示（`資金管理団体`・`国会議員関係政治団体（号数）`）および D1/静的 JSON 連携はローカル環境へ反映済。残工程（検索・フィルタ UI の 4区分＋2属性トグル・本番反映）は `Track [DP-FM-MECE-Org-Category]` にて継続管理。
 
 ### 【Drop 109】`[FM]` 政治資金フロー可視化ツール UI/UX 改善 (`CR-FMUX-01`〜`11`・Track 完了)（2026-12-21 アーカイブ）
 - **主な変更対象**: `FundMesh/index.html`, `FundMesh/src/index.css`, `FundMesh/src/App.tsx`, `FundMesh/src/components/HeaderBar.tsx`, `FundMesh/src/components/DetailPopup.tsx`, `FundMesh/src/components/GraphStage.tsx`, `Drops.md`

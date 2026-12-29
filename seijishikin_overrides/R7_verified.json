@@ -170416,5 +170416,28 @@
     "ordinary_expense_total": 0,
     "political_expense_total": 1071160,
     "note": "Drop 215 Wave 2 原本PDF直接目視確定・6会計恒等式完全一致（桁マス目全項目読取）"
+  },
+  "2025_北海道_4034_そね興三後援会.pdf": {
+    "report_uid": 22787,
+    "name": "そね興三後援会",
+    "carried_over_prev": 3878967,
+    "income_current_year": 2135515,
+    "income_total": 6014482,
+    "expenditure_total": 1903288,
+    "carried_over_next": 4111194,
+    "dues_amount": 0,
+    "donation_individual": 2135000,
+    "donation_corp": 0,
+    "donation_political_org": 0,
+    "donation_subtotal": 2135000,
+    "donation_anonymous": 0,
+    "donation_total": 2135000,
+    "business_income_total": 0,
+    "loan_income_total": 0,
+    "grant_income_total": 0,
+    "other_income_total": 515,
+    "ordinary_expense_total": 1043829,
+    "political_expense_total": 859459,
+    "note": "Drop 217 原本PDF直接目視確定(p2,p3,p4,p5)・訂正印確認済・6会計恒等式完全一致 (G: 人件費500k+光熱水23,331+備品113,223+事務所407,275=1,043,829 / H: 組織活動466,577+事業費392,882=859,459)"
   }
 }
