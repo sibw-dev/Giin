@@ -326,12 +326,14 @@ def is_subtotal_leak_name(name: Optional[str]) -> bool:
     comp = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", name or ""))
     if not comp:
         return False
+    stripped_ditto = re.sub(r"^(?:〃|同上|上同|同左)+", "", comp)
     return bool(
         comp in (
             "小言十", "合合計", "計合計", "このいな", "このの計", "小計", "合計", "総計", "計",
             "(計)", "この小計", "この頁の小計", "本頁上記の小計", "本頁上記小計", "上記の小計", "内訳", "(内訳)", "政党交付金",
             "(本年の収入額)", "本年の収入額", "支出総額", "(前年からの繰越額)", "翌年への繰越額",
         )
+        or re.fullmatch(r"(?:\(計\)|（計）|小計|合計|総計){1,3}", stripped_ditto)
         or comp.startswith(("この頁の", "この頁小", "の頁の小", "この項の小", "本頁上記", "上記の小", "政党支部交付金"))
         or re.fullmatch(r"そ(?:の)?他.*(?:寄|害)附.*", comp)
         or (_GARBLED_SONOTA_KIFU_RE.fullmatch(comp) and ("寄" in comp or "附" in comp or "害" in comp))
@@ -457,6 +459,14 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = s.replace("自日民主党", "自由民主党")
     s = s.replace("自由民三党", "自由民主党")
     s = s.replace("自民民主党", "自由民主党")
+    s = s.replace("自主民主党", "自由民主党")
+    s = s.replace("自田民主党", "自由民主党")
+    s = s.replace("自由民士党", "自由民主党")
+    s = s.replace("立憲民主覚", "立憲民主党")
+    s = s.replace("氏王社会主義", "民主社会主義")
+    s = s.replace("本維新の会議院", "本維新の会衆議院")
+    s = re.sub(r"(参政党)束京(?=第\d+支部)", r"\1東京", s)
+    s = re.sub(r"(参議院|衆議院)比\s*例[又文](?=第)", r"\1比例区", s)
     s = s.replace("自由民主党に梨県", "自由民主党山梨県")
     s = s.replace("宮城道委員会", "宮城県委員会")
     s = s.replace("地区額会", "地区委員会").replace("地区員会", "地区委員会")
