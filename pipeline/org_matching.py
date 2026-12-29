@@ -140,6 +140,9 @@ _PARTY_PREF_FED_ALT_RES: Tuple[Tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"^(自由民主党.{2,4}[都道府県])連合会$"), r"\1支部連合会"),
     (re.compile(r"^(立憲民主党.{2,4}[都道府県])連$"), r"\1総支部連合会"),
     (re.compile(r"^(国民民主党.{2,4}[都道府県])連$"), r"\1総支部連合会"),
+    (re.compile(r"^(参政党.{2,4}[都道府県])連$"), r"\1支部連合会"),
+    (re.compile(r"^維新の会本部$"), "日本維新の会"),
+    (re.compile(r"^社会民主党全国連合$"), "社会民主党"),
     (re.compile(r"^日本維新の会沖縄県総支部$"), "おきなわ維新の会"),
     (
         re.compile(

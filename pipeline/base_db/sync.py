@@ -177,6 +177,16 @@ def sync_batch_db_to_base_db(
                         (meta["part_no"], meta["total_parts"], meta["part_label"], pf["file_hash"], int(pf["total_pages"]), src_url, base_file_id),
                     )
             else:
+                if int(meta["part_no"]) == 1:
+                    existing_p1 = t_conn.execute(
+                        "SELECT file_id, file_path FROM pdf_files WHERE report_uid = ? AND part_no = 1 LIMIT 1",
+                        (report_uid,),
+                    ).fetchone()
+                    if existing_p1 is not None:
+                        print(
+                            f"[SYNC-WARN] Duplicate part_no=1 pdf attached to report_uid={report_uid}: "
+                            f"existing={existing_p1[0]} ({existing_p1[1]}) new=({pf['file_path']})"
+                        )
                 cur_pf = t_conn.execute(
                     """
                     INSERT INTO pdf_files(

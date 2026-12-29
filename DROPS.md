@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 223）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 224）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 224** | 2026-12-30 | **`[DP]`/`[FM]` 宮城県等 異年度（R5/R6/R8）PDF 混在分離（`53` 報告書 / `93` ファイル / `2,012` 行除去、`r4444` のみ R7 PDF 未配置でスキップ）・重複 `r22790 → r4892` 統合・宮城非オーバーライド `15` 件原本目視確定（`R7_verified.json 9,117 → 9,132`）・P5 未収載 Wave 4（`45` 更新 / `1` 分割＋Shift-Left ルール・有料 API `\$0.00`）** — **`matched 8,194 → 8,209 (+15)`・`actionable 15,656 → 15,596 (-60)`・非一致総 `ABS(diff) ¥19.26B → ¥19.16B (-¥96.8M)`・要解消 `ABS(diff) ¥18.93B → ¥18.83B (-¥96.4M)`・P5 未収載 `3,331 → 3,289 (-42)`［要対応 `1,460 → 1,433 (-27)`・`¥1,695.3M → ¥1,617.7M (-¥77.6M)`・`A1/A2/A4/C1/C2` 要対応 **`0`**・`D` 要対応 `399 → 381 (-18)`］・P1〜P8 `総括表不一致 0.0%` ＆ P1〜P6 未データ化 `0 (100.0%)` ＆ `DUAL_MECE=(True, True)` 維持** |
 | **Drop 223** | 2026-12-30 | **`[DP]`/`[FM]` P5 新規顕在化未データ化 `1` 件（`からかみ会` 6頁）・`u21758` 2 行目・`u8353` 他行金額付着 & 欠落 `23` 行復旧・P5 未収載 Wave 3（高インパクト `86` 団体 / `122` PDF 頁 / `347` 件原本直接目視＋Shift-Left ルール・有料 API `\$0.00`）** — **P1〜P6 未データ化 `0 (100.0%)` 復帰・`reconcil_undigitized 0`・`0円完全一致 22,458 / 22,470 (99.95%, +1)`・`matched 8,172 → 8,194 (+22)`・`actionable 15,742 → 15,656 (-86)`・非一致総 `ABS(diff) ¥19.43B → ¥19.26B (-¥167.5M)`・P5 未収載 `3,408 → 3,331 (-77)`［要対応 `1,539 → 1,460 (-79)`・`¥1,863.5M → ¥1,695.3M (-¥168.2M)`・`A1/A2/A4/C1/C2` 要対応 **`0`**・`D` 要対応 `453 → 399 (-54, -46.3%)`］・P1〜P8 `総括表不一致 0.0%` ＆ `DUAL_MECE=(True, True)` 維持** |
 | **Drop 222** | 2026-12-29 | **`[DP]`/`[FM]` ローカル D1 `ocr_feedback #170〜#185` 全 `16/16` 件解消（14 PDF 頁原本直接目視・同頁破損/空行含む全 `44` 行修復＋Shift-Left OCR/小計漏出ルール・有料 API `\$0.00`）** — **`ocr_feedback open 0 / resolved 96`・旧 16 ID 参照残存 `0`（`public.db`/ローカル D1）・`matched 8,172 (+5 / +27 vs Drop 219)`・`actionable 15,742 (-8 / -47 vs Drop 219)`・非一致総 `ABS(diff) ¥19.43B (-¥8.7M)`・P5 未収載 `3,408`［要対応 `1,539`・`A4` 全体 `0` 達成］・P1〜P8 `総括表不一致 0.0%` ＆ `DUAL_MECE=(True, True)` 維持** |
 | **Drop 221** | 2026-12-29 | **`[DP]`/`[FM]` 非・政党本部 `detail >= ¥100M` 異常行・`R7/M/D` 列シフト・繰越/小計漏出・P5 未収載 Wave 2（`109/109` 頁・`146/146` 件 原本 PDF 直接目視修復＋Shift-Left ルール・有料 API `\$0.00`）** — **非・政党本部 `detail >= ¥100M` 誤読完全ゼロ化（`form_15: 55 → 8`・`form_07: 7 → 2` 残全件真正確認済・生データ OCR 膨張 `-¥25.29B` 解消）・`matched 8,162 → 8,167 (+5 / +22 vs Drop 219)`・`actionable 15,757 → 15,750 (-7 / -39 vs Drop 219)`・非一致総 `ABS(diff) ¥19.48B → ¥19.44B (-¥46.2M / -¥763.1M vs Drop 219)`・P5 未収載 `3,424 → 3,421`［要対応 `1,548 → 1,544`・`¥1,901.1M → ¥1,864.4M (-¥222.9M / -10.7% vs Drop 219)`・`A1: ¥13.5M → ¥0.6M`・`A2/A4/C1/C2` 要対応 `0`］・P1〜P8 `総括表不一致 0.0%` ＆ `DUAL_MECE=(True, True)` 維持** |
@@ -239,6 +240,27 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 224】`[DP]`/`[FM]` 宮城県等 異年度（R5/R6/R8）PDF 混在分離・`r22790 → r4892` 統合・宮城 `15` 件原本目視確定 & P5 未収載 Wave 4（有料 API `\$0.00`）（2026-12-30）
+- **主な変更対象**: `pipeline/cleansing/name.py`, `pipeline/org_matching.py`, `pipeline/base_db/sync.py`, `seijishikin_overrides/R7_verified.json`, `scripts/apply_drop224_cross_year_and_p5.py`（新設）, `testing/dp/test_drop224_cross_year_and_p5.py`（新設）, `seijishikin_summary.js`, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（事前スナップショット `20261230_060420` 取得済・`quick_check: ok`・**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）
+- **到達成果・定量数値**:
+  1. **異年度 PDF 混在分離（`54` 報告書 / `149` 表紙 PNG 全件目視・`unclear=0`）＋ Case 2 `22` PDF 同期**:
+     - `keep_r7=53`, `keep_r7_part=1`（`r4892 fid=4915`）, `detach_r6=52`, `detach_r5=42`, `detach_old=1`（`r22701 fid=23392` R8）。
+     - **Run 1**: `detached_reports=53`, `detached_files_applied=93`, `detached_form_rows_deleted=2,012`, `skipped_no_r7_reports=[4444]`（`自由民主党石巻市支部`, `https://www.pref.miyagi.jp/documents/66906/070093.pdf` がローカル未配置のため安全スキップ）, `updates_applied=45`, `splits_applied=1`, `deleted_zero_ref_entities=495`, `dangling_after={}`。**Run 2**: 全項目 **`0`**（完全冪等）。
+     - `r4330`（`日本共産党宮城県委員会`）から R5 PDF（`fid=14552`）を分離し、`ト山方面以進 ¥27.2M`・`1山台西 ¥24.4M` 計 `¥51.6M` 混入を除去（`public.db`/ローカル D1 残存 `0`）。`r1514`（和歌山）は R7 単一ファイル（`fid=1533`）、`r813`（北海道）は R6 分冊 2 件分離、`r4973`/`r16688` は表紙記載 R6 分離。
+  2. **新規重複レポート `r22790 → r4892` 統合＋非オーバーライド宮城 `15` 件原本目視確定（`\$0.00`）**:
+     - Case 2 同期（`task-2178`）で `report_group_key` 差異により新規作成された `r22790`（`自由民主党山口県第一選挙区支部`, `files=[]`, `fid=4914` 由来の `form_01=1, form_02=1, form_03=2, form_05=6, form_06=1, form_07=203, form_13=1`）を既存 `r4892` へ統合し `r22790` を削除（`r4892`: `manual_verified`, `59,978,304 / 36,292,106`, `income_lines=192`, `expense_lines=128`）。
+     - 非オーバーライドで `keep_r7` 側に OCR 算術不一致があった宮城 `15` 件（`4308, 4309, 4325, 4331, 4349, 4362, 4378, 4396, 4400, 4402, 4432, 4451, 4456, 4459, 4463`）を 3 並列（`S1`–`S3`）で原本 PNG 目視監査し、全 `15/15` 件で 6 恒等式 `diff=0`（`source_error=false`、`u4308` 訂正印・`u4325`/`u4331` 手書き含む）を確認して `R7_verified.json` へ追加（`9,117 → 9,132` 件）。
+  3. **P5 未収載 Wave 4（`26` ターゲット / `34` PNG 目視）＋ Shift-Left 恒久ルール**:
+     - `pipeline/cleansing/name.py`: `^[自旧左F口戸]本共産党`、`^本共産党(?=[\u4e00-\u9fff])`、`山山民主党→自由民主党`、`(衆議院|参議院)支[四円]$→\1支部`。
+     - `pipeline/org_matching.py`: `^(参政党.{2,4}[都道府県])連$→\1支部連合会`、`^維新の会本部$→日本維新の会`、`^社会民主党全国連合$→社会民主党`。
+     - `pipeline/base_db/sync.py`: 同一 `report_uid` への重複 `part_no=1` 挿入時の `[SYNC-WARN]` ログを追加。
+     - 代表修正: `r5489 p7`（`form_16` `1満国支部 ¥944,741` → 手書き `12` 行 exact 計 `¥479,000`）、`r1970`（`全日本学校産業政金庫` → `全日本遊技産業政治連盟 ¥300,000`）、`r877 f15 id=514144`（`自由民主党北海道第六選挙区支部 ¥84,000`）、`r10090 f05 id=52163`（`自由民主党茨城県第4選挙区支部 ¥150,000`）、`r22765 f05 66769,66771,66772`（`立憲民主党 ¥900,000 × 3`）。誤規則（`^国民主党` / `TCK→TKC`）は目視確認で防止。
+  4. **定量改善（Drop 223 → Drop 224）**:
+     - **団体間突合**: `total 34,565 → 34,506 (-59)` / **`matched 8,194 → 8,209 (+15)`** / **`actionable 15,656 → 15,596 (-60)`** / **非一致総 `ABS(diff) ¥19,260,746,214 → ¥19,163,951,336 (-¥96.8M)`** / **要解消 `ABS(diff) ¥18,927,021,539 → ¥18,830,607,911 (-¥96.4M)`**。
+     - **P5 カタログ外未収載**: **`3,331 → 3,289 (-42)`**［要対応 **`1,460 → 1,433 (-27)`**・**`¥1,695.3M → ¥1,617.7M (-¥77.6M)`**・**`A1/A2/A4/C1/C2` 要対応 `0`**・`B1` `¥1,210.1M → ¥1,153.9M (-¥56.2M)`・`D` 要対応 **`399 → 381 (-18, -¥20.7M)`**］。
+     - **非後退確認**: `reports_synced=22,470`、**`0円完全一致 22,458 / 22,470 (99.95%)`**、**全優先順位 P1〜P8 ＆ 全 4 進捗表 `総括表不一致 0 / 22,456 (0.0%)` 維持**、**P1〜P6 未データ化 `0 (100.0%)`・P1〜P5 `reconcil_undigitized 0`**、`source_error=15`、`inf_count=0`、`multi_filed_org_cluster_violations=0`、**全 8 行二重 MECE `(True, True)`**、`dangling={}`。
+- **検証**: Stage 4 Hard Gate PASS（`3,017.71s` / `50m35s`, `overrides_applied=9,157`）、`sync_local_fast.py` 同期済（`mode=diff`, `route=direct-sqlite`, `orgs=18,414`, `nodes=259,714`, `edges=351,570`, `applied=3,767`, `redirects=17`, `changed=73 / skipped=98`, `total=498.23s`）、ローカル D1 確認済（`ocr_feedback resolved=96 / open=0`, `entity_search=229,241`, `node_bundles=53,235`, `ト山方面以進`/`1山台西`/`1満国支部`/`全日本学校産業政金庫` すべて `0` 件）、`audit_p5_unlisted_mece.py` Exit `0`、Drop 220–224 単体 **`10/10 OK`**、`test_core_ssot.py` **`28/28 OK`**、`scope=giin` PASS（`9.91s`）、`build_pages_dist.py` OK（`8 files, 2.61 MiB`）、Mekuru Python **`67/67 OK`**。
 
 ### 【Drop 223】`[DP]`/`[FM]` P5 新規顕在化未データ化 `1` 件（`からかみ会`）・`u21758` 2 行目・`u8353` 全行復旧 & 残余 P5 未収載 Wave 3（`86` 団体・有料 API `\$0.00`）（2026-12-30）
 - **主な変更対象**: `pipeline/cleansing/name.py`, `seijishikin_overrides/R7_verified.json`, `scripts/apply_drop223_p5_wave3.py`（新設）, `testing/dp/test_drop223_p5_wave3.py`（新設）, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（事前スナップショット `20261230_043055` 取得済・`quick_check: ok`・**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**）
