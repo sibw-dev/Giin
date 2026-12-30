@@ -24,7 +24,20 @@ _TRAIL_STRAY_SYMBOL_RE = re.compile(
     r"""[\s\u3000"'`´‘’“”,、。・:;?/\\|_~〜‐\-–—―+\*=<>＜＞\[\]{}〈〉《》■□●○▲△▼▽◆◇★☆※†‡§¶\(\[（【「『〔]+$"""
 )
 _TRAIL_DOT_NON_ASCII_RE = re.compile(r"(?<![A-Za-z])\.+$")
-_TRAIL_SPACED_CHECKMARK_RE = re.compile(r"[\s\u3000]+[!ノ]+$")
+_TRAIL_SPACED_CHECKMARK_RE = re.compile(r"[\s\u3000]+[!！ノﾉ]+$")
+_TRAIL_CHECKMARK_NON_KATA_NO_RE = re.compile(
+    r"(?<!くとうて)(?<=[\u4e00-\u9fff\u3005\u3040-\u309f\)）\]」』】・、。./])[ノﾉ]+$"
+)
+_TRAIL_KATA_MULTI_NO_RE = re.compile(r"(?<=[\u30a1-\u30f6\u30fc])[ノﾉ]{2,}$")
+_TRAIL_KATA_ORG_SUFFIX_NO_RE = re.compile(
+    r"(ホテル|ビル|センター|サービス|システム|リース|レンタカー|モータース|パートナーズ|セミナー|"
+    r"プランニング|ホールディングス?|コーポレーション|コーボレーション|ステーション|ストア|ハウス|"
+    r"ジャパン|エネルギー|カンパニー|プリント|ダイレクト|スタイル|ワークス|ライオンズクラブ|"
+    r"コピー|セゾン|トリガー|フラット|シンプル|ユニゾン|デンキ|ニトリ|コジマ|ジェーシービー|"
+    r"アネックス|パック|マックス|リレーションズ|インターナショナル|アオキ|ランボー|プラス|ラボ|"
+    r"グループ|ネットワーク|オフィス|ショップ|マート|レストラン|カフェ|クリニック|スタジオ|"
+    r"エージェンシー|ツーリスト|トラベル|リゾート|タクシー|クレジット|ファイナンス)[ノﾉ]+$"
+)
 _GARBLED_SONOTA_KIFU_RE = re.compile(r"^(?:そ(?:の)?他|そ他)[その他の寄寄付害附跡作地市吉は]{2,}$")
 _BOILERPLATE_INSTRUCTION_RE = re.compile(
     r"(?:"
@@ -629,6 +642,22 @@ def _has_matching_open(prefix: str, op: str, cl: str) -> bool:
     return bal > 0
 
 
+def strip_trailing_checkmark_no(text: Optional[str]) -> str:
+    """Strip OCR-misread trailing checkmark 'ノ'/'ﾉ' without damaging genuine katakana names ending in ノ."""
+    s = "" if text is None else str(text).strip()
+    if len(s) <= 1:
+        return s
+    for _ in range(4):
+        prev = s
+        s = _TRAIL_SPACED_CHECKMARK_RE.sub("", s).strip()
+        s = _TRAIL_CHECKMARK_NON_KATA_NO_RE.sub("", s).strip()
+        s = _TRAIL_KATA_MULTI_NO_RE.sub("ノ", s).strip()
+        s = _TRAIL_KATA_ORG_SUFFIX_NO_RE.sub(r"\1", s).strip()
+        if s == prev:
+            break
+    return s
+
+
 def strip_ocr_edge_symbols(text: Optional[str]) -> str:
     """Strip leading/trailing OCR border/bracket/symbol noise while preserving balanced pairs and English abbreviations."""
     s = "" if text is None else str(text).strip()
@@ -638,7 +667,7 @@ def strip_ocr_edge_symbols(text: Optional[str]) -> str:
         prev = s
         s = _LEAD_STRAY_SYMBOL_RE.sub("", s).strip()
         s = _TRAIL_STRAY_SYMBOL_RE.sub("", s).strip()
-        s = _TRAIL_SPACED_CHECKMARK_RE.sub("", s).strip()
+        s = strip_trailing_checkmark_no(s)
         s = _TRAIL_DOT_NON_ASCII_RE.sub("", s).strip()
         s = _ORG_TRAIL_LINE_NOISE_RE.sub(r"\1", s).strip()
         for op, cl in _BALANCED_BRACKET_PAIRS:
