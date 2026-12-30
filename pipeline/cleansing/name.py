@@ -155,8 +155,40 @@ _LOCAL_ASSEMBLY_GROUP_RE = re.compile(
 )
 _NATIONAL_DIET_CAUCUS_RE = re.compile(r"国会議員団")
 _NON_ENTITY_EXACT_GARBAGE = frozenset({"tat", "TOT", "SUM", "SUB", "N/A", "NA"})
+_RECEIPT_NO_ONLY_RE = re.compile(r"^(?:No\.?|NO\.?|№)\s*[-ー―:#・]?\s*\d+$", re.IGNORECASE)
+_PURE_PURPOSE_MEMO_RE = re.compile(
+    r"^(?:寄附交付金|交付金|会費|年会費|党費|広報費|組織活動費|政治活動費|"
+    r"機関紙誌の発行事業費|その他の事業費|その他の経費|経常経費|費用|雑費|"
+    r"調査研究費(?:として)?|自己資金の返還|借入金の?返済|振込|引落|口座振替|"
+    r"レンタカー代|亘両リース料|車両リース料|政務活動費(?:と)?按分[\d/]+(?:\([^)]*\))?|"
+    r"の?寄附に対しての返金|た、小分類した費目ごとに別)$"
+)
+_PURE_DATE_CHAIN_RE = re.compile(
+    r"^(?:(?:(?:R|令)\s*[5678][\.\-/／\s]\s*\d{1,2}(?:[\.\-/／]\d{1,2})?|20[12]\d年\d{1,2}月\d{1,2}日|令和\d+年\d{1,2}月\d{1,2}日)[\s\u3000/]*)+$"
+)
+_EXPLICIT_NON_POL_BRANCH_RE = re.compile(
+    r"(?:^(?:\(?[一公]?[社財]\)|（[一公]?[社財]）|\(?独法\)?|（独法）|一般社団法人|公益社団法人|一般財団法人|公益財団法人|NPO法人|特定非営利活動法人)"
+    r"|(?:建設業協会|トラック協会|タクシー協会|バス協会|宅地建物取引業協会|宅建協会|賃貸管理ビジネス協会|賃貸住宅経営者協会|司厨士協会|税理士会|商工会|商工会議所|青年会議所|商店街|観光協会|倫理法人会|倫理研究所))"
+)
+_EXPLICIT_NON_POL_BRANCH_PROTECT_RE = re.compile(
+    r"(?:国民政治協会|国民政治場会|同同政治協会|政治連盟|政策研究会|政治研究会|政経|後援会|政治団体|政治資金|"
+    r"自由民主党|立憲民主党|公明党|日本共産党|国民民主党|日本維新の会|参政党|"
+    r"れいわ新選組|社会民主党|日本保守党|チームみらい|中道改革連合|幸福実現党)"
+)
+_TRAIL_ADDR_ANCHOR_RE = re.compile(
+    r"(?P<addr>(?:"
+    r"北海道|東京都|大阪府|京都府|"
+    r"(?:青森|岩手|宮城|秋田|山形|福島|茨城|栃木|群馬|埼玉|千葉|神奈川|新潟|富山|石川|福井|山梨|長野|岐阜|静岡|愛知|三重|滋賀|兵庫|奈良|和歌山|鳥取|島根|岡山|広島|山口|徳島|香川|愛媛|高知|福岡|佐賀|長崎|熊本|大分|宮崎|鹿児島|沖縄)県|"
+    r"(?:札幌|仙台|さいたま|千葉|横浜|川崎|相模原|新潟|静岡|浜松|名古屋|京都|大阪|堺|神戸|岡山|広島|北九州|福岡|熊本|那覇|金沢|長崎|高松|松山|高知|鹿児島|宮崎|大分|佐賀|福山|宇都宮|前橋|水戸|甲府|長野|岐阜|津|大津|奈良|和歌山|鳥取|松江|山口|徳島|福井|富山|秋田|盛岡|青森|山形|福島)市"
+    r")"
+    r".{1,24}?(?:[0-9]{1,4}[\-－ー丁目番][0-9一二三四五六七八九十]|[0-9一二三四五六七八九十]+丁目|ビル[0-9]+[階FＦ]).*)$"
+)
+_TRAIL_ADDR_SHOP_SUFFIX_RE = re.compile(
+    r"(?:店|支店|営業所|出張所|販売所|会館|ホール|ホテル|支部|連合会|委員会|協議会|後援会|連盟|協会)$"
+)
 _EXPLICIT_NON_POLITICAL_CORP_RE = re.compile(
     r"(?:株式会社|有限会社|合同会社|合資会社|合名会社|"
+    r"^(?:\(?[一公]?[社財]\)|（[一公]?[社財]）|\(?独法\)?|（独法）|NPO法人|特定非営利活動法人)|"
     r"一般社団法人|公益社団法人|一般財団法人|公益財団法人|"
     r"医療法人(?!連盟)|学校法人|宗教法人|社会福祉法人|協同組合|"
     r"(?:農業協同組合|漁業協同組合|森林組合|生活協同組合|商店街振興組合)$|"
@@ -386,6 +418,8 @@ def is_non_entity_reference_name(name: Optional[str]) -> bool:
         return True
     if _PURE_NUM_DATE_YEN_RE.match(raw_norm) or _SEQUENTIAL_ROW_NUMS_RE.match(raw_norm):
         return True
+    if _RECEIPT_NO_ONLY_RE.match(raw_norm) or _PURE_PURPOSE_MEMO_RE.match(comp) or _PURE_DATE_CHAIN_RE.match(raw_norm):
+        return True
     if _ASCII_CODE_NOISE_RE.match(raw_norm):
         return True
     if _SHORT_LOWER_GIBBERISH_RE.match(raw_norm) or _DIGIT_ASCII_GIBBERISH_RE.match(comp):
@@ -438,6 +472,35 @@ def is_local_assembly_group_name(name: Optional[str]) -> bool:
     return bool(_LOCAL_ASSEMBLY_GROUP_RE.search(comp))
 
 
+def split_trailing_address_from_name(name: Optional[str]) -> Tuple[str, str]:
+    """Split a trailing Japanese street address concatenated onto a person/organization name.
+
+    Returns `(clean_name, extracted_address)`, or `(original, "")` when unsafe or no trailing address is found.
+    """
+    orig = unicodedata.normalize("NFKC", str(name or "")).strip()
+    if not orig or len(orig) < 8:
+        return orig, ""
+    if re.match(r"^(?:〒|北海道|東京都|大阪府|京都府|[\u4e00-\u9fff]{2,3}県)", orig):
+        return orig, ""
+    m = _TRAIL_ADDR_ANCHOR_RE.search(orig)
+    if not m or m.start() < 3:
+        return orig, ""
+    prefix = orig[: m.start()].strip().rstrip(" /・･,、")
+    addr = m.group("addr").strip()
+    if len(prefix) < 3 or re.fullmatch(r"[\d\s\-ー―.,、。/()（）]+", prefix):
+        return orig, ""
+    if prefix in _POLITICAL_PARTY_PREFIXES:
+        return orig, ""
+    # Protect shop/branch names ending with 店/支部/etc. when no concrete street number follows
+    if _TRAIL_ADDR_SHOP_SUFFIX_RE.search(addr) and not re.search(r"\d+[\-－ー]\d+|\d+番", addr):
+        return orig, ""
+    # Avoid splitting names like `自由民主党東京都...` (party prefix + region branch)
+    if any(prefix.startswith(p) for p in _POLITICAL_PARTY_PREFIXES) and re.search(r"(?:支部|連合会|委員会|選挙区|比例区)", addr):
+        return orig, ""
+    # Avoid splitting pure branch names ending with `ビル3階` absent a street digit (already required by regex)
+    return prefix, addr
+
+
 def is_explicit_non_political_corp_name(name: Optional[str]) -> bool:
     """Return True for clearly non-political corporations, foundations, cooperatives, or trade associations.
 
@@ -451,6 +514,9 @@ def is_explicit_non_political_corp_name(name: Optional[str]) -> bool:
         r"(?:自由民主党|立憲民主党|公明党|日本共産党|国民民主党|日本維新の会|参政党|れいわ新選組|社会民主党|日本保守党|チームみらい|中道改革連合|幸福実現党)",
         comp,
     ):
+        return True
+    # Explicit non-political legal prefixes / industry associations even when carrying trailing 支部/地方本部
+    if _EXPLICIT_NON_POL_BRANCH_RE.search(comp) and not _EXPLICIT_NON_POL_BRANCH_PROTECT_RE.search(comp):
         return True
     if _POLITICAL_PROTECT_RE.search(comp):
         return False

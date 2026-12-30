@@ -3,11 +3,11 @@
     {
       "fiscal_year": "R7",
       "label": "令和7年",
-      "org_count": 18415,
-      "node_count": 259197,
-      "edge_count": 351265,
-      "total_income": 191329671311,
-      "total_expense": 187612923265
+      "org_count": 18420,
+      "node_count": 258797,
+      "edge_count": 350962,
+      "total_income": 191369981142,
+      "total_expense": 187610857258
     }
   ]
 }
