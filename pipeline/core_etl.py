@@ -4900,10 +4900,14 @@ def build_inter_org_reconciliation(
             r"(?:党費|年会費|議員会費|県連会費|支部会費|本部会費|連盟会費|党費納入|会費納入|^会費$)"
         )
         _party_event_purp_re = re.compile(
-            r"(?:パーティ|励ます|集い|セミナー|フォーラム|シンポジウム|祝賀|懇親|朝食|昼食|勉強会|講演会)"
+            r"(?:パーティ|パーテイ|パープ|セミナー|フォーラム|励ます|育てる|囲む|集い|シンポジウム|勉強会|朝食会|昼食会|懇親会|祝賀会|講演会)"
+        )
+        _party_event_org_name_re = re.compile(
+            r"(?:政経セミナー|政経文化セミナー|政経フォーラム|政経懇話会|政経懇談会|を励ます会|を育てる会|を囲む会|を支える会|と未来を創る会|と21世紀を拓く会|と輝く日本をつくる会|と語る会|セミナー事務局|フォーラム事務局)"
         )
         sender_agg: Dict[Tuple[str, str], List[int]] = {}
         sender_all_dues: Dict[Tuple[str, str], bool] = {}
+        sender_all_party_ticket: Dict[Tuple[str, str], bool] = {}
         for r in conn.execute(
             """
             SELECT r.report_uid,
@@ -4912,6 +4916,7 @@ def build_inter_org_reconciliation(
                    e.form_no,
                    e.category,
                    e.purpose,
+                   e.payee_name,
                    e.amount
               FROM core_expense_lines e
               JOIN core_reports r ON r.report_uid = e.report_uid
@@ -4951,17 +4956,25 @@ def build_inter_org_reconciliation(
             amt = int(r["amount"] or 0)
             if not s_uid or not r_uid or s_uid == r_uid or amt <= 0 or r_uid not in pol_org_uids:
                 continue
+            payee_nm_norm = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", str(r["payee_name"] or "")))
             is_dues_row = (
                 fno == 15
                 and not any(k in cat_norm for k in ("寄附", "交付"))
                 and bool(_dues_fee_purp_re.search(purp_norm))
                 and not _party_event_purp_re.search(purp_norm)
             )
+            is_party_ticket_row = (
+                fno == 15
+                and not any(k in cat_norm for k in ("寄附", "寄付", "交付"))
+                and not any(k in purp_norm for k in ("寄附", "寄付", "交付"))
+                and (bool(_party_event_purp_re.search(purp_norm)) or bool(_party_event_org_name_re.search(payee_nm_norm)))
+            )
             key = (s_uid, r_uid)
             bucket = sender_agg.setdefault(key, [0, 0])
             bucket[0] += 1
             bucket[1] += amt
             sender_all_dues[key] = sender_all_dues.get(key, True) and is_dues_row
+            sender_all_party_ticket[key] = sender_all_party_ticket.get(key, True) and is_party_ticket_row
 
         catalog_org_keys: Set[str] = set()
         has_catalog = bool(
@@ -4987,8 +5000,8 @@ def build_inter_org_reconciliation(
                 if rk not in catalog_org_keys:
                     rnm_rep = _repair_political_org_ocr_misreads(rnm, collapse_spaces=True)
                     if (
-                        rnm.endswith("選挙事務所")
-                        or rnm_rep.endswith("選挙事務所")
+                        rnm.rstrip("!！").endswith("選挙事務所")
+                        or rnm_rep.rstrip("!！").endswith("選挙事務所")
                         or _is_subtotal_leak_name(rnm)
                         or _is_non_entity_reference_name(rnm)
                         or _is_merged_multirow_corrupt_name(rnm)
@@ -5039,8 +5052,8 @@ def build_inter_org_reconciliation(
                 if pk not in catalog_org_keys:
                     pnm_rep = _repair_political_org_ocr_misreads(pname_raw, collapse_spaces=True)
                     if (
-                        pname_raw.endswith("選挙事務所")
-                        or pnm_rep.endswith("選挙事務所")
+                        pname_raw.rstrip("!！").endswith("選挙事務所")
+                        or pnm_rep.rstrip("!！").endswith("選挙事務所")
                         or _is_subtotal_leak_name(pname_raw)
                         or _is_non_entity_reference_name(pname_raw)
                         or _is_merged_multirow_corrupt_name(pname_raw)
@@ -5202,6 +5215,8 @@ def build_inter_org_reconciliation(
                 m_status = "sender_only"
                 if s_amt <= 50_000:
                     triage = "below_50k_threshold"
+                elif fy == "R7" and s_amt <= 200_000 and sender_all_party_ticket.get((s_uid, r_uid), False):
+                    triage = "account_asymmetry"
                 elif r_rep[0] is None:
                     triage = "counterparty_report_missing"
                 elif sender_all_dues.get((s_uid, r_uid), False):

@@ -79,7 +79,7 @@ _OCR_LEAD_SHORT_ASCII_PARTY_RE = re.compile(
     r"|0[\s\u3000]*\.[\s\u3000]*[A-Za-z]{1,3}[\s\u3000]+(?=[\u4e00-\u9fff]{2,}))"
 )
 _OCR_TRAIL_CHECKBOX_KOU_RE = re.compile(
-    r"(党本部|本部|支部連合会|総支部連合会|政治連盟|連盟|総支部|支部|後援会|委員会)[\s\u3000]*[口ロ!！]+$"
+    r"(党本部|本部|支部連合会|総支部連合会|政治連盟|連盟|総支部|支部|後援会|委員会|中道改革連合)[\s\u3000]*[口ロ!！]+$"
 )
 _BALANCED_BRACKET_PAIRS: Tuple[Tuple[str, str], ...] = (
     ("(", ")"),
@@ -151,7 +151,7 @@ _NON_ADDR_ORG_MARKER_RE = re.compile(
     r"(?:株式会社|有限会社|合同会社|支部|総支部|連合会|委員会|協議会|後援会|連盟|協会|研究会|懇話会|政治団体|議員団|の会|党|本部|事務所|事務局|病院|銀行|ホテル|ビル)"
 )
 _LOCAL_ASSEMBLY_GROUP_RE = re.compile(
-    r"(?:議会会派|議会議員団|会議員団|(?:県|府|都|道|市|区|町|村|指定都市)議会議員連盟|政策研究議員連盟|議員連盟)"
+    r"(?:議会会派|議会議員団|会議員団|(?:県|府|都|道|市|区|町|村|指定都市)議会議員連盟|政策研究議員連盟|議員連盟|(?:県|府|都|道|市|区|町|村)議団$)"
 )
 _NATIONAL_DIET_CAUCUS_RE = re.compile(r"国会議員団")
 _NON_ENTITY_EXACT_GARBAGE = frozenset({"tat", "TOT", "SUM", "SUB", "N/A", "NA"})
@@ -168,7 +168,7 @@ _PURE_DATE_CHAIN_RE = re.compile(
 )
 _EXPLICIT_NON_POL_BRANCH_RE = re.compile(
     r"(?:^(?:\(?[一公]?[社財]\)|（[一公]?[社財]）|\(?独法\)?|（独法）|一般社団法人|公益社団法人|一般財団法人|公益財団法人|NPO法人|特定非営利活動法人)"
-    r"|(?:建設業協会|トラック協会|タクシー協会|バス協会|宅地建物取引業協会|宅建協会|賃貸管理ビジネス協会|賃貸住宅経営者協会|司厨士協会|税理士会|商工会|商工会議所|青年会議所|商店街|観光協会|倫理法人会|倫理研究所))"
+    r"|(?:建設業協会|トラック協会|タクシー協会|バス協会|宅地建物取引業協会|宅建協会|賃貸管理ビジネス協会|賃貸住宅経営者協会|司厨士協会|税理士会|商工会|商工会議所|青年会議所|商店街|観光協会|倫理法人会|倫理研究所|将棋連盟|測量設計業協会|法面保護協会|共済組合|会計事務所|新聞政経懇話会))"
 )
 _EXPLICIT_NON_POL_BRANCH_PROTECT_RE = re.compile(
     r"(?:国民政治協会|国民政治場会|同同政治協会|政治連盟|政策研究会|政治研究会|政経|後援会|政治団体|政治資金|"
@@ -187,7 +187,7 @@ _TRAIL_ADDR_SHOP_SUFFIX_RE = re.compile(
     r"(?:店|支店|営業所|出張所|販売所|会館|ホール|ホテル|支部|連合会|委員会|協議会|後援会|連盟|協会)$"
 )
 _EXPLICIT_NON_POLITICAL_CORP_RE = re.compile(
-    r"(?:株式会社|有限会社|合同会社|合資会社|合名会社|"
+    r"(?:日本民主[青靑]年同盟|身本民主青年同盟|株式会社|有限会社|合同会社|合資会社|合名会社|"
     r"^(?:\(?[一公]?[社財]\)|（[一公]?[社財]）|\(?独法\)?|（独法）|NPO法人|特定非営利活動法人)|"
     r"一般社団法人|公益社団法人|一般財団法人|公益財団法人|"
     r"医療法人(?!連盟)|学校法人|宗教法人|社会福祉法人|協同組合|"
@@ -514,6 +514,9 @@ def is_explicit_non_political_corp_name(name: Optional[str]) -> bool:
         r"(?:自由民主党|立憲民主党|公明党|日本共産党|国民民主党|日本維新の会|参政党|れいわ新選組|社会民主党|日本保守党|チームみらい|中道改革連合|幸福実現党)",
         comp,
     ):
+        return True
+    # Non-political youth league (民青同盟) carries 委員会 suffix and 新聞/日報政経懇話会 carries 政経
+    if re.search(r"(?:日本民主[青靑]年同盟|身本民主青年同盟|(?:新聞|日報)政経懇話会)", comp):
         return True
     # Explicit non-political legal prefixes / industry associations even when carrying trailing 支部/地方本部
     if _EXPLICIT_NON_POL_BRANCH_RE.search(comp) and not _EXPLICIT_NON_POL_BRANCH_PROTECT_RE.search(comp):
