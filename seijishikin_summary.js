@@ -9,9 +9,9 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2026-12-30T07:16:25+09:00",
+  "last_updated": "2026-12-31T08:44:14+09:00",
   "matched_member_count": 648,
-  "matched_org_count": 2048,
+  "matched_org_count": 2049,
   "by_member_id": {
     "001": {
       "total_income": 67053860,
@@ -10719,10 +10719,20 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "302": {
-      "total_income": 12398653,
-      "total_expenditure": 14490676,
-      "org_count": 2,
+      "total_income": 23369932,
+      "total_expenditure": 20889598,
+      "org_count": 3,
       "orgs": [
+        {
+          "org_name": "国民民主党熊本県総支部連合会",
+          "pref_code": "43",
+          "org_category": "政党の支部",
+          "income": 10971279,
+          "expenditure": 6398922,
+          "verified": "manual_verified",
+          "pdf_filename": "2025_熊本県_国民民主党熊本県総支部連合会.pdf",
+          "source_url": "https://www.pref.kumamoto.jp/uploaded/attachment/320249.pdf"
+        },
         {
           "org_name": "国民民主党宮崎県第2区総支部",
           "pref_code": "45",
@@ -25068,9 +25078,9 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2026-12-30T07:16:25+09:00",
+      "last_updated": "2026-12-31T08:44:14+09:00",
       "matched_member_count": 648,
-      "matched_org_count": 2048,
+      "matched_org_count": 2049,
       "by_member_id": {
         "001": {
           "total_income": 67053860,
@@ -35778,10 +35788,20 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "302": {
-          "total_income": 12398653,
-          "total_expenditure": 14490676,
-          "org_count": 2,
+          "total_income": 23369932,
+          "total_expenditure": 20889598,
+          "org_count": 3,
           "orgs": [
+            {
+              "org_name": "国民民主党熊本県総支部連合会",
+              "pref_code": "43",
+              "org_category": "政党の支部",
+              "income": 10971279,
+              "expenditure": 6398922,
+              "verified": "manual_verified",
+              "pdf_filename": "2025_熊本県_国民民主党熊本県総支部連合会.pdf",
+              "source_url": "https://www.pref.kumamoto.jp/uploaded/attachment/320249.pdf"
+            },
             {
               "org_name": "国民民主党宮崎県第2区総支部",
               "pref_code": "45",
