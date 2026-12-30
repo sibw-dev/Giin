@@ -990,7 +990,12 @@ _CORP_NAME_HINT_RE = re.compile(
     r"医療法人|社会福祉法人|学校法人|宗教法人|NPO法人|特定非営利活動法人|協同組合|農業協同組合|労働組合|"
     r"監査法人|税理士法人|弁護士法人|法律事務所|会計事務所|司法書士事務所|行政書士事務所|"
     r"選挙事務所|後援会|支部|委員会|協議会|連合会|協会|連盟|財団|社団|学会|銀行|信用金庫|"
-    r"新聞社|出版社|放送局|テレビ|ホテル|百貨店|商店|商会|堂|社|組|会)$"
+    r"新聞社|出版社|放送局|テレビ|ホテル|百貨店|商店|商会|堂|社|組|会|"
+    r"法務局|法務省|財務省|国税局|税務署|区役所|市役所|町役場|村役場|県庁|都庁|府庁|道庁|"
+    r"保健所|警察署|消防署|図書館|美術館|博物館|体育館|公民館|文化会館|市民会館|県民会館|"
+    r"区民センター|市民センター|居酒屋|飯店|レストラン|カフェ|結婚式場|駐車場|パーキング|"
+    r"印刷所|製作所|工務店|薬店|書店|文具店|花店|鮮魚店|精肉店|酒販|本店|支店|"
+    r"(?:銀座|赤坂|新宿|渋谷|東京|大阪|梅田|難波|肥後橋|天神橋|博多|仙台|名古屋|京都|神戸|横浜|札幌|小倉|国会内|駅前)店)$"
     r"|(?:（株）|\(株\)|（有）|\(有\)|（同）|\(同\)|（一社）|（公社）|（一財）|（公財）)"
 )
 _GENERIC_UNKNOWN_NAMES = frozenset({"", "-", "―", "ー", "不明", "なし", "無し", "未記載", "計", "計 の 計", "合計", "小計"})
@@ -1005,6 +1010,7 @@ from .cleansing.name import (
     is_subtotal_leak_name as _is_subtotal_leak_name,
     repair_political_org_ocr_misreads as _repair_political_org_ocr_misreads,
     strip_attached_ditto_noise as _strip_attached_ditto_noise,
+    strip_trailing_checkmark_no as _strip_trailing_checkmark_no,
 )
 
 
@@ -1236,11 +1242,11 @@ def _infer_counterparty_entity_class(category_label: str, name: str) -> str:
         if _CORP_NAME_HINT_RE.search(name):
             return "unidentified_corp"
         return "individual"
-    if _CORP_NAME_HINT_RE.search(name):
-        return "unidentified_corp"
     cl = _clean_name_cached(name)
-    if cl.extra.get("entity_kind") in ("corporation", "political_org"):
-        return "political_org" if cl.extra.get("entity_kind") == "political_org" else "unidentified_corp"
+    if cl.extra.get("is_political_org_hint") and not _is_explicit_non_political_corp_name(name):
+        return "political_org"
+    if _CORP_NAME_HINT_RE.search(name) or cl.extra.get("is_organization"):
+        return "unidentified_corp"
     return "individual"
 
 
@@ -2601,7 +2607,7 @@ def build_core(
                 for f_no_c, rr_c, dt_c, _, _, bn_c, ra_c, pf_c, oc_c, _, _, re_c in income_candidates:
                     p_no_c = int(rr_c["page_no"]) if rr_c.get("page_no") is not None else -1
                     ak_c = _norm_ditto_addr_key(ra_c)
-                    bn_clean = _strip_attached_ditto_noise(bn_c)
+                    bn_clean = _strip_trailing_checkmark_no(_strip_attached_ditto_noise(bn_c))
                     if p_no_c >= 0 and len(ak_c) >= 5 and bn_clean and not _is_ditto_token(bn_clean) and not _is_subtotal_leak_name(bn_clean) and not _is_generic_unknown_name(bn_clean):
                         b_map = _inc_addr_buckets.setdefault((f_no_c, p_no_c, ak_c), {})
                         b_map.setdefault(bn_clean, (bn_clean, ra_c, pf_c, re_c, dt_c, oc_c))
@@ -2613,7 +2619,7 @@ def build_core(
                     if _is_impossible_detail_amt(int(amt), rep_inc_cap):
                         stats["impossible_detail_lines_skipped"] += 1
                         continue
-                    eff_base_nm = _strip_attached_ditto_noise(base_nm)
+                    eff_base_nm = _strip_trailing_checkmark_no(_strip_attached_ditto_noise(base_nm))
                     eff_raw_addr = raw_addr
                     eff_pref_in = pref_in
                     eff_raw_eid = raw_eid
@@ -2648,7 +2654,9 @@ def build_core(
                         occ_eff = inherited_occ
                     line_uid = keys.make_line_uid(uid, form_no, int(raw_row["id"]))
                     file_id = int(raw_row["file_id"]) if raw_row.get("file_id") is not None else None
+                    eff_base_nm = _strip_trailing_checkmark_no(eff_base_nm)
                     donor_name = dnn.normalize_org_or_corp_name(eff_base_nm, donor_type=eff_dtype_in) or eff_base_nm
+                    donor_name = _strip_trailing_checkmark_no(donor_name)
                     dtype_eff = eff_dtype_in
                     ov_donor = donor_override_resolver.resolve_with_meta(
                         raw_nm or eff_base_nm,
@@ -2874,6 +2882,7 @@ def build_core(
                         tx_date = ""
                         payee_eid = ""
                     else:
+                        b_payee = _strip_trailing_checkmark_no(b_payee)
                         # Drop 206: prevent D-prefix pull-back of non-political corps / unidentified_corp entities
                         eff_exp_meta = entity_idx.ent_meta.get(eff_raw_eid) if eff_raw_eid else None
                         is_non_pol_exp = (
