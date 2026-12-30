@@ -459,7 +459,10 @@ CORP_RECIPIENT_RE = re.compile(
     r"モータース|ガソリン|印刷所|製作所|工務店|建設|興業|工業|薬店|書店|文具店|花店|鮮魚店|精肉店|酒販|"
     r"本店$|支店$|(?:銀座|赤坂|新宿|渋谷|東京|大阪|梅田|難波|肥後橋|天神橋|博多|仙台|名古屋|京都|神戸|横浜|札幌|小倉|国会内|駅前)店$|"
     r"NEC|SONY|CANON|RICOH|FUJITSU|HITACHI|TOSHIBA|PANASONIC|SHARP|SOFTBANK|RAKUTEN|AEON|LAWSON|FAMILYMART|"
-    r"プリンスパークタワー|ワシントンホテル|ビューホテル|スマイルホテル|ローズホテル)"
+    r"プリンスパークタワー|ワシントンホテル|ビューホテル|スマイルホテル|ローズホテル|"
+    r"建設業協会|トラック協会|タクシー協会|宅地建物取引業協会|宅建協会|賃貸管理ビジネス協会|司厨士協会|税理士会|商工会|商工会議所|青年会議所)"
+    r"|(?i:\bOffice\b)"
+    r"|^(?:[一公]?[社財][)）]|\([一公]?[社財]\)|（[一公]?[社財]）|\(?独法\)?|（独法）|NPO|株[\s\u3000)）]|株(?=[ァ-ヶーA-Za-z])|有[\s\u3000)）]|有(?=[ァ-ヶーA-Za-z]))"
 )
 
 POLITICAL_RECIPIENT_RE = re.compile(
@@ -480,6 +483,8 @@ def infer_recipient_type(
         return "政治団体"
     name = unicodedata.normalize("NFKC", payee_name or "").strip()
     if any(tok in name for tok in ("国民政治協会", "国民政治場会", "同同政治協会")):
+        return "政治団体"
+    if re.search(r"(?:政治連盟|政策研究会|政治研究会|政経|後援会)", name) and not re.search(r"^(?:株式会社|有限会社|合同会社)", name):
         return "政治団体"
     if CORP_RECIPIENT_RE.search(name):
         return "法人その他の団体"

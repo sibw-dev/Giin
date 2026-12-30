@@ -33,7 +33,7 @@ from .cleansing.abr_geocoder import (
     parse_abr_json_payload,
 )
 from .cleansing.address import clean_address
-from .cleansing.name import clean_name
+from .cleansing.name import clean_name, is_explicit_non_political_corp_name
 from .core_schema import CORE_INDEX_NAMES, CORE_INDEX_STATEMENTS, init_core_schema
 from .diet_members_db import (
     build_member_name_db_dict_from_db,
@@ -220,6 +220,8 @@ def _is_clear_political_org_name(name: str) -> bool:
     comp = re.sub(r"[\s\u3000]+", "", s)
     if len(comp) < 4:
         return False
+    if is_explicit_non_political_corp_name(s):
+        return False
     if _NON_POL_CORP_BLOCK_RE.search(comp) or _AGG_NOISE_BLOCK_RE.search(comp):
         return False
     if _TRADE_ASSOC_NON_POL_RE.search(comp) and "政治" not in comp:
@@ -245,6 +247,28 @@ def reconcile_political_org_clusters(
     """
     init_cluster_schema(conn)
     now = _utc_now()
+    non_pol_corp_unmerged = 0
+    stale_corp_rows = conn.execute(
+        """
+        SELECT ec.entity_id, e.canonical_name
+        FROM entity_clusters ec
+        JOIN entities e ON e.entity_id = ec.entity_id
+        WHERE ec.reason IN ('corp_to_counterparty_pol_org_reconcile', 'corp_to_core_pol_org_reconcile')
+          AND ec.entity_id != ec.unique_entity_id
+        """
+    ).fetchall()
+    for s_eid_r, s_nm_r in stale_corp_rows:
+        s_eid = str(s_eid_r)
+        if not _is_clear_political_org_name(str(s_nm_r or "")):
+            conn.execute(
+                "UPDATE entity_clusters SET unique_entity_id = ?, reason = 'non_pol_corp_guard', updated_at = ? WHERE entity_id = ?",
+                (s_eid, now, s_eid),
+            )
+            conn.execute(
+                "DELETE FROM unique_entity_redirects WHERE old_unique_entity_id = ?",
+                (s_eid,),
+            )
+            non_pol_corp_unmerged += 1
     if org_map is None:
         org_map = {}
         for r in conn.execute("SELECT entity_id, org_name, pref_code FROM core_organizations").fetchall():
@@ -787,6 +811,7 @@ def reconcile_political_org_clusters(
         "fuzzy_merged": fuzzy_count,
         "corp_to_core_pol_org_merged": corp_to_core_count,
         "corp_to_counterparty_pol_org_merged": corp_to_cp_count,
+        "non_pol_corp_unmerged": non_pol_corp_unmerged,
         "total_merged": dedup_count + exact_count + fuzzy_count,
         "cross_pref_homonym_split": split_count,
         "distinct_filed_org_split": distinct_filed_split_count,
@@ -997,6 +1022,9 @@ _CORP_NAME_HINT_RE = re.compile(
     r"印刷所|製作所|工務店|薬店|書店|文具店|花店|鮮魚店|精肉店|酒販|本店|支店|"
     r"(?:銀座|赤坂|新宿|渋谷|東京|大阪|梅田|難波|肥後橋|天神橋|博多|仙台|名古屋|京都|神戸|横浜|札幌|小倉|国会内|駅前)店)$"
     r"|(?:（株）|\(株\)|（有）|\(有\)|（同）|\(同\)|（一社）|（公社）|（一財）|（公財）)"
+    r"|^(?:[一公]?[社財][)）]|\([一公]?[社財]\)|（[一公]?[社財]）|\(?独法\)?|（独法）|NPO|株[\s\u3000)）]|株(?=[ァ-ヶーA-Za-z])|有[\s\u3000)）]|有(?=[ァ-ヶーA-Za-z]))"
+    r"|(?:建設業協会|トラック協会|タクシー協会|宅地建物取引業協会|宅建協会|賃貸管理ビジネス協会|司厨士協会|税理士会|商工会|商工会議所|青年会議所)"
+    r"|(?i:\bOffice\b)"
 )
 _GENERIC_UNKNOWN_NAMES = frozenset({"", "-", "―", "ー", "不明", "なし", "無し", "未記載", "計", "計 の 計", "合計", "小計"})
 from .cleansing.name import (
