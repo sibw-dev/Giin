@@ -419,6 +419,8 @@ def extract_political_org_reconcile_keys(text: Optional[str]) -> Set[str]:
         for pat, repl in _PARTY_PREF_FED_ALT_RES:
             if pat.match(primary):
                 keys.add(pat.sub(repl, primary))
+        if primary.startswith("政治団体") and len(primary) >= 8:
+            keys.add(primary[4:])
     no_annot = _PAREN_ANNOTATION_STRIP_RE.sub("", raw).strip()
     base_outside = re.sub(r"[\(（][^\)）]*[\)）]", "", no_annot).strip()
     if len(re.sub(r"[\s\u3000]+", "", _strip_catalog_leading_digits(base_outside))) >= 4:

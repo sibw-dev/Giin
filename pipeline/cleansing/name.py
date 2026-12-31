@@ -242,7 +242,7 @@ _OCR_REGIONAL_ISHIN_GARBAGE_RE = re.compile(
 )
 _OCR_SUITOU_SEKININSHA_RE = re.compile(r"(選挙事務所)[」』\s\u3000]*出納責任者[\u4e00-\u9fff\u3040-\u30ff]{2,8}$")
 _OCR_TITLE_TAIL_RE = re.compile(
-    r"(支部連合会|総支部連合会|選挙区支部|総支部|支部|後援会|政治連盟|連盟|研究会|協議会|委員会)(?:代表|会長|幹事長|支部長)[\u4e00-\u9fff\u3040-\u30ff]{2,8}$"
+    r"(後援会総連合会|総支部連合会|支部連合会|総連合会|連合会|選挙区支部|総支部|支部|後援会|政治連盟|連盟|研究会|協議会|委員会)[\s\u3000:：]*(?:代表|会長|幹事長|支部長)[\s\u3000:：]*[\u4e00-\u9fff\u3040-\u30ff]{1,4}[\s\u3000]?[\u4e00-\u9fff\u3040-\u30ff]{1,4}$"
 )
 _OCR_REN_TAIL_NOISE_RE = re.compile(
     r"((?:総)?支部連)[.・･\s\u3000]*(?:(?:AA|DE|LIS|DIT|ヘヘ|ロム|口[耳工玉]|IT|15|合会|合金|会会|同)[.・･\s\u3000]*)+$"
@@ -518,6 +518,12 @@ def is_explicit_non_political_corp_name(name: Optional[str]) -> bool:
     # Non-political youth league (民青同盟) carries 委員会 suffix and 新聞/日報政経懇話会 carries 政経
     if re.search(r"(?:日本民主[青靑]年同盟|身本民主青年同盟|(?:新聞|日報)政経懇話会)", comp):
         return True
+    # 200 DPI verified commercial/civil vendors (0 hits in core_organizations; keep 政治連盟/政治活動委員会/政策研究会 protected)
+    if re.search(
+        r"(?:情報社会研究所|政治広報システム研究所|JAROS/21世紀フォーラム|^(?:雑草の会|視覚障害者友情の会)$)",
+        comp,
+    ) and not re.search(r"(?:政治連盟|政治活動委員会|政策研究会|労働組合政治連盟)", comp):
+        return True
     # Explicit non-political legal prefixes / industry associations even when carrying trailing 支部/地方本部
     if _EXPLICIT_NON_POL_BRANCH_RE.search(comp) and not _EXPLICIT_NON_POL_BRANCH_PROTECT_RE.search(comp):
         return True
@@ -585,6 +591,16 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = s.replace("自由民主党に梨県", "自由民主党山梨県")
     s = s.replace("宮城道委員会", "宮城県委員会")
     s = s.replace("地区額会", "地区委員会").replace("地区員会", "地区委員会")
+    s = re.sub(r"(地区|県|府|都|道|中央|選挙対策|対策|実行|政治|活動|政策)委会員", r"\1委員会", s)
+    s = re.sub(r"(?<=総)支[都郎]", "支部", s)
+    s = re.sub(r"(第[一二三四五六七八九十百0-9]+|選挙区|比例区|県|府|都|道|市|区|町|村|総)支[都郎](?=連合会|連|長|$|[\s\u3000（(])", r"\1支部", s)
+    s = re.sub(r"支[都郎](?=連合会)", "支部", s)
+    s = s.replace("統括本括", "統括本部")
+    s = s.replace("セミ十一", "セミナー")
+    s = re.sub(r"行政[響書][士土]", "行政書士", s)
+    s = s.replace("社会民主主議", "社会民主主義")
+    s = re.sub(r"^(?:自由民主党|自民党)会計課$", "自由民主党本部", s)
+    s = re.sub(r"(?<=[衆参]議院)理学区", "選挙区", s)
     s = re.sub(r"支[\-－ー]\s*部", "支部", s)
     s = _OCR_PARTY_DOT_RE.sub(
         lambda m: m.group(1) + re.sub(r"[覚尚学営堂]$", "党", m.group(2)),
