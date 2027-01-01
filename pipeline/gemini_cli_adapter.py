@@ -72,12 +72,12 @@ def resolve_gemini_cli_bin(explicit_bin: str = "") -> str:
     """Resolve `gemini` CLI executable path (Fail-Fast if not installed)."""
     raw = str(explicit_bin or "").strip()
     if raw:
-        found = shutil.which(raw)
-        if found:
-            return found
         candidate = Path(raw)
         if candidate.is_file():
             return str(candidate.resolve())
+        found = shutil.which(raw)
+        if found:
+            return str(Path(found).resolve())
         raise RuntimeError(f"[FAIL-FAST] Specified Gemini CLI binary not found: {raw}")
 
     candidates: Tuple[str, ...] = ("gemini.cmd", "gemini") if os.name == "nt" else ("gemini",)
