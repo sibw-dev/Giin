@@ -154,7 +154,14 @@ _LOCAL_ASSEMBLY_GROUP_RE = re.compile(
     r"(?:議会会派|議会議員団|会議員団|(?:県|府|都|道|市|区|町|村|指定都市)議会議員連盟|政策研究議員連盟|議員連盟|(?:県|府|都|道|市|区|町|村)議団$)"
 )
 _NATIONAL_DIET_CAUCUS_RE = re.compile(r"国会議員団")
-_NON_ENTITY_EXACT_GARBAGE = frozenset({"tat", "TOT", "SUM", "SUB", "N/A", "NA"})
+_NON_ENTITY_EXACT_GARBAGE = frozenset({"tat", "TOT", "SUM", "SUB", "N/A", "NA", "ing", "res", "(v)", "pric", "theof", "matof", "livet", "marjorj", "toncole"})
+_OCR_CONT_FOOTER_RE = re.compile(r"(?:^|[\s\-:])CONT(?:ENT|ER|ION|HENT|$|[A-Z]{4,})", re.IGNORECASE)
+_OCR_TAL_ACH_FOOTER_RE = re.compile(r"^(?:tal|ach|tot)\s+\d{2,3}(?:[\s\.]+\d{1,3}){1,3}$", re.IGNORECASE)
+_OCR_PAGE_RANGE_TAIL_RE = re.compile(r"[\s\u3000]*[\(（][Pp]\s*\d+\s*[~〜\-–—]\s*\d+[\)）]$")
+_OCR_LEAD_CHECK_V_PARTY_RE = re.compile(
+    r"^[Vv✓✔][\s\u3000]+(?=(?:自由民主党|立憲民主党|公明党|日本共産党|日本維新の会|国民民主党|れいわ新選組|参政党|社会民主党|日本保守党))"
+)
+_OCR_DAI_I_KU_RE = re.compile(r"第[IＩ](?=区(?:総支部|支部))")
 _RECEIPT_NO_ONLY_RE = re.compile(r"^(?:No\.?|NO\.?|№)\s*[-ー―:#・]?\s*\d+$", re.IGNORECASE)
 _PURE_PURPOSE_MEMO_RE = re.compile(
     r"^(?:寄附交付金|交付金|会費|年会費|党費|広報費|組織活動費|政治活動費|"
@@ -412,6 +419,11 @@ def is_non_entity_reference_name(name: Optional[str]) -> bool:
         return True
     if comp.lower() in _NON_ENTITY_EXACT_GARBAGE or comp in _NON_ENTITY_EXACT_GARBAGE:
         return True
+    if not re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", raw_norm):
+        if _OCR_CONT_FOOTER_RE.search(raw_norm) or _OCR_TAL_ACH_FOOTER_RE.match(raw_norm):
+            return True
+        if re.fullmatch(r"(?:to\s+o\s+in\.\d+|to\.\d+|mo\.\s*\d+\s*\.\d+|l\.\s*(?:\(\s*\)\s*)+\(\d+\)|j\.?\s*[\d\.\s]+)", raw_norm, re.IGNORECASE):
+            return True
     if _PURE_STREET_ADDR_RE.match(comp) and not _NON_ADDR_ORG_MARKER_RE.search(comp):
         return True
     if len(comp) <= 2 and not re.search(r"[\u4e00-\u9fff]{2}", comp):
@@ -554,6 +566,8 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = _OCR_SHOMEI_NOISE_RE.sub("", s).strip()
     s = _LEAD_DATE_CHAIN_RE.sub("", s).strip()
     s = _OCR_LEAD_SHORT_ASCII_PARTY_RE.sub("", s).strip()
+    s = _OCR_LEAD_CHECK_V_PARTY_RE.sub("", s).strip()
+    s = _OCR_PAGE_RANGE_TAIL_RE.sub("", s).strip()
     s = strip_ocr_edge_symbols(s)
     if not s:
         return ""
@@ -592,6 +606,8 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = s.replace("宮城道委員会", "宮城県委員会")
     s = s.replace("地区額会", "地区委員会").replace("地区員会", "地区委員会")
     s = re.sub(r"(地区|県|府|都|道|中央|選挙対策|対策|実行|政治|活動|政策)委会員", r"\1委員会", s)
+    s = re.sub(r"委員会員$", "委員会", s)
+    s = _OCR_DAI_I_KU_RE.sub("第一", s)
     s = re.sub(r"(?<=総)支[都郎]", "支部", s)
     s = re.sub(r"(第[一二三四五六七八九十百0-9]+|選挙区|比例区|県|府|都|道|市|区|町|村|総)支[都郎](?=連合会|連|長|$|[\s\u3000（(])", r"\1支部", s)
     s = re.sub(r"支[都郎](?=連合会)", "支部", s)

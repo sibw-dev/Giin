@@ -325,6 +325,10 @@ def sync_batch_db_to_base_db(
                                 "row_form_no": row_fn,
                                 "is_attachment": 1 if is_att else 0,
                                 "has_rows": bool(p_rows),
+                                "has_structured_json": bool(
+                                    isinstance(jb.get("structured_json"), str)
+                                    and jb.get("structured_json").strip() not in ("", "{}")
+                                ),
                                 "raw_text_hint": raw_hint,
                             }
                         )

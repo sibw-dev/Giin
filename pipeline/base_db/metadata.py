@@ -390,6 +390,7 @@ def resolve_report_page_forms(pages_info: Sequence[Dict[str, Any]]) -> List[Opti
             if (
                 det_fn in (20, 1015, 1016)
                 or row_fn in (20, 1015, 1016)
+                or (det_fn in (2, 13) and bool(p.get("has_structured_json")))
                 or any(k in hint for k in ("宣誓書", "真実に相違ありません", "政治資金規正法に従", "領収書等を徴し", "潮収書等を", "支出の目的書"))
             ):
                 is_attach_list[i] = False
