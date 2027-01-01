@@ -9,9 +9,9 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2027-01-01T20:03:17+09:00",
+  "last_updated": "2027-01-01T22:21:55+09:00",
   "matched_member_count": 650,
-  "matched_org_count": 2057,
+  "matched_org_count": 2060,
   "by_member_id": {
     "001": {
       "total_income": 67053860,
@@ -2929,10 +2929,20 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "082": {
-      "total_income": 4704531,
-      "total_expenditure": 4385919,
-      "org_count": 1,
+      "total_income": 10812537,
+      "total_expenditure": 9985086,
+      "org_count": 2,
       "orgs": [
+        {
+          "org_name": "自由民主党山形県上山市第一支部",
+          "pref_code": "06",
+          "org_category": "政党の支部",
+          "income": 6108006,
+          "expenditure": 5599167,
+          "verified": "manual_verified",
+          "pdf_filename": "2025_山形県_解散_自由民主党山形県上山市第一支部_r7.pdf",
+          "source_url": "https://www.pref.yamagata.jp/documents/53539/r7_02-jiyuminshu_y_kaminnoyamashi1.pdf"
+        },
         {
           "org_name": "遠藤ひろあき後援会",
           "pref_code": "06",
@@ -22195,7 +22205,7 @@ window.SEIJISHIKIN_DATA = {
     "634": {
       "total_income": 17910251,
       "total_expenditure": 18385600,
-      "org_count": 2,
+      "org_count": 3,
       "orgs": [
         {
           "org_name": "芳賀みちや道優会",
@@ -22216,6 +22226,16 @@ window.SEIJISHIKIN_DATA = {
           "verified": "exact",
           "pdf_filename": "2025_山形県_はが道也後援会.pdf",
           "source_url": "https://www.pref.yamagata.jp/documents/53911/07-04-023.pdf"
+        },
+        {
+          "org_name": "芳賀道也高畠町後援会",
+          "pref_code": "06",
+          "org_category": "その他の政治団体",
+          "income": 0,
+          "expenditure": 0,
+          "verified": "unverified",
+          "pdf_filename": "2025_山形県_解散_芳賀道也高畠町後援会_r7.pdf",
+          "source_url": "https://www.pref.yamagata.jp/documents/54367/r7_02_hagamichiyatakahatamachikouenkai.pdf"
         }
       ]
     },
@@ -24969,10 +24989,20 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "706": {
-      "total_income": 72686000,
-      "total_expenditure": 60300443,
-      "org_count": 4,
+      "total_income": 73607604,
+      "total_expenditure": 61106115,
+      "org_count": 5,
       "orgs": [
+        {
+          "org_name": "茨城県社会民主主義フォーラム",
+          "pref_code": "08",
+          "org_category": "その他の政治団体",
+          "income": 921604,
+          "expenditure": 805672,
+          "verified": "exact",
+          "pdf_filename": "2025_茨城県_解散_茨城県社会民主主義フォーラム_r7.pdf",
+          "source_url": "https://www.pref.ibaraki.jp/somu/shichoson/senkyo/seijishikin_syushi_kohyo/r7_11release/documents/r7-k-ibarakikenshakai.pdf"
+        },
         {
           "org_name": "吉田ただとも総合後援会",
           "pref_code": "44",
@@ -25172,9 +25202,9 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2027-01-01T20:03:17+09:00",
+      "last_updated": "2027-01-01T22:21:55+09:00",
       "matched_member_count": 650,
-      "matched_org_count": 2057,
+      "matched_org_count": 2060,
       "by_member_id": {
         "001": {
           "total_income": 67053860,
@@ -28092,10 +28122,20 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "082": {
-          "total_income": 4704531,
-          "total_expenditure": 4385919,
-          "org_count": 1,
+          "total_income": 10812537,
+          "total_expenditure": 9985086,
+          "org_count": 2,
           "orgs": [
+            {
+              "org_name": "自由民主党山形県上山市第一支部",
+              "pref_code": "06",
+              "org_category": "政党の支部",
+              "income": 6108006,
+              "expenditure": 5599167,
+              "verified": "manual_verified",
+              "pdf_filename": "2025_山形県_解散_自由民主党山形県上山市第一支部_r7.pdf",
+              "source_url": "https://www.pref.yamagata.jp/documents/53539/r7_02-jiyuminshu_y_kaminnoyamashi1.pdf"
+            },
             {
               "org_name": "遠藤ひろあき後援会",
               "pref_code": "06",
@@ -47358,7 +47398,7 @@ window.SEIJISHIKIN_DATA = {
         "634": {
           "total_income": 17910251,
           "total_expenditure": 18385600,
-          "org_count": 2,
+          "org_count": 3,
           "orgs": [
             {
               "org_name": "芳賀みちや道優会",
@@ -47379,6 +47419,16 @@ window.SEIJISHIKIN_DATA = {
               "verified": "exact",
               "pdf_filename": "2025_山形県_はが道也後援会.pdf",
               "source_url": "https://www.pref.yamagata.jp/documents/53911/07-04-023.pdf"
+            },
+            {
+              "org_name": "芳賀道也高畠町後援会",
+              "pref_code": "06",
+              "org_category": "その他の政治団体",
+              "income": 0,
+              "expenditure": 0,
+              "verified": "unverified",
+              "pdf_filename": "2025_山形県_解散_芳賀道也高畠町後援会_r7.pdf",
+              "source_url": "https://www.pref.yamagata.jp/documents/54367/r7_02_hagamichiyatakahatamachikouenkai.pdf"
             }
           ]
         },
@@ -50132,10 +50182,20 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "706": {
-          "total_income": 72686000,
-          "total_expenditure": 60300443,
-          "org_count": 4,
+          "total_income": 73607604,
+          "total_expenditure": 61106115,
+          "org_count": 5,
           "orgs": [
+            {
+              "org_name": "茨城県社会民主主義フォーラム",
+              "pref_code": "08",
+              "org_category": "その他の政治団体",
+              "income": 921604,
+              "expenditure": 805672,
+              "verified": "exact",
+              "pdf_filename": "2025_茨城県_解散_茨城県社会民主主義フォーラム_r7.pdf",
+              "source_url": "https://www.pref.ibaraki.jp/somu/shichoson/senkyo/seijishikin_syushi_kohyo/r7_11release/documents/r7-k-ibarakikenshakai.pdf"
+            },
             {
               "org_name": "吉田ただとも総合後援会",
               "pref_code": "44",
