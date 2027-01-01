@@ -2680,6 +2680,95 @@ class TestCoreSsot(unittest.TestCase):
             finally:
                 conn.close()
 
+    def test_drop233_counterparty_dedup_and_ocr_rules(self) -> None:
+        from pipeline.cleansing.name import repair_political_org_ocr_misreads
+        from pipeline.core_etl import reconcile_political_org_clusters
+
+        cases = [
+            ("自由民主党党本部", "自由民主党本部"),
+            ("自由民主党北海道岩見沢市第一古邦", "自由民主党北海道岩見沢市第一支部"),
+            ("自由民主党北海道空知総合振興局第一方部", "自由民主党北海道空知総合振興局第一支部"),
+            ("自由民主党北海道留萌振興局第一寺部", "自由民主党北海道留萌振興局第一支部"),
+            ("自由民主党大阪府第十九選挙区古如 X", "自由民主党大阪府第十九選挙区支部"),
+            ("自由民主党長崎県長崎市第一支都", "自由民主党長崎県長崎市第一支部"),
+            ("自由民主党福島県支部連合八", "自由民主党福島県支部連合会"),
+            ("自由民主党岡山県支部連任云", "自由民主党岡山県支部連合会"),
+            ("自由民主党茨城県支部連ト", "自由民主党茨城県支部連合会"),
+            ("日本共産党佐賀県北部地区千日人", "日本共産党佐賀県北部地区委員会"),
+            ("日本共産党佐賀県北部地区禾目", "日本共産党佐賀県北部地区委員会"),
+            ("日本共産党佐賀県北部地区八日壬", "日本共産党佐賀県北部地区委員会"),
+            ("自由民主党福島県田村市・田村郡第二支部へ", "自由民主党福島県田村市・田村郡第二支部"),
+            ("E本保守党福岡支部", "日本保守党福岡支部"),
+            ("コ民主党北海道支部連合会", "自由民主党北海道支部連合会"),
+            ("自由民主党北海道函館市第部支一", "自由民主党北海道函館市第一支部"),
+            ("大分県目田市", "大分県目田市"),
+        ]
+        for raw, expected in cases:
+            self.assertEqual(repair_political_org_ocr_misreads(raw), expected, raw)
+
+        from pipeline.cleansing.name import is_explicit_non_political_corp_name
+        self.assertTrue(is_explicit_non_political_corp_name("東京四社営業委員会"))
+        self.assertTrue(is_explicit_non_political_corp_name("熊本県畳工業組合"))
+        self.assertFalse(is_explicit_non_political_corp_name("広島県電気工事工業組合政治連盟"))
+        self.assertFalse(is_explicit_non_political_corp_name("自由民主党茨城県塗装工業組合支部"))
+
+        conn = sqlite3.connect(":memory:")
+        try:
+            conn.execute(
+                """
+                CREATE TABLE entities(
+                    entity_id TEXT PRIMARY KEY,
+                    entity_type TEXT,
+                    canonical_name TEXT,
+                    entity_key TEXT,
+                    pref_code TEXT,
+                    status TEXT,
+                    updated_at TEXT
+                )
+                """
+            )
+            conn.execute("CREATE TABLE core_organizations(entity_id TEXT PRIMARY KEY, org_name TEXT, pref_code TEXT)")
+            conn.execute("CREATE TABLE core_reports(report_uid INTEGER PRIMARY KEY, org_entity_id TEXT, fiscal_year TEXT)")
+            conn.execute("CREATE TABLE core_income_lines(donor_entity_id TEXT, report_uid INTEGER)")
+            conn.execute("CREATE TABLE core_expense_lines(recipient_org_entity_id TEXT, payee_entity_id TEXT, report_uid INTEGER)")
+            now = "2027-01-02T00:00:00Z"
+            rows = [
+                # Safe pref-anchored merge (00 -> 14)
+                ("D0001", "political_org", "自由民主党神奈川県第二選挙区支部", "k1", "00", "active", now),
+                ("D0002", "political_org", "自由民主党神奈川県第二選挙区支部", "k1", "14", "active", now),
+                # Rejected cross-pref conflict even with pref in name (25 vs 33)
+                ("D0003", "political_org", "立憲民主党滋賀県参議院選挙区第1総支部", "k2", "25", "active", now),
+                ("D0004", "political_org", "立憲民主党滋賀県参議院選挙区第1総支部", "k2", "33", "active", now),
+                # Safe non-pref merge len>=6 (00 -> 13)
+                ("D0005", "political_org", "テスト政治経済研究会", "k3", "00", "active", now),
+                ("D0006", "political_org", "テスト政治経済研究会", "k3", "13", "active", now),
+                # Rejected short generic name (len < 6)
+                ("D0007", "political_org", "新風会", "k4", "00", "active", now),
+                ("D0008", "political_org", "新風会", "k4", "13", "active", now),
+                # Rejected non-pref cross-pref conflict (13 vs 27)
+                ("D0009", "political_org", "全国テスト政策連盟", "k5", "13", "active", now),
+                ("D0010", "political_org", "全国テスト政策連盟", "k5", "27", "active", now),
+            ]
+            conn.executemany("INSERT INTO entities VALUES (?,?,?,?,?,?,?)", rows)
+            conn.execute("CREATE TABLE entity_clusters(entity_id TEXT PRIMARY KEY, unique_entity_id TEXT, reason TEXT, updated_at TEXT)")
+            conn.executemany("INSERT INTO entity_clusters VALUES (?,?,?,?)", [(r[0], r[0], "initial", now) for r in rows])
+            stats = reconcile_political_org_clusters(conn, org_map={}, muni_full=set(), muni_stems=set())
+            self.assertEqual(stats["counterparty_pol_org_dedup_merged"], 2)
+            clusters = {
+                eid: uid
+                for eid, uid in conn.execute("SELECT entity_id, unique_entity_id FROM entity_clusters").fetchall()
+            }
+            self.assertEqual(clusters.get("D0001"), "D0002")
+            self.assertEqual(clusters.get("D0005"), "D0006")
+            self.assertEqual(clusters.get("D0003"), "D0003")
+            self.assertEqual(clusters.get("D0004"), "D0004")
+            self.assertEqual(clusters.get("D0007"), "D0007")
+            self.assertEqual(clusters.get("D0008"), "D0008")
+            self.assertEqual(clusters.get("D0009"), "D0009")
+            self.assertEqual(clusters.get("D0010"), "D0010")
+        finally:
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()
