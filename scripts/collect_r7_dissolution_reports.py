@@ -67,6 +67,13 @@ DEFAULT_MANIFEST_JSON = pf_paths.get_phase1_refresh_dir() / "r7_dissolution_mani
 DEFAULT_SUMMARY_CSV = pf_paths.get_phase1_refresh_dir() / "r7_dissolution_summary.csv"
 
 _EXCLUDED_REGULAR_SOUMU = ("SS20251128", "SS20261127")
+_EXCLUDED_NON_R7_PREF_DISS_SUBSTRS = (
+    "20251020syuusi6k.html",
+    "20250331syuusir6k.html",
+    "0702272.html",
+    "0701282.html",
+    "seijishikin-kaisan20251030",
+)
 _PRIOR_YEAR_PAT = re.compile(
     r"(?:令和\s*[1-6一二三四五六元]\s*年|R0?[1-6](?:[^\d]|$)|(?:^|[^0-9])20(?:19|20|21|22|23|24)(?:[^\d]|$)|SS20(?:19|20|21|22|23|24))",
     re.IGNORECASE,
@@ -271,6 +278,8 @@ def _discover_for_pref(
         if parsed.netloc.lower() not in allowed_hosts:
             continue
         if pref == "総務省" and any(ex in url_clean for ex in _EXCLUDED_REGULAR_SOUMU):
+            continue
+        if any(ex in url_clean for ex in _EXCLUDED_NON_R7_PREF_DISS_SUBSTRS):
             continue
         visited.add(url_clean)
         try:
@@ -565,6 +574,8 @@ def _filter_valid_dissolution_entries(entries: List[Dict[str, str]]) -> List[Dic
         if _BAD_TITLE_PAT.search(t) or _BAD_FN_PAT.search(fn):
             continue
         if _EXCLUDED_NON_R7_SOUMU_DISS_PAT.search(f"{u} {pt}"):
+            continue
+        if any(ex in f"{u} {str(d.get('page_url') or '')}" for ex in _EXCLUDED_NON_R7_PREF_DISS_SUBSTRS):
             continue
         if _PRIOR_FN_PAT.search(t) or _PRIOR_FN_PAT.search(fn):
             continue

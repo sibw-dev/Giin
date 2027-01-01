@@ -8,10 +8,12 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 230）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 232）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 232** | 2027-01-01 | **`[DP]`/`[FM]` `r7_org_catalog` ゴミ行衛生化・再発防止（沖縄単独監査報告書 `28`・R6 漏れ解散届 `5`・R6 残存 `44` 除外、同期遅延 `41` 解消、香川 CMS 404 URL `20`→HOP1 置換）＆ 新規発見真正 `令和7年分` `43` PDF（P3〜P6 `12`＋北海道ローカル `2`＋神奈川 `202609kokuji.html` `29`）隔離 OCR・目視確定（`21/21`・`R7_verified.json 10,163 → 10,184`・有料 API `\$0.00`）** — **`reports_synced 23,827 → 23,856 (+29)`・`organizations 23,813 → 23,842 (+29)`・`0円完全一致 23,842 / 23,856 (99.94%)`・**P1〜P7 すべて `undigitized 0 (100.0%)`** & **P1〜P5 `reconcil_undigitized 0`** & **P1〜P8 すべて `総括表不一致 0 / 23,842 (0.0%)`**・`matched 8,799 → 8,804 (+5)`・非一致総 `ABS(diff) ¥18.49B → ¥18.48B`・`P8 undigitized 27,089 → 26,981 (-108)`・`DUAL_MECE=(True, True)`・`dangling=0`・`multi_filed_org_cluster_violations=0`・`inf_count=0/0/0`** |
+| **Drop 231** | 2027-01-01 | **`[DP]` Gemini Web アプリ（Skills ＋ Task モード）用スキル 2 種新設（`docs/gemini_skills/`）** — ① `muse-summary-visual-audit`（総括表 18 項目抽出・6 会計恒等式 `W:AB`/`C` 検算・`Muse` シート `D`/`E:V`/`AG` 編集保護・Muse 1,188 団体 SOP 15 ルール・過去 6 パターン・全 47 都道府県＋総務省 95 エントリの `references/prefecture_format_notes.md` 同梱）② `diet-clause-visual-audit`（`国会議員関係政治団体 = 1` かつ `号数空` 164 団体の表紙 `その1` 右欄目視・左欄資金管理団体混同防止・`1号`/`2号`/`3号`/`みなし1号` 固定順序正規化・MECE 5 判定・`DietClause` 16 列仕様）③ `README.md` ＆ アップロード用 ZIP 2 種（`data/private/gemini_skills/`・YAML フロントマター/ZIP 検証済） |
 | **Drop 230** | 2027-01-01 | **`[DP]`/`[FM]` 優先順位付き・L0 専任バックグラウンド OCR デーモン基盤新設（`pipeline/db.py` 優先度キュー・`run_batch.py` `BELOW_NORMAL`/動的スロット制御・`bg_ocr_daemon.py`・`promote_bg_ocr_wave.py`［`digitized`＋`zero_excluded` 自動同期］）＆ **P7 総務省 `1,657` 団体（`11,287` 頁）100.0% 完走**（`error=0`・32 シャード並列目視確定 `867`＋`r23360`＝`868` 件、`R7_verified.json 9,295 → 10,163`）＆ P5 Wave 8（200 DPI 目視 `row_updates=74`/`row_deletes=4`/`deleted_zero_ref_entities=51`・`cleansing/name.py` Shift-Left 規則）＆ 東京 P8 鮮度監査 `8/8`（Tier A Ready・有料 API `\$0.00`）** — **`reports_synced 22,463 → 23,827 (+1,364)`・`organizations 22,449 → 23,813 (+1,364)`・`0円完全一致 22,457 → 23,813 / 23,827 (99.94%)`・`団体総括表不一致 0 / 23,813 (0.0%)`（P1〜P8 全完全ゼロ化維持）・**P7 総務省 `undigitized 1,657 → 0 (100.0%)`**・`matched 8,662 → 8,799 (+137)`・`P5 unlisted 3,316 → 3,273 (-43)`［要対応 `1,335 → 1,306 (-29)`、`A1/A2/A4/C1/C2` 要対応 **`0`**、`¥1,534.9M → ¥1,467.1M (-¥67.9M)`］・`DUAL_MECE=(True, True)`・`dangling=0`・`multi_filed_org_cluster_violations=0`・`inf_count=0/0/0`** |
 | **Drop 229** | 2027-01-01 | **`[DP]`/`[FM]` 全国 R6 PDF 混在の全面差替（`1,283` 報告書 / `15,788` 頁・28 都道府県・ローカル OCR `\$0.00`）＆ R6 単独 `56`＋非 R7 `5`＝`61` 件デタッチ、Shift-Left `sync.py`/`metadata.py` `is_attachment` 保護ガード（欠落 `form_02` `54+1` 件全復旧）、L2＋32 シャード並列目視確定（`812`＋`r815`/`r4991`＋新規 P5 `21`＝`835` 件、`R7_verified.json 9,147 → 8,460 → 9,295`）、`r8630` `21` 行＆Latin フッタ `5` 行＆融合 `41` 行＆ホットスポット `30` 件＆孤立 `600` 件整理＋`cleansing/name.py` Shift-Left 規則、新規顕在化真正 R7 P5 `39` 件（`373` 頁）ローカル OCR データ化（有料 API `\$0.00`）** — **`reports_synced 22,485 → 22,463 (-22)`・`organizations 22,471 → 22,449 (-22)`・`0円完全一致 22,457 / 22,463 (99.97%, +0.03pt)`・`団体総括表不一致 0 / 22,449 (0.0%)`（P1〜P8 全完全ゼロ化維持）・`matched 8,271 → 8,662 (+391)`・`actionable 14,941 → 14,433 (-508)`・非一致総 `ABS(diff) ¥19.11B → ¥18.18B (-¥931.6M)`・要解消 `ABS(diff) ¥18.65B → ¥17.74B (-¥912.5M)`・`P5 undigitized 45 → 9`（残 P3 `6`/P4 `11`/P5 `9`/P6 `11` は真の R7 PDF 未公開のデタッチ R6/404 団体）・`DUAL_MECE=(True, True)`・`dangling=0`・`ocr_feedback open 0 / resolved 102` 維持** |
 | **Drop 228** | 2026-12-31 | **`[DP]`/`[FM]` P5 未収載 Wave 6（案 B）— 上位 `B1`（`>= ¥10M`, `40` 団体・24 都道府県）Web 原本監査＆新規 `令和7年分` `7` PDF（`221` 頁）ローカル OCR 取得、柱 1〜4 Shift-Left ルール（`支[都郎]/委会員/統括本括/セミ十一/行政[響書][士土]/社会民主主議/会計課/理学区`・非政治ベンダー分離・`政治団体` 接頭辞照合キー）＆`apply_drop228_p5_wave6.py`、新規顕在化 P5 `香川県行政書士政治連盟`（`r22806`, 9 頁）データ化（有料 API `\$0.00`）** — **`reports_synced 22,477 → 22,485 (+8)`・`organizations 22,463 → 22,471 (+8)`・`0円完全一致 22,464 → 22,472 / 22,485 (99.94%, +8)`・`matched 8,244 → 8,271 (+27)`・`actionable 15,005 → 14,941 (-64, 初の 1.5 万割れ)`・非一致総 `ABS(diff) ¥19.32B → ¥19.11B (-¥209.5M)`・要解消 `ABS(diff) ¥18.86B → ¥18.65B (-¥209.6M)`・P5 未収載 `3,341 → 3,293 (-48)`［要対応 `1,317 → 1,280 (-37)`・`¥1,626.0M → ¥1,448.6M (-¥177.4M, -10.9%)`・`B1: ¥1,156.3M → ¥1,016.0M (-¥140.3M)`］・`P1〜P6 未データ化 0 (100.0%)`＆P1〜P8 `総括表不一致 0 / 22,471 (0.0%)`＆`DUAL_MECE=(True, True)`＆`ocr_feedback open 0 / resolved 102` 維持** |
@@ -246,6 +248,43 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 232】`[DP]`/`[FM]` `r7_org_catalog` ゴミ行衛生化・再発防止 & 新規発見真正 `令和7年分` `43` PDF 隔離 OCR・目視確定（有料 API `\$0.00`）（2027-01-01）
+- **主な変更対象**: `scripts/apply_drop231_catalog_hygiene.py`（新設）, `testing/dp/test_drop231_catalog_hygiene.py`（新設）, `scripts/collect_r7_dissolution_reports.py`, `data/r7_pages.csv`, `seijishikin_overrides/R7_verified.json`（`10,163 → 10,184`）
+  *(注: ブランチ名 `feat/drop231-catalog-hygiene-and-r7-discoveries` および既存スクリプト名は維持しつつ、先に `main` 統合済の `82cf144` を Drop 231 として本件を **Drop 232** として記録)*
+- **到達成果・定量数値**:
+  1. **カタログ衛生化 & 再発防止（厳密冪等検証済）**:
+     - `scripts/collect_r7_dissolution_reports.py`: R6 単独の 5 県解散ページ（`20251020syuusi6k.html`, `20250331syuusir6k.html`, `0702272.html`, `0701282.html`, `seijishikin-kaisan20251030`）を除外対象へ追加。
+     - `data/r7_pages.csv`: 香川県の旧 404 行 `20` 件を `HOP1` エントリ（`https://www.pref.kagawa.lg.jp/kensei/senkyo/1019140/1019164/1029065/index.html`）へ置換。
+     - `scripts/apply_drop231_catalog_hygiene.py` 適用（2 回目ドライラン全 `0` 確認）: `sync_to_digitized=41`, `okinawa_deactivate_br=8`, `okinawa_delete_cat=28`, `r6_leak_update_br=4`, `r6_leak_delete_cat=5`, `r6_leftover_del_cat=44`。
+     - 沖縄単独監査報告書 `8` 件（`7855,7857,7859,7861,7896,7903,7907,7910`）と R6 漏れ解散届 `4` 件（`22758,22761,22735,22304`）を `public.db.reports` から完全除去（残 `0` 件確認）。*(※ `22758`/`22761` は非活性/R6 として除外済だが履歴保護のため `R7_verified.json` には既存エントリを保持)*
+  2. **新規発見真正 `令和7年分` `43` PDF 隔離 OCR・L1/L1.5 同期・全 `21/21` 乖離目視確定（`\$0.00`）**:
+     - 内訳: P3〜P6 新規取得 `12`（`_r7` 別名保存で旧 R6 原本保全）＋北海道ローカル既存 `2`＋神奈川 `202609kokuji.html` `29`＝計 `43` PDF（表紙 `29/29` 目視確認で全件真正 `令和7年分` 確認、`org_category` / `is_dm` / `is_fm` 是正）。
+     - 隔離 L0 OCR（`workers=2`, `43/43` ファイル・`370/370` 頁・`error=0`・`extracted_rows=2,882`・`423.0s`）＋ L1 エンリッチ（`1,013` 行・`456` ID・`19.1s`）。
+     - `nz=0` 候補 `2` 件（`日本共産党上野たつや後援会`, `安藤さとし後援会`）の `その2` を目視で真の `0円/0円` と確定（`zero_excluded=2`）。
+     - 活性 `41` 報告書を `base.db` へ同期（`pages=362`, `fixed_forms=186`, `detail_rows=693`, `entity_id_remapped=0`）＋ L2 修復（`improved=1`, `exact_zero_gained=1`, `-¥465,300`）→ 初回 `exact=20/41`・要目視 `21/41`。
+     - 残 `21/21` 全件の `その2`・収入内訳・`その13`（`r24233` `横浜からニッポンを変える会` `p08`: 経常 `1,188,500` + 政治 `5,323,758` = `6,512,258` 含む）を目視確認し、全 4 会計恒等式検証のうえ `R7_verified.json` へアトミック追記（`10,163 → 10,184`）。
+  3. **Stage 4 SSoT・ローカル Mekuru 同期 & 検証結果**:
+     - `reports_synced 23,827 → 23,856 (+29)`・`organizations 23,813 → 23,842 (+29)`・`0円完全一致 23,842 / 23,856 (99.94%)`・`source_error 21`（`quality_org_coverage` 非ゼロ `14`）。
+     - **P1〜P7 すべて `undigitized 0 (100.0%)`**・**P1〜P5 `reconcil_undigitized 0`**・**P1〜P8 すべて `総括表不一致 0 / 23,842 (0.0%)`**・`P8 undigitized 27,089 → 26,981 (-108)`。
+     - `matched 8,799 → 8,804 (+5)`・`actionable 14,761 → 14,774 (+13)`・非一致総 `ABS(diff) ¥18,479,415,883 (-¥14.99M)`・要解消 `ABS(diff) ¥18,030,746,325 (-¥14.99M)`・P5 未収載 `3,280`（要対応 `1,313` / 5万円以下等 `1,967`・`¥1,489.2M`）。
+     - `DUAL_MECE=(True, True)`・`dangling=0`・`multi_filed_org_cluster_violations=0`・`inf_count=0/0/0`。
+     - ローカル Mekuru 差分同期（`sync_local_fast.py`, リモート D1 非書込・本番デプロイなし）: `orgs=19,404, nodes=263,938, edges=355,756, upserts=999, deletes=28, static/dist changed=159`。
+
+### 【Drop 231】`[DP]` Gemini Web アプリ（Skills ＋ Task モード）用スキル 2 種新設（`muse-summary-visual-audit` / `diet-clause-visual-audit`）（2027-01-01）
+- **主な変更対象**: `docs/gemini_skills/muse-summary-visual-audit/SKILL.md`（新設）, `docs/gemini_skills/muse-summary-visual-audit/references/prefecture_format_notes.md`（新設）, `docs/gemini_skills/diet-clause-visual-audit/SKILL.md`（新設）, `docs/gemini_skills/README.md`（新設）, `DROPS.md`, `TRACKS.md`（ブランチ `docs/gemini-web-skills`・`main` 未マージ/未 Push、DB 変更なし・有料 API 呼出ゼロ）
+- **到達成果**:
+  1. **`muse-summary-visual-audit`（総括表 18 項目目視検算・`Muse` シート入力）**:
+     - `pipeline/gemini_summary_verifier.py` の `SYSTEM_INSTRUCTION`（Muse 1,188 団体実務 SOP 15 項目・過去 6 大誤読/原本誤りパターン・4 ステータス規約）と `scripts/sync_muse_sheet_overrides.py` の実列仕様（`D`/`E:V`/`AG` のみ編集可、`A:C`/`W:AF` 保護、6 会計恒等式 `W:AB`/`C` 列順）を `SKILL.md` に集約。
+     - `pipeline/cleansing/dictionaries/prefecture_format_notes.json`（共通注記 `5` 件＋47 都道府県・総務省 `90` エントリ＝計 `95` エントリ）を `references/prefecture_format_notes.md`（`38,210 bytes`）へ変換・同梱。
+     - Task モード直接シート編集手順と、代替用 `D:V` 19 列＋`AG` メモ TSV 出力仕様の両方を収録。
+  2. **`diet-clause-visual-audit`（`国会議員関係政治団体 = 1`・`号数空` 表紙目視チェック）**:
+     - 現行 DB 実態（`164` 団体：その他の政治団体・資金管理 `72` / 同 非資金管理 `57` / 政党の支部 `35`、`form_01_cover` あり `163` / `diet_candidate_name` あり `143`、`pdf_url` 欠損 `1`）を踏まえ、表紙（`その1`）の左列（資金管理団体・地方公職）と右列（国会議員関係政治団体の区分）の混同防止・OCR ゴミ誤検出識別・薄色/はみ出しチェック確認基準を明文化。
+     - `pipeline/mic_registry.py` の `CLAUSE_ORDER`（`1号` → `2号` → `3号` → `みなし1号`、`・` 連結）に準拠した正規化規則、推測禁止ルール、MECE 5 判定ステータス、および作業シート `DietClause`（`A:H` 保護・`I:P` 目視入力）と自己整合チェック仕様を定義。
+  3. **登録ガイド & アップロード用 ZIP パッケージ生成**:
+     - `docs/gemini_skills/README.md` に Gemini Web アプリ（`[カスタマイズ] > [スキル] > [スキルを追加]`）登録手順・Task モード用並列実行プロンプト例・ローカル反映コマンドを記載。
+     - Git 管理外の `data/private/gemini_skills/` に ZIP 2 種を生成・検証済（`muse-summary-visual-audit.zip` `16,575 bytes` / `diet-clause-visual-audit.zip` `4,938 bytes`、ルート直下 `SKILL.md`・破損なし）。
+- **検証**: YAML フロントマター（`name` ケバブケース・`description` 非空・BOM なし）および `zipfile.testzip()` 全合格。`testing/run_test_suite.py --scope giin` Gate 1〜4 合格確認。
 
 ### 【Drop 230】`[DP]`/`[FM]` 優先順位付き・L0 専任バックグラウンド OCR デーモン基盤新設・P7 総務省 `1,657` 団体（`11,287` 頁）100.0% 完走・32 シャード並列目視確定（`868` 件）・P5 Wave 8（200 DPI 目視 & Shift-Left）・東京 P8 鮮度監査 `8/8`（有料 API `\$0.00`）（2027-01-01）
 - **主な変更対象**: `pipeline/db.py`, `run_batch.py`, `scripts/bg_ocr_daemon.py`（新設）, `scripts/promote_bg_ocr_wave.py`（新設）, `pipeline/cleansing/name.py`, `scripts/apply_drop230_p5_wave8.py`（新設）, `testing/dp/test_bg_ocr_queue.py`（新設）, `testing/dp/test_drop230_p5_wave8.py`（新設）, `seijishikin_overrides/R7_verified.json`（`9,295 → 10,163`［`+868`］）, `seijishikin_summary.js`, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（事前スナップショット `D:\local_data\Giin\backups\20270101_162322\base.db` `1,170,960,384 bytes` `quick_check: ok`・**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**・**`main` 未マージ/未 Push**）
