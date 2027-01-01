@@ -68,13 +68,16 @@ ES_KEEP_AWAKE = ES_CONTINUOUS | ES_DISPLAY_REQUIRED  # 0x80000002 per spec
 class WindowsSleepPreventer:
     """Prevent Windows automatic sleep during batch execution and restore in finally."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, enabled: bool = True, allow_display_sleep: bool = False) -> None:
         self._active = False
+        self._enabled = bool(enabled)
+        self._allow_display_sleep = bool(allow_display_sleep)
 
     def __enter__(self) -> "WindowsSleepPreventer":
-        if sys.platform == "win32":
+        if self._enabled and sys.platform == "win32":
             try:
-                ctypes.windll.kernel32.SetThreadExecutionState(ES_KEEP_AWAKE)
+                flags = (ES_CONTINUOUS | ES_SYSTEM_REQUIRED) if self._allow_display_sleep else ES_KEEP_AWAKE
+                ctypes.windll.kernel32.SetThreadExecutionState(flags)
                 self._active = True
             except Exception:
                 self._active = False
@@ -87,6 +90,41 @@ class WindowsSleepPreventer:
             except Exception:
                 pass
             self._active = False
+
+
+BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
+
+
+def _apply_windows_low_priority() -> bool:
+    """Lower current process priority to BELOW_NORMAL on Windows so foreground work stays responsive."""
+    if sys.platform != "win32":
+        return False
+    try:
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.GetCurrentProcess()
+        return bool(kernel32.SetPriorityClass(handle, BELOW_NORMAL_PRIORITY_CLASS))
+    except Exception:
+        return False
+
+
+def _read_control_state(control_file: Optional[str]) -> Tuple[str, Optional[int]]:
+    """Read (state, max_active_workers) from control JSON; tolerate missing/transient errors."""
+    if not control_file:
+        return "running", None
+    try:
+        p = Path(control_file)
+        if not p.is_file():
+            return "running", None
+        obj = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(obj, dict):
+            return "running", None
+        raw_st = str(obj.get("state") or "running").strip().lower()
+        state = raw_st if raw_st in ("running", "paused", "stopping") else "running"
+        raw_aw = obj.get("max_active_workers")
+        max_aw = int(raw_aw) if raw_aw is not None else None
+        return state, max_aw
+    except Exception:
+        return "running", None
 
 
 def _load_pdf_list_file(list_path: str) -> List[str]:
@@ -298,6 +336,8 @@ def _worker_process_main(
 
     w_dev = cfg["worker_device"]
     w_threads = cfg["intra_threads"]
+    if cfg.get("low_priority"):
+        _apply_windows_low_priority()
     if w_dev == "cpu":
         os.environ["OMP_NUM_THREADS"] = str(w_threads or 1)
         os.environ["OPENBLAS_NUM_THREADS"] = "1"
@@ -321,7 +361,17 @@ def _worker_process_main(
 
         limit = cfg.get("limit")
         son2_zero_skip = bool(cfg.get("son2_zero_skip"))
+        control_file = cfg.get("control_file")
+        idle_poll_sec = float(cfg.get("idle_poll_sec") or 0.0)
         while not mp_stop_event.is_set():
+            if control_file:
+                ctl_state, max_aw = _read_control_state(control_file)
+                if ctl_state == "stopping":
+                    break
+                if ctl_state == "paused" or (max_aw is not None and worker_idx >= max(0, max_aw)):
+                    time.sleep(2.0)
+                    continue
+
             reserved_slot = False
             if limit is not None:
                 with shared_lock:
@@ -337,6 +387,21 @@ def _worker_process_main(
                         shared_counter.value = max(0, shared_counter.value - 1)
                 if son2_zero_skip and has_active_jobs(conn):
                     time.sleep(0.25)
+                    continue
+                if idle_poll_sec > 0:
+                    waited = 0.0
+                    should_stop = False
+                    while waited < idle_poll_sec and not mp_stop_event.is_set():
+                        if control_file:
+                            ctl_state, _ = _read_control_state(control_file)
+                            if ctl_state == "stopping":
+                                should_stop = True
+                                break
+                        step = min(2.0, idle_poll_sec - waited)
+                        time.sleep(step)
+                        waited += step
+                    if should_stop:
+                        break
                     continue
                 break
 
@@ -462,6 +527,11 @@ def run_batch(
     full_base_sync: bool = False,
     enable_dgpu: bool = False,
     re_enrich_all: bool = False,
+    low_priority: bool = False,
+    control_file: Optional[str] = None,
+    idle_poll_sec: float = 0.0,
+    no_sleep_prevent: bool = False,
+    allow_display_sleep: bool = False,
 ) -> Dict[str, int]:
     """Execute resumable per-page PDF extraction batch with graceful shutdown and optional multi-worker parallel OCR."""
     commit_batch_size = int(commit_batch_size)
@@ -512,19 +582,24 @@ def run_batch(
 
         conn = connect_db(db_path, timeout=30.0)
 
-        with WindowsSleepPreventer():
+        with WindowsSleepPreventer(enabled=not no_sleep_prevent, allow_display_sleep=allow_display_sleep):
+            if low_priority:
+                _apply_windows_low_priority()
             init_schema(conn)
             zombies = recover_zombie_jobs(conn)
             if zombies:
                 print(f"[RESUME] Recovered {zombies} zombie job(s) ('processing' -> 'pending').", flush=True)
 
-            reg_files, new_jobs = register_pdf_files(
-                conn,
-                pdf_dir=pdf_dir if pdf_list is None else None,
-                pdf_paths=pdf_list,
-                chunk_size=commit_batch_size,
-            )
-            print(f"[SCAN] Registered/updated files={reg_files}, new page jobs={new_jobs}.", flush=True)
+            if pdf_list is not None or pdf_dir is not None:
+                reg_files, new_jobs = register_pdf_files(
+                    conn,
+                    pdf_dir=pdf_dir if pdf_list is None else None,
+                    pdf_paths=pdf_list,
+                    chunk_size=commit_batch_size,
+                )
+                print(f"[SCAN] Registered/updated files={reg_files}, new page jobs={new_jobs}.", flush=True)
+            else:
+                print("[SCAN] Skipping registration (running against pre-enqueued queue DB).", flush=True)
 
             if retry_errors:
                 re_err = requeue_error_jobs(conn)
@@ -537,7 +612,7 @@ def run_batch(
             initial_done = int(pre_prog.get("done", 0))
             total_jobs = int(pre_prog.get("total", 0))
             run_start_ts = time.perf_counter()
-            if int(pre_prog.get("pending", 0)) == 0:
+            if int(pre_prog.get("pending", 0)) == 0 and float(idle_poll_sec or 0.0) <= 0.0:
                 print("[OCR] No pending page jobs; skipping worker startup.", flush=True)
             elif workers > 1 and ocr_engine is None:
                 # Release parent DB write lock & run preflight model build cleanly across spawned workers
@@ -565,6 +640,9 @@ def run_batch(
                         "initial_done": initial_done,
                         "total_jobs": total_jobs,
                         "run_start_ts": run_start_ts,
+                        "low_priority": bool(low_priority),
+                        "control_file": control_file,
+                        "idle_poll_sec": float(idle_poll_sec or 0.0),
                     }
                     p = mp_ctx.Process(
                         target=_worker_process_main,
@@ -892,9 +970,35 @@ def main() -> None:
         action="store_true",
         help="Re-sync all files in batch.db to base.db instead of differential sync",
     )
+    parser.add_argument(
+        "--low-priority",
+        action="store_true",
+        help="Run OCR worker processes at BELOW_NORMAL priority on Windows",
+    )
+    parser.add_argument(
+        "--control-file",
+        default=None,
+        help="Optional control JSON path for dynamic pause/resume/throttle/stop",
+    )
+    parser.add_argument(
+        "--idle-poll-sec",
+        type=float,
+        default=0.0,
+        help="If > 0, keep workers alive polling every N seconds when queue is empty",
+    )
+    parser.add_argument(
+        "--no-sleep-prevent",
+        action="store_true",
+        help="Disable Windows SetThreadExecutionState sleep prevention",
+    )
+    parser.add_argument(
+        "--allow-display-sleep",
+        action="store_true",
+        help="Keep system awake without forcing display on",
+    )
     args = parser.parse_args()
-    if not args.pdf_dir and not args.pdf_list:
-        parser.error("Either --pdf-dir or --pdf-list must be specified.")
+    if not args.pdf_dir and not args.pdf_list and float(args.idle_poll_sec or 0.0) <= 0.0:
+        parser.error("Either --pdf-dir or --pdf-list must be specified (unless --idle-poll-sec > 0).")
     loaded_pdf_list = _load_pdf_list_file(args.pdf_list) if args.pdf_list else None
 
     summary = run_batch(
@@ -922,6 +1026,11 @@ def main() -> None:
         full_base_sync=args.full_base_sync,
         enable_dgpu=bool(args.enable_dgpu),
         re_enrich_all=args.re_enrich_all,
+        low_priority=bool(args.low_priority),
+        control_file=args.control_file,
+        idle_poll_sec=float(args.idle_poll_sec or 0.0),
+        no_sleep_prevent=bool(args.no_sleep_prevent),
+        allow_display_sleep=bool(args.allow_display_sleep),
     )
     if summary.get("interrupted"):
         sys.exit(130)

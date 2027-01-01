@@ -9,9 +9,9 @@ window.SEIJISHIKIN_DATA = {
   "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
   "source_url": "",
   "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-  "last_updated": "2027-01-01T13:58:41+09:00",
-  "matched_member_count": 648,
-  "matched_org_count": 2052,
+  "last_updated": "2027-01-01T20:03:17+09:00",
+  "matched_member_count": 650,
+  "matched_org_count": 2057,
   "by_member_id": {
     "001": {
       "total_income": 67053860,
@@ -9011,6 +9011,23 @@ window.SEIJISHIKIN_DATA = {
         }
       ]
     },
+    "254": {
+      "total_income": 0,
+      "total_expenditure": 0,
+      "org_count": 1,
+      "orgs": [
+        {
+          "org_name": "谷浩一郞後援会",
+          "pref_code": "00",
+          "org_category": "その他の政治団体",
+          "income": 0,
+          "expenditure": 0,
+          "verified": "manual_verified",
+          "pdf_filename": "2025_総務省_谷浩一郞後援会.pdf",
+          "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/314420_0004.pdf"
+        }
+      ]
+    },
     "255": {
       "total_income": 30112951,
       "total_expenditure": 28376005,
@@ -9951,7 +9968,7 @@ window.SEIJISHIKIN_DATA = {
     "280": {
       "total_income": 9152310,
       "total_expenditure": 7057537,
-      "org_count": 3,
+      "org_count": 4,
       "orgs": [
         {
           "org_name": "公明党衆議院比例区北陸信越第1総支部",
@@ -9972,6 +9989,16 @@ window.SEIJISHIKIN_DATA = {
           "verified": "manual_verified",
           "pdf_filename": "2025_総務省_宏輝会.pdf",
           "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/101620_0017.pdf"
+        },
+        {
+          "org_name": "政経フォーラム21(千坂 良)",
+          "pref_code": "00",
+          "org_category": "その他の政治団体",
+          "income": 0,
+          "expenditure": 0,
+          "verified": "manual_verified",
+          "pdf_filename": "2025_総務省_政経フォーラム２１(千坂 良).pdf",
+          "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/307930_0004.pdf"
         },
         {
           "org_name": "政経フォーラム21(漆原 良夫)",
@@ -11043,9 +11070,19 @@ window.SEIJISHIKIN_DATA = {
     },
     "312": {
       "total_income": 45735077,
-      "total_expenditure": 50318536,
-      "org_count": 3,
+      "total_expenditure": 53308103,
+      "org_count": 4,
       "orgs": [
+        {
+          "org_name": "新政策研究会(大島 理森)",
+          "pref_code": "00",
+          "org_category": "その他の政治団体",
+          "income": 0,
+          "expenditure": 2989567,
+          "verified": "manual_verified",
+          "pdf_filename": "2025_総務省_新政策研究会(大島 理森).pdf",
+          "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/307190_0009.pdf"
+        },
         {
           "org_name": "新政策研究会(西村 明宏)",
           "pref_code": "00",
@@ -12203,9 +12240,9 @@ window.SEIJISHIKIN_DATA = {
       ]
     },
     "337": {
-      "total_income": 23515006,
-      "total_expenditure": 15736210,
-      "org_count": 2,
+      "total_income": 49542019,
+      "total_expenditure": 81859005,
+      "org_count": 3,
       "orgs": [
         {
           "org_name": "公明党衆議院比例区九州第5総支部",
@@ -12216,6 +12253,16 @@ window.SEIJISHIKIN_DATA = {
           "verified": "exact",
           "pdf_filename": "2025_総務省_公明党衆議院比例区九州第５総支部.pdf",
           "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/001190_0026.pdf"
+        },
+        {
+          "org_name": "清風会(松本 吉郎)",
+          "pref_code": "00",
+          "org_category": "その他の政治団体",
+          "income": 26027013,
+          "expenditure": 66122795,
+          "verified": "exact",
+          "pdf_filename": "2025_総務省_清風会(松本 吉郎).pdf",
+          "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/311460_0011.pdf"
         },
         {
           "org_name": "清風会(濵地 雅一)",
@@ -15576,6 +15623,23 @@ window.SEIJISHIKIN_DATA = {
           "verified": "exact",
           "pdf_filename": "2025_総務省_解散_SD20260731_13_自由民主党愛知県衆議院比例区第一支部.pdf",
           "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SD20260731/13.pdf"
+        }
+      ]
+    },
+    "440": {
+      "total_income": 0,
+      "total_expenditure": 0,
+      "org_count": 1,
+      "orgs": [
+        {
+          "org_name": "山本深雪後援会",
+          "pref_code": "00",
+          "org_category": "その他の政治団体",
+          "income": 0,
+          "expenditure": 0,
+          "verified": "manual_verified",
+          "pdf_filename": "2025_総務省_山本深雪後援会.pdf",
+          "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/321480_0004.pdf"
         }
       ]
     },
@@ -25108,9 +25172,9 @@ window.SEIJISHIKIN_DATA = {
       "source": "総務省および都道府県選挙管理委員会公表 政治資金収支報告書（令和7年分・基本DB正本出力）",
       "source_url": "",
       "note": "総務省および都道府県選挙管理委員会公表の政治資金収支報告書（政党本部を除く関係政治団体）に基づく集計です。",
-      "last_updated": "2027-01-01T13:58:41+09:00",
-      "matched_member_count": 648,
-      "matched_org_count": 2052,
+      "last_updated": "2027-01-01T20:03:17+09:00",
+      "matched_member_count": 650,
+      "matched_org_count": 2057,
       "by_member_id": {
         "001": {
           "total_income": 67053860,
@@ -34110,6 +34174,23 @@ window.SEIJISHIKIN_DATA = {
             }
           ]
         },
+        "254": {
+          "total_income": 0,
+          "total_expenditure": 0,
+          "org_count": 1,
+          "orgs": [
+            {
+              "org_name": "谷浩一郞後援会",
+              "pref_code": "00",
+              "org_category": "その他の政治団体",
+              "income": 0,
+              "expenditure": 0,
+              "verified": "manual_verified",
+              "pdf_filename": "2025_総務省_谷浩一郞後援会.pdf",
+              "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/314420_0004.pdf"
+            }
+          ]
+        },
         "255": {
           "total_income": 30112951,
           "total_expenditure": 28376005,
@@ -35050,7 +35131,7 @@ window.SEIJISHIKIN_DATA = {
         "280": {
           "total_income": 9152310,
           "total_expenditure": 7057537,
-          "org_count": 3,
+          "org_count": 4,
           "orgs": [
             {
               "org_name": "公明党衆議院比例区北陸信越第1総支部",
@@ -35071,6 +35152,16 @@ window.SEIJISHIKIN_DATA = {
               "verified": "manual_verified",
               "pdf_filename": "2025_総務省_宏輝会.pdf",
               "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/101620_0017.pdf"
+            },
+            {
+              "org_name": "政経フォーラム21(千坂 良)",
+              "pref_code": "00",
+              "org_category": "その他の政治団体",
+              "income": 0,
+              "expenditure": 0,
+              "verified": "manual_verified",
+              "pdf_filename": "2025_総務省_政経フォーラム２１(千坂 良).pdf",
+              "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/307930_0004.pdf"
             },
             {
               "org_name": "政経フォーラム21(漆原 良夫)",
@@ -36142,9 +36233,19 @@ window.SEIJISHIKIN_DATA = {
         },
         "312": {
           "total_income": 45735077,
-          "total_expenditure": 50318536,
-          "org_count": 3,
+          "total_expenditure": 53308103,
+          "org_count": 4,
           "orgs": [
+            {
+              "org_name": "新政策研究会(大島 理森)",
+              "pref_code": "00",
+              "org_category": "その他の政治団体",
+              "income": 0,
+              "expenditure": 2989567,
+              "verified": "manual_verified",
+              "pdf_filename": "2025_総務省_新政策研究会(大島 理森).pdf",
+              "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/307190_0009.pdf"
+            },
             {
               "org_name": "新政策研究会(西村 明宏)",
               "pref_code": "00",
@@ -37302,9 +37403,9 @@ window.SEIJISHIKIN_DATA = {
           ]
         },
         "337": {
-          "total_income": 23515006,
-          "total_expenditure": 15736210,
-          "org_count": 2,
+          "total_income": 49542019,
+          "total_expenditure": 81859005,
+          "org_count": 3,
           "orgs": [
             {
               "org_name": "公明党衆議院比例区九州第5総支部",
@@ -37315,6 +37416,16 @@ window.SEIJISHIKIN_DATA = {
               "verified": "exact",
               "pdf_filename": "2025_総務省_公明党衆議院比例区九州第５総支部.pdf",
               "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/001190_0026.pdf"
+            },
+            {
+              "org_name": "清風会(松本 吉郎)",
+              "pref_code": "00",
+              "org_category": "その他の政治団体",
+              "income": 26027013,
+              "expenditure": 66122795,
+              "verified": "exact",
+              "pdf_filename": "2025_総務省_清風会(松本 吉郎).pdf",
+              "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/311460_0011.pdf"
             },
             {
               "org_name": "清風会(濵地 雅一)",
@@ -40675,6 +40786,23 @@ window.SEIJISHIKIN_DATA = {
               "verified": "exact",
               "pdf_filename": "2025_総務省_解散_SD20260731_13_自由民主党愛知県衆議院比例区第一支部.pdf",
               "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SD20260731/13.pdf"
+            }
+          ]
+        },
+        "440": {
+          "total_income": 0,
+          "total_expenditure": 0,
+          "org_count": 1,
+          "orgs": [
+            {
+              "org_name": "山本深雪後援会",
+              "pref_code": "00",
+              "org_category": "その他の政治団体",
+              "income": 0,
+              "expenditure": 0,
+              "verified": "manual_verified",
+              "pdf_filename": "2025_総務省_山本深雪後援会.pdf",
+              "source_url": "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/contents/SS20261127/321480_0004.pdf"
             }
           ]
         },

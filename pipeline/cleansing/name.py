@@ -151,10 +151,10 @@ _NON_ADDR_ORG_MARKER_RE = re.compile(
     r"(?:株式会社|有限会社|合同会社|支部|総支部|連合会|委員会|協議会|後援会|連盟|協会|研究会|懇話会|政治団体|議員団|の会|党|本部|事務所|事務局|病院|銀行|ホテル|ビル)"
 )
 _LOCAL_ASSEMBLY_GROUP_RE = re.compile(
-    r"(?:議会会派|議会議員団|会議員団|(?:県|府|都|道|市|区|町|村|指定都市)議会議員連盟|政策研究議員連盟|議員連盟|(?:県|府|都|道|市|区|町|村)議団$)"
+    r"(?:議会会派|議会議員団|会議員団|(?:県|府|都|道|市|区|町|村)議会[\u4e00-\u9fff]{0,10}議員団$|(?:県|府|都|道|市|区|町|村|指定都市)議会議員連盟|政策研究議員連盟|議員連盟|(?:県|府|都|道|市|区|町|村)議団$|[一二三四五六七八九十\d]+市[一二三四五六七八九十\d]*町議員団$)"
 )
 _NATIONAL_DIET_CAUCUS_RE = re.compile(r"国会議員団")
-_NON_ENTITY_EXACT_GARBAGE = frozenset({"tat", "TOT", "SUM", "SUB", "N/A", "NA", "ing", "res", "(v)", "pric", "theof", "matof", "livet", "marjorj", "toncole"})
+_NON_ENTITY_EXACT_GARBAGE = frozenset({"tat", "TOT", "SUM", "SUB", "N/A", "NA", "ing", "res", "(v)", "pric", "theof", "matof", "livet", "marjorj", "toncole", "rease"})
 _OCR_CONT_FOOTER_RE = re.compile(r"(?:^|[\s\-:])CONT(?:ENT|ER|ION|HENT|$|[A-Z]{4,})", re.IGNORECASE)
 _OCR_TAL_ACH_FOOTER_RE = re.compile(r"^(?:tal|ach|tot)\s+\d{2,3}(?:[\s\.]+\d{1,3}){1,3}$", re.IGNORECASE)
 _OCR_PAGE_RANGE_TAIL_RE = re.compile(r"[\s\u3000]*[\(（][Pp]\s*\d+\s*[~〜\-–—]\s*\d+[\)）]$")
@@ -188,7 +188,7 @@ _TRAIL_ADDR_ANCHOR_RE = re.compile(
     r"(?:青森|岩手|宮城|秋田|山形|福島|茨城|栃木|群馬|埼玉|千葉|神奈川|新潟|富山|石川|福井|山梨|長野|岐阜|静岡|愛知|三重|滋賀|兵庫|奈良|和歌山|鳥取|島根|岡山|広島|山口|徳島|香川|愛媛|高知|福岡|佐賀|長崎|熊本|大分|宮崎|鹿児島|沖縄)県|"
     r"(?:札幌|仙台|さいたま|千葉|横浜|川崎|相模原|新潟|静岡|浜松|名古屋|京都|大阪|堺|神戸|岡山|広島|北九州|福岡|熊本|那覇|金沢|長崎|高松|松山|高知|鹿児島|宮崎|大分|佐賀|福山|宇都宮|前橋|水戸|甲府|長野|岐阜|津|大津|奈良|和歌山|鳥取|松江|山口|徳島|福井|富山|秋田|盛岡|青森|山形|福島)市"
     r")"
-    r".{1,24}?(?:[0-9]{1,4}[\-－ー丁目番][0-9一二三四五六七八九十]|[0-9一二三四五六七八九十]+丁目|ビル[0-9]+[階FＦ]).*)$"
+    r".{1,24}?(?:[0-9IＩ]{1,4}[\-－ー丁目番][0-9一二三四五六七八九十]|[0-9一二三四五六七八九十]+丁目|ビル[0-9]+[階FＦ]).*)$"
 )
 _TRAIL_ADDR_SHOP_SUFFIX_RE = re.compile(
     r"(?:店|支店|営業所|出張所|販売所|会館|ホール|ホテル|支部|連合会|委員会|協議会|後援会|連盟|協会)$"
@@ -250,6 +250,21 @@ _OCR_REGIONAL_ISHIN_GARBAGE_RE = re.compile(
 _OCR_SUITOU_SEKININSHA_RE = re.compile(r"(選挙事務所)[」』\s\u3000]*出納責任者[\u4e00-\u9fff\u3040-\u30ff]{2,8}$")
 _OCR_TITLE_TAIL_RE = re.compile(
     r"(後援会総連合会|総支部連合会|支部連合会|総連合会|連合会|選挙区支部|総支部|支部|後援会|政治連盟|連盟|研究会|協議会|委員会)[\s\u3000:：]*(?:代表|会長|幹事長|支部長)[\s\u3000:：]*[\u4e00-\u9fff\u3040-\u30ff]{1,4}[\s\u3000]?[\u4e00-\u9fff\u3040-\u30ff]{1,4}$"
+)
+_OCR_KAIKEI_SEKININSHA_RE = re.compile(
+    r"(後援会総連合会|総支部連合会|支部連合会|総連合会|連合会|選挙区支部|総支部|支部|後援会|政治連盟|連盟|研究会|協議会|委員会)[\s\u3000:：]*会計責任者[\s\u3000:：]*[\u4e00-\u9fff\u3040-\u30ff]{1,8}$"
+)
+_OCR_TRAIL_YEAR_FEE_RE = re.compile(
+    r"(政治連盟|後援会|総支部|支部|連合会|協議会|研究会)[\s\u3000]*20[12]\d[\s\u3000]*年[令会][曹費]$"
+)
+_OCR_LDP_GARBLED_PREFIX_RE = re.compile(
+    r"^(?:日[出田玉]|白田)[氏民][土王生士]兄(?=.+(?:県|府|都|道|参議院|衆議院|選[挙半学]区|[弟第]))"
+)
+_OCR_PREF_MOKUTO_HONBU_RE = re.compile(
+    r"(北海道|東京都|大阪府|京都府|県|府|都|道|党)木都$"
+)
+_OCR_TEI_ORD_SHIBU_RE = re.compile(
+    r"(?<=(?:選挙区|比例区|選[半学]区))弟([一二三四五六七八九十0-9]+)(?=支部|総支部|選挙区|$)"
 )
 _OCR_REN_TAIL_NOISE_RE = re.compile(
     r"((?:総)?支部連)[.・･\s\u3000]*(?:(?:AA|DE|LIS|DIT|ヘヘ|ロム|口[耳工玉]|IT|15|合会|合金|会会|同)[.・･\s\u3000]*)+$"
@@ -637,6 +652,7 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = s.replace("都部連合会", "都支部連合会")
     s = s.replace("道部連合会", "道支部連合会")
     s = _OCR_LDP_FULL_RE.sub("自由民主党", s)
+    s = _OCR_LDP_GARBLED_PREFIX_RE.sub("自由民主党", s)
     s = _OCR_LDP_MISSING_TO_RE.sub("自由民主党", s)
     s = _OCR_CDP_FULL_RE.sub("立憲民主党", s)
     s = _OCR_DPFP_FULL_RE.sub("国民民主党", s)
@@ -674,6 +690,9 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = _OCR_SHIBU_AFTER_ORD_RE.sub("支部", s)
     s = _OCR_FUE_ORD_SHIBU_RE.sub(r"第\1支部", s)
     s = _OCR_SENKYOKU_TYPO_RE.sub(r"\1区", s)
+    s = re.sub(r"選[半学]区", "選挙区", s)
+    s = _OCR_TEI_ORD_SHIBU_RE.sub(r"第\1", s)
+    s = _OCR_PREF_MOKUTO_HONBU_RE.sub(r"\1本部", s)
     s = _OCR_SENKYOKU_SHIBU_SWAP_RE.sub("選挙区支部", s)
     s = _OCR_LDP_MISSING_JI_RE.sub("自由民主党", s)
     s = _OCR_ORD_YON_HI_RE.sub("第四", s)
@@ -700,6 +719,8 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = _OCR_SHIBU_TAIL_GARBAGE_RE.sub(r"\1", s)
     s = _OCR_REGIONAL_ISHIN_GARBAGE_RE.sub(r"\1", s)
     s = _OCR_SUITOU_SEKININSHA_RE.sub(r"\1", s)
+    s = _OCR_KAIKEI_SEKININSHA_RE.sub(r"\1", s)
+    s = _OCR_TRAIL_YEAR_FEE_RE.sub(r"\1", s)
     s = _OCR_TITLE_TAIL_RE.sub(r"\1", s)
     s = _OCR_TRAILING_ROW_NUM_RE.sub(r"\1", s)
     s = _OCR_FU_TYPO_RE.sub(r"\1府", s)
