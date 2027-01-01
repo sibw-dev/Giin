@@ -835,20 +835,24 @@ def compute_usage_cost_usd(
     usage_metadata: Optional[Dict[str, Any]],
     *,
     batch_discount: bool = False,
+    zero_cost_override: bool = False,
 ) -> Dict[str, Any]:
     """Compute exact USD cost including `thoughtsTokenCount` in output tokens."""
-    if model not in MODEL_PRICING_USD_PER_M:
+    if not zero_cost_override and model not in MODEL_PRICING_USD_PER_M:
         raise ValueError(f"[FAIL-FAST] Unknown Gemini model pricing: {model}")
     usage = usage_metadata or {}
     prompt_tokens = int(usage.get("promptTokenCount") or 0)
     cand_tokens = int(usage.get("candidatesTokenCount") or 0)
     thought_tokens = int(usage.get("thoughtsTokenCount") or 0)
     billable_output = cand_tokens + thought_tokens
-    rates = MODEL_PRICING_USD_PER_M[model]
-    mult = 0.5 if batch_discount else 1.0
-    cost_usd = (
-        prompt_tokens * rates["input"] + billable_output * rates["output"]
-    ) * mult / 1_000_000.0
+    if zero_cost_override:
+        cost_usd = 0.0
+    else:
+        rates = MODEL_PRICING_USD_PER_M[model]
+        mult = 0.5 if batch_discount else 1.0
+        cost_usd = (
+            prompt_tokens * rates["input"] + billable_output * rates["output"]
+        ) * mult / 1_000_000.0
     return {
         "prompt_tokens": prompt_tokens,
         "candidates_tokens": cand_tokens,
@@ -877,6 +881,7 @@ def estimate_run_cost(
     max_pages: int = 10,
     batch_mode: bool = False,
     side_specific: bool = False,
+    zero_cost_override: bool = False,
 ) -> Dict[str, Any]:
     """Estimate total pages, tokens (incl. thinking), and USD cost with zero API calls."""
     t_map = thought_tokens_by_level or {
@@ -927,6 +932,7 @@ def estimate_run_cost(
             "thoughtsTokenCount": billable_n * t_map.get(tier1_thinking, 500),
         },
         batch_discount=batch_mode,
+        zero_cost_override=zero_cost_override,
     )["cost_usd"]
 
     c2 = 0.0
@@ -944,6 +950,7 @@ def estimate_run_cost(
             tier2_model,
             {"promptTokenCount": in_tok2, "candidatesTokenCount": ca2, "thoughtsTokenCount": th2},
             batch_discount=batch_mode,
+            zero_cost_override=zero_cost_override,
         )["cost_usd"]
 
     return {
@@ -1297,7 +1304,13 @@ def verify_single_report(
             side_mode=cur_side_mode,
         )
         resp = call_fn(api_key, model, payload, client=client)
-        usage_cost = compute_usage_cost_usd(model, resp.get("usageMetadata"))
+        billing_mode = str(resp.get("_billing_mode") or "")
+        is_cli_oauth = billing_mode == "cli_oauth"
+        usage_cost = compute_usage_cost_usd(
+            model,
+            resp.get("usageMetadata"),
+            zero_cost_override=is_cli_oauth,
+        )
         parsed_obj, parse_err = parse_gemini_json_response(resp)
         if parse_err:
             verdict = {
@@ -1316,6 +1329,7 @@ def verify_single_report(
         total_cost += usage_cost["cost_usd"]
         attempts.append({
             "tier": tier_name,
+            "backend": ("cli" if billing_mode.startswith("cli") else "api"),
             "model": model,
             "thinking_level": thinking,
             "media_resolution": resolution,
