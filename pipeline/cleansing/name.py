@@ -203,7 +203,8 @@ _EXPLICIT_NON_POLITICAL_CORP_RE = re.compile(
     r"(?<![A-Za-z])PTA(?![A-Za-z])|(?:体育協会|スポーツ協会|宅建協会|建設業協会)(?:建築部会)?$|"
     r"自治会連合会|自治会|町内会|学部$|"
     r"(?:（株）|\(株\)|（有）|\(有\)|（同）|\(同\)|㈱|㈲)|"
-    r"(?:医師会|歯科医師会|薬剤師会|看護協会|弁護士会|税理士会|司法書士会|行政書士会|神社|寺院|寺|実行委員会)$)"
+    r"(?:医師会|歯科医師会|薬剤師会|看護協会|弁護士会|税理士会|司法書士会|行政書士会|神社|寺院|寺|実行委員会|営業委員会)$|"
+    r"工業組合(?!.*(?:政治連盟|支部))$)"
 )
 
 # Shared context-anchored political-org & party OCR misread repairs (single SSoT for L1 clean_name & org_matching)
@@ -235,6 +236,8 @@ POLITICAL_ORG_OCR_TRIGGER_RE = re.compile(
     r"国民政治協会|国民政治場会|同同政治協会|【署名】|\[署名\]|"
     r"総文[部郡]|支部巡合会|笛[一二三四五六七八九十0-9]+(?:支部|寸部|寸)|"
     r"[\u4e00-\u9fff\u3040-\u309f]{2}[―ー－\-]後援会|寺部$|"
+    r"民主党党本部$|^E本保守党|^コ民主党|第部支一$|"
+    r"(?:支部連合八|支部連任云|支部連ト|古邦|方部|古如|支都|千日人|禾目|八日壬)$|"
     r"(?:自由|立憲|国民|社会|日本)[\.・･,、\s]+"
 )
 _OCR_ABBR_JIMIN_RE = re.compile(r"^自民党(?=.+(?:支部|総支部|選挙区|比例区|本部|連合会|[都道府県]))")
@@ -726,6 +729,24 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = _OCR_FU_TYPO_RE.sub(r"\1府", s)
     s = _OCR_KOUENKAI_DASH_ICHI_RE.sub("一", s)
     s = _OCR_TERABE_SHIBU_RE.sub(r"\1支部", s)
+    # Drop 233 Wave 9 Shift-Left context-gated OCR repairs (real place names protected)
+    s = re.sub(r"^E本保守党", "日本保守党", s)
+    s = re.sub(r"^コ民主党", "自由民主党", s)
+    s = re.sub(r"(?<=民主党)党本部$", "本部", s)
+    s = re.sub(
+        r"(選挙区|比例区|総合振興局|振興局|[市区町村郡])第([一二三四五六七八九十百0-9]+)(?:古邦|方部|寺部|古如(?:[\s\u3000]*[A-Za-z])?|支都)$",
+        r"\1第\2支部",
+        s,
+    )
+    s = re.sub(
+        r"(選挙区|比例区)(?:古邦|方部|寺部|古如(?:[\s\u3000]*[A-Za-z])?|支都)$",
+        r"\1支部",
+        s,
+    )
+    s = re.sub(r"(選挙区|比例区|総合振興局|振興局|[市区町村郡])第部支一$", r"\1第一支部", s)
+    s = re.sub(r"(選挙区|比例区|[都道府県])(?:支部連合八|支部連任云|支部連ト)$", r"\1支部連合会", s)
+    s = re.sub(r"(地区)(?:千日人|禾目|八日壬)$", r"\1委員会", s)
+    s = re.sub(r"(総支部連合会|支部連合会|総支部|支部|地区委員会|県委員会|都委員会|府委員会|道委員会)へ$", r"\1", s)
     s = _OCR_TAIL_ASCII_GARBAGE_RE.sub(r"\1", s)
     if len(s) > 35:
         _rep_m = _OCR_REPEATED_FUSION_RE.search(s)

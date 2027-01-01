@@ -529,6 +529,46 @@ def reconcile_political_org_clusters(
             space_clean_updates,
         )
 
+    # (d2) Counterparty-to-counterparty exact-key dedup (strict pref & length guards)
+    cp_dedup_groups: Dict[str, List[Tuple[str, str, str]]] = defaultdict(list)
+    for eid_r, raw_nm_r, ep_r in pol_rows:
+        eid = str(eid_r)
+        if eid in canonical_orgs or eid in absorbed_eids or eid in merges:
+            continue
+        raw_name = str(raw_nm_r or "")
+        epcode = str(ep_r or "00").zfill(2)
+        nk = _reconcile_key_cached(raw_name)
+        if not nk:
+            continue
+        cp_dedup_groups[nk].append((eid, raw_name, epcode))
+
+    cp_dedup_count = 0
+    for nk, grp in cp_dedup_groups.items():
+        if len(grp) < 2:
+            continue
+        e_pref_nm = _extract_pref47_name(nk)
+        explicit_prefs = {pc for _, _, pc in grp if pc not in ("00", "")}
+        if e_pref_nm:
+            expected_pc = _PREF_NAME_TO_CODE.get(e_pref_nm, "")
+            if not expected_pc or any(pc != expected_pc for pc in explicit_prefs):
+                continue
+        else:
+            if len(explicit_prefs) > 1 or len(nk) < 6:
+                continue
+            expected_pc = ""
+
+        def _keeper_sort_key(item: Tuple[str, str, str]) -> Tuple[int, int, str]:
+            eid_i, _nm_i, pc_i = item
+            pref_rank = 0 if (expected_pc and pc_i == expected_pc) else (1 if pc_i not in ("00", "") else 2)
+            return (pref_rank, 0, eid_i)
+
+        grp_sorted = sorted(grp, key=_keeper_sort_key)
+        keeper_eid = grp_sorted[0][0]
+        for other_eid, _onm, _opc in grp_sorted[1:]:
+            if other_eid != keeper_eid:
+                merges[other_eid] = (keeper_eid, "counterparty_pol_org_exact_dedup")
+                cp_dedup_count += 1
+
     # Load existing redirects so _resolve_root always follows chains to the terminal 1-hop root
     existing_redirs: Dict[str, str] = {
         str(r[0]): str(r[1])
@@ -809,10 +849,11 @@ def reconcile_political_org_clusters(
         "org_dedup_merged": dedup_count,
         "exact_merged": exact_count,
         "fuzzy_merged": fuzzy_count,
+        "counterparty_pol_org_dedup_merged": cp_dedup_count,
         "corp_to_core_pol_org_merged": corp_to_core_count,
         "corp_to_counterparty_pol_org_merged": corp_to_cp_count,
         "non_pol_corp_unmerged": non_pol_corp_unmerged,
-        "total_merged": dedup_count + exact_count + fuzzy_count,
+        "total_merged": dedup_count + exact_count + fuzzy_count + cp_dedup_count,
         "cross_pref_homonym_split": split_count,
         "distinct_filed_org_split": distinct_filed_split_count,
         "spaces_cleaned": len(space_clean_updates),

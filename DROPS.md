@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 232）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 233）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 233** | 2027-01-02 | **`[DP]`/`[FM]` P5 未収載 Wave 9 — 相手先同士完全一致 dedup（`1,939` 件統合）＋ Shift-Left OCR/非政治法人規則 ＋ 16 シャード並列 `212` 頁 200 DPI 原本目視修復（`row_updates=676`/`row_deletes=50`/`row_splits=2 [18行]`/`entity_type_updates=6`/`donor_cat_updates=16`/`deleted_zero_ref_entities=212`）＋ 新規露出 P5 `6` 団体（`47` 頁）データ化・目視確定（`R7_verified.json 10,184 → 10,190`・有料 API `\$0.00`）** — **`P5 未収載 3,280 → 3,075 (-205)`［要対応 `1,313 → 1,188 (-125, -9.5%)`・`A2/A3/A4/C1/C2` 要対応 `0`・`¥1,489.2M → ¥1,416.3M`］・`matched 8,804 → 8,857 (+53)`・`actionable 14,774 → 14,540 (-234)`・非一致総 `ABS(diff) ¥18.48B → ¥18.34B (-¥139.82M)`・要解消 `ABS(diff) ¥18.03B → ¥17.89B (-¥138.41M)`・`reports_synced 23,856 → 23,862 (+6)`・`0円完全一致 23,848 / 23,862 (99.94%)`・P1〜P7 全 `undigitized 0 (100.0%)`＆P1〜P8 全 `総括表不一致 0.0%`＆`DUAL_MECE=(True, True)` 維持** |
 | **Drop 232** | 2027-01-01 | **`[DP]`/`[FM]` `r7_org_catalog` ゴミ行衛生化・再発防止（沖縄単独監査報告書 `28`・R6 漏れ解散届 `5`・R6 残存 `44` 除外、同期遅延 `41` 解消、香川 CMS 404 URL `20`→HOP1 置換）＆ 新規発見真正 `令和7年分` `43` PDF（P3〜P6 `12`＋北海道ローカル `2`＋神奈川 `202609kokuji.html` `29`）隔離 OCR・目視確定（`21/21`・`R7_verified.json 10,163 → 10,184`・有料 API `\$0.00`）** — **`reports_synced 23,827 → 23,856 (+29)`・`organizations 23,813 → 23,842 (+29)`・`0円完全一致 23,842 / 23,856 (99.94%)`・**P1〜P7 すべて `undigitized 0 (100.0%)`** & **P1〜P5 `reconcil_undigitized 0`** & **P1〜P8 すべて `総括表不一致 0 / 23,842 (0.0%)`**・`matched 8,799 → 8,804 (+5)`・非一致総 `ABS(diff) ¥18.49B → ¥18.48B`・`P8 undigitized 27,089 → 26,981 (-108)`・`DUAL_MECE=(True, True)`・`dangling=0`・`multi_filed_org_cluster_violations=0`・`inf_count=0/0/0`** |
 | **Drop 231** | 2027-01-01 | **`[DP]` Gemini Web アプリ（Skills ＋ Task モード）用スキル 2 種新設（`docs/gemini_skills/`）** — ① `muse-summary-visual-audit`（総括表 18 項目抽出・6 会計恒等式 `W:AB`/`C` 検算・`Muse` シート `D`/`E:V`/`AG` 編集保護・Muse 1,188 団体 SOP 15 ルール・過去 6 パターン・全 47 都道府県＋総務省 95 エントリの `references/prefecture_format_notes.md` 同梱）② `diet-clause-visual-audit`（`国会議員関係政治団体 = 1` かつ `号数空` 164 団体の表紙 `その1` 右欄目視・左欄資金管理団体混同防止・`1号`/`2号`/`3号`/`みなし1号` 固定順序正規化・MECE 5 判定・`DietClause` 16 列仕様）③ `README.md` ＆ アップロード用 ZIP 2 種（`data/private/gemini_skills/`・YAML フロントマター/ZIP 検証済） |
 | **Drop 230** | 2027-01-01 | **`[DP]`/`[FM]` 優先順位付き・L0 専任バックグラウンド OCR デーモン基盤新設（`pipeline/db.py` 優先度キュー・`run_batch.py` `BELOW_NORMAL`/動的スロット制御・`bg_ocr_daemon.py`・`promote_bg_ocr_wave.py`［`digitized`＋`zero_excluded` 自動同期］）＆ **P7 総務省 `1,657` 団体（`11,287` 頁）100.0% 完走**（`error=0`・32 シャード並列目視確定 `867`＋`r23360`＝`868` 件、`R7_verified.json 9,295 → 10,163`）＆ P5 Wave 8（200 DPI 目視 `row_updates=74`/`row_deletes=4`/`deleted_zero_ref_entities=51`・`cleansing/name.py` Shift-Left 規則）＆ 東京 P8 鮮度監査 `8/8`（Tier A Ready・有料 API `\$0.00`）** — **`reports_synced 22,463 → 23,827 (+1,364)`・`organizations 22,449 → 23,813 (+1,364)`・`0円完全一致 22,457 → 23,813 / 23,827 (99.94%)`・`団体総括表不一致 0 / 23,813 (0.0%)`（P1〜P8 全完全ゼロ化維持）・**P7 総務省 `undigitized 1,657 → 0 (100.0%)`**・`matched 8,662 → 8,799 (+137)`・`P5 unlisted 3,316 → 3,273 (-43)`［要対応 `1,335 → 1,306 (-29)`、`A1/A2/A4/C1/C2` 要対応 **`0`**、`¥1,534.9M → ¥1,467.1M (-¥67.9M)`］・`DUAL_MECE=(True, True)`・`dangling=0`・`multi_filed_org_cluster_violations=0`・`inf_count=0/0/0`** |
@@ -248,6 +249,24 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 233】`[DP]`/`[FM]` P5 未収載 Wave 9 — 相手先同士完全一致 dedup・Shift-Left OCR/非政治法人規則・`212` 頁 200 DPI 目視修復 & 新規露出 P5 `6` 団体データ化（有料 API `\$0.00`）（2027-01-02）
+- **主な変更対象**: `pipeline/core_etl.py`（相手先 `political_org` 同士の厳密ガード付き完全一致 dedup `(d2)`）, `pipeline/cleansing/name.py`（Wave 9 OCR 補正規則・`営業委員会$` / `工業組合` 非政治法人判定）, `scripts/apply_drop233_p5_wave9.py`（新設）, `scripts/drop233_wave9_plan.json`（新設）, `testing/dp/test_drop233_p5_wave9.py`（新設）, `testing/dp/test_core_ssot.py`, `seijishikin_overrides/R7_verified.json`（`10,184 → 10,190`）
+- **到達成果・定量数値**:
+  1. **Shift-Left 構造重複解消 & クレンジング規則**:
+     - `pipeline/core_etl.py`: `reconcile_political_org_clusters()` に相手先同士の完全一致統合（県名一致ガード＋非県名 `len>=6`・単一県ガード）を追加 → **`counterparty_pol_org_dedup_merged = 1,939`**（`total_merged = 15,213`）。
+     - `pipeline/cleansing/name.py`: `自由民主党党本部`、`古邦/方部/寺部/古如/支都`、`第部支一`、`支部連合八/連任云/連ト`、`地区千日人/禾目/八日壬`、末尾 `へ`、`^E本保守党`、`^コ民主党` の文脈付き補正、および `営業委員会$` / `工業組合(?!.*(?:政治連盟|支部))$` 非政治法人判定を追加（`大分県目田市`・政党支部・政治連盟保護確認済）。
+  2. **16 シャード並列 `212` 頁 200 DPI 原本目視修復（厳密冪等検証済）**:
+     - Group 1〜4（`139` 対象団体 / `212` 頁）を 16 シャード並列で全頁目視監査（`806` 判定・重複 `0`）。
+     - 同名異団体（`新風会` → `遠藤 利明` `D000000024788`、`21世紀政策研究会` → `鈴木 宗男` `D000000023750` / `細田 健一` `D000000023749`）を住所・代表者根拠で分離統合、`r11628 f11902 p075` 取消線重複 `14` 行除去（差替正本 `p076` 採用）、`r9518 p12` 誤上書き修正、`r1055 p33` 融合 7 行分解、`r4647 p18` 15 分割、`r9749 p149` 3 分割、`r2565 p3` 幻覚 6 行削除、`東京四社営業委員会`・`八代地区舗装部会`・`西淀川区環境部会`・`大隅地区生コンクリート協同組合鹿屋支部`・`熊本県畳工業組合熊本市支部` 法人再分類。
+     - `scripts/apply_drop233_p5_wave9.py --execute`（2 回目ドライラン全 `0`）: **`row_updates=676`, `row_deletes=50`, `row_splits=2 (inserted=18)`, `entity_type_updates=6`, `donor_cat_updates=16`, `deleted_zero_ref_entities=212`, `dangling_after={}`**。
+  3. **新規露出 P5 `6` 団体データ化（`47` 頁・`\$0.00`）**:
+     - 新潟 5 団体（`さわのりょう後援会`, `のり子友の会`, `中川隆一後援会`, `小島義德後援会`, `栗原学後援会`）＋沖縄 `286くらしを豊かにする市民の会`（R8.4.20 訂正願 `38,100,000` 反映）を隔離 L0 OCR（`47/47` 頁 `error=0`）→ L1/L1.5 同期（`r24251..r24256`）→ 明細誤読 6 行修正 → `R7_verified.json` アトミック追記（`10,184 → 10,190`）。
+  4. **Stage 4 SSoT・最終定量改善（Drop 232 → Drop 233）**:
+     - `P5 未収載`: **`3,280 → 3,075 (-205)`**（要対応 **`1,313 → 1,188 [-125, -9.5%]`** / 5万円以下等 `1,967 → 1,887`、`¥1,489.2M → ¥1,416.3M`、`A2/A3/A4/C1/C2` 要対応 **`0`**、`B1: 588 → 530`、`D: 368 → 306`）。
+     - `matched`: **`8,804 → 8,857 (+53)`**、`actionable`: **`14,774 → 14,540 (-234)`**、非一致総 `ABS(diff)`: **`¥18,479,415,883 → ¥18,339,598,083 (-¥139.82M)`**、要解消 `ABS(diff)`: **`¥18,030,746,325 → ¥17,892,341,251 (-¥138.41M)`**。
+     - `reports_synced 23,856 → 23,862 (+6)`、`organizations 23,842 → 23,848 (+6)`、`0円完全一致 23,848 / 23,862 (99.94%)`、**P1〜P7 すべて `undigitized 0 (100.0%)`**・**P1〜P5 `reconcil_undigitized 0`**・**P1〜P8 すべて `総括表不一致 0.0%`**・`P8 undigitized 26,981 → 26,975 (-6)`・`DUAL_MECE=(True, True)`・`dangling=0`・`multi_filed_org_cluster_violations=0`・`inf_count=0/0/0`。
+     - ローカル Mekuru 差分同期（`sync_local_fast.py`, リモート D1 非書込・本番デプロイなし）: `orgs=19,410 (+6), nodes=263,342 (-596), edges=355,587 (-169), redirects=951, upserts=11,101, deletes=2,656, static/dist changed=100`。
 
 ### 【Drop 232】`[DP]`/`[FM]` `r7_org_catalog` ゴミ行衛生化・再発防止 & 新規発見真正 `令和7年分` `43` PDF 隔離 OCR・目視確定（有料 API `\$0.00`）（2027-01-01）
 - **主な変更対象**: `scripts/apply_drop231_catalog_hygiene.py`（新設）, `testing/dp/test_drop231_catalog_hygiene.py`（新設）, `scripts/collect_r7_dissolution_reports.py`, `data/r7_pages.csv`, `seijishikin_overrides/R7_verified.json`（`10,163 → 10,184`）
