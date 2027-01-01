@@ -8,11 +8,10 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 230）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 229）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
-| **Drop 230** | 2027-01-01 | **`[DP]` PDF 総括表目視検算パイプラインへの Gemini CLI バックエンド（`--backend cli`）追加** — 既存 REST/Batch API ルート（`--backend api`, 既定）を非破壊維持したまま、Google アカウント OAuth 枠を利用する `--backend cli` を新設（`pipeline/gemini_cli_adapter.py` 新設・`@google/gemini-cli 0.74.1` 導入）。API キー系環境変数（`GEMINI_API_KEY`/`GOOGLE_API_KEY`/`GOOGLE_GENAI_USE_VERTEXAI`）の既定物理除去、UTF-8 `stdin`＋`@<image>` 一時ファイル参照（`--skip-trust --approval-mode plan`）、`429`/`401`/`403`/exit `41`/`53` 即時 `BillingOrAuthStop` 停止、直列 `concurrency=1`・上限 `--max-cli-requests 50`・間隔 `--cli-interval-sec 2.0`、および 6 会計恒等式＋安全ガード＋Tier 2 昇格＋JSONL/2 行ヘッダ CSV 出力の共通利用を実装（新規単体 `10` 件含む `28/28 OK`、`test_core_ssot.py` `28/28 OK`、`--scope giin` 全 Gate PASS） |
 | **Drop 229** | 2027-01-01 | **`[DP]`/`[FM]` 全国 R6 PDF 混在の全面差替（`1,283` 報告書 / `15,788` 頁・28 都道府県・ローカル OCR `\$0.00`）＆ R6 単独 `56`＋非 R7 `5`＝`61` 件デタッチ、Shift-Left `sync.py`/`metadata.py` `is_attachment` 保護ガード（欠落 `form_02` `54+1` 件全復旧）、L2＋32 シャード並列目視確定（`812`＋`r815`/`r4991`＋新規 P5 `21`＝`835` 件、`R7_verified.json 9,147 → 8,460 → 9,295`）、`r8630` `21` 行＆Latin フッタ `5` 行＆融合 `41` 行＆ホットスポット `30` 件＆孤立 `600` 件整理＋`cleansing/name.py` Shift-Left 規則、新規顕在化真正 R7 P5 `39` 件（`373` 頁）ローカル OCR データ化（有料 API `\$0.00`）** — **`reports_synced 22,485 → 22,463 (-22)`・`organizations 22,471 → 22,449 (-22)`・`0円完全一致 22,472 → 22,457 / 22,463 (99.97%, +0.03pt)`・`団体総括表不一致 0 / 22,449 (0.0%)`（P1〜P8 全完全ゼロ化維持）・`matched 8,271 → 8,662 (+391)`・`actionable 14,941 → 14,433 (-508)`・非一致総 `ABS(diff) ¥19.11B → ¥18.18B (-¥931.6M)`・要解消 `ABS(diff) ¥18.65B → ¥17.74B (-¥912.5M)`・`P5 undigitized 45 → 9`（残 P3 `6`/P4 `11`/P5 `9`/P6 `11` は真の R7 PDF 未公開のデタッチ R6/404 団体）・`DUAL_MECE=(True, True)`・`dangling=0`・`ocr_feedback open 0 / resolved 102` 維持** |
 | **Drop 228** | 2026-12-31 | **`[DP]`/`[FM]` P5 未収載 Wave 6（案 B）— 上位 `B1`（`>= ¥10M`, `40` 団体・24 都道府県）Web 原本監査＆新規 `令和7年分` `7` PDF（`221` 頁）ローカル OCR 取得、柱 1〜4 Shift-Left ルール（`支[都郎]/委会員/統括本括/セミ十一/行政[響書][士土]/社会民主主議/会計課/理学区`・非政治ベンダー分離・`政治団体` 接頭辞照合キー）＆`apply_drop228_p5_wave6.py`、新規顕在化 P5 `香川県行政書士政治連盟`（`r22806`, 9 頁）データ化（有料 API `\$0.00`）** — **`reports_synced 22,477 → 22,485 (+8)`・`organizations 22,463 → 22,471 (+8)`・`0円完全一致 22,464 → 22,472 / 22,485 (99.94%, +8)`・`matched 8,244 → 8,271 (+27)`・`actionable 15,005 → 14,941 (-64, 初の 1.5 万割れ)`・非一致総 `ABS(diff) ¥19.32B → ¥19.11B (-¥209.5M)`・要解消 `ABS(diff) ¥18.86B → ¥18.65B (-¥209.6M)`・P5 未収載 `3,341 → 3,293 (-48)`［要対応 `1,317 → 1,280 (-37)`・`¥1,626.0M → ¥1,448.6M (-¥177.4M, -10.9%)`・`B1: ¥1,156.3M → ¥1,016.0M (-¥140.3M)`］・`P1〜P6 未データ化 0 (100.0%)`＆P1〜P8 `総括表不一致 0 / 22,471 (0.0%)`＆`DUAL_MECE=(True, True)`＆`ocr_feedback open 0 / resolved 102` 維持** |
 | **Drop 227** | 2026-12-30 | **`[DP]`/`[FM]` `r4444`（`自由民主党石巻市支部`）R7 PDF 原本取得・全 11 頁目視確定、R7 法定パーティー券 `<= ¥200,000` `account_asymmetry` ルール導入、`A3` 総務省同名 3 団体リンク＋露出 OCR 破損修復（`r9395 p29` `¥73→¥3M`・`r9617 p22` 4→15 行 `¥11.16M`）、非政治/`C1`/`選挙事務所!` Shift-Left ガード＆整理、P5 Wave 5 目視修復、新規顕在化 P5 `越谷市医師連盟`（`r22798`, 14 頁・埼玉県選管付箋 `source_error`）データ化（有料 API `\$0.00`）** — **`reports_synced 22,476 → 22,477 (+1)`・`matched 8,238 → 8,244 (+6)`・`actionable 15,989 → 15,005 (-984)`・非一致総 `ABS(diff) ¥19.41B → ¥19.32B (-¥93.5M)`・要解消 `ABS(diff) ¥19.06B → ¥18.86B (-¥199.0M)`・P5 未収載 `3,398 → 3,341 (-57)`［要対応 `1,481 → 1,317 (-164)`・`¥1,712.9M → ¥1,626.0M (-¥86.9M)`・`A3: 5 → 2 [act>0=1]`・`A1/A2/A4/C1/C2 act>0=0`］・`P1〜P6 未データ化 0 (100.0%)`＆P1〜P8 `総括表不一致 0 / 22,463 (0.0%)`＆`DUAL_MECE=(True, True)`＆`ocr_feedback open 0 / resolved 102` 維持** |
@@ -246,25 +245,6 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
-
-### 【Drop 230】`[DP]` PDF 総括表目視検算パイプラインへの Gemini CLI バックエンド（`--backend cli`）追加（2027-01-01）
-- **主な変更対象**: `pipeline/gemini_cli_adapter.py`（新設）, `pipeline/gemini_summary_verifier.py`, `scripts/verify_reports_gemini.py`, `testing/dp/test_gemini_cli_adapter.py`（新設）, `TRACKS.md`, `DROPS.md`（隔離ワークツリー `feature/gemini-cli-verifier` / ベース `329298a`、`main` 未マージ/未 Push、DB 変更なし・有料 API 呼出ゼロ）
-- **到達成果・設計仕様**:
-  1. **API / CLI 両ルート共存（`--backend {api,cli}`、既定 `api`）**: `verify_single_report(..., call_fn=...)` の既存注入点を再利用し、6 会計恒等式・`all_zero_guard`・`order_of_magnitude_guard`・Tier 2 自動昇格・Option-A 昇格・JSONL レジューム・2 行ヘッダ UTF-8 BOM CSV・Muse 連携を重複実装なしで共有。既存 `--backend api`（REST / Batch API）は非破壊維持。
-  2. **導入済 `@google/gemini-cli` `0.74.1` 仕様準拠（`pipeline/gemini_cli_adapter.py`）**:
-     - `sanitize_cli_env()`: 既定で `GEMINI_API_KEY` / `GOOGLE_API_KEY` / `GOOGLE_GENAI_USE_VERTEXAI` を物理除去し、従量課金への暗黙フォールバックを遮断（`--cli-allow-api-key` 明示時のみ保持）。
-     - `extract_images_and_build_cli_prompt()`: `inlineData` 画像（JPEG/PNG）を一時ディレクトリへデコードし、`@img_XXX_pYYY.<ext>` 参照としてプロンプトに埋め込む。Windows `cmd.exe` 引数長上限・改行ハング回避のため長文プロンプト本体は UTF-8 `stdin` で渡し、`-p` には短い ASCII 指示のみを渡す。実行フラグは `--output-format json --skip-trust --approval-mode plan`（読取専用・一時ディレクトリ信頼）。
-     - `extract_json_from_cli_stdout()`: `--output-format json` の `response` / `stats.models.<model>.tokens`（`prompt`/`input`, `candidates`, `thoughts`） / `error` を抽出し、Markdown コードフェンス混入や前後テキストにも対応。
-     - `classify_cli_auth_or_quota_error()`: `429` / `RESOURCE_EXHAUSTED` / `401` / `403` / 認証未設定（exit `41`）/ turn limit（exit `53`）等を検知し、リトライせず即座に `BillingOrAuthStop` を送出して完了済み行を JSONL・CSV へ保存停止。
-     - `_rmtree_resilient()`: Windows NTFS の ReadOnly 属性解除・リトライ付きで一時ディレクトリを `finally` 削除。
-  3. **コスト計算・安全制限（`pipeline/gemini_summary_verifier.py` / `scripts/verify_reports_gemini.py`）**:
-     - `compute_usage_cost_usd()` および `estimate_run_cost()` に `zero_cost_override: bool = False` を追加（`--backend cli` かつ `_billing_mode == "cli_oauth"` 時のみ `cost_usd = 0.0`、`--backend api` の未知モデル Fail-Fast は維持）。
-     - `attempts[].backend`（`"cli"` / `"api"`）を記録。CLI 既定値は直列 `concurrency=1`・上限 `--max-cli-requests 50`・間隔 `--cli-interval-sec 2.0`・タイムアウト `--cli-timeout-sec 180.0`。`--backend cli` と `--batch` / `--pilot-benchmark` の併用は Fail-Fast 拒否。
-     - `CLI_DEFAULT_MODEL_SENTINEL = "gemini-cli-default"` を定義し、未指定時は `-m` フラグを省略。
-  4. **実機確認・運用メモ**:
-     - 環境への `@google/gemini-cli 0.74.1` 導入済（`C:\Users\m03k0\AppData\Roaming\npm\gemini.cmd`）。バンドル実装（`handleAtCommand` → `processSingleFileContent` `case "image":`）で `@<image>` の `inlineData` 変換を確認済。
-     - ヘッドレス疎通（API キー除外）は `exit code 41`（Google OAuth 未ログイン）のため、実 PDF 投入前にユーザーが別ターミナルで `gemini` → `Sign in with Google` を 1 回実行する必要がある。
-- **検証**: `py_compile` OK、`unittest testing/dp/test_gemini_cli_adapter.py testing/dp/test_gemini_summary_verifier.py` **`28/28 OK` (`1.599s`)**、`test_core_ssot.py` **`28/28 OK` (`20.043s`)**、`testing/run_test_suite.py --scope giin` **Gate 1〜4 PASS (`16.85s`)**、実 DB 読み取り専用 `--backend cli --estimate-only --limit 5` Exit `0`（`backend: "cli"`, `est_total_cost_usd: 0.0`, `target_count: 0`）。
 
 ### 【Drop 229】`[DP]`/`[FM]` 全国 R6 PDF 混在の全面差替（`1,283` 報告書 / `15,788` 頁・28 都道府県）・R6/非 R7 デタッチ `61` 件・`is_attachment` Shift-Left ガード・32 シャード並列目視確定（`835` 件）・`r8630`/Latin/融合/Wave 7 整理・新規真正 R7 P5 `39` 件データ化（有料 API `\$0.00`）（2027-01-01）
 - **主な変更対象**: `pipeline/base_db/sync.py`, `pipeline/base_db/metadata.py`, `pipeline/cleansing/name.py`, `scripts/apply_drop229_r6_and_p5_wave7.py`（新設）, `testing/dp/test_drop229_r6_and_p5_wave7.py`（新設）, `seijishikin_overrides/R7_verified.json`（`9,147 → 8,460`［陳腐 R6 `687` 削除］`→ 9,295`［新規確定 `835` 統合］）, `seijishikin_summary.js`, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `TRACKS.md`, `DROPS.md`（事前スナップショット `D:\local_data\Giin\backups\20270101_084720\base.db` `quick_check: ok`・旧 R6 PDF バックアップ `drop229_r6_backup\`・**有料 API コスト `\$0.00`**・**本番 D1/デプロイ操作ゼロ**・**`main` 未マージ/未 Push**）

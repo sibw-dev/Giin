@@ -20,22 +20,15 @@ from pathlib import Path
 import sqlite3
 import sys
 import threading
-import time
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from pipeline.gemini_cli_adapter import (  # noqa: E402
-    CLI_DEFAULT_MODEL_SENTINEL,
-    call_gemini_cli_generate_content,
-    resolve_gemini_cli_bin,
-)
 from pipeline.gemini_summary_verifier import (  # noqa: E402
     ALL_18_KEYS,
     BATCH_SUCCEEDED_STATES,
-    BillingOrAuthStop,
     DEFAULT_PREF_NOTES_PATH,
     DEFAULT_TIER1_MODEL,
     DEFAULT_TIER1_RESOLUTION,
@@ -47,7 +40,6 @@ from pipeline.gemini_summary_verifier import (  # noqa: E402
     apply_passed_to_verified_json,
     build_batch_jsonl_file,
     build_gemini_request_payload,
-    call_gemini_generate_content,
     compare_record_against_truth,
     create_batch_job,
     determine_side_mode,
@@ -360,11 +352,6 @@ def _execute_batch(
     tier2_dpi: int = 300,
     tier2_format: str = "png",
     tier2_crop_table: bool = False,
-    backend: str = "api",
-    call_fn: Optional[Callable[..., Dict[str, Any]]] = None,
-    max_requests: int = 0,
-    request_interval_sec: float = 0.0,
-    stop_info_out: Optional[Dict[str, Any]] = None,
 ) -> Tuple[List[Dict[str, Any]], float, bool]:
     """Run synchronous batch with Resumable JSONL cache and hard USD budget stop."""
     import httpx
@@ -377,30 +364,20 @@ def _execute_batch(
         if int(t["report_uid"]) in cached
     }
     pending = [t for t in targets if int(t["report_uid"]) not in results]
-    if max_requests and max_requests > 0:
-        pending = pending[: int(max_requests)]
     spent_usd = sum(float(r.get("total_cost_usd") or 0.0) for r in results.values())
     reserved_usd = 0.0
-    is_cli = backend == "cli"
-    active_call_fn = call_fn or call_gemini_generate_content
     # Conservative per-report reservation so concurrent workers respect --max-cost-usd tightly.
-    reserve_per_report = (
-        0.0
-        if is_cli
-        else (0.025 if (tier2_cfg is not None or tier1_cfg.get("model") == "gemini-helium") else 0.004)
-    )
+    reserve_per_report = 0.025 if (tier2_cfg is not None or tier1_cfg.get("model") == "gemini-helium") else 0.004
     budget_stopped = False
-    cli_stop_reason = ""
     lock = threading.Lock()
     stop_event = threading.Event()
-    last_call_ts = [0.0]
 
     def _worker(t: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        nonlocal reserved_usd, budget_stopped, cli_stop_reason
+        nonlocal reserved_usd, budget_stopped
         if stop_event.is_set():
             return None
         with lock:
-            if (not is_cli) and spent_usd + reserved_usd + reserve_per_report > max_cost_usd and (spent_usd > 0.0 or reserved_usd > 0.0):
+            if spent_usd + reserved_usd + reserve_per_report > max_cost_usd and (spent_usd > 0.0 or reserved_usd > 0.0):
                 budget_stopped = True
                 stop_event.set()
                 return None
@@ -491,40 +468,6 @@ def _execute_batch(
                     crop_table=tier2_crop_table,
                 )
 
-            if is_cli and request_interval_sec > 0.0:
-                with lock:
-                    now_ts = time.monotonic()
-                    wait_sec = float(request_interval_sec) - (now_ts - last_call_ts[0])
-                    if last_call_ts[0] > 0.0 and wait_sec > 0.0:
-                        time.sleep(wait_sec)
-                    last_call_ts[0] = time.monotonic()
-
-            if is_cli:
-                try:
-                    return verify_single_report(
-                        report_meta=t,
-                        images_b64=imgs,
-                        api_key="",
-                        tier1_cfg=tier1_cfg,
-                        tier2_cfg=tier2_cfg,
-                        temperature=temperature,
-                        prefecture_hint=pref_hint,
-                        omitted_forms=pinfo.get("omitted_forms") or (),
-                        side_mode=side_mode,
-                        db_known_fields=db_known,
-                        full_images_loader=(_load_full_imgs if (tier2_cfg is not None and side_mode != "full") else None),
-                        tier2_images_loader=(_load_tier2_imgs if tier2_cfg is not None else None),
-                        crosscheck_promote_magnitude=crosscheck_promote_magnitude,
-                        client=None,
-                        call_fn=active_call_fn,
-                    )
-                except BillingOrAuthStop as exc:
-                    with lock:
-                        cli_stop_reason = str(exc)
-                        budget_stopped = True
-                        stop_event.set()
-                    return None
-
             with httpx.Client(timeout=120.0) as client:
                 return verify_single_report(
                     report_meta=t,
@@ -541,14 +484,12 @@ def _execute_batch(
                     tier2_images_loader=(_load_tier2_imgs if tier2_cfg is not None else None),
                     crosscheck_promote_magnitude=crosscheck_promote_magnitude,
                     client=client,
-                    call_fn=active_call_fn,
                 )
         finally:
             with lock:
                 reserved_usd = max(0.0, reserved_usd - reserve_per_report)
 
-    can_run = bool(pending) and (is_cli or spent_usd < max_cost_usd)
-    if can_run:
+    if pending and spent_usd < max_cost_usd:
         with resume_jsonl.open("a", encoding="utf-8") as jf:
             with ThreadPoolExecutor(max_workers=max(1, concurrency)) as ex:
                 futs = {ex.submit(_worker, t): t for t in pending}
@@ -561,17 +502,12 @@ def _execute_batch(
                         spent_usd += float(rec.get("total_cost_usd") or 0.0)
                         jf.write(json.dumps(rec, ensure_ascii=False) + "\n")
                         jf.flush()
-                        if (not is_cli) and spent_usd >= max_cost_usd:
+                        if spent_usd >= max_cost_usd:
                             budget_stopped = True
                             stop_event.set()
-    elif pending and (not is_cli) and spent_usd >= max_cost_usd:
+    elif pending and spent_usd >= max_cost_usd:
         budget_stopped = True
 
-    if cli_stop_reason:
-        if stop_info_out is not None:
-            stop_info_out["cli_stopped"] = True
-            stop_info_out["cli_stop_reason"] = cli_stop_reason
-        print(f"[CLI-STOP] {cli_stop_reason}", file=sys.stderr, flush=True)
     ordered = [results[int(t["report_uid"])] for t in targets if int(t["report_uid"]) in results]
     return ordered, round(spent_usd, 6), budget_stopped
 
@@ -960,14 +896,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--exclude-verified", action="store_true", default=True)
     parser.add_argument("--include-verified", action="store_false", dest="exclude_verified")
-    parser.add_argument("--backend", choices=["api", "cli"], default="api", help="Verification backend: 'api' (Gemini REST/Batch API, default) or 'cli' (Gemini CLI with Google OAuth)")
-    parser.add_argument("--cli-bin", default="", help="Explicit path to gemini CLI executable (auto-detected if omitted)")
-    parser.add_argument("--cli-tier1-model", default="", help="Model name passed to 'gemini -m' on Tier 1 in CLI mode (empty = CLI default)")
-    parser.add_argument("--cli-tier2-model", default="", help="Model name passed to 'gemini -m' on Tier 2 in CLI mode (empty = CLI default)")
-    parser.add_argument("--max-cli-requests", type=int, default=50, help="Maximum reports to process per run in --backend cli mode (default 50)")
-    parser.add_argument("--cli-interval-sec", type=float, default=2.0, help="Minimum interval seconds between CLI requests (default 2.0)")
-    parser.add_argument("--cli-timeout-sec", type=float, default=180.0, help="Per-invocation timeout seconds for Gemini CLI subprocess (default 180)")
-    parser.add_argument("--cli-allow-api-key", action="store_true", help="Do NOT strip GEMINI_API_KEY/GOOGLE_API_KEY from Gemini CLI subprocess env")
     parser.add_argument("--tier1-model", default=DEFAULT_TIER1_MODEL)
     parser.add_argument("--tier1-thinking", default=DEFAULT_TIER1_THINKING)
     parser.add_argument("--tier1-resolution", default=DEFAULT_TIER1_RESOLUTION)
@@ -987,7 +915,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--tier2-format", choices=["png", "jpeg"], default="png", help="Image format for Tier 2 escalation")
     parser.add_argument("--tier2-crop-table", action="store_true", help="Tight-crop outer whitespace on Tier 2 images")
     parser.add_argument("--max-pages", type=int, default=10)
-    parser.add_argument("--concurrency", type=int, default=None, help="Worker concurrency (default: 4 for api, 1 for cli)")
+    parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument("--max-cost-usd", type=float, default=1.00)
     parser.add_argument("--resume-jsonl", default="")
     parser.add_argument("--estimate-only", action="store_true", help="Default dry-run mode (no API calls)")
@@ -1018,22 +946,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "prefecture_count": synced["prefecture_count"],
         }, ensure_ascii=False, indent=2))
         return 0
-
-    if args.backend == "cli" and args.batch:
-        raise RuntimeError(
-            "[FAIL-FAST] --backend cli cannot be combined with --batch "
-            "(Batch API is only supported on --backend api)."
-        )
-    if args.backend == "cli" and args.pilot_benchmark:
-        raise RuntimeError(
-            "[FAIL-FAST] --backend cli cannot be combined with --pilot-benchmark "
-            "(use --backend api for pilot benchmarks)."
-        )
-    effective_concurrency = (
-        int(args.concurrency)
-        if args.concurrency is not None
-        else (1 if args.backend == "cli" else 4)
-    )
 
     pref_notes = load_prefecture_format_notes(Path(args.pref_notes_path))
     run_dir = get_private_data_dir() / "gemini_verify"
@@ -1090,7 +1002,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     tier2_cfg=None,
                     resume_jsonl=jsonl_p,
                     max_cost_usd=rem_budget,
-                    concurrency=effective_concurrency,
+                    concurrency=args.concurrency,
                     dpi=args.dpi,
                     max_pages=args.max_pages,
                     temperature=args.temperature,
@@ -1114,28 +1026,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return 0
 
         targets = _select_targets(pconn, verified_path, args)
-        if args.backend == "cli":
-            eff_tier1_model = str(args.cli_tier1_model or "").strip() or CLI_DEFAULT_MODEL_SENTINEL
-            eff_tier2_model = (
-                None
-                if args.no_tier2
-                else (str(args.cli_tier2_model or "").strip() or CLI_DEFAULT_MODEL_SENTINEL)
-            )
-            est_zero_cost = not bool(args.cli_allow_api_key)
-        else:
-            eff_tier1_model = args.tier1_model
-            eff_tier2_model = None if args.no_tier2 else args.tier2_model
-            est_zero_cost = False
         tier1_cfg = {
-            "model": eff_tier1_model,
+            "model": args.tier1_model,
             "thinking_level": args.tier1_thinking,
             "media_resolution": args.tier1_resolution,
         }
         tier2_cfg = (
             None
-            if eff_tier2_model is None
+            if args.no_tier2
             else {
-                "model": eff_tier2_model,
+                "model": args.tier2_model,
                 "thinking_level": args.tier2_thinking,
                 "media_resolution": args.tier2_resolution,
             }
@@ -1143,54 +1043,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         est = estimate_run_cost(
             targets,
             bconn,
-            tier1_model=eff_tier1_model,
+            tier1_model=args.tier1_model,
             tier1_thinking=args.tier1_thinking,
             tier1_resolution=args.tier1_resolution,
-            tier2_model=eff_tier2_model,
+            tier2_model=(None if args.no_tier2 else args.tier2_model),
             tier2_thinking=args.tier2_thinking,
             tier2_resolution=args.tier2_resolution,
             max_pages=args.max_pages,
             batch_mode=bool(args.batch),
             side_specific=bool(args.side_specific),
-            zero_cost_override=est_zero_cost,
         )
         if not args.execute or args.estimate_only:
-            print(json.dumps({
-                "mode": "estimate_only",
-                "backend": args.backend,
-                "estimate": est,
-                "max_cost_usd": args.max_cost_usd,
-            }, ensure_ascii=False, indent=2))
+            print(json.dumps({"mode": "estimate_only", "estimate": est, "max_cost_usd": args.max_cost_usd}, ensure_ascii=False, indent=2))
             return 0
 
-        if args.backend == "cli":
-            resolved_cli_bin = resolve_gemini_cli_bin(args.cli_bin)
-            api_key = ""
-            if args.cli_allow_api_key:
-                api_key, _ = resolve_gemini_api_key(args.env_file)
-                key_src = f"cli_api_key:{resolved_cli_bin}"
-            else:
-                key_src = f"cli_oauth:{resolved_cli_bin}"
+        api_key, key_src = resolve_gemini_api_key(args.env_file)
+        if not api_key:
+            raise RuntimeError("[FAIL-FAST] GEMINI_API_KEY not found in .env.local / .env / env.")
 
-            def _cli_call_fn(_k: str, _m: str, _p: Dict[str, Any], client: Optional[Any] = None) -> Dict[str, Any]:
-                return call_gemini_cli_generate_content(
-                    _k,
-                    _m,
-                    _p,
-                    client=client,
-                    cli_bin=resolved_cli_bin,
-                    timeout_sec=float(args.cli_timeout_sec),
-                    allow_api_key=bool(args.cli_allow_api_key),
-                )
-
-            cli_call_fn: Callable[..., Dict[str, Any]] = _cli_call_fn
-        else:
-            api_key, key_src = resolve_gemini_api_key(args.env_file)
-            if not api_key:
-                raise RuntimeError("[FAIL-FAST] GEMINI_API_KEY not found in .env.local / .env / env.")
-            cli_call_fn = call_gemini_generate_content
-
-        stop_info: Dict[str, Any] = {"cli_stopped": False, "cli_stop_reason": ""}
         jsonl_p = Path(args.resume_jsonl) if args.resume_jsonl else (run_dir / f"verify_{tag}.jsonl")
         if args.batch:
             recs, spent, stopped = _execute_batch_api(
@@ -1225,7 +1095,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 tier2_cfg=tier2_cfg,
                 resume_jsonl=jsonl_p,
                 max_cost_usd=float(args.max_cost_usd),
-                concurrency=effective_concurrency,
+                concurrency=args.concurrency,
                 dpi=args.dpi,
                 max_pages=args.max_pages,
                 temperature=args.temperature,
@@ -1235,11 +1105,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 tier2_dpi=int(args.tier2_dpi),
                 tier2_format=str(args.tier2_format),
                 tier2_crop_table=bool(args.tier2_crop_table),
-                backend=args.backend,
-                call_fn=cli_call_fn,
-                max_requests=(int(args.max_cli_requests) if args.backend == "cli" else 0),
-                request_interval_sec=(float(args.cli_interval_sec) if args.backend == "cli" else 0.0),
-                stop_info_out=stop_info,
             )
         csv_p = jsonl_p.with_suffix(".csv")
         _write_two_row_csv(csv_p, recs)
@@ -1273,9 +1138,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 note_prefix="[GeminiVerified]",
             )
 
-        summary_payload: Dict[str, Any] = {
+        print(json.dumps({
             "mode": "executed",
-            "backend": args.backend,
             "api_key_source": key_src,
             "target_count": len(targets),
             "processed_count": len(recs),
@@ -1288,11 +1152,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "budget_stopped": stopped,
             "jsonl_path": str(jsonl_p),
             "csv_path": str(csv_p),
-        }
-        if args.backend == "cli" or stop_info.get("cli_stopped"):
-            summary_payload["cli_stopped"] = bool(stop_info.get("cli_stopped", False))
-            summary_payload["cli_stop_reason"] = str(stop_info.get("cli_stop_reason", ""))
-        print(json.dumps(summary_payload, ensure_ascii=False, indent=2))
+        }, ensure_ascii=False, indent=2))
         return 0
     finally:
         pconn.close()

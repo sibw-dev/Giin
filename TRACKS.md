@@ -2,7 +2,7 @@
 
 > 最終更新: 2027-01-01  
 > 運用規約は [GLOBAL_RULES.md](file:///C:/Users/m03k0/.gemini/antigravity/rules/GLOBAL_RULES.md) 第3章7項、および [AGENTS.md](file:///d:/dev/Giin/AGENTS.md) に準拠します。  
-> 完了した個別施策アーカイブ（**Drop 1 〜 Drop 230**）は [DROPS.md](file:///d:/dev/Giin/DROPS.md) を参照してください。  
+> 完了した個別施策アーカイブ（**Drop 1 〜 Drop 229**）は [DROPS.md](file:///d:/dev/Giin/DROPS.md) を参照してください。  
 > **運用ルール**: 実装完了した Track および CR ID に加え、Track 内の完了済み Wave・完了済み小タスク・過去 Drop の完了実績詳細も本ファイル（1. 今後の改善・開発構想 と 2. 各Trackの詳細）には残さず、[DROPS.md](file:///d:/dev/Giin/DROPS.md) の 1. 実装済 Drop一覧（Drop ID・完了日・施策名 のみ）および 2. アーカイブ：実装済み一覧（詳細）（主な変更対象・到達成果・定量数値・補足事項）へ移管・集約します。  
 > 本ドキュメントは、**[DP]（政治資金データ基盤）**・**[FM]（Mekuru：政治資金ネットワーク可視化）**・**[GI]（Giin：国会議員属性ダッシュボード）** の3領域を横断管理するロードマップ正本です。
 
@@ -75,7 +75,7 @@
 |:---:|:---:|:---|:---|:---:|
 | **CR-DP-04** | 全国データ化（Phase 5 / P7→P8） | **属性優先順の未データ化団体データ化 & 47都道府県 全団体（約5.2万件 PDF）拡充**<br>Drop 229 で全国 R6 PDF `1,283` 件を真正 R7 へ全面差替し、新規顕在化真正 R7 P5 `39` 件も完了（残 `P3=6/P4=11/P5=9/P6=11` は真の R7 PDF 未公開のデタッチ R6/`HTTP 404` 団体）。残余 **P7（総務省 `1,657` 団体）→ P8（都道府県 `27,089` 団体）** を強化済 L0 のローカル OCR（`\$0`）で段階データ化する | `scripts/digitize_catalog_targets.py`<br>`pipeline/base_db/`<br>`pipeline/core_etl.py` | **進行中（残: P7 `1,657` → P8 `27,089`）** |
 | **CR-IU-02** | 団体間アンマッチ | **名寄せ漏れ・表記ゆれ・決定的 L2 パーサ起因アンマッチの一括解消**<br>最新基準: `matched 8,662`・`actionable 14,433`・非一致総 `ABS(diff) ¥18.18B`（`¥18,176,005,896`）・要解消 `ABS(diff) ¥17.74B`（`¥17,737,010,113`）・P5 未収載 `3,316`［要対応 `1,335` / 5万円以下等 `1,981`］（**`A1/A4/C2` 要対応 `0`**・非・政党本部 `detail >= ¥100M` 誤読 **`0`**・**`ocr_feedback open 0 [resolved 102]`** 達成）。残弾: `A2` 要対応 `6` 団体（`¥2.6M`）、`A3` 残 `2` 団体（`新風会`, `真政会`, 要対応 `1`）、`B1` 解散/未収載支部 `586` 団体（`¥1,011.8M`）、`D` 要対応 `387` 団体（`¥217.3M`）、`r962` R7 `(その2).pdf` 欠落補完 | `pipeline/core_etl.py`<br>`pipeline/cleansing/name.py`<br>`pipeline/org_matching.py`<br>`seijishikin_overrides/R7_verified.json` | **進行中（残: 要対応 `1,335`）** |
-| **CR-IU-03** | 団体間アンマッチ | **残余 P1〜P4 高額アンマッチの段階的解消（再 OCR・原本確認）**<br>金額上位の残余アンマッチ案件（`r22801`↔`r9404` `¥10.65M`・`r22800`↔`r9532` `¥2M`・`r22803`↔`r9489` `¥500k` 等を含む）に対する対象限定再 OCR・原本確認（Muse / Gemini CLI `--backend cli` / API 連携含む）による確定値反映と、Mekuru 上での資金フロー整合性検証 | `scripts/sync_muse_sheet_overrides.py`<br>`scripts/verify_reports_gemini.py`<br>`pipeline/gemini_cli_adapter.py`<br>`seijishikin_overrides/R7_verified.json`<br>`fundmesh/` | **進行中（残: P1〜P4 高額）** |
+| **CR-IU-03** | 団体間アンマッチ | **残余 P1〜P4 高額アンマッチの段階的解消（再 OCR・原本確認）**<br>金額上位の残余アンマッチ案件（`r22801`↔`r9404` `¥10.65M`・`r22800`↔`r9532` `¥2M`・`r22803`↔`r9489` `¥500k` 等を含む）に対する対象限定再 OCR・原本確認（Muse 連携含む）による確定値反映と、Mekuru 上での資金フロー整合性検証 | `scripts/sync_muse_sheet_overrides.py`<br>`seijishikin_overrides/R7_verified.json`<br>`fundmesh/` | **進行中（残: P1〜P4 高額）** |
 
 #### P5 カタログ外未収載 原因別 MECE（Drop 229 最新 SSoT 統一実測: **`3,316` 団体［要対応 `1,335` / 5万円以下等 `1,981`］・`¥1,534.9M`［要対応 `¥1,460.5M (95.2%)` / 5万円以下等 `¥74.4M (4.8%)`］**）
 
