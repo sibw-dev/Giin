@@ -120,6 +120,17 @@ def init_schema(conn: sqlite3.Connection) -> None:
             conn.execute("ALTER TABLE pdf_files ADD COLUMN file_size INTEGER DEFAULT NULL")
         if "mtime_ns" not in pf_cols:
             conn.execute("ALTER TABLE pdf_files ADD COLUMN mtime_ns INTEGER DEFAULT NULL")
+        if "priority_rank" not in pf_cols:
+            conn.execute("ALTER TABLE pdf_files ADD COLUMN priority_rank INTEGER NOT NULL DEFAULT 8")
+        if "sub_priority" not in pf_cols:
+            conn.execute("ALTER TABLE pdf_files ADD COLUMN sub_priority INTEGER NOT NULL DEFAULT 0")
+        if "wave_tag" not in pf_cols:
+            conn.execute("ALTER TABLE pdf_files ADD COLUMN wave_tag TEXT NOT NULL DEFAULT ''")
+        if "promoted_at" not in pf_cols:
+            conn.execute("ALTER TABLE pdf_files ADD COLUMN promoted_at TEXT DEFAULT NULL")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_pdf_files_priority ON pdf_files (priority_rank, sub_priority, file_id)"
+        )
 
         job_cols = {r[1] for r in conn.execute("PRAGMA table_info(page_jobs)").fetchall()}
         for col_name, col_def in (
@@ -207,6 +218,10 @@ def register_pdf_files(
     pdf_dir: Optional[str] = None,
     pdf_paths: Optional[Iterable[str]] = None,
     chunk_size: int = 50,
+    preserve_order: bool = False,
+    priority_rank: int = 8,
+    sub_priority_start: int = 0,
+    wave_tag: str = "",
 ) -> Tuple[int, int]:
     """Scan pdf_dir or explicit pdf_paths and register per-page jobs idempotently.
 
@@ -215,6 +230,9 @@ def register_pdf_files(
     chunk_size = int(chunk_size)
     if chunk_size < 1:
         raise ValueError(f"chunk_size must be >= 1, got {chunk_size}")
+    priority_rank = int(priority_rank)
+    sub_priority_start = int(sub_priority_start)
+    wave_tag_str = str(wave_tag or "")
     resolved_paths: List[Path] = []
     if pdf_paths is not None:
         seen_abs = set()
@@ -228,7 +246,8 @@ def register_pdf_files(
             if key not in seen_abs:
                 seen_abs.add(key)
                 resolved_paths.append(p)
-        resolved_paths.sort()
+        if not preserve_order:
+            resolved_paths.sort()
     elif pdf_dir is not None:
         root = Path(pdf_dir)
         if not root.exists():
@@ -245,23 +264,37 @@ def register_pdf_files(
 
     pf_cols = {r[1] for r in conn.execute("PRAGMA table_info(pdf_files)").fetchall()}
     has_stat_cols = "file_size" in pf_cols and "mtime_ns" in pf_cols
-    if not has_stat_cols:
+    has_prio_cols = {"priority_rank", "sub_priority", "wave_tag", "promoted_at"}.issubset(pf_cols)
+    if not has_stat_cols or not has_prio_cols:
         with conn:
             if "file_size" not in pf_cols:
                 conn.execute("ALTER TABLE pdf_files ADD COLUMN file_size INTEGER DEFAULT NULL")
             if "mtime_ns" not in pf_cols:
                 conn.execute("ALTER TABLE pdf_files ADD COLUMN mtime_ns INTEGER DEFAULT NULL")
+            if "priority_rank" not in pf_cols:
+                conn.execute("ALTER TABLE pdf_files ADD COLUMN priority_rank INTEGER NOT NULL DEFAULT 8")
+            if "sub_priority" not in pf_cols:
+                conn.execute("ALTER TABLE pdf_files ADD COLUMN sub_priority INTEGER NOT NULL DEFAULT 0")
+            if "wave_tag" not in pf_cols:
+                conn.execute("ALTER TABLE pdf_files ADD COLUMN wave_tag TEXT NOT NULL DEFAULT ''")
+            if "promoted_at" not in pf_cols:
+                conn.execute("ALTER TABLE pdf_files ADD COLUMN promoted_at TEXT DEFAULT NULL")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_pdf_files_priority ON pdf_files (priority_rank, sub_priority, file_id)"
+            )
 
-    existing_map: Dict[str, Tuple[int, str, int, Optional[int], Optional[int]]] = {
+    existing_map: Dict[str, Tuple[int, str, int, Optional[int], Optional[int], int, str]] = {
         str(r["file_path"]): (
             int(r["file_id"]),
             str(r["file_hash"]),
             int(r["total_pages"]),
             int(r["file_size"]) if r["file_size"] is not None else None,
             int(r["mtime_ns"]) if r["mtime_ns"] is not None else None,
+            int(r["priority_rank"]) if r["priority_rank"] is not None else 8,
+            str(r["wave_tag"] or ""),
         )
         for r in conn.execute(
-            "SELECT file_id, file_path, file_hash, total_pages, file_size, mtime_ns FROM pdf_files"
+            "SELECT file_id, file_path, file_hash, total_pages, file_size, mtime_ns, priority_rank, wave_tag FROM pdf_files"
         ).fetchall()
     }
     job_counts_by_fid: Dict[int, int] = {
@@ -271,9 +304,11 @@ def register_pdf_files(
 
     for start in range(0, total_files, chunk_size):
         chunk_paths = resolved_paths[start : start + chunk_size]
-        # tuple: (abs_path, file_hash, total_pages, fsize, mtime_ns, ex, stat_backfill_only)
-        prepared: List[Tuple[str, str, int, int, int, Optional[Tuple[int, str, int, Optional[int], Optional[int]]], bool]] = []
-        for pdf_path in chunk_paths:
+        # tuple: (abs_path, file_hash, total_pages, fsize, mtime_ns, ex, stat_backfill_only, sub_prio)
+        prepared: List[Tuple[str, str, int, int, int, Optional[Tuple[int, str, int, Optional[int], Optional[int], int, str]], bool, int]] = []
+        prio_upgrades: List[Tuple[int, int, str, int]] = []
+        for offset, pdf_path in enumerate(chunk_paths):
+            sub_prio = sub_priority_start + start + offset
             abs_path = str(pdf_path.resolve())
             st = os.stat(abs_path)
             fsize = int(st.st_size)
@@ -286,7 +321,12 @@ def register_pdf_files(
                 and ex[4] == mtime_ns
                 and job_counts_by_fid.get(ex[0], 0) >= ex[2]
             ):
-                # Fast path: unchanged size + mtime_ns and all page_jobs already exist -> zero hashing, zero PDF open, zero DB writes
+                # Fast path: unchanged file — upgrade priority if caller requested higher urgency (smaller rank)
+                if priority_rank < ex[5] or (wave_tag_str and not ex[6]):
+                    new_pr = min(ex[5], priority_rank)
+                    new_wt = wave_tag_str if (priority_rank < ex[5] and wave_tag_str) else (ex[6] or wave_tag_str)
+                    prio_upgrades.append((new_pr, sub_prio, new_wt, ex[0]))
+                    existing_map[abs_path] = (ex[0], ex[1], ex[2], ex[3], ex[4], new_pr, new_wt)
                 continue
 
             file_hash = _compute_sha256(abs_path)
@@ -300,41 +340,54 @@ def register_pdf_files(
                 finally:
                     doc.close()
                 stat_only = False
-            prepared.append((abs_path, file_hash, total_pages, fsize, mtime_ns, ex, stat_only))
+            prepared.append((abs_path, file_hash, total_pages, fsize, mtime_ns, ex, stat_only, sub_prio))
 
-        if prepared:
+        if prepared or prio_upgrades:
             with conn:
-                for abs_path, file_hash, total_pages, fsize, mtime_ns, ex, stat_only in prepared:
+                for new_pr, new_sp, new_wt, up_fid in prio_upgrades:
+                    conn.execute(
+                        "UPDATE pdf_files SET priority_rank = ?, sub_priority = ?, wave_tag = ? WHERE file_id = ?",
+                        (new_pr, new_sp, new_wt, up_fid),
+                    )
+                for abs_path, file_hash, total_pages, fsize, mtime_ns, ex, stat_only, sub_prio in prepared:
                     if ex is None:
                         cur = conn.execute(
                             """
-                            INSERT INTO pdf_files (file_path, file_hash, total_pages, registered_at, file_size, mtime_ns)
-                            VALUES (?, ?, ?, ?, ?, ?)
+                            INSERT INTO pdf_files (
+                                file_path, file_hash, total_pages, registered_at,
+                                file_size, mtime_ns, priority_rank, sub_priority, wave_tag
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                             """,
-                            (abs_path, file_hash, total_pages, now, fsize, mtime_ns),
+                            (abs_path, file_hash, total_pages, now, fsize, mtime_ns, priority_rank, sub_prio, wave_tag_str),
                         )
                         file_id = int(cur.lastrowid)
                         registered_files += 1
-                        existing_map[abs_path] = (file_id, file_hash, total_pages, fsize, mtime_ns)
+                        existing_map[abs_path] = (file_id, file_hash, total_pages, fsize, mtime_ns, priority_rank, wave_tag_str)
                     elif stat_only:
                         file_id = ex[0]
+                        new_pr = min(ex[5], priority_rank)
+                        new_wt = wave_tag_str if (priority_rank < ex[5] and wave_tag_str) else (ex[6] or wave_tag_str)
                         conn.execute(
-                            "UPDATE pdf_files SET file_size = ?, mtime_ns = ? WHERE file_id = ?",
-                            (fsize, mtime_ns, file_id),
+                            "UPDATE pdf_files SET file_size = ?, mtime_ns = ?, priority_rank = ?, wave_tag = ? WHERE file_id = ?",
+                            (fsize, mtime_ns, new_pr, new_wt, file_id),
                         )
-                        existing_map[abs_path] = (file_id, file_hash, total_pages, fsize, mtime_ns)
+                        existing_map[abs_path] = (file_id, file_hash, total_pages, fsize, mtime_ns, new_pr, new_wt)
                         continue
                     else:
                         file_id = ex[0]
+                        new_pr = min(ex[5], priority_rank)
+                        new_wt = wave_tag_str if (priority_rank < ex[5] and wave_tag_str) else (ex[6] or wave_tag_str)
                         if ex[1] != file_hash or ex[2] != total_pages:
                             conn.execute(
                                 """
                                 UPDATE pdf_files
                                    SET file_hash = ?, total_pages = ?, is_zero_activity = 0, is_enriched = 0,
-                                       registered_at = ?, file_size = ?, mtime_ns = ?
+                                       promoted_at = NULL, registered_at = ?, file_size = ?, mtime_ns = ?,
+                                       priority_rank = ?, sub_priority = ?, wave_tag = ?
                                  WHERE file_id = ?
                                 """,
-                                (file_hash, total_pages, now, fsize, mtime_ns, file_id),
+                                (file_hash, total_pages, now, fsize, mtime_ns, new_pr, sub_prio, new_wt, file_id),
                             )
                             conn.execute(
                                 """
@@ -347,10 +400,10 @@ def register_pdf_files(
                             registered_files += 1
                         else:
                             conn.execute(
-                                "UPDATE pdf_files SET file_size = ?, mtime_ns = ? WHERE file_id = ?",
-                                (fsize, mtime_ns, file_id),
+                                "UPDATE pdf_files SET file_size = ?, mtime_ns = ?, priority_rank = ?, wave_tag = ? WHERE file_id = ?",
+                                (fsize, mtime_ns, new_pr, new_wt, file_id),
                             )
-                        existing_map[abs_path] = (file_id, file_hash, total_pages, fsize, mtime_ns)
+                        existing_map[abs_path] = (file_id, file_hash, total_pages, fsize, mtime_ns, new_pr, new_wt)
 
                     for page_no in range(1, total_pages + 1):
                         cur = conn.execute(
@@ -384,7 +437,7 @@ _CLAIM_STANDARD_SQL = """
       FROM page_jobs j
       JOIN pdf_files f ON f.file_id = j.file_id
      WHERE j.status = 'pending'
-     ORDER BY j.file_id ASC, j.page_no ASC
+     ORDER BY f.priority_rank ASC, f.sub_priority ASC, j.file_id ASC, j.page_no ASC
      LIMIT 1
 """
 
@@ -408,6 +461,8 @@ _CLAIM_SON2_FIRST_SQL = """
               AND f.file_path NOT GLOB '*その[2-9]*'
        )
      ORDER BY
+       f.priority_rank ASC,
+       f.sub_priority ASC,
        CASE WHEN EXISTS (
            SELECT 1 FROM page_jobs j3
             WHERE j3.file_id = j.file_id AND j3.page_no = 2 AND j3.status = 'done'
@@ -802,3 +857,132 @@ def get_unenriched_completed_file_ids(conn: sqlite3.Connection) -> List[int]:
         """
     ).fetchall()
     return [int(r[0]) for r in rows]
+
+
+def update_file_priorities(
+    conn: sqlite3.Connection,
+    file_paths: Iterable[str],
+    priority_rank: int,
+    wave_tag: str = "",
+) -> int:
+    """Update priority_rank (and optionally wave_tag) for already-registered file paths."""
+    resolved = [str(Path(p).resolve()) for p in file_paths if str(p or "").strip()]
+    if not resolved:
+        return 0
+    pr = int(priority_rank)
+    wt = str(wave_tag or "")
+    updated = 0
+    with conn:
+        for i in range(0, len(resolved), 200):
+            chunk = resolved[i : i + 200]
+            ph = ",".join("?" for _ in chunk)
+            if wt:
+                cur = conn.execute(
+                    f"UPDATE pdf_files SET priority_rank = ?, wave_tag = ? WHERE file_path IN ({ph})",
+                    [pr, wt, *chunk],
+                )
+            else:
+                cur = conn.execute(
+                    f"UPDATE pdf_files SET priority_rank = ? WHERE file_path IN ({ph})",
+                    [pr, *chunk],
+                )
+            updated += cur.rowcount
+    return updated
+
+
+def get_priority_queue_summary(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
+    """Return per-(priority_rank, wave_tag) file and page progress counts."""
+    pf_cols = {r[1] for r in conn.execute("PRAGMA table_info(pdf_files)").fetchall()}
+    if not {"priority_rank", "wave_tag", "promoted_at"}.issubset(pf_cols):
+        return []
+    rows = conn.execute(
+        """
+        WITH file_stats AS (
+            SELECT
+                pf.file_id,
+                pf.priority_rank,
+                COALESCE(pf.wave_tag, '') AS wave_tag,
+                COALESCE(pf.is_zero_activity, 0) AS is_zero,
+                CASE WHEN pf.promoted_at IS NOT NULL THEN 1 ELSE 0 END AS is_promoted,
+                COUNT(pj.job_id) AS tot_p,
+                SUM(CASE WHEN pj.status = 'pending' THEN 1 ELSE 0 END) AS pend_p,
+                SUM(CASE WHEN pj.status = 'processing' THEN 1 ELSE 0 END) AS proc_p,
+                SUM(CASE WHEN pj.status = 'done' THEN 1 ELSE 0 END) AS done_p,
+                SUM(CASE WHEN pj.status = 'error' THEN 1 ELSE 0 END) AS err_p
+            FROM pdf_files pf
+            LEFT JOIN page_jobs pj ON pj.file_id = pf.file_id
+            GROUP BY pf.file_id, pf.priority_rank, pf.wave_tag, pf.is_zero_activity, pf.promoted_at
+        )
+        SELECT
+            priority_rank,
+            wave_tag,
+            COUNT(*) AS total_files,
+            SUM(CASE WHEN tot_p > 0 AND pend_p = 0 AND proc_p = 0 AND err_p = 0 THEN 1 ELSE 0 END) AS done_files,
+            SUM(is_promoted) AS promoted_files,
+            SUM(CASE WHEN tot_p > 0 AND pend_p = 0 AND proc_p = 0 AND err_p = 0 AND is_promoted = 0 THEN 1 ELSE 0 END) AS promotable_files,
+            SUM(is_zero) AS zero_files,
+            COALESCE(SUM(pend_p), 0) AS pending_pages,
+            COALESCE(SUM(proc_p), 0) AS processing_pages,
+            COALESCE(SUM(done_p), 0) AS done_pages,
+            COALESCE(SUM(err_p), 0) AS error_pages
+        FROM file_stats
+        GROUP BY priority_rank, wave_tag
+        ORDER BY priority_rank ASC, wave_tag ASC
+        """
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_promotable_file_ids(
+    conn: sqlite3.Connection,
+    wave_tag: Optional[str] = None,
+    priority_rank: Optional[int] = None,
+    limit: int = 0,
+) -> Tuple[List[int], List[int]]:
+    """Return (non_zero_file_ids, zero_file_ids) for files where all pages are 'done' and promoted_at IS NULL."""
+    where_parts = [
+        "pf.promoted_at IS NULL",
+        "EXISTS (SELECT 1 FROM page_jobs j2 WHERE j2.file_id = pf.file_id)",
+        "NOT EXISTS (SELECT 1 FROM page_jobs j WHERE j.file_id = pf.file_id AND j.status != 'done')",
+    ]
+    params: List[Any] = []
+    if wave_tag:
+        where_parts.append("pf.wave_tag = ?")
+        params.append(str(wave_tag))
+    if priority_rank is not None:
+        where_parts.append("pf.priority_rank = ?")
+        params.append(int(priority_rank))
+    limit_sql = f" LIMIT {int(limit)}" if int(limit) > 0 else ""
+    sql = (
+        "SELECT pf.file_id, COALESCE(pf.is_zero_activity, 0) AS is_zero "
+        "FROM pdf_files pf "
+        f"WHERE {' AND '.join(where_parts)} "
+        f"ORDER BY pf.priority_rank ASC, pf.sub_priority ASC, pf.file_id ASC{limit_sql}"
+    )
+    non_zero: List[int] = []
+    zero: List[int] = []
+    for fid, is_z in conn.execute(sql, tuple(params)).fetchall():
+        if int(is_z or 0) == 1:
+            zero.append(int(fid))
+        else:
+            non_zero.append(int(fid))
+    return non_zero, zero
+
+
+def mark_files_promoted(conn: sqlite3.Connection, file_ids: Iterable[int]) -> int:
+    """Stamp promoted_at = UTC ISO timestamp for promoted file_ids."""
+    ids = sorted({int(x) for x in file_ids})
+    if not ids:
+        return 0
+    now = _utc_now()
+    updated = 0
+    with conn:
+        for i in range(0, len(ids), 200):
+            chunk = ids[i : i + 200]
+            ph = ",".join("?" for _ in chunk)
+            cur = conn.execute(
+                f"UPDATE pdf_files SET promoted_at = ? WHERE file_id IN ({ph}) AND promoted_at IS NULL",
+                [now, *chunk],
+            )
+            updated += cur.rowcount
+    return updated
