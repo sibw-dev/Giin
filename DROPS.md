@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 235）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 236）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 236** | 2027-01-02 | **`[DP]` 解散分・追加分 3 フォルダ（`2025_dissolution` / `2025_dissolution_drop202` / `2025_drop228_b1`、計 `824` PDF）の令和N年別整理（`Reports\YYYY\` / `Reports\shito\YYYY\` 移動・先頭 `YYYY_` リネーム・SHA-256 重複 `16` 件統合削除・全 5 DB パス付替・空 3 フォルダ削除・有料 API `\$0.00`）** — **`move=808`（収支 `2024:201` / `2025:480` / `2026:20`・使途 `2024:2` / `2025:93` / `2026:12`）・`delete_dup=16`・`needs_review=0`・全 5 DB 旧パス残存 `0`・移動先欠損/不正プレフィックス `0`** |
 | **Drop 235** | 2027-01-02 | **`[DP]`/`[FM]` `Reports\2025\` 非令和7年分 PDF `401` 件の年度別フォルダ移動・案 B リネーム（`2025_` → `YYYY_`）＋ `base.db`/`batch.db`/`r7_org_catalog` 整合更新 ＋ `こうそがべよしみち後援会` 正規 R7 解散分（`167898.pdf`）新規取得・OCR 投入（`uid=24273`・`1号・2号`・`¥1,869,173` `exact`）＋ `UID=4311`/`4312` 真正 R7 表紙・総括表補完確定（有料 API `\$0.00`）** — **`base.db` 上の `Reports\2025\` 非 R7 残存 `0`・移動先欠損 `0`・`batch.db` 旧パス残存 `0`・`reports_synced 23,872`・`0円完全一致 23,858 / 23,872 (99.94%)`・P1〜P8 全 `総括表不一致 0.0%` ＆ P1〜P7 全 `undigitized 0 (100.0%)` 維持**（Bucket 4 未登録約 `31,111` 件総点検は `TRACKS.md` `CR-DP-05` へ登録） |
 | **Drop 234** | 2027-01-02 | **`[DP]`/`[FM]` P5 未収載 Wave 10 — 異体字正規化（`髙/﨑/橫/郞/繩` 等 26 字）・Wave 10 OCR/非政治法人 Shift-Left 規則・`audit_p5_unlisted_mece.py` 高速化 ＋ 23 シャード並列 `436` 頁 200 DPI 原本目視修復（`row_updates=1,146`/`row_deletes=118`/`row_splits=23 [75行]`/`entity_type_updates=16`/`donor_cat_updates=53`/`deleted_zero_ref_entities=516`）＋ 新規顕在化 P5 `16` 団体（ローカル PDF `144` 頁）データ化・目視確定（`R7_verified.json 10,190 → 10,202`・有料 API `\$0.00`）** — **`P5 未収載 3,075 → 2,705 (-370)`［要対応 `1,188 → 904 (-284, -23.9%・初の 1,000 割れ)`・`D` 要対応 `306 → 123 (-59.8%)`・`A2/A3/A4/C1/C2` 要対応 `0`・`¥1,416.3M → ¥1,332.5M (-¥83.8M)`］・`matched 8,857 → 8,998 (+141)`・`actionable 14,540 → 14,190 (-350)`・非一致総 `ABS(diff) ¥18.34B → ¥18.14B (-¥199.23M)`・要解消 `ABS(diff) ¥17.89B → ¥17.70B (-¥195.54M)`・`reports_synced 23,862 → 23,878 (+16)`・`0円完全一致 23,864 / 23,878 (99.94%)`・P1〜P7 全 `undigitized 0 (100.0%)`＆P1〜P8 全 `総括表不一致 0.0%`＆`DUAL_MECE=(True, True)` 維持** |
 | **Drop 233** | 2027-01-02 | **`[DP]`/`[FM]` P5 未収載 Wave 9 — 相手先同士完全一致 dedup（`1,939` 件統合）＋ Shift-Left OCR/非政治法人規則 ＋ 16 シャード並列 `212` 頁 200 DPI 原本目視修復（`row_updates=676`/`row_deletes=50`/`row_splits=2 [18行]`/`entity_type_updates=6`/`donor_cat_updates=16`/`deleted_zero_ref_entities=212`）＋ 新規露出 P5 `6` 団体（`47` 頁）データ化・目視確定（`R7_verified.json 10,184 → 10,190`・有料 API `\$0.00`）** — **`P5 未収載 3,280 → 3,075 (-205)`［要対応 `1,313 → 1,188 (-125, -9.5%)`・`A2/A3/A4/C1/C2` 要対応 `0`・`¥1,489.2M → ¥1,416.3M`］・`matched 8,804 → 8,857 (+53)`・`actionable 14,774 → 14,540 (-234)`・非一致総 `ABS(diff) ¥18.48B → ¥18.34B (-¥139.82M)`・要解消 `ABS(diff) ¥18.03B → ¥17.89B (-¥138.41M)`・`reports_synced 23,856 → 23,862 (+6)`・`0円完全一致 23,848 / 23,862 (99.94%)`・P1〜P7 全 `undigitized 0 (100.0%)`＆P1〜P8 全 `総括表不一致 0.0%`＆`DUAL_MECE=(True, True)` 維持** |
@@ -251,6 +252,21 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 236】`[DP]` 解散分・追加分 `Reports` 3 フォルダ（`824` PDF）の令和N年別移動・`YYYY_` リネーム・DB パス付替（有料 API `\$0.00`）（2027-01-02）
+- **主な変更対象**: `scripts/migrate_dissolution_reports_by_year.py`（新設）, `testing/dp/test_migrate_dissolution_reports_by_year.py`（新設）, `scripts/collect_r7_dissolution_reports.py`, `scripts/ocr_and_register_dissolution_r7.py`, `DROPS.md`
+- **到達成果・定量数値**:
+  1. **年度別判定 & 232 件原本 1 頁目目視確定（推測禁止・`needs_review: 0`）**:
+     - 対象 3 フォルダ（`2025_dissolution`: `708`, `2025_dissolution_drop202`: `109`, `2025_drop228_b1`: `7`＝計 `824` PDF）について、既存 DB（`form_01_cover`）・表紙 OCR・ローカル OpenVINO NPU 1 頁目 OCR に加え、未確定および OCR 誤読疑い **全 `232` 件**（20 枚コンタクトシート＋東京都杉並区第二十支部全頁）を原本目視で確定（静岡県 `07p_*` および `増田まさき後援会` は実際は令和6年分 `2024`、香川県 `81` 件は `ふるさと振興支部`［R6］を除き全件令和7年分 `2025`）。
+  2. **物理移動・先頭 `YYYY_` リネーム・政党交付金使途等報告書の分離・重複統合（計 `824` 件）**:
+     - **政治資金収支報告書**: `Reports\2024\` **`201`** 件（`2025_*` → `2024_*`）、`Reports\2025\` **`480`** 件、`Reports\2026\` **`20`** 件（`2025_*` → `2026_*`）。
+     - **政党交付金使途等報告書（第8号様式・`SK*`）**: `Reports\shito\2024\` **`2`** 件、`Reports\shito\2025\` **`93`** 件、`Reports\shito\2026\` **`12`** 件。
+     - **SHA-256 完全一致重複統合削除**: **`16`** 件（3 フォルダ間 `9` ペア＋既存 `Reports\2025\` 重複 `7` 件）。
+     - **事前バックアップ**: `D:\local_data\Giin\backups\20270102_pre_drop235\`（`base.db` `1,141.2 MiB`・`batch.db` `1,068.7 MiB`）および補助バッチ DB 3 本。
+  3. **DB パス付替・事後監査・空フォルダ削除**:
+     - `base.db`（`pdf_files` / `core_reports.local_pdf_path` / `source_pdf_name` / `r7_org_catalog.sample_pdf_name`）、`batch.db`、`batch_dissolution_r7_drop202.db`、`batch_drop205_dissolution.db`、`drop228_b1_batch.db` 全 5 DB で旧 3 フォルダ参照残存 **`0`** 件を確認。
+     - 計画 CSV 全 `824` 行検証で `missing=0`・`bad_prefix=0`、空になった `2025_dissolution` / `2025_dissolution_drop202` / `2025_drop228_b1` を完全削除（Windows `ReadOnly` 対応の `os.chmod` リトライを `rmdir()` へ追加）。
+     - `collect_r7_dissolution_reports.py` / `ocr_and_register_dissolution_r7.py` の既定出力先を `Reports/2025` へ整合更新。
 
 ### 【Drop 235】`[DP]`/`[FM]` `Reports\2025\` 非令和7年分 PDF `401` 件年度別移動・案 B リネーム、`こうそがべよしみち後援会` R7 解散分投入 & `UID=4311`/`4312` R7 表紙・総括表補完（有料 API `\$0.00`）（2027-01-02）
 - **主な変更対象**: `scripts/relocate_non_r7_reports.py`（新設）, `testing/dp/test_relocate_non_r7_reports.py`（新設）, `TRACKS.md`（Bucket 4 `CR-DP-05` 登録）

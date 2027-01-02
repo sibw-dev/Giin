@@ -62,7 +62,7 @@ from scripts.build_r7_org_catalog import DEFAULT_DOWNLOAD_LIST_CSV, _pref_code_f
 configure_utf8_stdio()
 
 SOUMU_PORTAL_URL = "https://www.soumu.go.jp/senkyo/seiji_s/seijishikin/index.html"
-DEFAULT_OUT_DIR = REPO_ROOT / "Reports" / "2025_dissolution"
+DEFAULT_OUT_DIR = REPO_ROOT / "Reports" / "2025"  # Consolidated by year (Drop 236)
 DEFAULT_MANIFEST_JSON = pf_paths.get_phase1_refresh_dir() / "r7_dissolution_manifest.json"
 DEFAULT_SUMMARY_CSV = pf_paths.get_phase1_refresh_dir() / "r7_dissolution_summary.csv"
 

@@ -37,7 +37,7 @@ from scripts.build_r7_org_catalog import _pref_code_for_source, normalize_org_ke
 
 configure_utf8_stdio()
 
-DEFAULT_DISS_DIR = REPO_ROOT / "Reports" / "2025_dissolution"
+DEFAULT_DISS_DIR = REPO_ROOT / "Reports" / "2025"  # Consolidated by year (Drop 236)
 DEFAULT_MANIFEST_JSON = pf_paths.get_phase1_refresh_dir() / "r7_dissolution_manifest.json"
 _PARTY_WORDS = (
     "自由民主党", "立憲民主党", "公明党", "日本共産党", "国民民主党",
