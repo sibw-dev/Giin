@@ -1,6 +1,6 @@
 # Giin / Mekuru / 政治資金データ基盤 実装済 Drop アーカイブ (DROPS.md)
 
-> 最終更新: 2027-01-01  
+> 最終更新: 2027-01-02  
 > 運用規約は [GLOBAL_RULES.md](file:///C:/Users/m03k0/.gemini/antigravity/rules/GLOBAL_RULES.md) 第3章7項、および [AGENTS.md](file:///d:/dev/Giin/AGENTS.md) に準拠します。  
 > 完了した個別施策単位を **「Drop（ドロップ）」** としてアーカイブ管理します。未着手・進行中の将来構想テーマ（Track）およびロードマップは [TRACKS.md](file:///d:/dev/Giin/TRACKS.md) を参照してください。  
 > **運用ルール**: 実装完了した施策は本ファイルの 1. 実装済 Drop一覧（Drop ID・完了日・施策名 のみ）および 2. アーカイブ：実装済み一覧（詳細）（主な変更対象・到達成果・定量数値・補足事項）へ記録し、対応する完了済み Track / CR ID は [TRACKS.md](file:///d:/dev/Giin/TRACKS.md) から削除します。  
@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 233）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 233・Drop 235）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 235** | 2027-01-02 | **`[DP]`/`[FM]` `Reports\2025\` 非令和7年分 PDF `401` 件の年度別フォルダ移動・案 B リネーム（`2025_` → `YYYY_`）＋ `base.db`/`batch.db`/`r7_org_catalog` 整合更新 ＋ `こうそがべよしみち後援会` 正規 R7 解散分（`167898.pdf`）新規取得・OCR 投入（`uid=24273`・`1号・2号`・`¥1,869,173` `exact`）＋ `UID=4311`/`4312` 真正 R7 表紙・総括表補完確定（有料 API `\$0.00`）** — **`base.db` 上の `Reports\2025\` 非 R7 残存 `0`・移動先欠損 `0`・`batch.db` 旧パス残存 `0`・`reports_synced 23,872`・`0円完全一致 23,858 / 23,872 (99.94%)`・P1〜P8 全 `総括表不一致 0.0%` ＆ P1〜P7 全 `undigitized 0 (100.0%)` 維持**（並行ブランチ `feat/drop234-p5-unlisted-wave10` の `Drop 234` 採番済につき `Drop 235` 確定・Bucket 4 未登録約 `31,111` 件総点検は `TRACKS.md` `CR-DP-05` へ登録） |
 | **Drop 233** | 2027-01-02 | **`[DP]`/`[FM]` P5 未収載 Wave 9 — 相手先同士完全一致 dedup（`1,939` 件統合）＋ Shift-Left OCR/非政治法人規則 ＋ 16 シャード並列 `212` 頁 200 DPI 原本目視修復（`row_updates=676`/`row_deletes=50`/`row_splits=2 [18行]`/`entity_type_updates=6`/`donor_cat_updates=16`/`deleted_zero_ref_entities=212`）＋ 新規露出 P5 `6` 団体（`47` 頁）データ化・目視確定（`R7_verified.json 10,184 → 10,190`・有料 API `\$0.00`）** — **`P5 未収載 3,280 → 3,075 (-205)`［要対応 `1,313 → 1,188 (-125, -9.5%)`・`A2/A3/A4/C1/C2` 要対応 `0`・`¥1,489.2M → ¥1,416.3M`］・`matched 8,804 → 8,857 (+53)`・`actionable 14,774 → 14,540 (-234)`・非一致総 `ABS(diff) ¥18.48B → ¥18.34B (-¥139.82M)`・要解消 `ABS(diff) ¥18.03B → ¥17.89B (-¥138.41M)`・`reports_synced 23,856 → 23,862 (+6)`・`0円完全一致 23,848 / 23,862 (99.94%)`・P1〜P7 全 `undigitized 0 (100.0%)`＆P1〜P8 全 `総括表不一致 0.0%`＆`DUAL_MECE=(True, True)` 維持** |
 | **Drop 232** | 2027-01-01 | **`[DP]`/`[FM]` `r7_org_catalog` ゴミ行衛生化・再発防止（沖縄単独監査報告書 `28`・R6 漏れ解散届 `5`・R6 残存 `44` 除外、同期遅延 `41` 解消、香川 CMS 404 URL `20`→HOP1 置換）＆ 新規発見真正 `令和7年分` `43` PDF（P3〜P6 `12`＋北海道ローカル `2`＋神奈川 `202609kokuji.html` `29`）隔離 OCR・目視確定（`21/21`・`R7_verified.json 10,163 → 10,184`・有料 API `\$0.00`）** — **`reports_synced 23,827 → 23,856 (+29)`・`organizations 23,813 → 23,842 (+29)`・`0円完全一致 23,842 / 23,856 (99.94%)`・**P1〜P7 すべて `undigitized 0 (100.0%)`** & **P1〜P5 `reconcil_undigitized 0`** & **P1〜P8 すべて `総括表不一致 0 / 23,842 (0.0%)`**・`matched 8,799 → 8,804 (+5)`・非一致総 `ABS(diff) ¥18.49B → ¥18.48B`・`P8 undigitized 27,089 → 26,981 (-108)`・`DUAL_MECE=(True, True)`・`dangling=0`・`multi_filed_org_cluster_violations=0`・`inf_count=0/0/0`** |
 | **Drop 231** | 2027-01-01 | **`[DP]` Gemini Web アプリ（Skills ＋ Task モード）用スキル 2 種新設（`docs/gemini_skills/`）** — ① `muse-summary-visual-audit`（総括表 18 項目抽出・6 会計恒等式 `W:AB`/`C` 検算・`Muse` シート `D`/`E:V`/`AG` 編集保護・Muse 1,188 団体 SOP 15 ルール・過去 6 パターン・全 47 都道府県＋総務省 95 エントリの `references/prefecture_format_notes.md` 同梱）② `diet-clause-visual-audit`（`国会議員関係政治団体 = 1` かつ `号数空` 164 団体の表紙 `その1` 右欄目視・左欄資金管理団体混同防止・`1号`/`2号`/`3号`/`みなし1号` 固定順序正規化・MECE 5 判定・`DietClause` 16 列仕様）③ `README.md` ＆ アップロード用 ZIP 2 種（`data/private/gemini_skills/`・YAML フロントマター/ZIP 検証済） |
@@ -249,6 +250,30 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 235】`[DP]`/`[FM]` `Reports\2025\` 非令和7年分 PDF `401` 件年度別移動・案 B リネーム、`こうそがべよしみち後援会` R7 解散分投入 & `UID=4311`/`4312` R7 表紙・総括表補完（有料 API `\$0.00`）（2027-01-02）
+- **主な変更対象**: `scripts/relocate_non_r7_reports.py`（新設）, `testing/dp/test_relocate_non_r7_reports.py`（新設）, `TRACKS.md`（Bucket 4 `CR-DP-05` 登録）
+- **到達成果・定量数値**:
+  1. **冪等・ロールバック可能な年度別移動スクリプト整備（`scripts/relocate_non_r7_reports.py`）**:
+     - `--dry-run` 既定・`--execute`・`--rollback <manifest.json>`・案 B プレフィックスリネーム（`^2025_` → `<YYYY>_`）・`reclassify`（UID 全体再分類）/ `detach_file`（混在年度ファイルのみ切離し）・SHA-256 衝突処理・Windows NTFS リトライ・WAL `50` 件分割コミットを実装。
+     - オフライン単体テスト `testing/dp/test_relocate_non_r7_reports.py` + `testing/dp/test_core_ssot.py` 全 **`30/30` PASS**。
+  2. **Bucket 1〜3 計 `401` 件の実移動・リネーム・DB 整合更新（衝突 `0`・スキップ `0`）**:
+     - 内訳: Bucket 1（`base.db` 非 R7 既確定 `298`）＋ Bucket 2（Drop 224 切離し済み `92`）＋ Bucket 3（表紙目視確定 `11`＝`reclassify 7`［`14044` R6、`4461` R5、`18317/18334/18358/18362/18377` R6］＋`detach_file 4`［`4311` の `fid=4332/14538`、`4312` の `fid=4333/14540`］）。
+     - 年度別移動先: `2020 (R2): 102`、`2021 (R3): 103`、`2023 (R5): 49`、`2024 (R6): 145`、`2026 (R8): 2`。
+     - DB 同期: `base.db.pdf_files` `305`、`base_reports` `7`、`form_01_cover` `7`、`detached_files` `4`、`r7_org_catalog` `176`、`batch.db.pdf_files` `401`。マニフェスト `relocate_non_r7_manifest_20270102_123126.json`、事前バックアップ `D:\local_data\Giin\backups\20270102_112245\base.db`（`quick_check: ok`）。
+     - 整合検証: `base.db` の `Reports\2025\` 配下非 R7 **`0`**、移動先欠損 **`0`** / 不正プレフィックス **`0`**、マニフェスト 401 件移動元残存 **`0`** / 移動先欠損 **`0`**、`batch.db` 旧パス残存 **`0`**。
+  3. **愛媛県公式 `こうそがべよしみち後援会` 正規 R7 解散分（`167898.pdf`）取得・ローカル OCR・投入**:
+     - `https://www.pref.ehime.jp/uploaded/attachment/167898.pdf`（`451,121` bytes・全 8 頁目視確認済）を隔離 `batch_r7_ehime_167898.db` で OCR（`8/8 done`, `error=0`, `extracted_rows=68`）→ `base.db` 同期（`report_uid=24273`, `file_id=24965`, `filing_type='dissolution'`, `org_entity_id='D000000032017'`）。
+     - 原本目視根拠で表紙（`1号・2号`、`R7/12/15` 等）・`form_13_expense_summary`（`exp_grants=1,803,173`・`expense_grand_total=1,869,173`）・`r7_org_catalog`（`38:D:D000000032017`）を確定更新し、`total_income = total_expense = carry_over_prev = 1,869,173 / carry_over_next = 0`（`verified_status='exact'`）を確認。
+  4. **混在年度切離し後の `UID=4311`・`UID=4312` 真正 R7 表紙・総括表補完**:
+     - `UID=4311`（`参政党宮城第4支部`, `fid=14539`）の `p1`/`p2`/`p3〜p5`/`p6` を原本目視確認し、`page_jobs.form_no` 修正＋`form_01_cover`/`form_02_summary`/`form_13_expense_summary` 登録（収入 `382,524`［繰越 `157,905`＋当年 `224,619`］、支出 `210,967`［経常 `143,767`＋政治 `67,200`］、翌年繰越 `171,557`、6 恒等式完全一致・`verified_status='exact'`）。
+     - `UID=4312`（`参政党宮城第5支部`, `fid=14541`）の `p1`/`p2`/`p3〜p5`/`p7` を原本目視確認し、`page_jobs.form_no` 修正＋`form_01_cover`/`form_02_summary`/`form_13_expense_summary` 登録（収入 `231,398`［繰越 `113,723`＋当年 `117,675`］、支出 `56,693`［経常 `9,210`＋政治 `47,483`］、翌年繰越 `174,705`、6 恒等式完全一致・`verified_status='exact'`）。
+  5. **Stage 4 再構築・品質監査結果**:
+     - `reports_synced 23,872`、`organizations 23,858`、`0円完全一致 23,858 / 23,872 (99.94%)`、P1〜P8 全 **`総括表不一致 0.0%`**、P1〜P7 全 **`undigitized 0 (100.0%)`**、`multi_filed_org_cluster_violations=0`、`inf_count=0/0/0`。
+     - 再分類した 7 UID（`4461, 14044, 18317, 18334, 18358, 18362, 18377`）は `core_reports` / `public.db` から完全除外済み。
+- **補足事項**:
+  - 並行ローカルブランチ `feat/drop234-p5-unlisted-wave10`（`862ff36`）が `Drop 234` を使用済みのため、本施策は `Drop 235` として確定。
+  - 未登録ディスク PDF 約 `31,111` 件（Bucket 4）の別年度混入総点検は `TRACKS.md` の `CR-DP-05` として登録済み。
 
 ### 【Drop 233】`[DP]`/`[FM]` P5 未収載 Wave 9 — 相手先同士完全一致 dedup・Shift-Left OCR/非政治法人規則・`212` 頁 200 DPI 目視修復 & 新規露出 P5 `6` 団体データ化（有料 API `\$0.00`）（2027-01-02）
 - **主な変更対象**: `pipeline/core_etl.py`（相手先 `political_org` 同士の厳密ガード付き完全一致 dedup `(d2)`）, `pipeline/cleansing/name.py`（Wave 9 OCR 補正規則・`営業委員会$` / `工業組合` 非政治法人判定）, `scripts/apply_drop233_p5_wave9.py`（新設）, `scripts/drop233_wave9_plan.json`（新設）, `testing/dp/test_drop233_p5_wave9.py`（新設）, `testing/dp/test_core_ssot.py`, `seijishikin_overrides/R7_verified.json`（`10,184 → 10,190`）
