@@ -291,6 +291,7 @@
 - **補足事項**:
   - `Drop 234`（`feat/drop234-p5-unlisted-wave10`, `0ffde79`）マージ後の `Drop 235` として確定。
   - 未登録ディスク PDF 約 `31,111` 件（Bucket 4）の別年度混入総点検は `TRACKS.md` の `CR-DP-05` として登録済み。
+  - Drop 235 後の再生成 SSoT 成果物 4 ファイル（`data/giin/member_name_db.json`, `data/quality_priority_matrix_history.json`, `seijishikin_summary.js`, `fundmesh/src/data/meta_summary.json`）を `main`（`d:\dev\Giin`）へ同期済み。
 
 ### 【Drop 234】`[DP]`/`[FM]` P5 未収載 Wave 10 — 異体字/OCR/非政治法人 Shift-Left・`436` 頁 200 DPI 目視修復 & 新規顕在化 P5 `16` 団体データ化（有料 API `\$0.00`）（2027-01-02）
 - **主な変更対象**: `pipeline/org_matching.py`（`_OLD_KANJI_TRANS` に安全な異体字・CJK 互換漢字 26 文字追加）, `pipeline/cleansing/name.py`（先頭単一 ASCII/数字ノイズ除去・Wave 10 文脈付き OCR 補正・非政治法人/公的機関ガード）, `scripts/audit_p5_unlisted_mece.py`（`cat_prefix_by_head` 最適化で ~10x 高速化）, `scripts/apply_drop234_p5_wave10.py`（新設）, `scripts/drop234_wave10_plan.json`（新設）, `testing/dp/test_drop234_p5_wave10.py`（新設）, `testing/dp/test_core_ssot.py`, `seijishikin_overrides/R7_verified.json`（`10,190 → 10,202`）
