@@ -75,6 +75,7 @@ _TRAIL_ATTACHED_AMOUNT_RE = re.compile(
 _OCR_GRANT_HEADER_PREFIX_RE = re.compile(r"^交付金の供与を受けた本部又は支部の名称[\s\u3000]*")
 _OCR_LEAD_SHORT_ASCII_PARTY_RE = re.compile(
     r"^(?:[A-Z]{2,5}[\s\u3000]+(?=自由民主党|立憲民主党|国民民主党|公明党|日本共産党|日本維新の会|参政党)"
+    r"|[A-Z0-9][,.\s\u3000]+(?=自由民主党|立憲民主党|国民民主党|公明党|日本共産党|日本維新の会|参政党|れいわ新選組|社会民主党|日本保守党)"
     r"|[a-z]{3,}[\s\u3000]+(?=[\u4e00-\u9fff]{2,})"
     r"|0[\s\u3000]*\.[\s\u3000]*[A-Za-z]{1,3}[\s\u3000]+(?=[\u4e00-\u9fff]{2,}))"
 )
@@ -175,7 +176,7 @@ _PURE_DATE_CHAIN_RE = re.compile(
 )
 _EXPLICIT_NON_POL_BRANCH_RE = re.compile(
     r"(?:^(?:\(?[一公]?[社財]\)|（[一公]?[社財]）|\(?独法\)?|（独法）|一般社団法人|公益社団法人|一般財団法人|公益財団法人|NPO法人|特定非営利活動法人)"
-    r"|(?:建設業協会|トラック協会|タクシー協会|バス協会|宅地建物取引業協会|宅建協会|賃貸管理ビジネス協会|賃貸住宅経営者協会|司厨士協会|税理士会|商工会|商工会議所|青年会議所|商店街|観光協会|倫理法人会|倫理研究所|将棋連盟|測量設計業協会|法面保護協会|共済組合|会計事務所|新聞政経懇話会))"
+    r"|(?:建設業協会|トラック協会|タクシー協会|バス協会|宅地建物取引業協会|宅建協会|LPガス協会|賃貸管理ビジネス協会|賃貸住宅経営者協会|司厨士協会|税理士会|商工会|商工会議所|青年会議所|商店街|観光協会|倫理法人会|倫理研究所|将棋連盟|測量設計業協会|法面保護協会|共済組合|会計事務所|新聞政経懇話会))"
 )
 _EXPLICIT_NON_POL_BRANCH_PROTECT_RE = re.compile(
     r"(?:国民政治協会|国民政治場会|同同政治協会|政治連盟|政策研究会|政治研究会|政経|後援会|政治団体|政治資金|"
@@ -238,6 +239,10 @@ POLITICAL_ORG_OCR_TRIGGER_RE = re.compile(
     r"[\u4e00-\u9fff\u3040-\u309f]{2}[―ー－\-]後援会|寺部$|"
     r"民主党党本部$|^E本保守党|^コ民主党|第部支一$|"
     r"(?:支部連合八|支部連任云|支部連ト|古邦|方部|古如|支都|千日人|禾目|八日壬)$|"
+    r"^[EＥ]本共産党|^首由民主党|^自由主党|^自由民衆党|頁京都|ポーツク|大分国支部連合会|衆『義院|"
+    r"自由民主[宅見]|^自由民[説境]|(?:支那|支郡|文部|支方及|務所|を部|市部)連合会$|日本酪農政治運盟$|"
+    r"^[A-Z0-9][,.\s\u3000]+(?:自由|立憲|国民|公明|日本|参政|れいわ|社会)|"
+    r"(?:→|V|J|#|一|[へヘ])$|"
     r"(?:自由|立憲|国民|社会|日本)[\.・･,、\s]+"
 )
 _OCR_ABBR_JIMIN_RE = re.compile(r"^自民党(?=.+(?:支部|総支部|選挙区|比例区|本部|連合会|[都道府県]))")
@@ -554,6 +559,18 @@ def is_explicit_non_political_corp_name(name: Optional[str]) -> bool:
         comp,
     ) and not re.search(r"(?:政治連盟|政治活動委員会|政策研究会|労働組合政治連盟)", comp):
         return True
+    # Drop 234 Wave 10: explicit non-political public bodies / social welfare / cooperatives / trade groups
+    _has_party_or_pol_league = bool(re.search(
+        r"(?:自由民主党|立憲民主党|公明党|日本共産党|国民民主党|日本維新の会|参政党|れいわ新選組|社会民主党|日本保守党|チームみらい|中道改革連合|幸福実現党|政治連盟)",
+        comp,
+    ))
+    if not _has_party_or_pol_league:
+        if re.search(r"(?:^(?:\(?福\)?|（福）)|社会福祉協議会$|教育委員会$|(?:参議院|衆議院)事務局|共同選果部会$)", comp):
+            return True
+        if re.search(r"協同組合[^\s]{0,12}支部$", comp):
+            return True
+        if comp.endswith("経済同友会") and "政経" not in comp and "政治" not in comp:
+            return True
     # Explicit non-political legal prefixes / industry associations even when carrying trailing 支部/地方本部
     if _EXPLICIT_NON_POL_BRANCH_RE.search(comp) and not _EXPLICIT_NON_POL_BRANCH_PROTECT_RE.search(comp):
         return True
@@ -746,7 +763,38 @@ def repair_political_org_ocr_misreads(text: Optional[str], *, collapse_spaces: b
     s = re.sub(r"(選挙区|比例区|総合振興局|振興局|[市区町村郡])第部支一$", r"\1第一支部", s)
     s = re.sub(r"(選挙区|比例区|[都道府県])(?:支部連合八|支部連任云|支部連ト)$", r"\1支部連合会", s)
     s = re.sub(r"(地区)(?:千日人|禾目|八日壬)$", r"\1委員会", s)
-    s = re.sub(r"(総支部連合会|支部連合会|総支部|支部|地区委員会|県委員会|都委員会|府委員会|道委員会)へ$", r"\1", s)
+    s = re.sub(r"(総支部連合会|支部連合会|総支部|支部|地区委員会|県委員会|都委員会|府委員会|道委員会)[へヘ]$", r"\1", s)
+    # Drop 234 Wave 10 Shift-Left context-gated OCR repairs
+    s = re.sub(r"^[EＥ]本共産党", "日本共産党", s)
+    s = re.sub(r"^首由民主党", "自由民主党", s)
+    s = re.sub(r"^自由主党(?=.+(?:支部|総支部|連合会|選挙区|比例区|本部))", "自由民主党", s)
+    s = re.sub(r"(自由民主党|日本共産党|立憲民主党|国民民主党|公明党|参政党)頁京都", r"\1東京都", s)
+    s = s.replace("北海道ポーツク総合振興局", "北海道オホーツク総合振興局")
+    s = s.replace("大分国支部連合会", "大分県支部連合会")
+    s = s.replace("衆『義院", "衆議院")
+    s = re.sub(
+        r"((?:自由民主党|立憲民主党|国民民主党|公明党|参政党).+?[都道府県])(?:支那|支郡|文部|支方及|務所|を部|市部)連合会$",
+        r"\1支部連合会",
+        s,
+    )
+    s = re.sub(
+        r"自由民主[宅見][:：]?(?=(?:北海道|東京都|大阪府|京都府|[\u4e00-\u9fff]{2,3}県|支部|総支部|本部))",
+        "自由民主党",
+        s,
+    )
+    s = re.sub(
+        r"^自由民[説境](?=(?:北海道|東京都|大阪府|京都府|[\u4e00-\u9fff]{2,3}県|支部|総支部|本部))",
+        "自由民主党",
+        s,
+    )
+    s = re.sub(r"^自由民衆党(?=(?:北海道|東京都|大阪府|京都府|[\u4e00-\u9fff]{2,3}県))", "自由民主党", s)
+    s = re.sub(r"(日本酪農政治)運盟$", r"\1連盟", s)
+    s = re.sub(
+        r"(政治連盟|政治団体|連盟|支部連合会|総支部連合会|後援会連合会|後援会|総支部|支部|県支|都支|府支|道支)[\s\u3000]+[→VJ#]+$",
+        r"\1",
+        s,
+    )
+    s = re.sub(r"(後援会連合会)一$", r"\1", s)
     s = _OCR_TAIL_ASCII_GARBAGE_RE.sub(r"\1", s)
     if len(s) > 35:
         _rep_m = _OCR_REPEATED_FUSION_RE.search(s)

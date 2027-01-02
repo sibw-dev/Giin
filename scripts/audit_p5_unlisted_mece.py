@@ -86,6 +86,7 @@ def classify_unlisted_p5_name(
     raw_name: str,
     cat_keys: Set[str],
     cat_prefix_cands: List[Tuple[str, str, str]],
+    cat_prefix_by_head: Dict[str, List[Tuple[str, str, str]]] | None = None,
 ) -> str:
     """Deterministically classify one unlisted P5 entity name into A1..D."""
     nm = unicodedata.normalize("NFKC", str(raw_name or "")).strip()
@@ -105,8 +106,10 @@ def classify_unlisted_p5_name(
     if _A2_TRUNC_RE.search(nm):
         return "A2"
     for k in ks:
-        if len(k) >= 9 and find_unique_prefix_match(k, cat_prefix_cands, min_len=9) is not None:
-            return "A2"
+        if len(k) >= 9:
+            cands = cat_prefix_by_head.get(k[:4], []) if cat_prefix_by_head is not None else cat_prefix_cands
+            if cands and find_unique_prefix_match(k, cands, min_len=9) is not None:
+                return "A2"
     # Short generic names often hit same-name cross-pref block
     if len(re.sub(r"[\s\u3000]+", "", nm)) <= 5 and any(nm.endswith(s) for s in ("会", "塾", "団")):
         if any(k in cat_keys for k in ks):
@@ -276,7 +279,9 @@ def audit_p5_unlisted(base_db: Path, fiscal_year: str = "R7") -> Dict[str, Any]:
         }
         rows_out: List[Dict[str, Any]] = []
         for rec in sorted(entities.values(), key=lambda x: -x["amount"]):
-            b = classify_unlisted_p5_name(rec["name"], cat_keys, cat_prefix_cands)
+            b = classify_unlisted_p5_name(
+                rec["name"], cat_keys, cat_prefix_cands, cat_prefix_by_head=cat_prefix_by_head
+            )
             bs = bucket_stats[b]
             bs["orgs"] += 1
             bs["pairs"] += rec["pairs"]
