@@ -8,10 +8,11 @@
 
 ---
 
-## 1. 実装済 Drop一覧（Drop 1 〜 Drop 236）
+## 1. 実装済 Drop一覧（Drop 1 〜 Drop 237）
 
 | Drop ID | 完了日 | 施策名 |
 |:---:|:---:|:---|
+| **Drop 237** | 2027-01-02 | **`[DP]`/`[FM]` `report_uid=22270`/`22708` の真の `R8` 再分類・非 R7 `r7_org_catalog` 残存 `8` 行削除（6 団体ドリフト完全解消）・Stage 4 フル再構築＆ローカル Mekuru 差分同期・マージ済みワークツリー整理（有料 API `\$0.00`）** — **`base.db` `stale_non_r7_catalog_joined=0`・`source_pdf_name` 差分 `0`・`quality_org_coverage` vs `quality_priority_matrix_history.json` ドリフト `0`（`政党 13 / 政治資金団体 3 / 政党の支部 8,531 / その他の政治団体 46,018`）・`reports_synced 23,870`・`organizations 23,856`・`0円完全一致 23,856 / 23,870 (99.94%)`・P1〜P7 全 `undigitized 0 (100.0%)`＆P1〜P8 全 `総括表不一致 0.0%`・ローカル Mekuru `orgs=19,418, nodes=263,029, edges=355,473`** |
 | **Drop 236** | 2027-01-02 | **`[DP]` 解散分・追加分 3 フォルダ（`2025_dissolution` / `2025_dissolution_drop202` / `2025_drop228_b1`、計 `824` PDF）の令和N年別整理（`Reports\YYYY\` / `Reports\shito\YYYY\` 移動・先頭 `YYYY_` リネーム・SHA-256 重複 `16` 件統合削除・全 5 DB パス付替・空 3 フォルダ削除・有料 API `\$0.00`）** — **`move=808`（収支 `2024:201` / `2025:480` / `2026:20`・使途 `2024:2` / `2025:93` / `2026:12`）・`delete_dup=16`・`needs_review=0`・全 5 DB 旧パス残存 `0`・移動先欠損/不正プレフィックス `0`** |
 | **Drop 235** | 2027-01-02 | **`[DP]`/`[FM]` `Reports\2025\` 非令和7年分 PDF `401` 件の年度別フォルダ移動・案 B リネーム（`2025_` → `YYYY_`）＋ `base.db`/`batch.db`/`r7_org_catalog` 整合更新 ＋ `こうそがべよしみち後援会` 正規 R7 解散分（`167898.pdf`）新規取得・OCR 投入（`uid=24273`・`1号・2号`・`¥1,869,173` `exact`）＋ `UID=4311`/`4312` 真正 R7 表紙・総括表補完確定（有料 API `\$0.00`）** — **`base.db` 上の `Reports\2025\` 非 R7 残存 `0`・移動先欠損 `0`・`batch.db` 旧パス残存 `0`・`reports_synced 23,872`・`0円完全一致 23,858 / 23,872 (99.94%)`・P1〜P8 全 `総括表不一致 0.0%` ＆ P1〜P7 全 `undigitized 0 (100.0%)` 維持**（Bucket 4 未登録約 `31,111` 件総点検は `TRACKS.md` `CR-DP-05` へ登録） |
 | **Drop 234** | 2027-01-02 | **`[DP]`/`[FM]` P5 未収載 Wave 10 — 異体字正規化（`髙/﨑/橫/郞/繩` 等 26 字）・Wave 10 OCR/非政治法人 Shift-Left 規則・`audit_p5_unlisted_mece.py` 高速化 ＋ 23 シャード並列 `436` 頁 200 DPI 原本目視修復（`row_updates=1,146`/`row_deletes=118`/`row_splits=23 [75行]`/`entity_type_updates=16`/`donor_cat_updates=53`/`deleted_zero_ref_entities=516`）＋ 新規顕在化 P5 `16` 団体（ローカル PDF `144` 頁）データ化・目視確定（`R7_verified.json 10,190 → 10,202`・有料 API `\$0.00`）** — **`P5 未収載 3,075 → 2,705 (-370)`［要対応 `1,188 → 904 (-284, -23.9%・初の 1,000 割れ)`・`D` 要対応 `306 → 123 (-59.8%)`・`A2/A3/A4/C1/C2` 要対応 `0`・`¥1,416.3M → ¥1,332.5M (-¥83.8M)`］・`matched 8,857 → 8,998 (+141)`・`actionable 14,540 → 14,190 (-350)`・非一致総 `ABS(diff) ¥18.34B → ¥18.14B (-¥199.23M)`・要解消 `ABS(diff) ¥17.89B → ¥17.70B (-¥195.54M)`・`reports_synced 23,862 → 23,878 (+16)`・`0円完全一致 23,864 / 23,878 (99.94%)`・P1〜P7 全 `undigitized 0 (100.0%)`＆P1〜P8 全 `総括表不一致 0.0%`＆`DUAL_MECE=(True, True)` 維持** |
@@ -252,6 +253,23 @@
 
 ---
 ## 2. アーカイブ：実装済み一覧（詳細）
+
+### 【Drop 237】`[DP]`/`[FM]` `report_uid=22270`/`22708` の `R8` 再分類・非 R7 `r7_org_catalog` `8` 行削除・Stage 4 フル再構築＆ローカル Mekuru 差分同期（有料 API `\$0.00`）（2027-01-02）
+- **主な変更対象**: `base.db`（`base_reports`, `form_01_cover`, `r7_org_catalog`）, `data/political_funds_public.db`, `seijishikin_summary.js`, `data/giin/member_name_db.json`, `data/quality_priority_matrix_history.json`, `fundmesh/src/data/meta_summary.json`, `DROPS.md`, `TRACKS.md`
+- **到達成果・定量数値**:
+  1. **真の `R8` 解散分 2 件の再分類 & 非 R7 `r7_org_catalog` `8` 行削除**:
+     - `report_uid=22270`（`自由民主党京都府京都市西京区第三支部` / `2026_京都府_解散_自由民主党京都府京都市西京区第三支部.pdf`）および `report_uid=22708`（`中道改革連合宮城県第5区総支部` / `2026_宮城県_解散_中道改革連合宮城県第5区総支部.pdf`）を事前バックアップ（`drop237_pre_reclassify_backup.json`）の上、単一トランザクションで `base_reports`（`fiscal_year='R8'`, `report_group_key='R8|...'`）・`form_01_cover`（`fiscal_year='R8'`）へ再分類。
+     - `r7_org_catalog` に残存していた非 R7 参照 `8` 行（Drop 235 再分類分 `4461, 18317, 18334, 18358, 18362, 18377` ＋今回 `22270, 22708`）を削除し、`stale_non_r7_catalog_joined = 0`・`PRAGMA quick_check = ok` を確認。
+  2. **Stage 4 フル再構築・完全整合確認（`27m52s`）**:
+     - `22270` / `22708` は `core_reports`（R7）および `public.db`（`reports`）から完全除外。`public.db` vs `base.db` の `source_pdf_name` 差分 **`0`**。
+     - `public.db` `quality_org_coverage` vs `data/quality_priority_matrix_history.json` 最新スナップショット（`tot/se/adj/ze`）ドリフト **`0`**（`政党 13 / 政治資金団体 3 / 政党の支部 8,531 / その他の政治団体 46,018` 完全一致）。
+     - `reports_synced = 23,870`（`-2` vs Drop 235）、`organizations = 23,856`、`0円完全一致 = 23,856 / 23,870 (99.94%)`、`source_error = 21`（`either_mismatch=14`, `inc_mismatch=8`, `exp_mismatch=6`）、`income_lines = 452,487`、`expense_lines = 435,138`（公開 `413,121`）、`overrides_applied = 10,224`、`multi_filed_org_cluster_violations = 0`、`inf_count = 0/0/0`。
+     - P1〜P7 全 `undigitized = 0 (100.0%)`・P1〜P5 全 `reconcil_undigitized = 0`・P1〜P8 全 `総括表不一致 = 0.0%` 維持。
+     - P5 未収載: 要対応 **`907`** / 5万円以下等 **`1,802`**（計 `2,709`、R8 除外に伴う `+2`）、`R7` 団体間突合（`35,429` ペア）: `matched = 8,996` / `actionable = 14,191` / 非一致総 `ABS(diff) = ¥18,141,776,949` / 要解消 `ABS(diff) = ¥17,698,202,471`。
+  3. **ローカル Mekuru 差分同期・ワークツリー整理・検証ゲート**:
+     - `fundmesh/scripts/sync_local_fast.py`（`7m25s`、`--remote` 非実施・本番デプロイ非実施）: `orgs=19,418, nodes=263,029, edges=355,473, inc=194,158,264,456, exp=190,428,175,885, direct-local-sqlite upserts=331 / deletes=19, static/dist diff changed=19 / skipped=157, 176 files / 178.64 MB`。
+     - マージ済み別セッションの `D:\dev\Giin_wt_relocate_non_r7`（`ReadOnly` 属性解除後）および `feat/relocate-non-r7-reports` を完全削除。
+     - 検証: `testing/run_test_suite.py --scope giin`（Gate 1〜4 PASS, `30.70s`）, `build_pages_dist.py`（`8 files, 2.64 MiB`）, `fundmesh/` Python unittest `67/67 OK`・Vitest `10 files / 56 passed`・`tsc -b && vite build` PASS。
 
 ### 【Drop 236】`[DP]` 解散分・追加分 `Reports` 3 フォルダ（`824` PDF）の令和N年別移動・`YYYY_` リネーム・DB パス付替（有料 API `\$0.00`）（2027-01-02）
 - **主な変更対象**: `scripts/migrate_dissolution_reports_by_year.py`（新設）, `testing/dp/test_migrate_dissolution_reports_by_year.py`（新設）, `scripts/collect_r7_dissolution_reports.py`, `scripts/ocr_and_register_dissolution_r7.py`, `DROPS.md`
